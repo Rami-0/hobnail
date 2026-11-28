@@ -1,5 +1,5 @@
 use super::*;
-use widgets::StructuredBody;
+use widgets::{Forecast, ForecastDay, ForecastHour, StructuredBody};
 
 const URL: &str = "https://api.open-meteo.com";
 const URLS: &[&str] = &[URL, "https://api.open-meteo.com/"];
@@ -26,6 +26,16 @@ const LONGITUDE: Field = Field {
     )
 };
 
+const PLACE: Field = Field {
+    max_length: Some(48),
+    ..Field::new(
+        "place",
+        "Place name",
+        Kind::Text,
+        "Shown with the weather. Leave empty for the city of the place's time zone.",
+    )
+};
+
 pub(super) const WEATHER: Provider = Provider {
     id: "weather",
     name: "Weather (Open-Meteo)",
@@ -33,7 +43,7 @@ pub(super) const WEATHER: Provider = Provider {
     icon: "open-meteo",
     color: "#f59e0b",
     detect: None,
-    description: "Show the current weather and daily highs and lows for coordinates you enter.",
+    description: "Show the weather now, the next 24 hours and the week ahead for coordinates you enter.",
     docs: "https://open-meteo.com/en/docs",
     public_internet: true,
     contacts: "api.open-meteo.com receives your latitude and longitude. No key is needed for the free API.",
@@ -45,14 +55,15 @@ pub(super) const WEATHER: Provider = Provider {
     widgets: &[Widget {
         id: "forecast",
         name: "Weather forecast",
-        description: "Current temperature, conditions and today's high and low, with an optional three-day outlook.",
+        description: "The temperature and conditions now, today's high and low, a curve of the next 24 hours and the week ahead, as the tile's size allows.",
         recommended: true,
-        default_size: size(4, 2),
-        min_size: size(3, 2),
-        sample: r#"{"kind":"stat_grid","rows":[["Now","14 °C · Partly cloudy"],["Today","9–16 °C"],["Wind","12 km/h"],["Rain","20%"]]}"#,
+        default_size: size(4, 3),
+        min_size: size(2, 2),
+        sample: r#"{"kind":"weather","place":"Lisbon","unit":"°C","wind_unit":"km/h","offset":0,"temp":19.4,"feels":18.6,"code":2,"day":true,"humidity":64,"wind":14,"hours":[{"time":1764075600,"temp":19.4,"rain":5,"code":2},{"time":1764082800,"temp":20.6,"rain":5,"code":1},{"time":1764090000,"temp":21.2,"rain":10,"code":2},{"time":1764097200,"temp":19.8,"rain":20,"code":3},{"time":1764104400,"temp":17.1,"rain":40,"code":61},{"time":1764111600,"temp":15.9,"rain":55,"code":61},{"time":1764118800,"temp":15.2,"rain":30,"code":3},{"time":1764126000,"temp":14.6,"rain":10,"code":2},{"time":1764133200,"temp":14.1,"rain":5,"code":1},{"time":1764140400,"temp":13.8,"rain":0,"code":0},{"time":1764147600,"temp":15.3,"rain":0,"code":0},{"time":1764154800,"temp":17.9,"rain":0,"code":1},{"time":1764162000,"temp":19.6,"rain":5,"code":2}],"days":[{"time":1764028800,"code":61,"high":21.2,"low":13.8,"rain":55},{"time":1764115200,"code":1,"high":20.4,"low":12.9,"rain":5},{"time":1764201600,"code":3,"high":18.1,"low":12.2,"rain":20},{"time":1764288000,"code":63,"high":16.5,"low":11.4,"rain":80},{"time":1764374400,"code":2,"high":17.8,"low":10.9,"rain":15}]}"#,
         fields: &[
-            Field { default: Some("°C"), choices: &["°C", "°F"], ..Field::new("units", "Temperature units", Kind::Select, "") },
-            Field { default: Some("false"), ..Field::new("outlook", "Three-day forecast", Kind::Bool, "") },
+            Field { default: Some("°C"), choices: &["°C", "°F"], ..Field::new("units", "Temperature units", Kind::Select, "Fahrenheit also gives the wind in mph.") },
+            Field { default: Some("true"), ..Field::new("outlook", "Week ahead", Kind::Bool, "Shown when the tile is tall enough.") },
+            PLACE,
             Field { min: Some(900), default: Some("900"), ..PUBLIC_REFRESH },
         ],
         validate: no_widget_options,
@@ -60,45 +71,47 @@ pub(super) const WEATHER: Provider = Provider {
     }],
 };
 
+/// Hours of the curve: now and the next 24.
+const HOURS: usize = 25;
+/// Days of the outlook, today first.
+const DAYS: usize = 7;
+
 #[derive(Deserialize)]
-struct Forecast {
+struct Response {
+    #[serde(default)]
+    timezone: String,
+    #[serde(default)]
+    utc_offset_seconds: i32,
     current: Current,
+    hourly: Hourly,
     daily: Daily,
 }
 
 #[derive(Deserialize)]
 struct Current {
-    temperature_2m: Option<f64>,
+    temperature_2m: Option<f32>,
+    apparent_temperature: Option<f32>,
+    relative_humidity_2m: Option<f32>,
     weather_code: Option<u16>,
+    wind_speed_10m: Option<f32>,
+    is_day: Option<u8>,
+}
+
+#[derive(Deserialize)]
+struct Hourly {
+    time: Vec<i64>,
+    temperature_2m: Vec<Option<f32>>,
+    precipitation_probability: Vec<Option<f32>>,
+    weather_code: Vec<Option<u16>>,
 }
 
 #[derive(Deserialize)]
 struct Daily {
-    time: Vec<String>,
-    temperature_2m_max: Vec<Option<f64>>,
-    temperature_2m_min: Vec<Option<f64>>,
+    time: Vec<i64>,
+    temperature_2m_max: Vec<Option<f32>>,
+    temperature_2m_min: Vec<Option<f32>>,
     weather_code: Vec<Option<u16>>,
-}
-
-fn condition(code: Option<u16>) -> &'static str {
-    match code {
-        Some(0) => "Clear",
-        Some(1) => "Mainly clear",
-        Some(2) => "Partly cloudy",
-        Some(3) => "Overcast",
-        Some(45 | 48) => "Fog",
-        Some(51 | 53 | 55) => "Drizzle",
-        Some(56 | 57) => "Freezing drizzle",
-        Some(61 | 63 | 65) => "Rain",
-        Some(66 | 67) => "Freezing rain",
-        Some(71 | 73 | 75 | 77) => "Snow",
-        Some(80..=82) => "Rain showers",
-        Some(85 | 86) => "Snow showers",
-        Some(95) => "Thunderstorm",
-        Some(97) => "Heavy thunderstorm",
-        Some(96 | 99) => "Thunderstorm with hail",
-        _ => "Conditions unavailable",
-    }
+    precipitation_probability_max: Vec<Option<f32>>,
 }
 
 fn coordinate<'a>(conn: &'a Conn<'_>, field: Field) -> Result<&'a str, Fault> {
@@ -110,81 +123,119 @@ fn coordinate<'a>(conn: &'a Conn<'_>, field: Field) -> Result<&'a str, Fault> {
         .ok_or_else(|| Class::Protocol.into())
 }
 
+/// A percentage from the API, kept in 0..=100.
+fn percent(value: Option<f32>) -> Option<u8> {
+    value
+        .filter(|n| n.is_finite())
+        .map(|n| n.round().clamp(0.0, 100.0) as u8)
+}
+
+/// "Europe/Lisbon" → "Lisbon"; an offset-only zone ("GMT") names no place.
+fn zone_city(zone: &str) -> String {
+    zone.rsplit_once('/')
+        .map(|(_, city)| city.replace('_', " "))
+        .unwrap_or_default()
+}
+
 async fn forecast(
     conn: &Conn<'_>,
     fahrenheit: bool,
-    outlook: bool,
+    week: bool,
+    place: &str,
 ) -> Result<StructuredBody, Fault> {
     let latitude = coordinate(conn, LATITUDE)?;
     let longitude = coordinate(conn, LONGITUDE)?;
-    let (units, symbol) = if fahrenheit {
-        ("fahrenheit", "°F")
+    let (units, wind_units, unit, wind_unit) = if fahrenheit {
+        ("fahrenheit", "mph", "°F", "mph")
     } else {
-        ("celsius", "°C")
+        ("celsius", "kmh", "°C", "km/h")
     };
-    let days = if outlook { 3 } else { 1 };
-    let count = days.to_string();
-    let forecast: Forecast = parse_json(
+    let hours = HOURS.to_string();
+    let days = DAYS.to_string();
+    let response: Response = parse_json(
         conn.request(Step {
             query: &[
                 ("latitude", Input::Text(latitude)),
                 ("longitude", Input::Text(longitude)),
-                ("current", Input::Text("temperature_2m,weather_code")),
+                (
+                    "current",
+                    Input::Text("temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"),
+                ),
+                (
+                    "hourly",
+                    Input::Text("temperature_2m,precipitation_probability,weather_code"),
+                ),
                 (
                     "daily",
-                    Input::Text("temperature_2m_max,temperature_2m_min,weather_code"),
+                    Input::Text("weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
                 ),
                 ("timezone", Input::Text("auto")),
+                ("timeformat", Input::Text("unixtime")),
                 ("temperature_unit", Input::Text(units)),
-                ("forecast_days", Input::Text(&count)),
+                ("wind_speed_unit", Input::Text(wind_units)),
+                ("forecast_hours", Input::Text(&hours)),
+                ("forecast_days", Input::Text(&days)),
             ],
             ..Step::get("v1/forecast")
         })
         .await?,
     )?;
-    let daily = forecast.daily;
-    if [
-        daily.time.len(),
+    let (hourly, daily) = (response.hourly, response.daily);
+    let hour_lengths = [
+        hourly.temperature_2m.len(),
+        hourly.precipitation_probability.len(),
+        hourly.weather_code.len(),
+    ];
+    let day_lengths = [
         daily.temperature_2m_max.len(),
         daily.temperature_2m_min.len(),
         daily.weather_code.len(),
-    ]
-    .iter()
-    .any(|len| *len != days)
+        daily.precipitation_probability_max.len(),
+    ];
+    if hourly.time.is_empty()
+        || daily.time.is_empty()
+        || hour_lengths.iter().any(|len| *len != hourly.time.len())
+        || day_lengths.iter().any(|len| *len != daily.time.len())
     {
         return Err(Class::Protocol.into());
     }
-    let degrees = |value: Option<f64>| {
-        value.map_or_else(
-            || "Unavailable".into(),
-            |temp| format!("{temp:.1} {symbol}"),
-        )
+    let current = response.current;
+    let place = if place.is_empty() {
+        zone_city(&response.timezone)
+    } else {
+        place.to_owned()
     };
-    let mut rows = vec![(
-        "Now".into(),
-        format!(
-            "{} · {}",
-            degrees(forecast.current.temperature_2m),
-            condition(forecast.current.weather_code)
-        ),
-    )];
-    for index in 0..days {
-        let label = if index == 0 {
-            "Today".into()
-        } else {
-            display_text(conn, daily.time[index].clone())
-        };
-        rows.push((
-            label,
-            format!(
-                "High {} · Low {} · {}",
-                degrees(daily.temperature_2m_max[index]),
-                degrees(daily.temperature_2m_min[index]),
-                condition(daily.weather_code[index]),
-            ),
-        ));
-    }
-    Ok(StructuredBody::StatGrid { rows })
+    let mut body = StructuredBody::Weather(Box::new(Forecast {
+        place: display_text(conn, place),
+        unit: unit.into(),
+        wind_unit: wind_unit.into(),
+        offset: response.utc_offset_seconds,
+        temp: current.temperature_2m,
+        feels: current.apparent_temperature,
+        code: current.weather_code,
+        day: current.is_day != Some(0),
+        humidity: percent(current.relative_humidity_2m),
+        wind: current.wind_speed_10m,
+        hours: (0..hourly.time.len().min(HOURS))
+            .map(|i| ForecastHour {
+                time: hourly.time[i],
+                temp: hourly.temperature_2m[i],
+                rain: percent(hourly.precipitation_probability[i]),
+                code: hourly.weather_code[i],
+            })
+            .collect(),
+        days: (0..daily.time.len().min(if week { DAYS } else { 1 }))
+            .map(|i| ForecastDay {
+                time: daily.time[i],
+                code: daily.weather_code[i],
+                high: daily.temperature_2m_max[i],
+                low: daily.temperature_2m_min[i],
+                rain: percent(daily.precipitation_probability_max[i]),
+            })
+            .collect(),
+    }));
+    body.limit();
+    Ok(body)
 }
 
 fn fetch<'a>(conn: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
@@ -192,10 +243,16 @@ fn fetch<'a>(conn: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody>
         if !conn.base_url_is_one_of(URLS) {
             return Err(Class::Blocked.into());
         }
+        let place = options
+            .get(PLACE.id)
+            .filter(|value| PLACE.accepts(value))
+            .and_then(Value::as_str)
+            .map_or("", str::trim);
         forecast(
             conn,
             options.get("units").and_then(Value::as_str) == Some("°F"),
-            options.get("outlook").and_then(Value::as_bool) == Some(true),
+            options.get("outlook").and_then(Value::as_bool) != Some(false),
+            place,
         )
         .await
     })
@@ -212,13 +269,13 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn fetches_current_and_local_day_weather_in_selected_units() {
+    async fn fetches_now_the_next_hours_and_the_week_in_selected_units() {
         let options = Values::from_iter([
             ("latitude".into(), json!("52.52")),
             ("longitude".into(), json!("-13.41")),
         ]);
-        let wire = "GET /prefix/v1/forecast?latitude=52.52&longitude=-13.41&current=temperature_2m%2Cweather_code&daily=temperature_2m_max%2Ctemperature_2m_min%2Cweather_code&timezone=auto&temperature_unit=fahrenheit&forecast_days=3 HTTP/1.1";
-        let response = r#"{"current":{"temperature_2m":62.4,"weather_code":2},"daily":{"time":["2026-11-22","2026-11-23","2026-11-24"],"temperature_2m_max":[63,64,61],"temperature_2m_min":[50,49,null],"weather_code":[2,45,95]}}"#;
+        let wire = "GET /prefix/v1/forecast?latitude=52.52&longitude=-13.41&current=temperature_2m%2Capparent_temperature%2Crelative_humidity_2m%2Cweather_code%2Cwind_speed_10m%2Cis_day&hourly=temperature_2m%2Cprecipitation_probability%2Cweather_code&daily=weather_code%2Ctemperature_2m_max%2Ctemperature_2m_min%2Cprecipitation_probability_max&timezone=auto&timeformat=unixtime&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_hours=25&forecast_days=7 HTTP/1.1";
+        let response = r#"{"timezone":"America/New_York","utc_offset_seconds":-18000,"current":{"temperature_2m":62.4,"apparent_temperature":60.1,"relative_humidity_2m":71.6,"weather_code":2,"wind_speed_10m":8.2,"is_day":0},"hourly":{"time":[1764075600,1764079200],"temperature_2m":[62.4,61],"precipitation_probability":[5,140],"weather_code":[2,null]},"daily":{"time":[1764046800,1764133200],"temperature_2m_max":[63,64],"temperature_2m_min":[50,null],"weather_code":[2,95],"precipitation_probability_max":[20,null]}}"#;
         exercise(
             &WEATHER,
             &[],
@@ -230,20 +287,32 @@ mod tests {
             }],
             |_, _| "",
             async |conn| {
-                let body = forecast(conn, true, true).await.unwrap();
+                let body = forecast(conn, true, true, "").await.unwrap();
                 let json = serde_json::to_value(body).unwrap();
-                assert_eq!(json["rows"][0][1], "62.4 °F · Partly cloudy");
+                assert_eq!(json["kind"], "weather");
+                assert_eq!(json["place"], "New York");
                 assert_eq!(
-                    json["rows"][1][1],
-                    "High 63.0 °F · Low 50.0 °F · Partly cloudy"
+                    (json["unit"].as_str(), json["wind_unit"].as_str()),
+                    (Some("°F"), Some("mph"))
                 );
-                assert_eq!(
-                    json["rows"][3][1],
-                    "High 61.0 °F · Low Unavailable · Thunderstorm"
-                );
+                assert_eq!(json["offset"], -18000);
+                assert_eq!(json["humidity"], 72);
+                assert_eq!(json["day"], false);
+                assert_eq!(json["hours"][1]["rain"], 100);
+                assert_eq!(json["hours"][1]["code"], serde_json::Value::Null);
+                assert_eq!(json["days"].as_array().unwrap().len(), 2);
+                assert_eq!(json["days"][1]["code"], 95);
+                assert_eq!(json["days"][1]["low"], serde_json::Value::Null);
             },
         )
         .await;
+    }
+
+    #[test]
+    fn a_place_comes_from_the_zone_when_none_is_given() {
+        assert_eq!(zone_city("Europe/Lisbon"), "Lisbon");
+        assert_eq!(zone_city("America/Argentina/Buenos_Aires"), "Buenos Aires");
+        assert_eq!(zone_city("GMT"), "");
     }
 
     #[tokio::test]
@@ -253,10 +322,10 @@ mod tests {
             ("longitude".into(), json!("13.41")),
         ]);
         let bodies = [
-            // A daily series shorter than forecast_days.
-            r#"{"current":{"temperature_2m":5,"weather_code":3},"daily":{"time":["2026-11-22"],"temperature_2m_max":[],"temperature_2m_min":[1],"weather_code":[3]}}"#,
-            r#"{"current":{"temperature_2m":"warm","weather_code":3},"daily":{"time":["2026-11-22"],"temperature_2m_max":[6],"temperature_2m_min":[1],"weather_code":[3]}}"#,
-            r#"{"daily":{"time":["2026-11-22"],"temperature_2m_max":[6],"temperature_2m_min":[1],"weather_code":[3]}}"#,
+            // A daily series shorter than its times.
+            r#"{"current":{"temperature_2m":5,"weather_code":3},"hourly":{"time":[1],"temperature_2m":[5],"precipitation_probability":[0],"weather_code":[3]},"daily":{"time":[1],"temperature_2m_max":[],"temperature_2m_min":[1],"weather_code":[3],"precipitation_probability_max":[0]}}"#,
+            r#"{"current":{"temperature_2m":"warm","weather_code":3},"hourly":{"time":[1],"temperature_2m":[5],"precipitation_probability":[0],"weather_code":[3]},"daily":{"time":[1],"temperature_2m_max":[6],"temperature_2m_min":[1],"weather_code":[3],"precipitation_probability_max":[0]}}"#,
+            r#"{"current":{"temperature_2m":5},"daily":{"time":[1],"temperature_2m_max":[6],"temperature_2m_min":[1],"weather_code":[3],"precipitation_probability_max":[0]}}"#,
             r#"{"error":true,"reason":"Cannot initialize WeatherVariable from invalid String value"}"#,
             "<html>Bad gateway</html>",
         ];
@@ -273,7 +342,7 @@ mod tests {
             |_, _| "",
             async |conn| {
                 for _ in bodies {
-                    let fault = forecast(conn, false, false).await.unwrap_err();
+                    let fault = forecast(conn, false, true, "").await.unwrap_err();
                     assert!(matches!(fault.class, Class::Protocol));
                 }
             },

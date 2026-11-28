@@ -2,4 +2,14 @@
 import type { IntegrationCheck } from "./IntegrationCheck.ts";
 import type { IntegrationDetails } from "./IntegrationDetails.ts";
 
-export type IntegrationView = { id: string, name: string, kind: string, origin: string, has_secret: boolean, enabled: boolean, check: IntegrationCheck | null, admin?: IntegrationDetails, };
+export type IntegrationView = { id: string, name: string, kind: string, origin: string, has_secret: boolean, enabled: boolean, check: IntegrationCheck | null, admin?: IntegrationDetails,
+/**
+ * The name it goes by when it was not given one: a feed's own title
+ * from its last good fetch, else its host.
+ */
+display_name?: string,
+/**
+ * A feed's icon from its last good fetch, as a media id for
+ * `GET /api/v1/feed-media/<id>`.
+ */
+feed_icon?: string, };

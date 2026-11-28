@@ -380,13 +380,20 @@ async fn route(state: Arc<AppState>, req: Request<Incoming>) -> Response<Body> {
             }
         }
     }
+    let feed_media = matches!(&lookup, Some(Lookup::Found(m))
+        if m.route.handler == crate::api::access::Handler::FeedMedia);
     let dashboard_icon = matches!(&lookup, Some(Lookup::Found(m))
         if m.route.handler == access::Handler::DashboardIcon);
     let secure = session.is_some() && super::proxy::is_https(&req, &state.env);
     let mut response = dispatch(&state, req, &path, read, lookup, session.as_ref()).await;
     if let Some(session) = session {
         crate::auth::refresh_cookie(&state, &session, secure, &mut response);
-        if dashboard_icon && response.status().is_success() {
+        if feed_media && response.status().is_success() {
+            // Proxied feed images: the same bytes for the same id, private
+            // to this session's cookie (api/feed_media.rs).
+            set(&mut response, CACHE_CONTROL, "private, max-age=86400");
+            set(&mut response, hyper::header::VARY, "Cookie");
+        } else if dashboard_icon && response.status().is_success() {
             // A vendored icon changes only with a release; cached ones may be replaced.
             let vendored = response
                 .headers()

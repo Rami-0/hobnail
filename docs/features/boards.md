@@ -71,24 +71,133 @@ and obey visibility. See [login.md](login.md) and [api.md](../api.md).
 The board **Add** picker opens on **Hobnail widgets**: live widgets drawn
 in the browser from data Hobnail already collects, so they need no
 service, credential or extra server memory. They belong to the built-in
-`hobnail` integration, created the first time one is added.
+`hobnail` integration, created the first time one is added. The gallery
+draws each one live from this host (inert, with its default options), not
+an example. **Add** puts it on the board at once; a widget with options
+opens its **Customize** panel. An admin also has an **Add widget** button on
+the board's read page: it opens the editor with this tab, adding to the
+first section (a board without sections gets one).
 
 | Widget | Shows | Data |
 |---|---|---|
-| Needs attention (4x4) | running, stopped, problem and firing-alert counts, the containers that need you and firing alerts, clean stops, alerts of the last 24 h | `/api/v1/overview` (refreshed on alerts and every 15 s) |
-| Host overview (4x4) | CPU, memory and network tiles with live trends, load, uptime, temperature when reported, the fullest disks as meters | the `system` stream |
-| Top containers (4x4) | the busiest running containers by CPU or memory (3–12) | the `containers` and `stats` streams |
-| Stack health (4x3) | each compose stack, running of total | the container list |
-| Recent events (4x3) | starts, stops, crashes and health changes of the last 24 h | `/api/v1/history?metric=none` |
+| Since you last looked (4x3) | the greeting, the local date and time, and the starts, crashes and alerts since your last visit to a page showing it (the last 24 h on a first visit, or one under five minutes ago); it says which window it counts | `/api/v1/overview?since=` and `localStorage["rh-seen"]` |
+| Needs attention (8x4) | running, stopped, problem and firing-alert counts, the containers that need you and firing alerts, clean stops, alerts of the last 24 h | `/api/v1/overview` (refreshed on alerts and every 15 s) |
+| Host overview (6x3) | eight equal cells: CPU, memory, the fullest disk with what is free, network, then swap, load, uptime and temperature (or "No sensor"); every value over time has its live trend, the disk a meter | the `system` stream |
+| Stack health, last 24 h (12x4) | each stack's running of total and its 24 h strip (15-minute cells: running, restarted, problem, stopped) | `/api/v1/strips` and the container list |
+| Memory by container (6x4) | a treemap of running containers' memory, coloured by stack, filling the tile; small ones fold into "others" | the `stats` stream |
+| Host charts, last hour (12x4) | CPU, memory and network in/out over the last hour with event markers; drag to open that window in History | `/api/v1/overview` (Recharts, loaded lazily) |
+| Top containers (4x4) | the busiest running containers by CPU or memory (3–12), each linked to its page, with a trend of its last samples | the `containers` and `stats` streams |
+| Stacks (4x4) | each compose stack, running of total, a pip per container in its state, linked to the stack filter | the container list |
+| Recent events (4x4) | what happened, newest first (5–20; new ones arrive at the top, read again when a container changes): started, exited (code), stopped, health, out of memory; a crash or out-of-memory is red; each container links to its page and its logs at that time. Option: include clean starts and stops (on) | `/api/v1/history?metric=none&events=all` |
 | Log tail (6x4) | the last 5–30 lines of one container, every 20 s (empty: the busiest running container) | `/api/logs/download?tail=` |
-| History chart (6x3) | one series (CPU, memory, disk, load, network in/out, temperature, swap) over 1, 6 or 24 h | `/api/v1/history?metric=` |
+| History chart (6x3) | one series (CPU, memory, disk, load, network in/out, temperature, swap) over 1, 6 or 24 h: the value now, the peak marked with its time, the scale and the first and last sample times | `/api/v1/history?metric=` |
+
+### Sizes
+
+Every widget fills its tile at any size the grid allows and steps down as
+the tile shrinks, by its own width and height: secondary words go first,
+then rows become one line, then the least important cells (the host keeps
+CPU, memory, disk and network). A label never shows without its value and a
+row is never cut in half: lists draw the rows that fit and link the rest as
+"+N more" to the page that lists them all. Only the log tail and the host
+charts scroll. A tile cannot be resized below its widget's minimum (most
+Hobnail widgets 3x2), with the corner handle, the keyboard or the Customize
+panel, and a new tile arrives at its widget's default size (the sizes in the
+table). On a phone tiles grow with their content instead.
+
+### One look for data
+
+- A value over time (CPU, memory, swap, load, network, temperature, a
+  container's CPU or memory, a history series, the next hours' temperature)
+  is a **trend**: the same sparkline everywhere, a 1.5 px line in the
+  series colour over a soft area, with a dot on "now".
+- A share of a fixed total (a disk, a provider's meter) is a **meter**: a
+  6 px rounded bar that turns amber from 80 % and red from 90 %.
+- N of M things (the containers of a stack) are **pips**, one per thing in
+  its state's colour.
+- Status over time is a **health strip** (15-minute cells).
+- Colours mean the same everywhere: green ok, amber warning, red problem,
+  grey stopped or unknown. Numbers that tick use tabular figures and fade in
+  when they change (not with reduced motion).
+
+A healthy tile carries no badge. Only a problem (Stale, Error, Missing)
+or a live connection that is not delivering (Connecting, Reconnecting,
+Paused) shows one. Host cells, Top
+containers, Stacks, Memory, Needs attention and Since you last looked follow
+the live streams; the counts and events are read again soon after a
+container changes; a History chart ends at the live sample between its
+minutely reads.
 
 The server only validates the options and names the view
-(`{"kind":"hobnail","view":…,"options":…}`). Viewers see what their
-role and scopes allow on the pages these widgets draw from.
+(`{"kind":"hobnail","view":…,"options":…}`), and draws that body at once
+instead of through the background fetch (as it does for the clock, notes
+and bookmarks). Viewers see what their role and scopes allow on the pages
+these widgets draw from.
 
-The clock, Markdown note, bookmarks, weather and RSS widgets sit on the
-same tab. Third-party integrations come after them.
+Tiles: a Hobnail tile has its view's glyph in the brand colour, a short
+caption ("This host, live", "Top 5 by CPU", "CPU · last 6 h") and its
+title links to the page with the full data (Host, Containers, History,
+Alerts, Logs) unless the tile has its own link. Provider tiles are titled
+by the widget ("Clock", "Host overview"), prefixed with the integration's
+name only when that integration was renamed or the provider has several
+widget kinds. The read page leaves out sections with no tiles; the editor
+keeps them.
+
+### Widget options on the board
+
+A provider widget's own options (History: metric and range; Top containers:
+sort and count; Log tail: container, chosen from the containers that exist,
+and lines; Recent events: count and clean starts; Clock: zones, 12-hour,
+calendar) are at the top of the tile's **Customize** panel. They save to the
+widget's placement as they change (`PUT /api/v1/providers/placement`) and
+the tile redraws; the board's Save and Cancel do not apply to them, and the
+panel says so. A widget not saved on the board yet cannot change options.
+Admins only; a scoped admin needs the board and the widget's integration.
+
+The clock sits on the same tab and also adds in one click (its zones
+default to `local`, the browser's own zone). Widgets that need something
+typed first (the Markdown note, bookmarks, weather, RSS) open their setup
+dialog. Third-party integrations come after them.
+
+### Feeds
+
+An RSS / Atom tile (`ui/FeedWidget.tsx`, a lazy chunk) looks like its
+source because of what the feed itself says: its title, icon, images,
+categories and authors. Its one-line head is the feed's icon (or its first
+letter on its accent, never the generic badge), its name linking to its site
+in a new tab, and a quiet refresh button (`r` while focus is in the tile; a
+spinner, and "Updated HH:MM" in its tooltip). Healthy, it carries no badge.
+
+Its layout follows the tile's own size, never the viewport's:
+
+| Tile | Layout |
+|---|---|
+| up to 2×2 | the latest headline (three lines) and its age |
+| 3 wide, 3 tall | compact rows: headline (two lines), age at the end |
+| 4×4 | rows with a 56 px square thumbnail on the right; category or author, age |
+| 6×4 and wider | rows with a 96×64 thumbnail, the summary open, category chip, author, age |
+| 4 wide, 6 tall | a lead story over its 16:9 image, then 4×4 rows |
+| 8 wide | two columns of rows; when it is also tall and the feed has images, cards |
+
+Thumbnails show only when at least half the entries have one, so rows line
+up; a row without an image takes the no-image layout and its headline the
+room. A text-only feed never gets image slots, a lead story or cards; tall,
+it opens its summaries instead. Only whole rows show (never a scrollbar);
+the rest is a "+N more" link to the site. Images keep their space while
+they load (a shimmer) and show the feed's letter if they fail. The accent is
+the icon's own colour, read from the proxied icon in the browser and
+clamped to 4.5:1 on the tile in both themes (a hue from the name without
+one); it marks only the unread dot, focus, the hover underline and the
+category chip.
+
+Rows are links (new tab, `noopener noreferrer`). Opening one (click, Enter
+or middle-click) marks it read: its dot goes and it dims. Read entries are
+kept per feed in this browser only (at most 200), never sent to the server.
+The list is one tab stop: Up and Down move, Home and End jump, Right and
+Left open and close a summary in the compact tiers, Enter opens. Loading
+shows skeleton rows; no entries says so; a failed refresh keeps the rows
+with "Showing last update"; a first failure says so with Retry. The tile's
+minimum is 2×2.
 
 ## The Home board
 
@@ -97,13 +206,15 @@ created once when the server starts (new and upgraded installs alike):
 
 | Section | Tiles (12-column canvas) |
 |---|---|
-| This host | Host overview (8x3), Needs attention (4x3) |
-| Containers | Top 4 containers by CPU (4x4), Stacks (4x4), Recent events (4x4) |
-| Last 24 hours | History chart: CPU (6x3), memory (6x3) |
+| Now | Since you last looked (4x4), Needs attention (8x4) |
+| This host | Host overview (7x3), Memory by container (5x7), Stack health, last 24 h (7x4), Host charts, last hour (12x4) |
+| Containers | Top 5 containers by CPU (4x4), Stacks (4x4), Recent events (4x4) |
 | Widgets, Bookmarks | the config file's `[[widgets]]` and `[[bookmarks]]`, when there are any |
 
-On a phone each section reads left to right, top to bottom: the host, then
-what needs attention. The widgets belong to the built-in Hobnail
+On a phone each section reads left to right, top to bottom: what changed
+and what needs attention first, then the host and its last day, then the
+containers. Installs seeded before these widgets existed keep their Home
+board as it is; add the new widgets with **Add widget**. The widgets belong to the built-in Hobnail
 integration (made if missing). A Log tail is not seeded: without a chosen
 container it follows whichever container is busiest, which is not a stable
 thing to look at first.

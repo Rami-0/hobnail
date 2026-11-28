@@ -12,10 +12,12 @@ export const pinField: Spec = {
   min: null, max: null, choices: [], default: null,
 };
 
-export function SchemaForm({ id, schema, values, errors, onChange, bound, cleared, onClear }: {
+export function SchemaForm({ id, schema, values, errors, onChange, bound, cleared, onClear, choiceLabel }: {
   id: string; schema: Spec[]; values: Values; errors?: Record<string, string>;
   onChange: (id: string, value: string | boolean) => void;
   bound?: Record<string, string>; cleared?: Record<string, boolean>; onClear?: (key: string) => void;
+  /** Words for a select's choice key; the key itself when it has none. */
+  choiceLabel?: (choice: string) => string | undefined;
 }) {
   return <>{schema.map((field) => {
     const { kind, label, help } = field;
@@ -31,7 +33,7 @@ export function SchemaForm({ id, schema, values, errors, onChange, bound, cleare
     return <div key={key}>
       <Field id={name} label={kind === "bool" ? null : label} error={errors?.[key]} hint={hint}>
         {kind === "bool" ? <Switch label={label} aria-required={required || undefined} checked={value === true || value === "true"} onChange={change} />
-          : kind === "select" ? <Select label={label} required={required} options={field.choices.map((option) => ({ value: option, label: option }))} value={text} onChange={change} />
+          : kind === "select" ? <Select label={label} required={required} options={field.choices.map((option) => ({ value: option, label: choiceLabel?.(option) ?? option }))} value={text} onChange={change} />
           : kind === "list" || kind === "multiline" ? <Textarea name={key} required={required} rows={kind === "list" ? 3 : 8}
             maxLength={kind === "multiline" ? field.max_length ?? undefined : undefined} value={text} onChange={(e) => change(e.target.value)} />
           : <TextInput name={key} required={required} type={secret ? "password" : kind === "url" || kind === "number" ? kind : "text"}

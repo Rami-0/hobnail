@@ -26,7 +26,10 @@ export function widgetStatus(status: string): { tone: StatusTone; label: string 
 export function WidgetContent({ widget, remoteIcons = false }: { widget: WidgetView; remoteIcons?: boolean }) {
   const { body, error, status } = widget;
   const brand = brandColor(useBrand(widget.icon)?.color);
-  return <div className="widget-content" data-brand={brand ? "" : undefined} style={brand ? { "--brand": brand } as CSSProperties : undefined}>
+  // A full-bleed body (the weather card) keeps its freshness in a tooltip, not a footer.
+  const bleed = widget.structured?.kind === "weather";
+  const updated = widget.fetched_at ? `Updated ${new Date(widget.fetched_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${widget.duration_ms ? ` · ${widget.duration_ms} ms` : ""}` : undefined;
+  return <div className="widget-content" data-brand={brand ? "" : undefined} data-bleed={bleed ? "" : undefined} title={bleed ? updated : undefined} style={brand ? { "--brand": brand } as CSSProperties : undefined}>
     {status === "stale" && widget.last_good_at !== null && <StaleBadge at={widget.last_good_at} error={error ?? "Refresh failed"} />}
     {statusText[status] && <p className="widget-note">{statusText[status]}{error ? `: ${error}` : ""}</p>}
     {widget.structured && <StructuredWidget body={widget.structured} renderIcon={(icon, title) =>
@@ -34,6 +37,6 @@ export function WidgetContent({ widget, remoteIcons = false }: { widget: WidgetV
     {body?.headline && <p className="sw-stat wrap">{body.headline}</p>}
     {!!body?.rows.length && <dl className="sw-grid">{body.rows.map(([label, value]) => <div key={label} className="sw-cell"><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {body?.text && <pre className="wrap">{body.text}</pre>}
-    {status !== "stale" && !!widget.fetched_at && <small className="widget-foot">Updated <RelativeTime at={widget.fetched_at} />{!!widget.duration_ms && ` · ${widget.duration_ms} ms`}</small>}
+    {!bleed && status !== "stale" && !!widget.fetched_at && <small className="widget-foot">Updated <RelativeTime at={widget.fetched_at} />{!!widget.duration_ms && ` · ${widget.duration_ms} ms`}</small>}
   </div>;
 }

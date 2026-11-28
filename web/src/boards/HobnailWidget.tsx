@@ -1,25 +1,60 @@
 // A Hobnail widget on a board: the view the server named, drawn from the
-// live host sample, the container list and stats, the history API and the
-// log download. Builders are in hobnail.ts; drawing is the shared renderer.
-import { useEffect, useState } from "react";
-import { CheckIcon, ScrollTextIcon } from "lucide-react";
+// live host sample, the container list and stats, the strips, the history
+// and overview reads and the log download. Builders are in hobnail.ts.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ActivityIcon, ArrowDownUpIcon, ChartBarDecreasingIcon, ChartGanttIcon, ChartLineIcon, ChartSplineIcon, CheckIcon, ClockIcon, CpuIcon, HardDriveIcon,
+  HistoryIcon, LayersIcon, ListClockIcon, MemoryStickIcon, ScrollTextIcon, ServerIcon, ThermometerIcon, TriangleAlertIcon, type LucideIcon,
+} from "lucide-react";
 import { logsHref } from "../app/paths.ts";
-import type { OverviewView } from "../api/gen/OverviewView.ts";
-import { RelativeTime } from "../ui/RelativeTime.tsx";
-import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
-import type { HistoryView } from "../api/gen/HistoryView.ts";
+import { navigate } from "../app/router.ts";
+import { local } from "../app/prefs.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
-import { useBootstrap, useContainers, useNow, useStatsMap, useSystem, useVitalsRings } from "../live/index.ts";
+import type { HistoryView } from "../api/gen/HistoryView.ts";
+import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
+import type { OverviewView } from "../api/gen/OverviewView.ts";
+import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips, useSystem, useVitalsRings } from "../live/index.ts";
 import { useRead } from "../live/read.ts";
-import { StructuredWidget } from "../ui/StructuredWidget.ts";
-import { Sparkline } from "../ui/Sparkline.tsx";
-import { attentionCounts, busiest, eventRows, hostBody, logLines, METRIC_LABEL, metricValue, percentMetric, stackRows, thin, topContainers, type Live } from "./hobnail.ts";
+import { NearCharts } from "../routes/container/NearCharts.tsx";
+import { RelativeTime } from "../ui/RelativeTime.tsx";
+import { useFit } from "../ui/fit.ts";
+import { HealthStrip, Meter } from "../ui/Sparkline.tsx";
+import { Pips, Trend } from "../ui/trend.ts";
+import { MemoryMap } from "./MemoryMap.tsx";
+import {
+  activityWindow, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, logLines, METRIC_LABEL, overviewPath,
+  stackRows, stripRows, topContainers, withLive, type Live,
+} from "./hobnail.ts";
+
+/** One glyph per view: the tile's avatar, in Hobnail's brand colour. */
+export const VIEW_GLYPH: Record<string, LucideIcon> = {
+  activity: HistoryIcon, attention: TriangleAlertIcon, host: ServerIcon, strips: ChartGanttIcon, memory: MemoryStickIcon,
+  charts: ChartLineIcon, containers: ChartBarDecreasingIcon, stacks: LayersIcon, events: ListClockIcon, logs: ScrollTextIcon,
+  history: ChartSplineIcon,
+};
 
 const LOG_POLL = 20_000;
-const CHART_COLOR: Record<string, string> = { cpu: "cpu", mem: "mem", disk: "disk", load1: "load", net_rx: "rx", net_tx: "tx", temp: "temp", swap: "swap" };
 const HISTORY_POLL = 60_000;
+const DAY = 86_400;
+const CHART_COLOR: Record<string, string> = { cpu: "cpu", mem: "mem", disk: "disk", load1: "load", net_rx: "rx", net_tx: "tx", temp: "temp", swap: "swap" };
+const TOP_COLOR = { cpu: "--ch-cpu", memory: "--ch-mem" } as const;
+const HOST_GLYPH: Record<string, LucideIcon> = {
+  cpu: CpuIcon, memory: MemoryStickIcon, swap: ArrowDownUpIcon, disk: HardDriveIcon, network: ActivityIcon, load: ServerIcon, uptime: ClockIcon, temp: ThermometerIcon,
+};
+/** Where the last visit is remembered (the old Overview's key). */
+const SEEN = "rh-seen";
 
 const waiting = (text: string) => <p className="tile-note">{text}</p>;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function readSeen(): number {
+  try {
+    const value = Number(local()?.getItem(SEEN));
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function useLive(): (row: ContainerRow) => Live {
   const map = useStatsMap(true);
@@ -29,42 +64,192 @@ function useLive(): (row: ContainerRow) => Live {
   };
 }
 
-function Host() {
-  const system = useSystem();
-  const rings = useVitalsRings();
-  if (!system) return waiting("Waiting for the first host sample…");
-  const { tiles, meters } = hostBody(system, { cpu: rings.cpu.v, mem: rings.mem.v, net: rings.net.v });
-  return <div className="hw-stack">
-    <StructuredWidget body={{ kind: "tiles", tiles }} />
-    {meters.length > 0 && <StructuredWidget body={{ kind: "meters", rows: meters }} />}
-  </div>;
-}
-
 function useRows() {
   const { data, error } = useContainers();
   return { groups: data?.groups ?? null, rows: data?.groups.flatMap((group) => group.containers) ?? null, error };
 }
 
+/** The overview read (alerts, attention, the last hour), from `since`. */
+function useOverview(since: number, nudge?: unknown) {
+  const boot = useBootstrap();
+  const allowed = boot?.scoped === false;
+  const admin = allowed && boot.role !== "viewer";
+  // Refreshed on alerts, every 15 s, and soon after a container changes.
+  const read = useRead<OverviewView>(allowed ? overviewPath(since, admin) : null, "alerts", 15_000, undefined, nudge);
+  return { ...read, scoped: !!boot?.scoped };
+}
+
+const TONE = { up: "ok", warn: "warn", down: "bad" } as const;
+
+/** "+3 more": the rows a tile has no room for, on the page that lists them all. */
+const More = ({ n, href }: { n: number; href: string }) => n > 0 ? <a className="hw-more" href={href}>+{n} more</a> : null;
+
+/** A number that changed fades in again (CSS; none with reduced motion). */
+const Tick = ({ value, className = "" }: { value: string; className?: string }) => <span key={value} className={`tick num ${className}`}>{value}</span>;
+
+function Host() {
+  const system = useSystem();
+  const rings = useVitalsRings();
+  if (!system) return waiting("Waiting for the first host sample…");
+  const tiles = hostTiles(system, { cpu: rings.cpu.v, mem: rings.mem.v, net: rings.net.v, swap: rings.swap.v, load: rings.load.v, temp: rings.temp.v });
+  return <dl className="hw-host" data-testid="hobnail-host">{tiles.map((tile) => {
+    const Glyph = HOST_GLYPH[tile.key] ?? ServerIcon;
+    const mark = tile.series && tile.series.length > 1 ? <Trend values={tile.series} max={tile.max} label="" color={tile.color} />
+      : tile.meter !== undefined ? <Meter value={tile.meter} max={100} label={`${tile.label} used`} /> : null;
+    return <div key={tile.key} className="hw-cell" data-key={tile.key} data-tier={tile.tier}>
+      <dt><Glyph aria-hidden="true" /><span>{tile.label}</span></dt>
+      <dd className="hw-cell-value"><Tick value={tile.value} /></dd>
+      <dd className="hw-cell-sub">{tile.sub}</dd>
+      {mark && <dd className="hw-cell-mark">{mark}</dd>}
+    </div>;
+  })}</dl>;
+}
+
 function Containers({ options }: { options: HobnailOptions }) {
   const { rows, error } = useRows();
   const live = useLive();
+  const sort = options.sort === "memory" ? "memory" : "cpu";
+  const list = rows ? topContainers(rows, live, sort, options.count ?? 6, stats.trail) : [];
+  const [box, shown] = useFit<HTMLDivElement>(list.length);
   if (!rows) return waiting(error ?? "Loading containers…");
-  const list = topContainers(rows, live, options.sort ?? "cpu", options.count ?? 6);
-  return list.length ? <StructuredWidget body={{ kind: "rows", rows: list }} /> : waiting("No container is running.");
+  if (!list.length) return waiting("No container is running.");
+  // CPU rows share one scale, so a busier line is a taller one.
+  const top = sort === "cpu" ? Math.max(1, ...list.flatMap((row) => row.trail.filter((n): n is number => n !== null))) : undefined;
+  return <div className="hw-fit fit" ref={box}>
+    <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} data-row="">
+      <span className={`dot ${TONE[row.status]}`} aria-hidden="true" />
+      <span className="hw-row-text"><a className="hw-row-link" href={row.href}>{row.title}</a><span className="hw-row-sub">{row.secondary}</span></span>
+      <Trend className="hw-row-trend" values={row.trail} max={top} label="" color={TOP_COLOR[sort]} />
+      <Tick className="hw-row-value" value={row.value ?? ""} />
+    </li>)}</ul>
+    <More n={list.length - shown} href={`/app/containers?sort=${sort === "memory" ? "mem" : "cpu"}`} />
+  </div>;
 }
 
 function Stacks() {
   const { groups, error } = useRows();
+  const list = groups ? stackRows(groups) : [];
+  const [box, shown] = useFit<HTMLDivElement>(list.length);
   if (!groups) return waiting(error ?? "Loading stacks…");
-  return <StructuredWidget body={{ kind: "rows", rows: stackRows(groups) }} />;
+  if (!list.length) return waiting("No stacks yet.");
+  return <div className="hw-fit fit" ref={box}>
+    <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} data-row="">
+      <span className={`dot ${TONE[row.status]}`} aria-hidden="true" />
+      <span className="hw-row-text"><a className="hw-row-link" href={row.href}>{row.title}</a></span>
+      <Pips className="hw-row-pips" states={row.pips} label={row.secondary ?? ""} />
+      <Tick className="hw-row-value" value={row.count} />
+    </li>)}</ul>
+    <More n={list.length - shown} href="/app/containers" />
+  </div>;
 }
 
-function Events() {
+/** The old Overview's "Last 24h": each stack's running count and strip. */
+function Strips() {
+  const { groups, error } = useRows();
+  const strips = useStrips();
+  const rows = groups && strips ? stripRows(groups, strips) : null;
+  const [box, shown] = useFit<HTMLDivElement>(rows?.length ?? 0);
+  if (!groups) return waiting(error ?? "Loading stacks…");
+  return <div className="hw-strips" data-testid="hobnail-strips">
+    <p className="hw-strips-key" aria-hidden="true"><i className="o" />running<i className="w" />restarted<i className="b" />problem<i className="f" />stopped</p>
+    {rows && strips ? <div className="hw-fit fit" ref={box}><ul className="hw-strip-list">{rows.slice(0, shown).map((row) => <li key={row.name} data-row="">
+      <a className="hw-strip-name" href={row.href}>{row.title}</a>
+      <span className="hw-strip-count num">{row.count}</span>
+      <HealthStrip codes={row.codes} step={strips.step} label={row.title} />
+    </li>)}</ul><More n={rows.length - shown} href="/app/containers" /></div>
+      : waiting(strips ? "Health strips fill in as history records (one cell per 15 minutes)." : "Loading the last 24 hours…")}
+  </div>;
+}
+
+function Memory() {
+  const { rows, error } = useRows();
+  const live = useLive();
+  if (!rows) return waiting(error ?? "Loading containers…");
+  const memory = rows.flatMap((row) => {
+    const mem = live(row).mem;
+    return row.state === "running" && mem ? [{ name: row.name, title: row.title, stack: row.stack, mem }] : [];
+  }).toSorted((a, b) => b.mem - a.mem);
+  return memory.length ? <MemoryMap rows={memory} /> : waiting("No memory samples yet.");
+}
+
+/** The old Overview's host charts: the last hour, events marked; a drag
+ * opens that window in History. Recharts loads lazily, near the viewport. */
+function Charts() {
+  const boot = useBootstrap();
+  const [since] = useState(() => Math.floor(Date.now() / 1000) - 3600);
+  const { data, error, scoped } = useOverview(since);
+  if (scoped) return waiting("Host charts are not available with board-scoped access.");
+  if (!data) return waiting(error || "Loading the last hour…");
+  if (!data.hour.length) return waiting("Host metrics are off in this Hobnail's configuration.");
+  return <div className="hw-charts" data-testid="hobnail-charts">
+    <NearCharts series={{ from: data.now - 3600, to: data.now, range: "1h", step: 0, cpu: [], mem: [], cpu_max: null, mem_max: null, markers: data.markers }}
+      metrics={data.hour} recording={boot?.features.history ?? false}
+      onZoom={(from, to) => navigate(`/app/history?from=${from}&to=${to}`)}
+      onMarker={(id, at) => navigate(`/app/history?from=${at - 1800}&to=${at + 1800}#ev-${id}`)} />
+  </div>;
+}
+
+/** The old Overview's header: who is here, when, and what changed since the
+ * last visit (the last day on a first visit). */
+function Activity({ preview }: { preview: boolean }) {
   const now = useNow();
-  const { data, error } = useRead<HistoryView>("/api/v1/history?range=24h&metric=none&events=all", undefined, HISTORY_POLL);
+  const [win] = useState(() => activityWindow(readSeen(), Math.floor(Date.now() / 1000)));
+  const { data, error, scoped } = useOverview(win.since, useContainers().data);
+  useEffect(() => {
+    if (preview) return;
+    const mark = () => {
+      try { local()?.setItem(SEEN, String(Math.floor(Date.now() / 1000))); } catch { /* storage disabled */ }
+    };
+    const hidden = () => { if (document.hidden) mark(); };
+    addEventListener("pagehide", mark);
+    document.addEventListener("visibilitychange", hidden);
+    return () => { mark(); removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", hidden); };
+  }, [preview]);
+  if (scoped) return waiting("Activity is not available with board-scoped access.");
+  const date = new Date(now * 1000);
+  const cells = data ? [
+    { n: data.starts_since, label: data.starts_since === 1 ? "start" : "starts", href: "/app/history#events", hot: false },
+    { n: data.crashes_since, label: data.crashes_since === 1 ? "crash" : "crashes", href: "/app/history#events", hot: data.crashes_since > 0 },
+    { n: data.alerts_since, label: data.alerts_since === 1 ? "alert" : "alerts", href: "/app/alerts", hot: data.alerts_since > 0 },
+  ] : [];
+  return <div className="hw-activity" data-testid="hobnail-activity">
+    <div className="hw-hello">
+      <strong className="hw-greeting">{data?.greeting ?? "Hello"}</strong>
+      <span className="hw-today num">{date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })} · {date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+    </div>
+    <p className="hw-window">{win.lastVisit ? <>Since you last looked, <RelativeTime at={win.since} /></> : "In the last 24 hours"}</p>
+    {data ? <ul className="hw-counts hw-counts-3" aria-label="Since then">{cells.map(({ n, label, href, hot }) =>
+      <li key={label}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
+        <Tick value={String(n)} /><span>{label}</span>
+      </a></li>)}
+    </ul> : waiting(error || "Counting…")}
+  </div>;
+}
+
+function Events({ options }: { options: HobnailOptions }) {
+  const now = useNow();
+  const { data: view } = useContainers();
+  // A container that starts or stops changes the list: read the events again.
+  const { data, error } = useRead<HistoryView>("/api/v1/history?range=24h&metric=none&events=all", undefined, HISTORY_POLL, undefined, view);
+  const clean = options.clean ?? true;
+  const names = new Set(view?.groups.flatMap((group) => group.containers.map((row) => row.name)));
+  const items = data ? eventItems(data.events, names, now, { count: options.count ?? 8, clean }) : [];
+  const [box, shown] = useFit<HTMLDivElement>(items.length);
+  // Events that arrive while the tile is open fade in, marked new.
+  const [first, setFirst] = useState<ReadonlySet<number> | null>(null);
+  if (data && !first) setFirst(new Set(items.map((item) => item.id)));
   if (!data) return waiting(error || "Loading events…");
-  const rows = eventRows(data.events, now);
-  return rows.length ? <StructuredWidget body={{ kind: "rows", rows }} /> : waiting("No container events in the last 24 hours.");
+  if (!items.length) return waiting(clean ? "No container events in the last 24 hours." : "No crashes, kills or health changes in the last 24 hours.");
+  return <div className="hw-fit fit" ref={box}>
+    <ul className="hw-events" data-testid="hobnail-events">{items.slice(0, shown).map((item) => <li key={item.id} data-row="" data-tone={item.tone} data-new={first && !first.has(item.id) ? "" : undefined}>
+      <span className={`dot ${item.tone === "neutral" ? "off" : item.tone}`} aria-hidden="true" />
+      {item.href ? <a className="hw-ev-name" href={item.href}>{item.name}</a> : <span className="hw-ev-name">{item.name}</span>}
+      <span className="hw-ev-what">{item.what}</span>
+      <time className="hw-ev-when num" dateTime={new Date(item.at * 1000).toISOString()} title={new Date(item.at * 1000).toLocaleString()}>{item.when}</time>
+      {item.logs ? <a className="hw-icon-link" href={item.logs} aria-label={`Logs of ${item.name} at that time`} title="Logs at that time"><ScrollTextIcon aria-hidden="true" /></a> : <span />}
+    </li>)}</ul>
+    <More n={items.length - shown} href="/app/history#events" />
+  </div>;
 }
 
 function Logs({ options }: { options: HobnailOptions }) {
@@ -91,11 +276,14 @@ function Logs({ options }: { options: HobnailOptions }) {
     const timer = window.setInterval(() => void load(), LOG_POLL);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [name, count]);
-  if (!name) return waiting(rows ? "No container is running." : "Loading containers…");
   const lines = state.name === name ? state.lines : null;
+  // A tail reads from the bottom: the newest line in view after each read.
+  const log = useRef<HTMLPreElement>(null);
+  useEffect(() => { if (log.current && lines?.length) log.current.scrollTop = log.current.scrollHeight; }, [lines]);
+  if (!name) return waiting(rows ? "No container is running." : "Loading containers…");
   return <div className="hw-logs" data-testid="hobnail-logs">
-    <p className="hw-caption">{name}{!options.container && " · busiest now"}</p>
-    {lines ? (lines.length ? <pre className="hw-log">{lines.join("\n")}</pre> : waiting("No log lines yet."))
+    <p className="hw-caption"><a href={logsHref(name)}>{name}</a>{!options.container && " · busiest now"}</p>
+    {lines ? (lines.length ? <pre className="hw-log" ref={log}>{lines.join("\n")}</pre> : waiting("No log lines yet."))
       : waiting(state.error || "Reading the log…")}
   </div>;
 }
@@ -103,79 +291,89 @@ function Logs({ options }: { options: HobnailOptions }) {
 function History({ options }: { options: HobnailOptions }) {
   const metric = options.metric ?? "cpu";
   const range = options.range ?? "6h";
+  const system = useSystem();
   const { data, error } = useRead<HistoryView>(`/api/v1/history?range=${encodeURIComponent(range)}&metric=${encodeURIComponent(metric)}`, undefined, HISTORY_POLL);
   if (!data) return waiting(error || "Loading history…");
-  const points = data.metrics[0]?.points ?? [];
-  if (!points.length) return waiting(data.recording ? "No samples in this range yet." : "History recording is off.");
-  const values = thin(points);
-  const peak = Math.max(...points.map(([, v]) => v));
-  const label = `${METRIC_LABEL[metric] ?? metric}, last ${range}`;
+  // The read every minute, then the live sample as "now" between reads.
+  const frame = historyFrame(withLive(data.metrics[0]?.points ?? [], metric, system), metric);
+  if (!frame) return waiting(data.recording ? "No samples in this range yet." : "History recording is off.");
+  const label = `${METRIC_LABEL[metric] ?? metric}, ${range}`;
   return <div className="hw-history" data-testid="hobnail-history">
     <div className="hw-history-head">
-      <span className="hw-caption">{label}</span>
-      <strong>{metricValue(metric, points.at(-1)?.[1])}</strong>
-      <span className="hw-caption">peak {metricValue(metric, peak)}</span>
+      <strong><Tick value={frame.last} /></strong><span className="hw-caption">now</span>
+      <span className="hw-history-peak">peak <b className="num">{frame.peak.value}</b> at {axisTime(frame.peak.at, range)}</span>
     </div>
-    <Sparkline className="hw-chart" values={values} max={percentMetric(metric) ? 100 : undefined} label={label} color={`--ch-${CHART_COLOR[metric] ?? "cpu"}`} />
+    <div className="hw-plot">
+      <span className="hw-axis-y" aria-hidden="true"><span>{frame.top}</span><span>0</span></span>
+      <div className="hw-plot-area">
+        <Trend className="hw-chart" values={frame.values} max={frame.max} label={label} color={`--ch-${CHART_COLOR[metric] ?? "cpu"}`} />
+        <span className="hw-peak" style={{ left: `${frame.peak.x}%`, top: `${frame.peak.y}%` }} title={`Peak ${frame.peak.value}`} aria-hidden="true" />
+      </div>
+      <span className="hw-axis-x" aria-hidden="true"><span>{axisTime(frame.start, range)}</span><span>{axisTime(frame.end, range)}</span></span>
+    </div>
   </div>;
 }
 
-const DAY = 86_400;
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** Container counts, what needs you now, and the alerts of the last day. */
 function Attention() {
-  const boot = useBootstrap();
-  const allowed = boot?.scoped === false;
-  const admin = allowed && boot.role !== "viewer";
-  // Fixed at mount: the read refreshes on alerts and every 15 s anyway.
+  // Fixed at mount: the read refreshes on alerts, every 15 s and when a container changes.
   const [since] = useState(() => Math.floor(Date.now() / 1000) - DAY);
-  const { data, error } = useRead<OverviewView>(allowed ? `/api/v1/overview?since=${since}${admin ? "&probes=1" : ""}` : null, "alerts", 15_000);
-  const { groups } = useRows();
-  if (boot?.scoped) return waiting("Needs attention is not available with board-scoped access.");
+  const { data: view } = useContainers();
+  const { data, error, scoped } = useOverview(since, view);
+  const groups = view?.groups ?? null;
+  const [box, shown] = useFit<HTMLDivElement>(data?.attention.length ?? 0, 0);
+  if (scoped) return waiting("Needs attention is not available with board-scoped access.");
   if (!data) return waiting(error || "Checking containers and alerts…");
   const counts = attentionCounts(groups, data);
   const total = counts.running + counts.stopped;
   const cells = [
     { n: counts.running, label: "running", href: "/app/containers?state=running", hot: false },
     { n: counts.stopped, label: "stopped", href: "/app/containers?state=stopped", hot: false },
-    { n: counts.problems, label: "problems", href: "/app/containers?state=problem", hot: counts.problems > 0 },
-    { n: counts.firing, label: "alerts", href: "/app/alerts", hot: counts.firing > 0 },
+    { n: counts.problems, label: counts.problems === 1 ? "problem" : "problems", href: "/app/containers?state=problem", hot: counts.problems > 0 },
+    { n: counts.firing, label: counts.firing === 1 ? "alert" : "alerts", href: "/app/alerts", hot: counts.firing > 0 },
   ];
-  const extra = Math.max(0, counts.problems - data.attention.filter((item) => item.container).length);
+  // Problems the list leaves out: those it has no row for, and rows with no room.
+  const extra = Math.max(0, counts.problems - data.attention.filter((item) => item.container).length) + data.attention.length - shown;
   return <div className="hw-attn" data-testid="hobnail-attention">
     <ul className="hw-counts" aria-label="Containers and alerts">{cells.map(({ n, label, href, hot }) =>
-      <li key={label}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
-        <strong className="num">{n}</strong><span>{label}</span>
+      <li key={href}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
+        <Tick value={String(n)} /><span>{label}</span>
       </a></li>)}
     </ul>
-    {data.attention.length ? <ul className="hw-attn-list">{data.attention.map((item) =>
-      <li key={[item.name, item.reason, item.detail].join(":")}>
+    {data.attention.length ? <div className="hw-fit fit" ref={box}><ul className="hw-attn-list">{data.attention.slice(0, shown).map((item) =>
+      <li key={[item.name, item.reason, item.detail].join(":")} data-row="">
         <span className={`dot ${item.severity}`} aria-hidden="true" />
-        <a className="hw-attn-name" href={item.href}>{item.title}</a>
-        <span className="hw-attn-why">{item.detail}{item.probe && ` · ${item.probe}`}</span>
-        <span className="hw-attn-when">{item.since !== null && <RelativeTime at={item.since} />}</span>
-        {item.container ? <a className="hw-attn-logs" href={logsHref(item.name, item.since)} aria-label={`Logs of ${item.title}`} title="Logs"><ScrollTextIcon aria-hidden="true" /></a> : <span />}
+        <a className="hw-attn-name" href={item.href} title={item.title}>{item.title}</a>
+        <span className="hw-attn-why" title={item.probe ? `${item.detail} · ${item.probe}` : item.detail}>{item.detail}{item.probe && ` · ${item.probe}`}</span>
+        <span className="hw-attn-when num">{item.since !== null && <RelativeTime at={item.since} />}</span>
+        {item.container ? <a className="hw-icon-link" href={logsHref(item.name, item.since)} aria-label={`Logs of ${item.title}`} title="Logs"><ScrollTextIcon aria-hidden="true" /></a> : <span />}
       </li>)}
-    </ul> : !data.known ? waiting("Container state unknown: Docker cannot be read right now.")
-      : <p className="hw-ok"><CheckIcon aria-hidden="true" />{total ? <>All clear <span>· {plural(total, "container", "containers")}, nothing needs you</span></> : "No containers yet"}</p>}
+    </ul></div> : !data.known ? waiting("Container state unknown: Docker cannot be read right now.")
+      : <p className="hw-ok"><CheckIcon aria-hidden="true" />{total ? <>All clear <span>· {plural(total, "container")}, nothing needs you</span></> : "No containers yet"}</p>}
     <p className="hw-attn-foot">
-      {extra > 0 && <a href="/app/containers?state=problem">{plural(extra, "more problem", "more problems")}</a>}
-      {counts.cleanStops > 0 && <a href="/app/containers?state=stopped">{plural(counts.cleanStops, "stopped cleanly", "stopped cleanly")}</a>}
-      <a href="/app/alerts">{data.alerts_since ? plural(data.alerts_since, "alert", "alerts") + " in 24 h" : "No alerts in 24 h"}</a>
+      {extra > 0 && <a href="/app/containers?state=problem">{plural(extra, "more problem")}</a>}
+      {counts.cleanStops > 0 && <a href="/app/containers?state=stopped">{counts.cleanStops} stopped cleanly</a>}
+      <a href="/app/alerts">{data.alerts_since ? `${plural(data.alerts_since, "alert")} in 24 h` : "No alerts in 24 h"}</a>
     </p>
   </div>;
 }
 
-export function HobnailWidget({ view, options }: { view: string; options: HobnailOptions }) {
-  return <div className="widget-content hobnail-widget" data-view={view}>{
-    view === "attention" ? <Attention />
-      : view === "host" ? <Host />
-      : view === "containers" ? <Containers options={options} />
-        : view === "stacks" ? <Stacks />
-          : view === "events" ? <Events />
-            : view === "logs" ? <Logs options={options} />
-              : view === "history" ? <History options={options} />
-                : waiting("This Hobnail widget needs a newer page. Reload to update.")
-  }</div>;
+/** `preview`: drawn in the picker's gallery (inert); nothing is remembered. */
+export function HobnailWidget({ view, options, preview = false }: { view: string; options: HobnailOptions; preview?: boolean }) {
+  let body: ReactNode;
+  switch (view) {
+    case "activity": body = <Activity preview={preview} />; break;
+    case "attention": body = <Attention />; break;
+    case "host": body = <Host />; break;
+    case "strips": body = <Strips />; break;
+    case "memory": body = <Memory />; break;
+    case "charts": body = <Charts />; break;
+    case "containers": body = <Containers options={options} />; break;
+    case "stacks": body = <Stacks />; break;
+    case "events": body = <Events options={options} />; break;
+    case "logs": body = <Logs options={options} />; break;
+    case "history": body = <History options={options} />; break;
+    default: body = waiting("This Hobnail widget needs a newer page. Reload to update.");
+  }
+  return <div className="widget-content hobnail-widget" data-view={view}>{body}</div>;
 }

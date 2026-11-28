@@ -47,12 +47,16 @@ fn validate(options: &Values) -> Result<(), &'static str> {
     blocks(options).map(|_| ())
 }
 
-fn fetch<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
-    Box::pin(async move {
-        Ok(StructuredBody::RichText {
-            blocks: blocks(options).map_err(|_| Class::Protocol)?,
-        })
+/// A note is parsed from its options alone, so boards show it at once.
+pub(super) fn body(options: &Values) -> Option<StructuredBody> {
+    Some(StructuredBody::RichText {
+        blocks: blocks(options).ok()?,
     })
+}
+
+fn fetch<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    let body = body(options).ok_or(Class::Protocol);
+    Box::pin(async move { Ok(body?) })
 }
 
 fn blocks(options: &Values) -> Result<Vec<RichBlock>, &'static str> {

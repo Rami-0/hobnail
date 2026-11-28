@@ -23,6 +23,7 @@ pub mod containers;
 mod dashboard_settings;
 mod detect;
 pub mod error;
+pub(crate) mod feed_media;
 mod history;
 mod history_window;
 pub mod home;
@@ -65,16 +66,26 @@ pub(crate) async fn route(
             detect::route(state, &req, &principal.expect("provider gate").account)
                 .unwrap_or_else(ApiError::response)
         }
-        Handler::ProviderTest | Handler::ProviderInstall | Handler::ProviderWidgetOptions => {
-            provider_widgets::route(
+        Handler::FeedMedia => {
+            feed_media::get(
                 state,
-                req,
-                m.route.handler,
-                &principal.expect("provider gate").account,
+                &principal.expect("viewer gate").account,
+                m.param("id").unwrap_or_default(),
             )
             .await
-            .unwrap_or_else(ApiError::response)
         }
+        Handler::ProviderTest
+        | Handler::ProviderInstall
+        | Handler::ProviderPlacement
+        | Handler::ProviderRefresh
+        | Handler::ProviderWidgetOptions => provider_widgets::route(
+            state,
+            req,
+            m.route.handler,
+            &principal.expect("provider gate").account,
+        )
+        .await
+        .unwrap_or_else(ApiError::response),
         Handler::Integrations
         | Handler::IntegrationCreate
         | Handler::Integration

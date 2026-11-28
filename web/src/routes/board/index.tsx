@@ -75,7 +75,7 @@ export default function BoardPage() {
   const [tourClosed, setTourClosed] = useState(false);
   const tourReplay = search.get("tour") === "1";
   const [editing, setEditing] = useState<BoardDocument | null>(null);
-  const [picker, setPicker] = useState<"add" | "discover">();
+  const [picker, setPicker] = useState<"add" | "discover" | "widgets">();
   const [draft, setDraft] = useState<BoardDraft | null>(null);
   const [changed, setChanged] = useState(false);
   const [view, setView] = useState<BoardView | null>(null);
@@ -118,26 +118,31 @@ export default function BoardPage() {
     });
     return () => controller.abort();
   }, [admin, id]);
-  async function openEditor(mode?: "add" | "discover") {
+  /** Open the editor, with the picker on `mode`'s tab. A board without
+   * sections gets one to add into; otherwise tiles go to the first. */
+  async function openEditor(mode?: "add" | "discover" | "widgets") {
     if (!view) return;
     const result = await api.get<BoardDraft | null>(`/api/v1/boards/${id}/draft`);
     if (result.kind !== "ok") { setError(result.message); return; }
     if (result.data) setDraft(result.data);
     else {
       setPicker(mode);
-      setEditing(mode ? reduceDocument(view.document, { type: "section", title: "Services" }) : view.document);
+      setEditing(mode && view.document.sections.length === 0 ? reduceDocument(view.document, { type: "section", title: mode === "widgets" ? "Widgets" : "Services" }) : view.document);
       setChanged(false);
     }
   }
   const itemCount = view ? countItems(view.document) : 0;
+  // The read page leaves out sections with nothing in them; the editor keeps them.
+  const shown = view?.document.sections.filter((section) => section.items.length > 0) ?? [];
   if (missing) return <NotFound path={`/app/boards/${id}`} />;
   if (!view) return <div className="page">{error || "Loading board…"}</div>;
-  if (editing) return <div className="page board-page board-editing" {...boardLook(editing.appearance)}><Suspense fallback={<p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); }} /></Suspense></div>;
+  if (editing) return <div className="page board-page board-editing" {...boardLook(editing.appearance)}><Suspense fallback={<p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} onView={setView} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); }} /></Suspense></div>;
   return <div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
     <PageHeader title={view.board.name} icon={<ServiceIcon tint name={view.board.icon} title={view.board.name} enabled={b?.remote_icons ?? false} />}
-      description={itemCount > 0 && <p className="muted">{itemCount} {itemCount === 1 ? "tile" : "tiles"} in {view.document.sections.length} {view.document.sections.length === 1 ? "section" : "sections"}</p>}
+      description={itemCount > 0 && <p className="muted">{itemCount} {itemCount === 1 ? "tile" : "tiles"} in {shown.length} {shown.length === 1 ? "section" : "sections"}</p>}
       actions={admin && <div className="page-actions board-actions">
         {!b?.scoped && <Button data-testid="board-add-integration" icon={<PlugIcon aria-hidden="true" />} onClick={() => void openCatalog()}>Add integration</Button>}
+        <Button data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} onClick={() => void openEditor("widgets")}>Add widget</Button>
         <Button variant="default" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} onClick={() => void openEditor()}>Edit board</Button>
       </div>} />
     {catalog && <Suspense fallback={null}><ProviderDialog providers={catalog.providers} item={null} preferredBoard={id} icons={!!b?.remote_icons} internet={catalog.internet}
@@ -150,13 +155,13 @@ export default function BoardPage() {
         if (tourReplay) setSearch({ tour: null }, { replace: true });
       }} /></LoadBoundary>}
     {error && <Note kind="bad">{error}</Note>}
-    {view.document.sections.length === 0 ? <div className="board-empty-card"><EmptyState icon={<LayoutGridIcon aria-hidden="true" />} title={admin ? "Add your first service" : "This board is empty"} testId="board-empty"
+    {shown.length === 0 ? <div className="board-empty-card"><EmptyState icon={<LayoutGridIcon aria-hidden="true" />} title={admin ? "Add your first service" : "This board is empty"} testId="board-empty"
       actions={admin && <>
         <Button variant="default" data-testid="board-empty-add" icon={<PlusIcon aria-hidden="true" />} onClick={() => void openEditor("add")}>Add a service</Button>
         <Button data-testid="board-empty-discover" onClick={() => void openEditor("discover")}>Browse containers</Button>
         {!b?.scoped && <Button variant="ghost" icon={<PlugIcon aria-hidden="true" />} onClick={() => void openCatalog()}>Connect an integration</Button>}
       </>}>
       {admin ? "Pin containers, links and live widgets here. Pick from what Hobnail already found, or connect a service like Pi-hole." : "No sections or items have been added to this board yet."}
-    </EmptyState></div> : view.document.sections.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} />)}
+    </EmptyState></div> : shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} />)}
   </div>;
 }

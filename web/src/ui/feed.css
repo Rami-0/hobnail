@@ -1,0 +1,98 @@
+/* The feed tile (ui/FeedWidget.tsx). The tier (data-tier) is the body's
+   own size; container queries on the body (wbody) tune the details. The
+   accent (--fa, from the feed's icon) marks only the unread dot, focus,
+   hover underline and the category chip: never a fill. */
+.feed{--fa:var(--feed-accent,var(--tile-accent,var(--ring)));position:relative;height:100%;min-height:0;display:flex;flex-direction:column;gap:var(--s-2)}
+.feed a{color:inherit;text-decoration:none!important}
+.feed-list{list-style:none;margin:0;padding:0;flex:1 1 0;min-height:0;overflow:hidden;display:grid;align-content:start}
+.feed-row{position:relative;display:flex;align-items:flex-start;min-width:0;border-top:1px solid var(--border)}
+.feed-row:first-child{border-top:0}
+.feed-row[data-cut]{visibility:hidden}
+.feed-link,.feed-lead,.feed-hero{outline:none;border-radius:var(--r-sm)}
+.feed-link{flex:1;min-width:0;display:flex;align-items:flex-start;gap:var(--s-3);padding:7px 6px;margin:0 -6px;transition:background-color var(--dur-1,.12s) var(--ease,ease)}
+.feed-link:hover{background:color-mix(in srgb,var(--foreground) 5%,transparent)}
+:is(.feed-link,.feed-lead,.feed-hero):focus-visible{outline:2px solid var(--fa);outline-offset:-2px}
+.feed-text{flex:1;min-width:0;display:grid;gap:2px;align-content:start}
+.feed-title{font:500 var(--fs-sm)/1.38 var(--font);color:var(--foreground);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.feed-dot{display:inline-block;width:6px;height:6px;margin:0 6px 2px 0;border-radius:50%;background:var(--fa);vertical-align:middle}
+.feed-row[data-read] .feed-title{color:var(--muted-foreground)}
+.feed-sum{font-size:var(--fs-xs);line-height:1.45;color:var(--muted-foreground);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.feed-meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--fs-xs);line-height:18px;color:var(--muted-foreground);white-space:nowrap}
+.feed-meta time{flex:none}
+.feed-by{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.feed-by+time::before{content:"·";margin-inline-end:6px}
+.feed-chip{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;padding:0 7px;border-radius:var(--r-pill);border:1px solid color-mix(in srgb,var(--fa) 38%,transparent);color:var(--fa);font-size:var(--fs-micro);line-height:16px}
+.feed-go{flex:none;width:12px;height:12px;margin-inline-start:auto;opacity:0;transition:opacity .15s,translate .15s}
+.feed-link:hover .feed-go,.feed-link:focus-visible .feed-go{opacity:.75;translate:2px -2px}
+.feed:not([data-tier="s"]) .feed-link:hover .feed-title{text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--fa) 70%,transparent);text-underline-offset:2px}
+
+/* images: space reserved, a shimmer while loading, the feed's letter on error */
+.feed-img{flex:none;position:relative;overflow:hidden;border-radius:var(--r-sm);background:var(--muted)}
+.feed-img[data-state="load"]{background:linear-gradient(90deg,var(--muted) 30%,color-mix(in srgb,var(--muted) 70%,var(--foreground) 9%) 50%,var(--muted) 70%) 0 0/300% 100%;animation:sk 1.6s linear infinite}
+.feed-img img{display:block;width:100%;height:100%;object-fit:cover}
+.feed-img b{display:grid;place-items:center;width:100%;height:100%;font:650 var(--fs-title) var(--font);color:var(--fa);background:color-mix(in srgb,var(--fa) 12%,var(--muted))}
+.feed-thumb{width:56px;height:56px;order:2}
+.feed-thumb-wide{width:96px;height:64px}
+.feed-row:has(.feed-thumb) .feed-link,.feed-row:has(.feed-thumb-wide) .feed-link{align-items:center}
+
+/* the summary chevron (small and medium rows) */
+.feed-more{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:24px;margin-inline-start:2px;padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);cursor:pointer}
+.feed-more:hover{background:var(--muted);color:var(--foreground)}
+@media (hover:hover){.feed-more{opacity:0;transition:opacity .15s}.feed-row:hover .feed-more,.feed-row:focus-within .feed-more,.feed-more[aria-expanded="true"]{opacity:1}}
+.feed-more svg{width:14px;height:14px;transition:rotate .15s}
+.feed-more[aria-expanded="true"] svg{rotate:180deg}
+.feed-row:has(.feed-thumb) .feed-more{order:3}
+
+/* xs: the latest headline */
+.feed-lead{display:grid;align-content:start;gap:var(--s-1);min-height:0;padding:2px}
+.feed-lead .feed-title{font:600 var(--fs-body)/1.35 var(--font);-webkit-line-clamp:3}
+.feed-lead time{font-size:var(--fs-xs);color:var(--muted-foreground)}
+
+/* s: compact rows, the time at the end of the headline's line */
+.feed[data-tier="s"] .feed-link{gap:var(--s-2);padding-block:6px}
+.feed[data-tier="s"] .feed-text{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s-2)}
+.feed[data-tier="s"] .feed-meta{grid-column:2;grid-row:1;align-self:start}
+.feed[data-tier="s"] .feed-sum{grid-column:1/-1}
+
+/* l and wide: larger headline, summary open */
+.feed:is([data-tier="l"],[data-tier="wide"]) .feed-title{font-size:var(--fs-body);line-height:1.35}
+.feed:is([data-tier="l"],[data-tier="wide"]) .feed-link{padding-block:9px}
+.feed[data-tier="wide"]:not([data-cards]) .feed-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s-6)}
+.feed[data-tier="wide"]:not([data-cards]) .feed-row:nth-child(2){border-top:0}
+
+/* wide with images: cards */
+.feed[data-cards] .feed-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:var(--s-3) var(--s-4)}
+.feed[data-cards] :is(.feed-sum,.feed-by){display:none}
+.feed[data-cards] .feed-chip{max-width:70%}
+.feed[data-cards] .feed-row{border-top:0;align-items:stretch}
+.feed[data-cards] .feed-link{flex-direction:column;gap:var(--s-2);margin:0;padding:0 0 6px}
+.feed[data-cards] .feed-link:hover{background:none}
+.feed[data-cards] .feed-link:hover .feed-card-img,.feed-hero:hover{filter:brightness(1.06)}
+.feed-card-img{width:100%;height:auto;aspect-ratio:16/9;border-radius:var(--r)}
+.feed[data-cards] .feed-text{padding-inline:2px}
+
+/* tall: the lead story over its image, then medium rows */
+.feed-hero{position:relative;display:block;flex:none;aspect-ratio:16/9;max-height:55%;overflow:hidden;border-radius:var(--r);background:var(--muted)}
+.feed-hero-img{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.feed-hero-text{position:absolute;inset:auto 0 0;display:grid;gap:2px;padding:36px 12px 10px;background:linear-gradient(transparent,rgb(0 0 0/.55) 35%,rgb(0 0 0/.82))}
+.feed-hero .feed-title{font:600 var(--fs-title)/1.3 var(--font);color:#fff;text-shadow:0 1px 2px rgb(0 0 0/.4);-webkit-line-clamp:3}
+.feed-hero .feed-meta{color:rgb(255 255 255/.82)}
+.feed-hero .feed-dot{background:#fff}
+
+.feed-foot{position:absolute;inset:auto auto 0 0}
+.feed-stale{margin:0;flex:none;font-size:var(--fs-xs);color:var(--warn-fg,var(--muted-foreground));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed-stale::before{content:"";display:inline-block;width:6px;height:6px;margin:0 6px 1px 0;border-radius:50%;background:var(--warn)}
+
+/* states */
+.feed-state{flex:1;display:grid;place-content:center;justify-items:center;gap:var(--s-2);text-align:center;font-size:var(--fs-sm);color:var(--muted-foreground)}
+.feed-state p{margin:0;max-width:34ch}
+.feed-state strong{color:var(--foreground);font-weight:550}
+.feed-state>svg{width:20px;height:20px}
+.feed-loading{display:grid;gap:14px;padding-top:4px}
+.feed-sk{display:grid;gap:6px}
+.feed-sk i{display:block;height:10px;border-radius:var(--r-xs);background:linear-gradient(90deg,var(--muted) 30%,color-mix(in srgb,var(--muted) 70%,var(--foreground) 9%) 50%,var(--muted) 70%) 0 0/300% 100%;animation:sk 1.6s linear infinite}
+.feed-sk i+i{width:38%;height:8px}
+@container wbody (max-height:150px){.feed-loading .feed-sk:nth-child(n+3){display:none}}
+
+@container wbody (max-width:259px){.feed-chip{display:none}}
+@media (prefers-reduced-motion:reduce){.feed *{transition:none!important;animation:none!important}}

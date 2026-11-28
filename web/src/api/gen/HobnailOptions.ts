@@ -23,4 +23,8 @@ metric?: string,
 /**
  * `1h`, `6h` or `24h`.
  */
-range?: string, };
+range?: string,
+/**
+ * Recent events: also list clean starts, stops and exits with code 0.
+ */
+clean?: boolean, };

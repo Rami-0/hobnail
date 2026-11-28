@@ -44,6 +44,21 @@ const RANGE: Field = Field {
     choices: &["1h", "6h", "24h"],
     ..Field::new("range", "Range", Kind::Select, "")
 };
+const EVENTS: Field = Field {
+    default: Some("8"),
+    min: Some(5),
+    max: Some(20),
+    ..Field::new("count", "Events", Kind::Number, "How many to list.")
+};
+const CLEAN: Field = Field {
+    default: Some("true"),
+    ..Field::new(
+        "clean",
+        "Include clean starts and stops",
+        Kind::Bool,
+        "Off: only crashes, kills, out-of-memory and health changes.",
+    )
+};
 
 pub(super) const HOBNAIL: Provider = Provider {
     id: "hobnail",
@@ -60,12 +75,24 @@ pub(super) const HOBNAIL: Provider = Provider {
     test: super::local_test,
     widgets: &[
         Widget {
+            id: "activity",
+            name: "Since you last looked",
+            description: "The greeting, today's date and time, and the starts, crashes and alerts since your last visit (the last 24 hours on a first visit).",
+            recommended: false,
+            default_size: size(4, 3),
+            min_size: size(3, 2),
+            sample: r#"{"kind":"stat_grid","rows":[["Starts","4"],["Crashes","1"],["Alerts","0"]]}"#,
+            fields: &[],
+            fetch: activity,
+            validate: no_widget_options,
+        },
+        Widget {
             id: "attention",
             name: "Needs attention",
             description: "Running, stopped and problem counts, the containers that need you (unhealthy, restarting, exited) and the alerts firing now.",
             recommended: false,
-            default_size: size(4, 4),
-            min_size: size(3, 3),
+            default_size: size(8, 4),
+            min_size: size(4, 2),
             sample: r#"{"kind":"rows","rows":[{"title":"database","secondary":"Unhealthy · health check failed","status":"down"},{"title":"worker","secondary":"Restarting · exited with code 1","status":"warn"},{"title":"Disk /srv","secondary":"Alert firing · disk above 90%","status":"down"}]}"#,
             fields: &[],
             fetch: attention,
@@ -74,13 +101,49 @@ pub(super) const HOBNAIL: Provider = Provider {
         Widget {
             id: "host",
             name: "Host overview",
-            description: "CPU, memory and network with live trends, load and uptime, and the fullest disks as meters.",
+            description: "CPU, memory, swap, network, load, uptime, temperature and the fullest disk, with live trends.",
             recommended: true,
-            default_size: size(4, 4),
-            min_size: size(3, 3),
+            default_size: size(6, 3),
+            min_size: size(3, 2),
             sample: r#"{"kind":"meters","rows":[{"label":"CPU","percent":18,"detail":"4 cores · load 0.84"},{"label":"Memory","percent":42,"detail":"6.7 of 16 GiB"},{"label":"/","percent":54,"detail":"507 of 935 GiB"},{"label":"/srv","percent":81,"detail":"3.2 of 4 TiB"}]}"#,
             fields: &[],
             fetch: host,
+            validate: no_widget_options,
+        },
+        Widget {
+            id: "strips",
+            name: "Stack health, last 24 h",
+            description: "One row per stack: how many of its containers run, and a strip of the last 24 hours in 15-minute cells (running, restarted, problem, stopped).",
+            recommended: false,
+            default_size: size(12, 4),
+            min_size: size(4, 2),
+            sample: r#"{"kind":"rows","rows":[{"title":"media","value":"4/4","bars":["up","up","up","warn","up","up"]},{"title":"apps","value":"2/3","bars":["up","up","down","down","up","up"]}]}"#,
+            fields: &[],
+            fetch: strips,
+            validate: no_widget_options,
+        },
+        Widget {
+            id: "memory",
+            name: "Memory by container",
+            description: "A treemap of the memory every running container uses now, coloured by stack; small ones fold into \"others\".",
+            recommended: false,
+            default_size: size(6, 4),
+            min_size: size(3, 2),
+            sample: r#"{"kind":"meters","rows":[{"label":"media-server","percent":46,"detail":"1.2 GiB"},{"label":"database","percent":24,"detail":"640 MiB"},{"label":"proxy","percent":2,"detail":"48 MiB"}]}"#,
+            fields: &[],
+            fetch: memory,
+            validate: no_widget_options,
+        },
+        Widget {
+            id: "charts",
+            name: "Host charts, last hour",
+            description: "CPU, memory and network over the last hour with container events marked; drag across a chart to open that window in History.",
+            recommended: false,
+            default_size: size(12, 4),
+            min_size: size(6, 3),
+            sample: r#"{"kind":"tiles","tiles":[{"label":"CPU, last hour","value":"18%","glyph":"cpu","series":[12,15,22,18,31,24,19,64,21,18,16,20,22,19]},{"label":"Memory, last hour","value":"6.7 GiB","glyph":"memory","series":[40,41,41,42,42,43,42,42,44,43,42,42,42,42]}]}"#,
+            fields: &[],
+            fetch: charts,
             validate: no_widget_options,
         },
         Widget {
@@ -89,7 +152,7 @@ pub(super) const HOBNAIL: Provider = Provider {
             description: "The busiest running containers by CPU or memory, with their status.",
             recommended: false,
             default_size: size(4, 4),
-            min_size: size(3, 3),
+            min_size: size(3, 2),
             sample: r#"{"kind":"rows","rows":[{"title":"media-server","secondary":"media · 1.2 GiB","value":"23%","status":"up","progress":23},{"title":"database","secondary":"apps · 640 MiB","value":"9%","status":"up","progress":9},{"title":"proxy","secondary":"edge · 48 MiB","value":"2%","status":"up","progress":2}]}"#,
             fields: &[SORT, COUNT],
             fetch: containers,
@@ -97,10 +160,10 @@ pub(super) const HOBNAIL: Provider = Provider {
         },
         Widget {
             id: "stacks",
-            name: "Stack health",
+            name: "Stacks",
             description: "Each compose stack with how many of its containers run.",
             recommended: false,
-            default_size: size(4, 3),
+            default_size: size(4, 4),
             min_size: size(3, 2),
             sample: r#"{"kind":"rows","rows":[{"title":"media","secondary":"4 of 4 running","status":"up","progress":100},{"title":"apps","secondary":"2 of 3 running","status":"warn","progress":66},{"title":"backup","secondary":"0 of 1 running","status":"down","progress":0}]}"#,
             fields: &[],
@@ -110,12 +173,12 @@ pub(super) const HOBNAIL: Provider = Provider {
         Widget {
             id: "events",
             name: "Recent events",
-            description: "Container starts, stops, crashes and health changes of the last 24 hours, newest first.",
+            description: "What happened to your containers in the last 24 hours, newest first: started, exited with its code, stopped, health changes and out of memory.",
             recommended: false,
-            default_size: size(4, 3),
+            default_size: size(4, 4),
             min_size: size(3, 2),
-            sample: r#"{"kind":"rows","rows":[{"title":"database","secondary":"Restarted","value":"5 min ago","status":"warn"},{"title":"worker","secondary":"Exited with code 1","value":"1 h ago","status":"down"},{"title":"proxy","secondary":"Started","value":"3 h ago","status":"up"}]}"#,
-            fields: &[],
+            sample: r#"{"kind":"rows","rows":[{"title":"worker","secondary":"exited (code 1)","value":"5 min ago","status":"down"},{"title":"database","secondary":"health: unhealthy","value":"1 h ago","status":"warn"},{"title":"proxy","secondary":"started","value":"3 h ago"}]}"#,
+            fields: &[EVENTS, CLEAN],
             fetch: events,
             validate: no_widget_options,
         },
@@ -125,7 +188,7 @@ pub(super) const HOBNAIL: Provider = Provider {
             description: "The latest lines of one container's log, refreshed every 20 seconds.",
             recommended: false,
             default_size: size(6, 4),
-            min_size: size(4, 3),
+            min_size: size(3, 2),
             sample: r#"{"kind":"rich_text","blocks":[{"kind":"code","text":"12:04:01 GET /api/health 200 3ms\n12:04:09 GET /api/items 200 18ms\n12:04:15 worker: job 4411 done"}]}"#,
             fields: &[CONTAINER, LINES],
             fetch: logs,
@@ -134,10 +197,10 @@ pub(super) const HOBNAIL: Provider = Provider {
         Widget {
             id: "history",
             name: "History chart",
-            description: "One host metric over the last hour, 6 or 24 hours, from Hobnail's history.",
+            description: "One host metric over the last hour, 6 or 24 hours, from Hobnail's history, with its peak marked.",
             recommended: false,
             default_size: size(6, 3),
-            min_size: size(4, 2),
+            min_size: size(3, 2),
             sample: r#"{"kind":"tiles","tiles":[{"label":"CPU, last 6 h","value":"18%","glyph":"cpu","delta":"peak 64%","series":[12,15,22,18,31,24,19,64,21,18,16,20,22,19]}]}"#,
             fields: &[METRIC, RANGE],
             fetch: history,
@@ -169,58 +232,85 @@ fn number(options: &Values, field: &Field) -> Option<u8> {
         })
 }
 
-fn view(view: &str, options: HobnailOptions) -> Job<'static, StructuredBody> {
-    let view = view.to_owned();
-    Box::pin(async move { Ok(StructuredBody::Hobnail { view, options }) })
+fn flag(options: &Values, field: &Field) -> Option<bool> {
+    options
+        .get(field.id)
+        .and_then(Value::as_bool)
+        .or_else(|| field.default.and_then(|d| d.parse().ok()))
 }
 
-fn attention<'a>(_: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
-    view("attention", HobnailOptions::default())
-}
-
-fn host<'a>(_: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
-    view("host", HobnailOptions::default())
-}
-
-fn containers<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
-    view(
-        "containers",
-        HobnailOptions {
+/// The body a Hobnail widget draws from: its view and validated options.
+/// Nothing is fetched, so boards show it at once.
+pub(super) fn body(widget: &str, options: &Values) -> Option<StructuredBody> {
+    let options = match widget {
+        "activity" | "attention" | "host" | "strips" | "memory" | "charts" | "stacks" => {
+            HobnailOptions::default()
+        }
+        "containers" => HobnailOptions {
             sort: text(options, &SORT),
             count: number(options, &COUNT),
             ..Default::default()
         },
-    )
-}
-
-fn stacks<'a>(_: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
-    view("stacks", HobnailOptions::default())
-}
-
-fn events<'a>(_: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
-    view("events", HobnailOptions::default())
-}
-
-fn logs<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
-    view(
-        "logs",
-        HobnailOptions {
+        "events" => HobnailOptions {
+            count: number(options, &EVENTS),
+            clean: flag(options, &CLEAN),
+            ..Default::default()
+        },
+        "logs" => HobnailOptions {
             container: text(options, &CONTAINER),
             count: number(options, &LINES),
             ..Default::default()
         },
-    )
-}
-
-fn history<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
-    view(
-        "history",
-        HobnailOptions {
+        "history" => HobnailOptions {
             metric: text(options, &METRIC),
             range: text(options, &RANGE),
             ..Default::default()
         },
-    )
+        _ => return None,
+    };
+    Some(StructuredBody::Hobnail {
+        view: widget.to_owned(),
+        options,
+    })
+}
+
+fn job<'a>(widget: &'static str, options: &Values) -> Job<'a, StructuredBody> {
+    let body = body(widget, options).ok_or(Class::Protocol);
+    Box::pin(async move { Ok(body?) })
+}
+
+fn activity<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("activity", options)
+}
+fn attention<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("attention", options)
+}
+fn host<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("host", options)
+}
+fn strips<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("strips", options)
+}
+fn memory<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("memory", options)
+}
+fn charts<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("charts", options)
+}
+fn containers<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("containers", options)
+}
+fn stacks<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("stacks", options)
+}
+fn events<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("events", options)
+}
+fn logs<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("logs", options)
+}
+fn history<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("history", options)
 }
 
 #[cfg(test)]
@@ -259,6 +349,20 @@ mod tests {
                     get("history", json!({})).await,
                     json!({"kind":"hobnail","view":"history","options":{"metric":"cpu","range":"6h"}})
                 );
+                assert_eq!(
+                    get("events", json!({"count":40,"clean":false})).await,
+                    json!({"kind":"hobnail","view":"events","options":{"count":20,"clean":false}})
+                );
+                assert_eq!(
+                    get("events", json!({})).await,
+                    json!({"kind":"hobnail","view":"events","options":{"count":8,"clean":true}})
+                );
+                for view in ["activity", "strips", "memory", "charts"] {
+                    assert_eq!(
+                        get(view, json!({})).await,
+                        json!({"kind":"hobnail","view":view,"options":{}})
+                    );
+                }
             },
         )
         .await;

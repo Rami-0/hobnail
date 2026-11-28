@@ -13,6 +13,12 @@ test("sparkline: zero based, 1 px padding", () => {
   assert.equal(sparkPaths([0, 0])?.line, "M0 23L100 23");
 });
 
+test("sparkline: the end dot sits on the newest number, in percent of the box", () => {
+  assert.deepEqual(sparkPaths([0, 10])?.at(0), { x: 0, y: (23 / 24) * 100 });
+  assert.deepEqual(sparkPaths([0, 10])?.end, { x: 100, y: (1 / 24) * 100 });
+  assert.deepEqual(sparkPaths([10, 0, 0, null])?.end, { x: (2 / 3) * 100, y: (23 / 24) * 100 });
+});
+
 test("sparkline: max sets the top; values above it are drawn at the top", () => {
   assert.equal(sparkPaths([50, 100], 100)?.line, "M0 12L100 1");
   assert.equal(sparkPaths([50, 150], 100)?.line, "M0 12L100 1");

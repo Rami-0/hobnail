@@ -1073,42 +1073,99 @@ uses the system lookup directly and the fixture exercises a literal address.
 ## RSS / Atom
 
 Enter the feed's HTTP(S) URL. Public addresses require the provider internet
-switch. The widget displays up to 20 RSS 2.0 items or Atom 1.0 entries in feed
-order, with dates as published by the feed and optional trimmed summaries.
-Feed content displays as text. Only absolute HTTP(S) article links are used.
+switch. **Name** is optional: left empty, the integration goes by the feed's
+own title from its last good fetch, then by its host, on the integration
+card, the widget's head, board suggestions and the board editor. A name you
+type wins. (Stored, an unnamed feed keeps the provider's name "RSS / Atom";
+the API adds `display_name`.)
+
+The widget shows up to 20 RSS 2.0 items or Atom 1.0 entries in feed order.
+Everything it shows comes from the response itself, never from code for a
+particular site:
+
+| What | RSS 2.0 | Atom 1.0 |
+|---|---|---|
+| Feed title (120 B) | `channel/title` | `feed/title` |
+| Site link | `channel/link` | `feed/link[rel=alternate]` |
+| Icon | `channel/image/url`, `itunes:image`, else `<site>/favicon.ico` | `feed/icon`, `feed/logo`, else the same favicon |
+| Entry image | `media:thumbnail`, image `media:content`, an image `enclosure`, else the first `<img src>` of the description or `content:encoded` | `media:thumbnail`, an image `link[rel=enclosure]`, else the first `<img>` of `content`/`summary` |
+| Category (40 B) | first `category` | first `category` (`label`, else `term`) |
+| Author (60 B) | `dc:creator`, `author` (the name in its parentheses) | `author/name` |
+| Time | `pubDate` (RFC 822, zones and two-digit years) | `published`, else `updated` (RFC 3339) |
+
+Titles keep 160 bytes, summaries 240 (after markup is removed; Atom
+`content` stands in for a missing summary), links 512. Images declared 1×1
+(tracking pixels) and any URL that is not absolute http(s) without
+credentials are skipped; a root-relative icon resolves on the site. Twenty
+entries at every cap stay within the 32 KiB widget budget (a test builds that
+worst case).
+
+**Images go through Hobnail.** The page's CSP stays `img-src 'self' data:`
+and the browser never contacts a feed host. The body carries opaque media
+ids, not URLs; `GET /api/v1/feed-media/<id>` serves each one from the map of
+the feed's last good fetch, so the route never fetches a URL it was given.
+The fetch follows the feed connection's own rules (`[http] allow_hosts`, the
+restricted-address check, the internet switch, at most three redirects each
+checked again, 5 s), keeps at most 256 KiB while it streams, and serves only
+bytes that sniff as PNG, JPEG, GIF, WebP or ICO: never SVG, whatever the
+response's `Content-Type`. A viewer needs the integration and a board it is
+on, like the widget itself. Anything that fails is a 404 and the tile shows
+the feed's letter instead. See `docs/api.md` for the headers and limits.
+
 The UTF-8 reader keeps at most the first 128 KiB and stops downloading
 there. For a longer feed it shows the entries that end within that prefix and
 ignores the rest, so a feed with very long entries can show fewer than 20.
 If no entry ends within 128 KiB, the widget reports an unexpected response.
-XML depth is capped at 24. Each title, date and summary is read whole, up
-to 16 KiB, redacted, and only then shortened for display, so a cut never
-leaves the start of a credential; a longer field is not shown at all. An
-attribute value over 1 KiB, such as an inline image, is skipped rather than
-rejecting the feed. It supports CDATA, predefined XML entities and numeric
-references. DTDs and external entities are rejected.
+XML depth is capped at 24. Each text field is read whole, up to 16 KiB,
+redacted, and only then shortened for display, so a cut never leaves the
+start of a credential; a longer field is not shown at all. A link or image
+whose URL names a credential is dropped whole. An attribute value over
+1 KiB, such as an inline image, is skipped rather than rejecting the feed.
+It supports CDATA, predefined XML entities and numeric references. DTDs and
+external entities are rejected.
 
 RSS descriptions and Atom summaries marked `type="html"` are HTML, often
 entity-escaped. Hobnail shows their text: it drops tags, comments and
 script or style content, and decodes common HTML entities. Atom text
-summaries are shown as written. Summaries never render as HTML, and the
-visible summary is capped at 240 bytes after markup is removed (from up to
-2 KiB of markup per entry).
+summaries are shown as written. Summaries never render as HTML.
+
+The tile (see [boards](boards.md#feeds)) lays itself out by its own size,
+from 2×2 up; its head holds the feed's icon (or letter), its name linking to
+the site, and a refresh button.
 
 Verified from: [RSS 2.0](https://www.rssboard.org/rss-specification),
 [Atom 1.0](https://www.rfc-editor.org/rfc/rfc4287.html) (including
 [text constructs](https://www.rfc-editor.org/rfc/rfc4287.html#section-3.1)),
-[RSS best practices on HTML in descriptions](https://www.rssboard.org/rss-profile#element-channel-item-description) and
-[XML 1.0](https://www.w3.org/TR/xml/).
+[RSS best practices on HTML in descriptions](https://www.rssboard.org/rss-profile#element-channel-item-description),
+[Media RSS](https://www.rssboard.org/media-rss) and
+[XML 1.0](https://www.w3.org/TR/xml/). Fixtures: hand-written feeds in the
+shape of a large news site's RSS, an Atom blog with icon, logo and HTML
+content, and a text-only Atom feed (`src/providers/feed/tests.rs`,
+`web/e2e/fake-providers.mjs`).
 
-UNVERIFIED: Live feeds. Non-UTF-8 encodings and relative article links are unsupported.
+UNVERIFIED: Live feeds other than the one recorded in
+`docs/plans/rss-feed-widget.md`. Non-UTF-8 encodings, JSON Feed and relative
+article links are unsupported. Some CDNs refuse image requests without a
+`Referer`; Hobnail sends none.
 
 ## Weather (Open-Meteo)
 
 With provider internet access enabled, enter latitude and longitude in decimal
-degrees. Hobnail contacts only `api.open-meteo.com` and uses the free API for
-current temperature and conditions and today's high and low in the location's
-time zone. Choose Celsius or Fahrenheit and optionally show an outlook for
-three days, including today. Refresh is at least 15 minutes.
+degrees. Hobnail contacts only `api.open-meteo.com` and uses the free API in
+the location's own time zone: the temperature now, what it feels like, the
+conditions, humidity and wind, the next 24 hours (temperature, chance of rain
+and conditions per hour) and seven days (conditions, high, low and chance of
+rain). The widget draws it as a weather card: the sky as an icon (gently
+animated, still with reduced motion), the temperature large, today's high and
+low; a medium tile adds humidity, wind and the chance of rain and a curve of
+the next 24 hours with ticks every six hours; a tall or wide one adds the
+week, each day with a low-to-high bar on the week's scale (today's marks the
+temperature now). **Week ahead** (on by default) can turn the week off.
+**Place name** labels the card; left empty it shows the city of the
+location's time zone. Choose Celsius or Fahrenheit; Fahrenheit gives the wind
+in mph, Celsius in km/h. Refresh is at least 15 minutes, so the tile shows no
+Live badge (a stale or failing read still says so); when it was read is in the
+card's tooltip.
 
 Verified from: [Open-Meteo Forecast API and WMO code table](https://open-meteo.com/en/docs).
 
@@ -1116,11 +1173,20 @@ UNVERIFIED: Live API responses, quota behavior and location coverage.
 
 ## Clock and calendar
 
-Enter up to eight IANA zone names, one per line. Add an optional label after
-`|`, for example `America/Chicago | Home`. Choose a 12- or 24-hour clock and
-an optional month calendar in the first recognized zone. The clock uses the
-browser's own time and zone database, pauses while the tab is hidden, and
-shows minutes only with reduced motion enabled. It makes no external requests.
+The widget is called **Clock** and adds to a board in one click. Enter up
+to eight zones, one per line: `local` (the default) is the viewer's own
+browser zone, anything else an IANA zone name or `UTC`. Add an optional
+label after `|`, for example `America/Chicago | Home`; without one a zone is
+labelled by its city. The first zone is shown large with its weekday and
+date (seconds smaller), the others as rows with their offset from the first
+("+3 h"); a zone listed twice under the same name shows once. The time
+scales with the tile: a narrow tall tile stacks time, date, zones and
+calendar; a wide short one puts the zones beside the time; a large one puts
+the month calendar beside it. Zones that do not fit are left out whole, the
+calendar is hidden rather than cut, and the clock never scrolls. Choose a
+12- or 24-hour clock and an optional month calendar for the first zone. The clock uses the browser's
+own time and zone database, pauses while the tab is hidden, and shows
+minutes only with reduced motion enabled. It makes no external requests.
 
 Verified from: [IANA Time Zone Database](https://www.iana.org/time-zones)
 and [Intl.DateTimeFormat](https://tc39.es/ecma402/#datetimeformat-objects).

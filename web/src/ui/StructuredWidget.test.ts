@@ -11,7 +11,7 @@ test("renders the shared provider body vocabulary as text and semantic elements"
   assert.match(render({ kind: "stat", value: "<42>" }), /&lt;42&gt;/);
   assert.match(render({ kind: "stat_grid", rows: [["Reading", "42"]] }), /<dt>Reading<\/dt><dd>42<\/dd>/);
   assert.match(render({ kind: "status_list", rows: [["Router", "up"], ["Store", "down"], ["Disk", "warn"]] }), /Router<\/span><span class="sw-health sw-up">up<\/span>.*Store.*sw-down.*Disk.*sw-warn/);
-  assert.match(render({ kind: "meter", label: "Used", percent: 42 }), /<progress aria-label="Used" value="42" max="100">/);
+  assert.match(render({ kind: "meter", label: "Used", percent: 92 }), /class="sw-bar bad" role="meter" aria-label="Used".*aria-valuenow="92"/);
   assert.match(render({ kind: "table", headings: ["Disk", "Used"], rows: [["Data", "42%"]] }), /<th scope="col">Disk<\/th>.*<td>Data<\/td><td>42%<\/td>/);
   assert.match(render({ kind: "unavailable", message: "No reading" }), /No reading/);
 });
@@ -26,11 +26,19 @@ test("item list preserves safe navigation and text while refusing unsafe links",
   assert.equal(markup.includes("javascript:"), false);
 });
 
-test("clock handles unknown zones and renders a calendar for the first valid zone", () => {
-  const markup = render({ kind: "clock", zones: [["Imaginary/Zone", "Unknown"], ["UTC", "Universal"]], hour12: false, calendar: true });
-  assert.match(markup, /Unknown time zone/);
-  assert.match(markup, /<dt title="UTC">Universal<\/dt><dd>\d{2}:\d{2}:\d{2}<\/dd>/);
-  assert.match(markup, /<caption>.+<\/caption>.*aria-current="date"/);
+test("clock: the first zone large with its date, others with their offset, a calendar for the first zone", () => {
+  const markup = render({ kind: "clock", zones: [["UTC", "Universal"], ["Imaginary/Zone", "Unknown"], ["Asia/Kolkata", "Asia/Kolkata"]], hour12: false, calendar: true });
+  assert.match(markup, /<span class="clock-hm">\d{2}:\d{2}<\/span><span class="clock-sec">:\d{2}<\/span>/);
+  assert.match(markup, /class="clock-place" title="UTC">Universal<\/span>/);
+  assert.match(markup, /title="Imaginary\/Zone">Unknown<\/span><span class="clock-zone-offset"><\/span><span class="clock-zone-time num">Unknown time zone/);
+  assert.match(markup, /title="Asia\/Kolkata">Kolkata<\/span><span class="clock-zone-offset">\+5 h 30 m<\/span><span class="clock-zone-time num">\d{2}:\d{2}</);
+  assert.match(markup, /<div class="clock-cal"><table class="widget-month"><caption>.+<\/caption>.*aria-current="date"/);
+  const local = render({ kind: "clock", zones: [["local", "local"]], hour12: true, calendar: false });
+  assert.ok(!local.includes("clock-cal") && !local.includes("clock-zones"));
+  assert.match(local, /class="clock-period">/, "a 12-hour clock says AM or PM");
+  const twice = render({ kind: "clock", zones: [["UTC", "UTC"], ["UTC", "UTC"]], hour12: false, calendar: false });
+  assert.equal(twice.split(">UTC<").length - 1, 1, "UTC shows once");
+  assert.ok(!local.includes(">local<"), "local is labelled with the browser's zone, not the keyword");
 });
 
 test("rich text escapes HTML and permits only HTTP(S) and mailto navigation", () => {
@@ -63,4 +71,17 @@ test("rich shapes render meters, tiles, rows and an agenda as text with accessib
   assert.match(rows, /aria-label="example.iso: 1 of 2 recent checks up"><span class="ok"><\/span><span class="bad"><\/span>/);
   const agenda = render({ kind: "agenda", entries: [{ time: 86_400 * 2, title: "Pilot", secondary: "Example Show" }] });
   assert.match(agenda, /<h4>[^<]+<\/h4><ul><li><time dateTime="1970-01-03T00:00:00.000Z">.*Pilot.*Example Show/);
+});
+
+test("weather: conditions now, a curve of the next hours that starts at now, and the week as range bars", () => {
+  const markup = render({
+    kind: "weather", place: "Lisbon", unit: "°C", wind_unit: "km/h", offset: 0, temp: 19.4, feels: 18.6, code: 2, day: true, humidity: 64, wind: 14.4,
+    hours: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ time: 1764072000 + i * 3600, temp: 19 + i, rain: i * 10, code: 2 })),
+    days: [{ time: 1764028800, code: 61, high: 21.2, low: 13.8, rain: 55 }, { time: 1764115200, code: 0, high: 20, low: 10, rain: 0 }],
+  });
+  assert.match(markup, /data-sky="sun".*19°.*Partly cloudy.*H 21°.*L 14°.*Feels 19°.*Lisbon/);
+  assert.match(markup, /Humidity <\/span>64%.*Wind <\/span>14 km\/h.*Chance of rain <\/span>0%/);
+  assert.match(markup, /aria-label="Temperature, next 6 hours: 19° to 25°"/);
+  assert.match(markup, /class="trend-now" style="left:0%/, "now is the curve's first point");
+  assert.match(markup, /Today.*aria-label="Light rain, 14° to 21°".*Wed.*aria-label="Clear, 10° to 20°"/);
 });

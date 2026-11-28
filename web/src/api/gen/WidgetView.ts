@@ -8,4 +8,9 @@ export type WidgetView = { id: string, title: string, icon: string | null, link:
  * The smallest board tile the widget reads well at (provider widgets
  * that declare one); the canvas editor will not resize below it.
  */
-min_size?: GridSize, };
+min_size?: GridSize,
+/**
+ * The provider, for a tile that draws its own loading and error states
+ * before any body arrives (`feed`). Absent for every other widget.
+ */
+provider?: string, };

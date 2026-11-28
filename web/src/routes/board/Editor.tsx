@@ -4,6 +4,7 @@ import type { Provider } from "../../api/gen/Provider.ts";
 import type { Widget } from "../../api/gen/Widget.ts";
 import type { IntegrationView } from "../../api/gen/IntegrationView.ts";
 import { WidgetPreview } from "../../ui/WidgetPreview.tsx";
+import { StructuredWidget } from "../../ui/StructuredWidget.ts";
 import type { DashboardSettings } from "../../api/gen/DashboardSettings.ts";
 import { DetectedCards, useDetected } from "../../integrations/Detected.tsx";
 import type { Prefill } from "../../integrations/detected.ts";
@@ -25,6 +26,9 @@ import { LinkUrl } from "../../boards/LinkUrl.tsx";
 import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { CardButton } from "../../ui/CardButton.tsx";
 import { useBootstrap, useContainers } from "../../live/index.ts";
+import { HobnailWidget } from "../../boards/HobnailWidget.tsx";
+import { viewOptions } from "../../boards/hobnail.ts";
+import { initial as fieldDefaults } from "../../configuration/schema.ts";
 import { Tile } from "./Tile.tsx";
 import { BoardPanel, TilePanel } from "./Inspector.tsx";
 import { canvasVars, cellVars } from "./look.ts";
@@ -51,6 +55,9 @@ const tabOf = (suggestion: BoardSuggestion): PickerTab => suggestion.detected ? 
 const SEARCH_HINT: Record<PickerTab, string> = { apps: "Dozzle, Beszel…", integrations: "Sonarr, Pi-hole…", containers: "Container name…", links: "Bookmark…", widgets: "Host, containers, logs, clock…" };
 /** A provider with a service URL is an integration; one without is a local widget. */
 const hasUrl = (provider: Provider) => provider.fields.some((field) => field.id === "base_url");
+/** A local widget adds in one click when nothing needs typing first. */
+const oneClick = (provider: Provider, widget: Widget) => !hasUrl(provider)
+  && [...provider.fields, ...widget.fields].every((field) => !field.required || field.default !== null);
 type Connect = { prefill?: Prefill; widgets?: boolean; tab: PickerTab };
 const KIND_LABEL: Record<BoardPayload["kind"], string> = { container: "Container", widget: "Widget", integration: "Integration", link: "Link" };
 const KIND_ICON = { container: BoxIcon, widget: LayoutDashboardIcon, integration: PlugIcon, link: Link2Icon };
@@ -80,8 +87,11 @@ function metrics(canvas: HTMLElement) {
   return { box, col: (box.width + gap) / COLS, row: row + gap };
 }
 
-export default function Editor({ view, initial, initialPicker, scoped, changed, onSave, onCancel, onRebase }: {
-  view: BoardView; initial: BoardDocument; initialPicker?: "add" | "discover"; scoped: boolean; changed: boolean; onSave: (view: BoardView) => void; onCancel: () => void; onRebase: (version: number) => void;
+export default function Editor({ view, initial, initialPicker, scoped, changed, onSave, onCancel, onRebase, onView }: {
+  view: BoardView; initial: BoardDocument; initialPicker?: "add" | "discover" | "widgets"; scoped: boolean; changed: boolean; onSave: (view: BoardView) => void; onCancel: () => void; onRebase: (version: number) => void;
+  /** The server's board changed under this edit (a widget added or its
+   * options saved): its resolved tiles, for drawing. */
+  onView: (view: BoardView) => void;
 }) {
   const [base, setBase] = useState(() => initial.version === view.document.version ? view.document : recoveryBase(initial, view.document));
   const [history, setHistory] = useState<History>({ past: [], doc: initial, future: [] });
@@ -350,12 +360,18 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
     return () => controller.abort();
   }, [wantCatalog]);
   /** Fold server-side additions (widgets a connect step installed) into this
-   * edit, keeping the user's own changes. */
+   * edit, keeping the user's own changes. Returns the merged document. */
   const pull = async (message: string) => {
-    if (operation.current) return; operation.current = true; setBusy(true); await settle();
+    if (operation.current) return null; operation.current = true; setBusy(true); await settle();
     const result = await api.get<BoardView>(path);
-    if (result.kind !== "ok") { setError(result.message); operation.current = false; setBusy(false); return; }
-    const next = rebase(base, latest.current, result.data.document); setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
+    if (result.kind !== "ok") { setError(result.message); operation.current = false; setBusy(false); return null; }
+    const next = rebase(base, latest.current, result.data.document); setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
+    return next;
+  };
+  /** Redraw the tiles from the server after a widget's options changed. */
+  const refresh = async () => {
+    const result = await api.get<BoardView>(path);
+    if (result.kind === "ok") onView(result.data);
   };
   const startConnect = (next: Connect) => { setLastPicker(picker ?? 0); setPicker(null); setConnect(next); };
   const endConnect = (saved: boolean) => {
@@ -372,9 +388,12 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
   const apps = fresh.filter((suggestion) => suggestion.detected);
   const native = catalog?.providers.find((provider) => provider.id === NATIVE) ?? null;
   const nativeWidgets = (native?.widgets ?? []).filter((widget) => `${widget.name} ${widget.description}`.toLowerCase().includes(needle));
-  const localWidgets = (catalog?.providers ?? []).filter((provider) => provider.id !== NATIVE && !hasUrl(provider) && provider.widgets.length > 0 && `${provider.name} ${provider.description}`.toLowerCase().includes(needle));
+  const localProviders = (catalog?.providers ?? []).filter((provider) => provider.id !== NATIVE && !hasUrl(provider) && provider.widgets.length > 0);
+  const quickWidgets = localProviders.flatMap((provider) => provider.widgets.filter((widget) => oneClick(provider, widget)
+    && `${provider.name} ${widget.name} ${widget.description}`.toLowerCase().includes(needle)).map((widget) => ({ provider, widget })));
+  const localWidgets = localProviders.filter((provider) => !provider.widgets.every((widget) => oneClick(provider, widget)) && `${provider.name} ${provider.description}`.toLowerCase().includes(needle));
   const counts = Object.fromEntries(TABS.map(({ id }) => [id, matching.filter((x) => tabOf(x) === id).length])) as Record<PickerTab, number>;
-  counts.widgets += nativeWidgets.length + localWidgets.length;
+  counts.widgets += nativeWidgets.length + quickWidgets.length + localWidgets.length;
   const integrationProviders = (catalog?.providers ?? []).filter(hasUrl);
   const liveRows = new Map(live.data?.groups.flatMap((group) => group.containers).map((row) => [row.name, row]) ?? []);
   const suggestionRow = (payload: BoardPayload) => payload.kind === "container" ? liveRows.get(payload.target.by === "name" ? payload.target.name : "") ?? [...liveRows.values()].find((row) => payload.target.by === "compose" && row.stack === payload.target.project && row.title === payload.target.service) : undefined;
@@ -392,21 +411,30 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
     for (const suggestion of list) change({ type: "add", section: picker, payload: suggestion.payload }, `${list.length} apps added`, merge);
     setAdded(`${picker}:${at}`); focusItem(picker, at); setPicker(null);
   };
-  /** Add one of Hobnail's own widgets straight to this section: the built-in
-   * integration is created the first time, then reused. */
-  const addNative = async (widget: Widget) => {
-    if (picker === null || operation.current) return;
-    setAdding(widget.id);
+  /** Add a widget that needs nothing typed first (Hobnail's own, a clock…)
+   * straight to this section with its defaults: the provider's local
+   * integration is created the first time, then reused. Its Customize
+   * panel opens when it has options. */
+  const addInstant = async (provider: Provider, widget: Widget) => {
+    const section = picker;
+    if (section === null || operation.current) return;
+    setAdding(`${provider.id}:${widget.id}`);
     const existing = await api.get<IntegrationView[]>("/api/v1/integrations");
-    const id = existing.kind === "ok" ? existing.data.find((entry) => entry.kind === NATIVE)?.id : undefined;
+    const id = existing.kind === "ok" ? existing.data.find((entry) => entry.kind === provider.id)?.id : undefined;
+    const before = new Set(latest.current.sections.flatMap((entry) => entry.items.flatMap((item) => item.payload.kind === "widget" ? [item.payload.widget_id] : [])));
     const result = await api.post("/api/v1/providers/install", {
-      integration: { kind: NATIVE, name: "Hobnail", base_url: "", enabled: true, options: {}, credentials: {} },
-      integration_id: id, board_id: view.board.id, section: picker, widgets: [{ id: widget.id, options: {} }],
+      integration: { kind: provider.id, name: provider.name, base_url: "", enabled: true, options: {}, credentials: {} },
+      integration_id: id, board_id: view.board.id, section, add: true, widgets: [{ id: widget.id, options: {} }],
     });
     setAdding("");
     if (result.kind !== "ok") { setError(result.message); return; }
     setPicker(null);
-    await pull(`${widget.name} added. Review it and choose Save.`);
+    const next = await pull(`${widget.name} added.${widget.fields.length ? " Its options are in the Customize panel." : ""} Choose Save to keep the layout.`);
+    const i = next?.sections[section]?.items.findIndex((item) => item.payload.kind === "widget" && !before.has(item.payload.widget_id)) ?? -1;
+    if (i >= 0) {
+      setAdded(`${section}:${i}`); focusItem(section, i);
+      if (widget.fields.length) setPanel({ kind: "tile", s: section, i });
+    }
   };
   useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(null), 900); return () => clearTimeout(t); }, [added]);
 
@@ -506,6 +534,7 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
     <Button className="add-section" data-testid="board-add-section" icon={<PlusIcon aria-hidden="true" />} disabled={doc.sections.length >= MAX_SECTIONS} onClick={() => change({ type: "section", title: "New section" }, "Section added")}>Add section</Button></fieldset>
     {panel?.kind === "board" && <BoardPanel doc={doc} fallbackName={view.board.name} icons={boot?.remote_icons ?? false} change={change} onClose={closePanel} />}
     {tilePanel && panelItem && <TilePanel key={`${tilePanel.s}:${tilePanel.i}`} doc={doc} s={tilePanel.s} i={tilePanel.i} item={panelItem} title={titleOf(tilePanel.s, tilePanel.i)} min={minOf(tilePanel.s, tilePanel.i)} scoped={scoped}
+      board={view.board.id} onOptions={() => void refresh()}
       change={change} onMove={(target) => {
         // Dropped below everything there; compaction lifts it into place.
         const y = rows(rectsOf(doc.sections[target]));
@@ -516,7 +545,7 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
       onClose={closePanel} />}
     </div>
 
-    <Dialog open={picker !== null} wide title={`Add to ${name || "board"}`} description={`New tiles go in the first free spot of ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"}; drag them from there. Apps open a service; integrations show live data from its API; containers show their status.`}
+    <Dialog open={picker !== null} wide title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Hobnail widgets add at once with this host's live data; apps open a service, integrations show a service's data, containers show their status.`}
       initialFocus={tab === "links" ? linkTitle : search} onClose={() => setPicker(null)} testId="board-picker">
       <div className="picker" data-tab={tab}>
         <div className="picker-tabs" role="group" aria-label="What to add">
@@ -529,11 +558,17 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
           <p className="picker-note"><AppWindowIcon aria-hidden="true" />Web apps running on this host, as link tiles with their logos. Addresses are the ones your browser reached Hobnail on.</p>
           {apps.length > 1 && !query && <Button size="sm" data-testid="picker-add-all" icon={<PlusIcon aria-hidden="true" />} onClick={() => addAll(apps)}>Add all {apps.length}</Button>}
         </div>}
-        {tab === "widgets" && <p className="picker-note"><LayoutDashboardIcon aria-hidden="true" />Live widgets from what Hobnail already watches on this host. No service, URL or key needed.</p>}
+        {tab === "widgets" && <p className="picker-note"><LayoutDashboardIcon aria-hidden="true" />What this host shows right now. One click adds a widget; change its options in its Customize panel.</p>}
         {tab === "widgets" && native && nativeWidgets.length > 0 && <div className="native-gallery" data-testid="hobnail-widgets">
-          {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}>
-            <Button size="sm" variant="default" data-testid="hobnail-add" data-widget={widget.id} busy={adding === widget.id} disabled={!!adding || scoped}
-              icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addNative(widget)}>Add</Button>
+          {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}
+            live={<HobnailWidget preview view={widget.id} options={viewOptions(widget.id, fieldDefaults(widget.fields))} />}>
+            <Button size="sm" variant="default" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding || scoped}
+              icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(native, widget)}>Add</Button>
+          </WidgetPreview>)}
+          {quickWidgets.map(({ provider, widget }) => <WidgetPreview compact key={`${provider.id}:${widget.id}`} widget={widget} icon={provider.icon} color={provider.color} title={provider.name}
+            live={widget.sample.kind === "clock" ? <div className="widget-content"><StructuredWidget body={widget.sample} /></div> : undefined}>
+            <Button size="sm" variant="default" data-testid="widget-add" data-widget={`${provider.id}:${widget.id}`} busy={adding === `${provider.id}:${widget.id}`} disabled={!!adding || scoped}
+              icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(provider, widget)}>Add</Button>
           </WidgetPreview>)}
         </div>}
         {tab === "containers" && <p className="picker-note"><BoxIcon aria-hidden="true" />Status tiles for your Docker containers. To show a service's data, connect it under Integrations.</p>}
@@ -560,7 +595,7 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
             <PlusIcon aria-hidden="true" />
           </CardButton>}
         </div>}
-        {!shown.length && tab !== "links" && !(tab === "widgets" && (localWidgets.length || nativeWidgets.length)) && <p className="picker-empty">{
+        {!shown.length && tab !== "links" && !(tab === "widgets" && (localWidgets.length || nativeWidgets.length || quickWidgets.length)) && <p className="picker-empty">{
           !suggestions.length ? "Looking for what Hobnail knows about…"
             : query ? `Nothing matches “${query}”.`
               : tab === "apps" ? "No other web apps found: containers need a published port your browser can reach. Add one under Links."

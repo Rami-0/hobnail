@@ -15,14 +15,33 @@ export interface Stat {
 
 export const NO_STAT: Stat = { cpu_pct: null, mem_bytes: null };
 
+/** Samples of each container's recent CPU and memory kept for sparklines. */
+export const TRAIL = 30;
+
+export interface Trail {
+  cpu: (number | null)[];
+  mem: (number | null)[];
+}
+const NO_TRAIL: Trail = { cpu: [], mem: [] };
+const keep = <T>(list: T[], value: T) => [...list.slice(1 - TRAIL), value];
+
 export class StatsHub {
   private map = new Map<string, Stat>();
+  private trails = new Map<string, Trail>();
   private byName = new Map<string, Set<() => void>>();
   private batch = new Set<(changed: readonly string[]) => void>();
   private ver = 0;
   private snap: ReadonlyMap<string, Stat> | null = null;
 
   get = (name: string): Stat => this.map.get(name) ?? NO_STAT;
+
+  /** The container's last TRAIL samples, oldest first (a new object per sample). */
+  trail = (name: string): Trail => this.trails.get(name) ?? NO_TRAIL;
+
+  private record(name: string, s: Stat): void {
+    const t = this.trails.get(name) ?? NO_TRAIL;
+    this.trails.set(name, { cpu: keep(t.cpu, s.cpu_pct), mem: keep(t.mem, s.mem_bytes) });
+  }
 
   /** Bumped on every change: a snapshot key for "any number moved". */
   version = (): number => this.ver;
@@ -56,6 +75,8 @@ export class StatsHub {
     const changed: string[] = [];
     for (const [name, s] of Object.entries(ev.containers)) {
       if (!s) continue;
+      // Every sample is a point in time, moved or not.
+      this.record(name, s);
       const old = this.map.get(name);
       if (old && old.cpu_pct === s.cpu_pct && old.mem_bytes === s.mem_bytes) continue;
       this.map.set(name, { cpu_pct: s.cpu_pct, mem_bytes: s.mem_bytes });
@@ -82,6 +103,7 @@ export class StatsHub {
     for (const k of Array.from(this.map.keys())) {
       if (!seen.has(k)) {
         this.map.delete(k);
+        this.trails.delete(k);
         removed = true;
       }
     }

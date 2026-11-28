@@ -51,6 +51,10 @@ struct Install {
     /// they go in a new "Widgets" section.
     #[serde(default)]
     section: Option<usize>,
+    /// Always add new tiles (the board picker's Add), instead of updating
+    /// this integration's saved placement of the same widget.
+    #[serde(default)]
+    add: bool,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +65,17 @@ struct Selection {
     #[serde(default)]
     options: Values,
 }
+
+/// A viewer's "refresh now" for one placement on a board.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefreshRequest {
+    board: String,
+    placement: String,
+}
+
+/// Least time between a fetch and one a viewer asks for.
+const MANUAL_REFRESH: Duration = Duration::from_secs(30);
 
 #[derive(Serialize)]
 struct PlacementOptions {
@@ -138,6 +153,13 @@ pub(super) async fn route(
             Ok::<_, rusqlite::Error>(options)
         })?;
         return Ok(super::json(StatusCode::OK, &options));
+    }
+    if handler == Handler::ProviderPlacement {
+        return placement(state, req, user).await;
+    }
+    if handler == Handler::ProviderRefresh {
+        let input: RefreshRequest = super::read_json(req, 1024).await?;
+        return refresh(state, user, &input);
     }
     if handler == Handler::ProviderTest {
         let input: Draft = super::read_json(req, 16384).await?;
@@ -269,8 +291,10 @@ fn install(
         let mut placements = Vec::new();
         let mut updated = HashSet::new();
         for (widget, placement, options) in options {
-            let existing = conn
-                .query_row(
+            let existing = if input.add {
+                None
+            } else {
+                conn.query_row(
                     "SELECT id FROM provider_widgets pw
                  WHERE integration_id=?1 AND board_id=?2 AND widget=?3 AND (?4 IS NULL OR id=?4)
                  AND EXISTS (
@@ -280,7 +304,8 @@ fn install(
                     (&integration.id, &id, widget, &placement),
                     |row| row.get::<_, String>(0),
                 )
-                .optional()?;
+                .optional()?
+            };
             if let Some(widget_id) = existing {
                 if !updated.insert(widget_id.clone()) {
                     return Err(ApiError::bad_request(
@@ -492,7 +517,7 @@ pub(super) fn view(
             let entry = conn
                 .query_row(
                     "SELECT i.name, i.kind, json_extract(i.config,'$.icon'), pw.widget,
-                    coalesce(json_extract(i.config,'$.enabled'),1), pw.integration_id, pw.options
+                    coalesce(json_extract(i.config,'$.enabled'),1), pw.integration_id, pw.options, i.origin
              FROM provider_widgets pw JOIN integrations i ON i.id=pw.integration_id
              WHERE pw.id=?1 AND pw.board_id=?2 AND EXISTS (
                 SELECT 1 FROM board_items item WHERE item.board_id=?2 AND item.kind='widget'
@@ -508,11 +533,13 @@ pub(super) fn view(
                             row.get::<_, bool>(4)?,
                             row.get::<_, String>(5)?,
                             row.get::<_, String>(6)?,
+                            row.get::<_, String>(7)?,
                         ))
                     },
                 )
                 .optional()?;
-            let Some((name, provider, icon, widget, enabled, integration, options)) = entry else {
+            let Some((name, provider, icon, widget, enabled, integration, options, origin)) = entry
+            else {
                 return Ok(None);
             };
             if !user.can_see_integration(&integration) {
@@ -528,19 +555,235 @@ pub(super) fn view(
                 enabled && (!provider.public_internet || dashboard_settings::internet(conn)?);
             let options = serde_json::from_slice::<Values>(options.as_bytes())
                 .map_err(|_| rusqlite::Error::InvalidQuery)?;
+            let title = display_name(state, provider, &integration, &name, &origin)
+                .unwrap_or_else(|| tile_title(provider, &name, spec.name));
+            let icon = icon.or_else(|| Some(provider.icon.into()));
+            // Drawn from the options alone: nothing to wait for.
+            if let Some(body) =
+                providers::instant(provider.id, spec.id, &options).filter(|_| enabled)
+            {
+                return Ok(Some(
+                    widgets::instant_view(id, title, icon, spec.min_size, body)
+                        .with_provider(provider),
+                ));
+            }
             let key = cache_key(provider.id, &integration, spec.id, &options);
-            Ok::<_, rusqlite::Error>(Some(widgets::provider_view(
-                state,
-                id,
-                &key,
-                format!("{name} · {}", spec.name),
-                icon.or_else(|| Some(provider.icon.into())),
-                enabled,
-                spec.min_size,
-            )))
+            Ok::<_, rusqlite::Error>(Some(
+                widgets::provider_view(state, id, &key, title, icon, enabled, spec.min_size)
+                    .with_provider(provider),
+            ))
         })
         .ok()
         .flatten()
+}
+
+/// The name a feed integration goes by when it was not renamed: the feed's
+/// own title from its last good fetch, else its host. `None` for any other
+/// provider, or a feed the user named.
+pub(super) fn display_name(
+    state: &AppState,
+    provider: &providers::Provider,
+    integration: &str,
+    name: &str,
+    origin: &str,
+) -> Option<String> {
+    (provider.id == "feed" && name.trim() == provider.name).then(|| {
+        state.feed_media.title(integration).unwrap_or_else(|| {
+            let host = origin.split_once("://").map_or(origin, |(_, host)| host);
+            host.strip_prefix("www.").unwrap_or(host).into()
+        })
+    })
+}
+
+/// A provider widget's tile title: the widget's name, prefixed with the
+/// integration's when that tells tiles apart (a renamed integration, or a
+/// service with several widget kinds). Hobnail's own widgets and
+/// single-widget providers (clock, note…) are named by the widget alone.
+fn tile_title(provider: &providers::Provider, name: &str, widget: &str) -> String {
+    let renamed = name.trim() != provider.name;
+    let several = provider.widgets.len() > 1 && provider.id != "hobnail";
+    match (renamed, several) {
+        (_, true) => format!("{name} · {widget}"),
+        (true, false) => name.trim().into(),
+        (false, false) => widget.into(),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlacementUpdate {
+    board: String,
+    placement: String,
+    options: Values,
+}
+
+/// A board widget placement as the editor's Customize panel reads it.
+#[derive(Serialize)]
+struct Placement {
+    id: String,
+    integration: String,
+    provider: String,
+    widget: String,
+    options: Values,
+}
+
+/// The placement `id` saved on `board`, when the user may see its integration.
+fn saved_placement(
+    conn: &Connection,
+    user: &Principal,
+    board: &str,
+    id: &str,
+) -> Result<(Placement, &'static providers::Widget), ApiError> {
+    if !user.can_see_board(board) {
+        return Err(ApiError::not_found());
+    }
+    let row = conn
+        .query_row(
+            "SELECT pw.integration_id, pw.widget, i.kind, pw.options FROM provider_widgets pw
+             JOIN integrations i ON i.id=pw.integration_id
+             WHERE pw.id=?1 AND pw.board_id=?2 AND EXISTS (
+               SELECT 1 FROM board_items item WHERE item.board_id=?2 AND item.kind='widget'
+               AND json_extract(item.config,'$.widget_id')=pw.id
+             )",
+            (id, board),
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((integration, widget, kind, options)) = row else {
+        return Err(ApiError::bad_request(
+            "This widget is not saved on the board yet. Save the board, then change its options.",
+            Some("placement"),
+        ));
+    };
+    check_integration(user, Some(&integration))?;
+    if !user.can_see_integration(&integration) {
+        return Err(ApiError::not_found());
+    }
+    let spec = providers::get(&kind)
+        .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
+        .ok_or_else(ApiError::not_found)?;
+    Ok((
+        Placement {
+            id: id.into(),
+            integration,
+            provider: kind,
+            widget,
+            options: serde_json::from_slice(options.as_bytes()).unwrap_or_default(),
+        },
+        spec,
+    ))
+}
+
+/// Read or change one board widget's options in place, as the board
+/// editor's Customize panel does. The board document is unchanged.
+async fn placement(
+    state: &AppState,
+    req: Request<Incoming>,
+    user: &Principal,
+) -> Result<Response<Body>, ApiError> {
+    if req.method() == hyper::Method::GET {
+        let query = crate::http::query::parse_query(req.uri().query().unwrap_or_default());
+        let board =
+            crate::http::query::query_get(&query, "board").ok_or_else(ApiError::not_found)?;
+        let id =
+            crate::http::query::query_get(&query, "placement").ok_or_else(ApiError::not_found)?;
+        let (placement, _) = state
+            .db
+            .dashboard(|conn| saved_placement(conn, user, board, id))?;
+        return Ok(super::json(StatusCode::OK, &placement));
+    }
+    let mut input: PlacementUpdate = super::read_json(req, 16384).await?;
+    state.db.dashboard(|conn| {
+        let (_, spec) = saved_placement(conn, user, &input.board, &input.placement)?;
+        validate_options(spec, &mut input.options)?;
+        conn.execute(
+            "UPDATE provider_widgets SET options=?2 WHERE id=?1",
+            (&input.placement, options_to_json(&input.options)),
+        )?;
+        Ok::<_, ApiError>(())
+    })?;
+    placements_changed(state);
+    state.changed(&format!("w-{}", input.placement));
+    Ok(super::json(
+        StatusCode::OK,
+        &PlacementOptions {
+            id: input.placement,
+            options: input.options,
+        },
+    ))
+}
+
+/// Make a viewed placement due now, as its tile's refresh button asks. The
+/// fetch runs on the scheduler's next tick and its result arrives on the
+/// stream like any other; a placement fetched in the last
+/// [`MANUAL_REFRESH`] is refused with 429.
+fn refresh(
+    state: &AppState,
+    user: &Principal,
+    input: &RefreshRequest,
+) -> Result<Response<Body>, ApiError> {
+    if !user.can_see_board(&input.board) {
+        return Err(ApiError::not_found());
+    }
+    let key = state.db.dashboard(|conn| -> Result<String, ApiError> {
+        let (integration, widget, kind, options) = conn
+            .query_row(
+                "SELECT pw.integration_id, pw.widget, i.kind, pw.options FROM provider_widgets pw
+                 JOIN integrations i ON i.id=pw.integration_id
+                 WHERE pw.id=?1 AND pw.board_id=?2 AND EXISTS (
+                   SELECT 1 FROM board_items item WHERE item.board_id=?2 AND item.kind='widget'
+                   AND json_extract(item.config,'$.widget_id')=pw.id
+                 )",
+                (&input.placement, &input.board),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or_else(ApiError::not_found)?;
+        if !user.can_see_integration(&integration) {
+            return Err(ApiError::not_found());
+        }
+        let spec = providers::get(&kind)
+            .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
+            .ok_or_else(ApiError::not_found)?;
+        let options = serde_json::from_slice::<Values>(options.as_bytes())
+            .map_err(|_| ApiError::not_found())?;
+        if providers::instant(&kind, spec.id, &options).is_some() {
+            return Err(ApiError::not_found());
+        }
+        Ok(cache_key(&kind, &integration, spec.id, &options))
+    })?;
+    let queued = state
+        .widgets
+        .lock()
+        .unwrap()
+        .expedite(&key, Instant::now(), MANUAL_REFRESH);
+    if !queued {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "This widget was refreshed moments ago.",
+        ));
+    }
+    state.provider_viewers.reschedule();
+    state.wake.notify_one();
+    Ok(super::json(
+        StatusCode::ACCEPTED,
+        &serde_json::json!({ "queued": true }),
+    ))
 }
 
 pub(super) fn board_targets(
@@ -586,6 +829,7 @@ fn fetch_prefix(integration: Option<&str>) -> String {
 /// and non-public ones refetch on the next tick.
 pub(crate) fn invalidate(state: &AppState, integration: Option<&str>) {
     state.provider_connections.invalidate(integration);
+    state.feed_media.forget(integration);
     state.provider_viewers.reschedule();
     state
         .widgets
@@ -597,6 +841,7 @@ pub(crate) fn invalidate(state: &AppState, integration: Option<&str>) {
 /// The integration was deleted: drop its widgets' data.
 pub(super) fn forget(state: &AppState, integration: &str) {
     state.provider_connections.invalidate(Some(integration));
+    state.feed_media.forget(Some(integration));
     state.provider_viewers.reschedule();
     state
         .widgets
@@ -914,7 +1159,14 @@ pub(crate) fn poll(
                     ..Default::default()
                 };
                 match result {
-                    Ok(body) => output.structured = Some(Arc::new(body)),
+                    Ok(mut body) => {
+                        // The feed's image URLs go to the media proxy's map,
+                        // not into the cached body.
+                        if let crate::widgets::StructuredBody::Feed(feed) = &mut body {
+                            state.feed_media.record(&poll.integration, feed);
+                        }
+                        output.structured = Some(Arc::new(body));
+                    }
                     Err(error) => output.error = Some(error.class.message().into()),
                 }
                 let _ = state.db.dashboard(|conn| -> rusqlite::Result<()> {

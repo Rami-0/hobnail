@@ -31,9 +31,19 @@ pub(super) struct WidgetView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     min_size: Option<crate::providers::GridSize>,
+    /// The provider, for a tile that draws its own loading and error states
+    /// before any body arrives (`feed`). Absent for every other widget.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    provider: Option<&'static str>,
 }
 
 impl WidgetView {
+    pub(super) fn with_provider(mut self, provider: &crate::providers::Provider) -> Self {
+        self.provider = (provider.id == "feed").then_some(provider.id);
+        self
+    }
+
     pub(super) fn fit_board_budget(&mut self, remaining: &mut usize) {
         if self.body.is_none() && self.structured.is_none() && self.values.is_empty() {
             return;
@@ -101,12 +111,40 @@ pub(super) fn view(state: &AppState, config: &WidgetConfig) -> WidgetView {
             .collect(),
         error: error.map(crate::widgets::plain_error),
         min_size: None,
+        provider: None,
     }
 }
 
 /// The `error` of a provider widget kept stale while it refetches after its
 /// integration's inputs changed.
 pub(crate) const REFRESHING: &str = "Refreshing";
+
+/// A provider widget computed from its options alone (`providers::instant`):
+/// ready at once, never fetched.
+pub(super) fn instant_view(
+    id: &str,
+    title: String,
+    icon: Option<String>,
+    min_size: Option<crate::providers::GridSize>,
+    body: StructuredBody,
+) -> WidgetView {
+    WidgetView {
+        id: id.into(),
+        title,
+        icon,
+        link: None,
+        status: "ready",
+        last_good_at: None,
+        fetched_at: None,
+        duration_ms: None,
+        structured: Some(Arc::new(body)),
+        body: None,
+        values: Default::default(),
+        error: None,
+        min_size,
+        provider: None,
+    }
+}
 
 pub(super) fn provider_view(
     state: &AppState,
@@ -150,6 +188,7 @@ pub(super) fn provider_view(
         values: Default::default(),
         error,
         min_size,
+        provider: None,
     }
 }
 

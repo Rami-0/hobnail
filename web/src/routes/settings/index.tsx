@@ -7,6 +7,7 @@ import type { DashboardSettings } from "../../api/gen/DashboardSettings.ts";
 import type { IntegrationView } from "../../api/gen/IntegrationView.ts";
 import { IntegrationStatus } from "../../ui/IntegrationStatus.tsx";
 import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
+import { FeedAvatar } from "../../ui/FeedAvatar.tsx";
 import { StatusPill, type StatusTone } from "../../ui/StatusPill.tsx";
 import { brandColor } from "../../ui/brand.ts";
 import { DetectedCards, useDetected } from "../../integrations/Detected.tsx";
@@ -189,8 +190,9 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
       const widgets = item.admin?.widgets;
       return <article key={item.id} className="integration-card" data-testid="integration-row" style={{ "--brand": brandColor(provider?.color) } as CSSProperties}>
         <header>
-          <ServiceIcon tint name={item.admin?.icon || provider?.icon} title={item.name} enabled={icons} />
-          <div><h3>{item.name}</h3><small>{provider?.name ?? item.kind}</small></div>
+          {item.kind === "feed" && !item.admin?.icon ? <FeedAvatar icon={item.feed_icon} name={item.display_name ?? item.name} />
+            : <ServiceIcon tint name={item.admin?.icon || provider?.icon} title={item.name} enabled={icons} />}
+          <div><h3>{item.display_name ?? item.name}</h3><small>{provider?.name ?? item.kind}</small></div>
           <StatusPill tone={status.tone}>{status.label}</StatusPill>
         </header>
         {(item.admin?.base_url ?? item.origin) && <code className="integration-url">{item.admin?.base_url ?? item.origin}</code>}

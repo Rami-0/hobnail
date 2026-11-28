@@ -537,7 +537,9 @@ fn hwmon_input(dir: &Path) -> Option<PathBuf> {
 
 fn sample_disks(cfg: &SystemConfig) -> Vec<DiskStats> {
     let list: Vec<(String, String)> = if cfg.disks.is_empty() {
-        let path = if Path::new("/data").exists() {
+        // The data volume is normally on the host disk. A RAM-backed one
+        // (tmpfs) is not a disk, so report the root filesystem instead.
+        let path = if Path::new("/data").exists() && !in_memory("/data") {
             "/data"
         } else {
             "/"
@@ -565,6 +567,32 @@ fn sample_disks(cfg: &SystemConfig) -> Vec<DiskStats> {
             }
         })
         .collect()
+}
+
+/// Whether `path` sits on tmpfs or ramfs, which use memory rather than a disk.
+#[cfg(target_os = "linux")]
+#[allow(clippy::unnecessary_cast)] // the field's type differs between targets
+fn in_memory(path: &str) -> bool {
+    const TMPFS: i64 = 0x0102_1994;
+    const RAMFS: i64 = 0x8584_58f6;
+    let Ok(c) = std::ffi::CString::new(path) else {
+        return false;
+    };
+    // SAFETY: `c` is a valid NUL-terminated string and `st` is a plain C
+    // struct that statfs fills in; we only read it after success.
+    let kind = unsafe {
+        let mut st: libc::statfs = std::mem::zeroed();
+        if libc::statfs(c.as_ptr(), &mut st) != 0 {
+            return false;
+        }
+        st.f_type as i64 & 0xffff_ffff
+    };
+    kind == TMPFS || kind == RAMFS
+}
+
+#[cfg(not(target_os = "linux"))]
+fn in_memory(_: &str) -> bool {
+    false
 }
 
 /// `(total, used, avail)` bytes like `df -B1`.
@@ -871,5 +899,13 @@ veth1f5102b: 77777777777 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0\n"
         assert_eq!(DiskStats::default().used_percent(), None);
         let (total, used, avail) = statvfs("/").unwrap();
         assert!(total > 0 && used <= total && avail <= total);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn memory_filesystems_are_not_disks() {
+        assert!(in_memory("/dev/shm"));
+        assert!(!in_memory("/proc"));
+        assert!(!in_memory("/no/such/path"));
     }
 }

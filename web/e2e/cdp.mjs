@@ -26,11 +26,11 @@ export async function blockLivePort(send) {
   if (blocked.error) throw new Error(blocked.error.message);
 }
 
-export async function launch({ width = 1440, height = 900, extra = [] } = {}) {
+export async function launch({ width = 1440, height = 900, extra = [], scrollbars = false } = {}) {
   const CH = process.env.CH || `${os.homedir()}/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell`;
   const port = 9300 + Math.floor(Math.random() * 600);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-profile-"));
-  const ch = spawn(CH, ["--headless", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+  const ch = spawn(CH, ["--headless", "--no-sandbox", "--disable-gpu", ...(scrollbars ? [] : ["--hide-scrollbars"]), "--no-first-run", "--no-default-browser-check",
     `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, ...extra, "about:blank"], { stdio: "ignore" });
   const http = `http://127.0.0.1:${port}`;
   let up = false;

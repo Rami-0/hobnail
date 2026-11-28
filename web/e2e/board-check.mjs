@@ -35,6 +35,9 @@ const integrationResponses = new Set();
 tab.on("Network.requestWillBeSent", ({ request }) => { if (boardId && request.method === "PUT" && new URL(request.url).pathname === `/api/v1/boards/${boardId}`) boardPuts++; });
 tab.on("Network.responseReceived", ({ requestId, response }) => { if (/\/api\/v1\/integrations/.test(response.url)) integrationResponses.add(requestId); });
 tab.on("Network.loadingFinished", ({ requestId }) => { if (integrationResponses.delete(requestId)) responseTasks.push(tab.send("Network.getResponseBody", { requestId }).then((result) => { const body = result.result?.body ?? ""; if (body.includes(SECRET)) throw new Error("credential leaked in an integration response"); })); });
+// Other integrations (Hobnail, the clock added above) list beside the one under test.
+const markRow = (name) => tab.ev(`(() => { document.querySelectorAll("[data-check-row]").forEach((row) => row.removeAttribute("data-check-row")); [...document.querySelectorAll('[data-testid="integration-row"]')].find((row) => row.textContent.includes(${q(name)}))?.setAttribute("data-check-row", ""); })()`);
+const openRow = async (name) => { await markRow(name); await inp.click('[data-check-row] button'); };
 const edit = async () => { await inp.click('[data-testid="board-edit"]'); await wait(visible("board-editor"), "edit mode opens"); };
 const addLink = async (title) => {
   await inp.click('[data-testid="board-add-item"]'); await wait(visible("board-picker"));
@@ -60,6 +63,65 @@ try {
     await wait(visible("board"), "guided setup creates Home");
   }
   owner = await login();
+  // The Home board: everything the old Overview showed, as Hobnail widgets.
+  await go("/app/overview", visible("board"));
+  if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
+  for (const view of ["activity", "attention", "host", "memory", "strips", "charts", "containers", "stacks", "events"]) {
+    await wait(`!!document.querySelector('.hobnail-widget[data-view="${view}"]')`, `Home shows the ${view} widget`);
+  }
+  await wait(`document.querySelectorAll('[data-testid="hobnail-host"] .hw-cell').length === 8`, "the host widget has eight equal cells");
+  check(await tab.ev(`(() => { const cells = [...document.querySelectorAll('[data-testid="hobnail-host"] .hw-cell')].map((c) => c.getBoundingClientRect().height); return Math.max(...cells) - Math.min(...cells) < 1.5; })()`), "host cells are all the same height");
+  check(await tab.ev(`![...document.querySelectorAll(".board-section .section-count")].some((count) => count.textContent === "0")`), "the read page hides empty sections");
+  check(await tab.ev(`![...document.querySelectorAll("[data-testid=board-tile] h3")].some((h) => h.textContent.startsWith("Hobnail ·")) && ![...document.querySelectorAll(".tile-sub")].some((p) => p.textContent === "Widget")`), "Hobnail tiles are named by the widget, with a real caption");
+  check(await tab.ev(`(() => { const a = document.querySelector('.board-tile:has([data-view="host"]) .tile-link'); return a?.getAttribute("href") === "/app/host"; })()`), "a Hobnail tile's title opens the page with the full data");
+  await wait(`!!document.querySelector('.hobnail-widget[data-view="memory"] .mm-t')`, "the memory map draws tiles");
+  check(await tab.ev(`(() => { const map = document.querySelector('.hobnail-widget[data-view="memory"] .mm').getBoundingClientRect(); const tile = document.querySelector('.board-tile:has([data-view="memory"])').getBoundingClientRect(); return map.bottom <= tile.bottom && tile.bottom - map.bottom < 40; })()`), "the memory map fills its tile's height");
+  // Lists draw the rows that fit, whole, and link the rest; nothing scrolls but the host charts.
+  await wait(`!!document.querySelector('.hobnail-widget[data-view="events"] [data-row], .hobnail-widget[data-view="events"] .tile-note')`, "recent events draw their rows (or say there are none)");
+  check(await tab.ev(`[...document.querySelectorAll('.canvas-item .fit')].every((box) => { const b = box.getBoundingClientRect(); return [...box.querySelectorAll('[data-row]')].every((r) => r.getBoundingClientRect().bottom <= b.bottom + 0.5); })`), "Home lists show whole rows only");
+  check(await tab.ev(`[...document.querySelectorAll('.canvas-item .hobnail-widget *')].every((el) => !/auto|scroll/.test(getComputedStyle(el).overflowY) || el.scrollHeight <= el.clientHeight + 1 || el.closest('.hw-charts, .hw-log'))`), "no Home list scrolls inside its tile");
+  check(await tab.ev(`(() => { const box = document.querySelector('.hobnail-widget[data-view="stacks"] .fit'); const more = box?.querySelector('.hw-more'); return !more || (more.textContent.startsWith("+") && more.textContent.endsWith(" more")); })()`), "rows that do not fit are a '+N more' link");
+  await wait(`document.querySelector('[data-testid="live-status"]')?.dataset.state === "live"`, "the stream is live");
+  check(await tab.ev(`document.querySelectorAll('.board-tile:has(.hobnail-widget) .status-pill').length === 0`), "Hobnail tiles show no badge while the stream is live");
+  check(await tab.ev(`!!document.querySelector('[data-testid="hobnail-host"] .hw-cell[data-key="load"] .trend, [data-testid="hobnail-host"] .hw-cell[data-key="cpu"] .trend')`), "host values over time draw the shared trend mark");
+  for (const width of [1440, 390]) for (const theme of ["dark", "light"]) {
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height: width === 390 ? 844 : 900, deviceScaleFactor: 1, mobile: width === 390 });
+    await tab.ev(`document.documentElement.dataset.theme = ${q(theme)}`); await sleep(600);
+    check(await tab.ev("document.documentElement.scrollWidth <= innerWidth"), `${width} ${theme}: Home has no sideways scroll`);
+    check(await tab.ev(`[...document.querySelectorAll(".hw-attn-list, .hw-events, .hw-rows, .hw-strip-list")].every((list) => list.scrollWidth <= list.clientWidth + 1)`), `${width} ${theme}: no widget list scrolls sideways`);
+    const height = await tab.ev("document.documentElement.scrollHeight");
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height: Math.min(height, 6000), deviceScaleFactor: 1, mobile: width === 390 }); await sleep(400);
+    await tab.shot(path.join(OUT, `home-${width}-${theme}.png`));
+  }
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await tab.ev(`document.documentElement.dataset.theme = "dark"`);
+  for (const [cols, label] of [[4, "4 columns"], [9, "9 columns"]]) {
+    check(await tab.ev(`(() => { const cell = document.querySelector('.canvas-item:has([data-view="attention"])'); const was = cell.style.getPropertyValue("--w"); cell.style.setProperty("--w", "${cols}"); const list = cell.querySelector(".hw-attn-list"); const counts = [...cell.querySelectorAll(".hw-count")].map((c) => c.getBoundingClientRect().width); const ok = (!list || list.scrollWidth <= list.clientWidth + 1) && Math.max(...counts) - Math.min(...counts) < 1.5; cell.style.setProperty("--w", was); return ok; })()`), `Needs attention at ${label}: no sideways scroll, equal count cells`);
+  }
+  // Add widget: the editor opens on the picker's Hobnail tab, no new section.
+  const homeSections = await tab.ev(`document.querySelectorAll(".board-section").length`);
+  await inp.click('[data-testid="board-add-widget"]'); await wait(visible("hobnail-widgets"), "Add widget opens the picker on the Hobnail widgets");
+  check(await tab.ev(`document.querySelectorAll(".editor-section").length === ${homeSections}`), "Add widget adds no section to a board that has some");
+  await wait(`document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview[data-live] .hobnail-widget').length >= 11`, "the gallery draws every Hobnail widget live");
+  check(await tab.ev(`![...document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview')].some((card) => card.textContent.includes("media-server"))`), "no fictional sample in the Hobnail gallery");
+  await sleep(2500); await tab.shot(path.join(OUT, "picker-hobnail.png"));
+  // A clock in one click, its options open beside it.
+  await inp.click('[data-testid="widget-add"][data-widget="clock:clock"]');
+  await wait(`${visible("widget-options")} && !${visible("board-picker")}`, "a clock adds in one click and opens its options");
+  await wait(`!!document.querySelector('[data-testid="board-editor"] .clock .clock-hm')`, "the new clock draws at once");
+  await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
+  // Options change where the widget is.
+  await edit();
+  const top = await tab.ev(`(() => { const c = [...document.querySelectorAll(".canvas-item")].find((c) => c.querySelector('[data-view="containers"]')); return c.dataset.section + "," + c.dataset.item; })()`);
+  const [ts, ti] = top.split(",");
+  await tab.ev(`document.querySelector('[data-section="${ts}"][data-item="${ti}"]').scrollIntoView({ block: "center" })`);
+  await inp.click(`[data-section="${ts}"][data-item="${ti}"] [data-testid="tile-customize"]`); await wait(visible("widget-options"), "Customize shows the widget's own options");
+  await fill('[data-testid="widget-options"] input[name="count"]', "3");
+  await wait(`document.querySelector('[data-testid="widget-options-status"]')?.textContent === "Saved"`, "a changed option saves");
+  await wait(`document.querySelectorAll('[data-section="${ts}"][data-item="${ti}"] .hw-rows > li').length === 3`, "the tile redraws with the saved option");
+  await sleep(400); await tab.shot(path.join(OUT, "customize-options.png"));
+  await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
+  await wait(`document.querySelectorAll('.hobnail-widget[data-view="containers"] .hw-rows > li').length === 3`, "the read page keeps the saved option");
   await go("/app/settings/boards", visible("board-create")); await inp.click('[data-testid="board-create"]'); await wait(visible("board-form"));
   await fill('#board-form input[name="name"]', "M2 browser board"); await inp.click('button[form="board-form"][type="submit"]'); await wait(`!${visible("board-form")}`, "create board closes form");
   boardId = (await api("GET", "/boards")).data.find((board) => board.name === "M2 browser board").id;
@@ -149,14 +211,14 @@ try {
   const integrations = await api("GET", "/integrations"); integrationId = integrations.data.find((item) => item.name === "M2 HTTP connection").id;
   check(!integrations.text.includes(SECRET), "credential never appears in integration list response");
   check(await tab.ev(`!document.documentElement.textContent.includes(${q(SECRET)}) && ![...document.querySelectorAll("input")].some((element) => element.value.includes(${q(SECRET)}))`), "credential does not remain in DOM after Save");
-  await inp.click('[data-testid="integration-row"] button'); await wait(visible("integration-form")); check(await tab.ev('document.querySelector("input[name=secret]").value === ""'), "edit credential is never prefilled");
+  await openRow("M2 HTTP connection"); await wait(visible("integration-form")); check(await tab.ev('document.querySelector("input[name=secret]").value === ""'), "edit credential is never prefilled");
   await fill('#integration-form input[name="base_url"]', "http://127.0.0.1:2"); await inp.click('button[form="integration-form"][type="submit"]'); await wait('document.querySelector("#integration-secret-err")?.textContent.includes("again")', "origin change requires entering credential again");
   const denied = await api("PUT", `/integrations/${integrationId}`, { name: "M2 HTTP connection", kind: "http", base_url: "http://127.0.0.1:2", enabled: true }); check(denied.status === 400 && denied.data.error.field === "secret", "server enforces origin binding on secret field");
-  await inp.click('[data-testid="integration-form"] .dlg-ft button'); await inp.click('[data-testid="integration-test"]'); await wait(visible("integration-verdict"), "connection test displays the verdict message");
-  await inp.click('[data-testid="integration-row"] button'); await wait(visible("integration-form"));
+  await inp.click('[data-testid="integration-form"] .dlg-ft button'); await markRow("M2 HTTP connection"); await inp.click('[data-check-row] [data-testid="integration-test"]'); await wait(`!!document.querySelector('[data-check-row] [data-testid="integration-verdict"]')`, "connection test displays the verdict message");
+  await openRow("M2 HTTP connection"); await wait(visible("integration-form"));
   await fill('#integration-form input[name="base_url"]', "http://127.0.0.1:1/updated");
   await inp.click('button[form="integration-form"][type="submit"]'); await wait(`!${visible("integration-form")}`, "same-origin integration update saves without reentering the credential");
-  check(await tab.ev(`!${visible("integration-verdict")}`), "changing integration configuration invalidates the old test verdict");
+  check(await tab.ev(`![...document.querySelectorAll('[data-testid="integration-row"]')].find((row) => row.textContent.includes("M2 HTTP connection"))?.querySelector('[data-testid="integration-verdict"]')`), "changing integration configuration invalidates the old test verdict");
   check((await api("GET", `/integrations/${integrationId}`)).data.has_secret, "same-origin update retains the saved credential");
   hiddenBoardId = (await api("POST", "/boards", { name: "Outside Viewer scope" })).data.id;
   const invite = await api("POST", "/invites", { role: "viewer", scopes: { boards: [boardId], integrations: [] } }); check(invite.status === 201, "create scoped Viewer invite");

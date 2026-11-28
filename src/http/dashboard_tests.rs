@@ -3229,7 +3229,69 @@ async fn hobnail_widgets_install_into_a_chosen_section() {
     assert_eq!(sections[0]["title"], "Overview");
     let items = sections[0]["items"].as_array().unwrap();
     assert_eq!(items.len(), 2);
-    assert_eq!((&items[0]["w"], &items[0]["h"]), (&json!(4), &json!(4)));
+    assert_eq!((&items[0]["w"], &items[0]["h"]), (&json!(6), &json!(3)));
+    // Drawn at once from the options, titled by the widget alone, with the
+    // source the editor's Customize panel needs.
+    let view = owner.json("GET", &path, Value::Null, 200).await;
+    let resolved = |view: &Value, id: &Value| {
+        view["resolved"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| &r["id"] == id)
+            .unwrap()["widget"]
+            .clone()
+    };
+    let history = resolved(&view, &items[1]["id"]);
+    assert_eq!(history["title"], "History chart");
+    assert_eq!(history["status"], "ready");
+    assert_eq!(history["structured"]["options"]["range"], "24h");
+    // The Customize panel reads and changes one placement's options in place.
+    let placement = history["id"].clone();
+    let source = owner
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/providers/placement?board={board}&placement={}",
+                placement.as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(source["provider"], "hobnail");
+    assert_eq!(source["widget"], "history");
+    assert_eq!(source["integration"], integration["id"]);
+    assert_eq!(source["options"], json!({"metric":"mem","range":"24h"}));
+    let changed = owner
+        .json(
+            "PUT",
+            "/api/v1/providers/placement",
+            json!({"board":board,"placement":placement,"options":{"metric":"temp"}}),
+            200,
+        )
+        .await;
+    assert_eq!(changed["options"], json!({"metric":"temp","range":"6h"}));
+    let after = owner.json("GET", &path, Value::Null, 200).await;
+    assert_eq!(after["document"]["version"], view["document"]["version"]);
+    let history = resolved(&after, &items[1]["id"]);
+    assert_eq!(history["structured"]["options"]["metric"], "temp");
+    owner
+        .json(
+            "PUT",
+            "/api/v1/providers/placement",
+            json!({"board":board,"placement":placement,"options":{"metric":"nope"}}),
+            400,
+        )
+        .await;
+    owner
+        .json(
+            "PUT",
+            "/api/v1/providers/placement",
+            json!({"board":board,"placement":"provider:missing","options":{}}),
+            400,
+        )
+        .await;
     // The built-in integration is reused, and is not a status-tile suggestion.
     owner
         .json(
@@ -3242,6 +3304,18 @@ async fn hobnail_widgets_install_into_a_chosen_section() {
         .await;
     let doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
     assert_eq!(doc["sections"][1]["items"].as_array().unwrap().len(), 1);
+    // The picker's Add always adds a tile, even a second of the same kind.
+    owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({"integration":hobnail,"integration_id":integration["id"],"board_id":board,"section":1,
+                   "add":true,"widgets":[{"id":"stacks","options":{}}]}),
+            201,
+        )
+        .await;
+    let doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    assert_eq!(doc["sections"][1]["items"].as_array().unwrap().len(), 2);
     let suggestions = owner
         .json("GET", &format!("{path}/suggestions"), Value::Null, 200)
         .await;
@@ -3302,7 +3376,7 @@ async fn the_home_board_is_seeded_once_and_respects_existing_boards() {
         .iter()
         .map(|s| s["title"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(titles, ["This host", "Containers", "Last 24 hours"]);
+    assert_eq!(titles, ["Now", "This host", "Containers"]);
     assert!(view["resolved"]
         .as_array()
         .unwrap()
@@ -3323,13 +3397,15 @@ async fn the_home_board_is_seeded_once_and_respects_existing_boards() {
     assert_eq!(
         views,
         [
-            "Host",
+            "Since you last looked",
             "Needs attention",
+            "Host",
+            "Memory by container",
+            "Stack health, last 24 h",
+            "Host charts, last hour",
             "Top containers",
             "Stacks",
-            "Recent events",
-            "CPU",
-            "Memory"
+            "Recent events"
         ]
     );
     // Idempotent: a second start adds nothing; a deleted Home board stays deleted.
@@ -3443,10 +3519,10 @@ async fn guided_setup_adds_the_chosen_services_to_the_home_board() {
     assert_eq!(
         sections,
         [
-            ("This host".to_owned(), 2),
+            ("Now".to_owned(), 2),
             ("Apps".to_owned(), 1),
-            ("Containers".to_owned(), 3),
-            ("Last 24 hours".to_owned(), 2)
+            ("This host".to_owned(), 4),
+            ("Containers".to_owned(), 3)
         ]
     );
     let boot = owner
@@ -3454,4 +3530,195 @@ async fn guided_setup_adds_the_chosen_services_to_the_home_board() {
         .await;
     assert_eq!(boot["default_board"], home);
     assert_eq!(boot["boards"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
+    use crate::api::feed_media::tests::{host, ok, PNG};
+    let feed = r#"<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Fixture Feed</title><link>{base}/</link><image><url>{base}/icon.png</url></image><item><title>One</title><link>{base}/1</link><media:thumbnail url="{base}/a.png"/></item><item><title>Two</title><media:thumbnail url="{base}/svg"/></item></channel></rss>"#;
+    let base = host(vec![
+        ("/feed.xml", ok("application/rss+xml", feed.as_bytes())),
+        ("/icon.png", ok("image/png", PNG)),
+        ("/a.png", ok("image/png", PNG)),
+        (
+            "/svg",
+            ok("image/png", br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#),
+        ),
+    ])
+    .await;
+    let state = crate::testutil::state_with(Vec::new(), "[http]\nallow_hosts=['127.0.0.1']\n");
+    crate::auth::set_password_for_tests(&state.db, PW);
+    let owner = Client::owner(start(state.clone()).await).await;
+    let run = tokio::spawn(crate::live::run(state.clone()));
+    let board = owner.board("Feeds").await;
+    let elsewhere = owner.board("Elsewhere").await;
+    // Not renamed: the integration keeps the provider's name.
+    let integration = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({
+                "integration": {"name":"RSS / Atom","kind":"feed","enabled":true,"base_url":format!("{base}/feed.xml")},
+                "board_id": board, "widgets":[{"id":"items"}]
+            }),
+            201,
+        )
+        .await;
+    let id = integration["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/v1/boards/{board}");
+    let placement = owner.json("GET", &path, Value::Null, 200).await["document"]["sections"][0]
+        ["items"][0]["payload"]["widget_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (mut stream, _) = Stream::open(
+        owner.addr,
+        &format!("/api/v1/stream?topics=widget&board={board}"),
+        &owner.cookie,
+    )
+    .await;
+    assert_eq!(stream.next().await.0, "hello");
+    let mut widget = stream.next().await.1;
+    if widget["status"] == "waiting" {
+        assert_eq!(widget["provider"], "feed", "known before any body");
+        widget = stream.next().await.1;
+    }
+    let body = &widget["structured"];
+    assert_eq!(body["kind"], "feed");
+    assert_eq!(body["title"], "Fixture Feed");
+    // The browser gets ids, never the image URLs.
+    let text = body.to_string();
+    assert!(!text.contains("/a.png") && !text.contains("/icon.png") && !text.contains("/svg"));
+    let icon = body["icon"].as_str().unwrap().to_owned();
+    let image = body["items"][0]["image"].as_str().unwrap().to_owned();
+    let svg = body["items"][1]["image"].as_str().unwrap().to_owned();
+    // The name it goes by: the feed's own title.
+    assert_eq!(widget["title"], "Fixture Feed");
+    let listed = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    assert_eq!(listed[0]["display_name"], "Fixture Feed");
+    assert_eq!(listed[0]["feed_icon"].as_str(), Some(icon.as_str()));
+
+    let get = |cookie: String, path: String| {
+        let addr = owner.addr;
+        async move { raw_req(addr, "GET", &path, &[("Cookie", &cookie)], "").await }
+    };
+    for media in [&icon, &image] {
+        let (status, head, bytes) =
+            get(owner.cookie.clone(), format!("/api/v1/feed-media/{media}")).await;
+        assert_eq!(status, 200, "{head}");
+        assert_eq!(bytes, PNG);
+        assert_eq!(header(&head, "content-type").as_deref(), Some("image/png"));
+        assert_eq!(
+            header(&head, "x-content-type-options").as_deref(),
+            Some("nosniff")
+        );
+        assert_eq!(
+            header(&head, "content-security-policy").as_deref(),
+            Some("default-src 'none'")
+        );
+        assert_eq!(
+            header(&head, "cache-control").as_deref(),
+            Some("private, max-age=86400")
+        );
+    }
+    // A query cannot name a URL: only the id counts.
+    let (status, _, bytes) = get(
+        owner.cookie.clone(),
+        format!("/api/v1/feed-media/{image}?url={base}/svg"),
+    )
+    .await;
+    assert_eq!((status, bytes.as_slice()), (200, PNG));
+    // An SVG, an id not in the map, a URL in the path, a malformed id: 404.
+    for path in [
+        format!("/api/v1/feed-media/{svg}"),
+        format!("/api/v1/feed-media/{}", "0".repeat(32)),
+        format!("/api/v1/feed-media/{}", "http%3A%2F%2F127.0.0.1%2Fa.png"),
+        "/api/v1/feed-media/..".into(),
+    ] {
+        let (status, head, _) = get(owner.cookie.clone(), path.clone()).await;
+        assert_eq!(status, 404, "{path}: {head}");
+        assert_eq!(
+            header(&head, "cache-control").as_deref(),
+            Some("no-store"),
+            "{path}"
+        );
+    }
+    // Without a session: sign in first.
+    let (status, _, _) = raw_req(
+        owner.addr,
+        "GET",
+        &format!("/api/v1/feed-media/{image}"),
+        &[],
+        "",
+    )
+    .await;
+    assert_eq!(status, 401);
+    // Scoped viewers need both the board and the integration.
+    let board_only = owner
+        .guest(
+            "board-only",
+            "viewer",
+            json!({"boards":[board],"integrations":[]}),
+        )
+        .await;
+    let integration_only = owner
+        .guest(
+            "integration-only",
+            "viewer",
+            json!({"boards":[elsewhere],"integrations":[id]}),
+        )
+        .await;
+    let both = owner
+        .guest(
+            "both",
+            "viewer",
+            json!({"boards":[board],"integrations":[id]}),
+        )
+        .await;
+    for (who, want) in [(&board_only, 404), (&integration_only, 404), (&both, 200)] {
+        let (status, _, _) = get(who.cookie.clone(), format!("/api/v1/feed-media/{image}")).await;
+        assert_eq!(status, want);
+    }
+    // Refresh now: visible placements only, and not twice in 30 s.
+    let refresh = json!({"board": board, "placement": placement});
+    let refused = board_only
+        .call("POST", "/api/v1/providers/refresh", refresh.clone())
+        .await;
+    assert_eq!(refused.status, 404, "{}", refused.body);
+    let soon = both
+        .call("POST", "/api/v1/providers/refresh", refresh.clone())
+        .await;
+    assert_eq!(soon.status, 429, "{}", soon.body);
+    // Renaming the integration names it; deleting it forgets its media.
+    owner
+        .json(
+            "PUT",
+            &format!("/api/v1/integrations/{id}"),
+            json!({"kind":"feed","name":"My reading","base_url":format!("{base}/feed.xml"),"enabled":true}),
+            200,
+        )
+        .await;
+    let listed = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    assert_eq!(listed[0]["display_name"], Value::Null);
+    owner.json("GET", &path, Value::Null, 200).await;
+    let (status, _, _) = raw_req(
+        owner.addr,
+        "DELETE",
+        &format!("/api/v1/integrations/{id}"),
+        &[
+            ("Origin", &format!("http://{}", owner.addr)),
+            ("Cookie", &owner.cookie),
+            ("X-RH-CSRF", &owner.csrf),
+        ],
+        "",
+    )
+    .await;
+    assert_eq!(status, 204);
+    let (status, _, _) = get(owner.cookie.clone(), format!("/api/v1/feed-media/{image}")).await;
+    assert_eq!(status, 404);
+    run.abort();
 }

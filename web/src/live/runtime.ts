@@ -50,8 +50,12 @@ export interface VitalsRings {
   mem: Ring;
   disk: Ring;
   net: Ring;
+  /** Swap in percent of its total, the 1-minute load, the CPU temperature (boards' host overview). */
+  swap: Ring;
+  load: Ring;
+  temp: Ring;
 }
-export const rings: Store<VitalsRings> = createStore<VitalsRings>({ cpu: EMPTY_RING, mem: EMPTY_RING, disk: EMPTY_RING, net: EMPTY_RING });
+export const rings: Store<VitalsRings> = createStore<VitalsRings>({ cpu: EMPTY_RING, mem: EMPTY_RING, disk: EMPTY_RING, net: EMPTY_RING, swap: EMPTY_RING, load: EMPTY_RING, temp: EMPTY_RING });
 /** True once the server runs another build than this page. */
 export const newBuild: Store<boolean> = createStore(false);
 /** The problem count from /alarm.json while the stream is paused (hidden tab), else null. */
@@ -146,31 +150,42 @@ async function lastHour(metric: string): Promise<[number, number][]> {
   return r.kind === "ok" && Array.isArray(r.data.points) ? r.data.points : [];
 }
 
+/** A ring from history; a live value that came first stays the newest point. */
+const fromHistory = (ring: Ring, points: [number, number][] | undefined) => ring.v.length > 1 ? ring : merge(seedRing(points ?? []), ring);
+
 let seeded = false;
 /** The vitals sparklines start with the last hour from the history database (ui::shell vitals). */
 export async function seedVitals(b: Bootstrap): Promise<void> {
   if (seeded || !b.features.history || !b.features.system) return;
   seeded = true;
-  const [cpu, mem, disk, rx, tx] = await Promise.all(["cpu", "mem", "disk", "net_rx", "net_tx"].map(lastHour));
+  const [cpu, mem, disk, rx, tx, swap, load, temp] = await Promise.all(["cpu", "mem", "disk", "net_rx", "net_tx", "swap", "load1", "temp"].map(lastHour));
   memSeed = mem ?? [];
+  swapSeed = swap ?? [];
   rings.update((cur) => ({
-    // A live value that came first stays the newest point.
-    cpu: cur.cpu.v.length > 1 ? cur.cpu : merge(seedRing(cpu ?? []), cur.cpu),
-    mem: cur.mem,
-    disk: cur.disk.v.length > 1 ? cur.disk : merge(seedRing(disk ?? []), cur.disk),
-    net: cur.net.v.length > 1 ? cur.net : merge(seedRing(sumSeries(rx ?? [], tx ?? [])), cur.net),
+    ...cur,
+    cpu: fromHistory(cur.cpu, cpu),
+    disk: fromHistory(cur.disk, disk),
+    net: fromHistory(cur.net, sumSeries(rx ?? [], tx ?? [])),
+    load: fromHistory(cur.load, load),
+    temp: fromHistory(cur.temp, temp),
   }));
   seedMem();
 }
 
-/** Memory history is in bytes and the chip in percent of total: seeded once a sample says the total. */
+/** Memory and swap history are in bytes and the rings in percent of the total: seeded once a sample says the totals. */
 let memSeed: [number, number][] | null = null;
+/** Seed a percent ring from byte points; the points are kept until a total is known. */
+function percent(key: "mem" | "swap", pts: [number, number][] | null, total: number): [number, number][] | null {
+  if (!pts || total <= 0) return pts;
+  rings.update((cur) => (cur[key].v.length > 1 ? cur : { ...cur, [key]: merge(seedRing(pts, (v) => (v * 100) / total), cur[key]) }));
+  return null;
+}
+let swapSeed: [number, number][] | null = null;
 function seedMem(): void {
-  const total = system.get()?.mem_total ?? 0;
-  if (!memSeed || total <= 0) return;
-  const pts = memSeed;
-  memSeed = null;
-  rings.update((cur) => (cur.mem.v.length > 1 ? cur : { ...cur, mem: merge(seedRing(pts, (v) => (v * 100) / total), cur.mem) }));
+  const s = system.get();
+  if (!s) return;
+  memSeed = percent("mem", memSeed, s.mem_total);
+  swapSeed = percent("swap", swapSeed, s.swap_total);
 }
 
 function merge(seed: Ring, live: Ring): Ring {
@@ -243,6 +258,9 @@ function onMessage(m: StreamMessage): void {
           mem: pushRing(r.mem, v.mem, now),
           disk: pushRing(r.disk, v.disk, now),
           net: pushRing(r.net, v.net, now),
+          swap: pushRing(r.swap, s.swap_total > 0 ? (s.swap_used * 100) / s.swap_total : null, now),
+          load: pushRing(r.load, s.load[0], now),
+          temp: pushRing(r.temp, s.temp_c, now),
         }));
         seedMem();
       });

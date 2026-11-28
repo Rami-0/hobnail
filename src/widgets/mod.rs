@@ -268,6 +268,93 @@ pub enum StructuredBody {
         #[serde(default)]
         options: HobnailOptions,
     },
+    /// A forecast: conditions now, the next hours and the coming days.
+    /// Condition codes are WMO weather codes (Open-Meteo's); the client maps
+    /// each to an icon and words. Times are unix seconds; `offset` is the
+    /// place's UTC offset in seconds, for its local hours and weekdays.
+    Weather(Box<Forecast>),
+    /// An RSS 2.0 or Atom 1.0 feed: what the response says about itself
+    /// (title, site, icon) and its entries. `icon` and each `image` are
+    /// opaque media ids for `GET /api/v1/feed-media/{id}`, never URLs.
+    Feed(Box<FeedBody>),
+}
+
+/// The feed body (boxed, like the weather).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FeedBody {
+    /// The feed's own title, at most 120 bytes.
+    pub title: Option<String>,
+    /// The site the feed belongs to: an absolute http(s) link.
+    pub site_link: Option<String>,
+    /// Media id of the feed's icon.
+    pub icon: Option<String>,
+    pub items: Vec<FeedItem>,
+    /// Media id → upstream URL, for the media proxy. Never serialized: the
+    /// fetch hands it to the proxy's map and the cached body drops it.
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub media: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FeedItem {
+    pub title: String,
+    pub link: Option<String>,
+    /// Unix seconds (published, else updated).
+    pub time: Option<u64>,
+    pub summary: Option<String>,
+    /// Media id of the entry's image.
+    pub image: Option<String>,
+    pub category: Option<String>,
+    pub author: Option<String>,
+}
+
+/// The weather body (boxed: it is far larger than the other shapes).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Forecast {
+    /// A name for the place; empty when none is known.
+    pub place: String,
+    /// "°C" or "°F".
+    pub unit: String,
+    /// "km/h" or "mph".
+    pub wind_unit: String,
+    pub offset: i32,
+    pub temp: Option<f32>,
+    pub feels: Option<f32>,
+    pub code: Option<u16>,
+    /// Daylight at the place now.
+    pub day: bool,
+    /// Relative humidity, percent.
+    pub humidity: Option<u8>,
+    pub wind: Option<f32>,
+    /// From the current hour, at most [`MAX_SERIES`].
+    pub hours: Vec<ForecastHour>,
+    /// From today, at most 16.
+    pub days: Vec<ForecastDay>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ForecastHour {
+    pub time: i64,
+    pub temp: Option<f32>,
+    /// Chance of precipitation, percent.
+    pub rain: Option<u8>,
+    pub code: Option<u16>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ForecastDay {
+    /// The local midnight that starts the day.
+    pub time: i64,
+    pub code: Option<u16>,
+    pub high: Option<f32>,
+    pub low: Option<f32>,
+    pub rain: Option<u8>,
 }
 
 /// A Hobnail widget's validated options.
@@ -294,6 +381,10 @@ pub struct HobnailOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub range: Option<String>,
+    /// Recent events: also list clean starts, stops and exits with code 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub clean: Option<bool>,
 }
 
 /// A labelled bar. `detail` says what the percentage is of, e.g. "4.1 of 16 GiB".
@@ -444,6 +535,17 @@ impl StructuredBody {
                     newest(&mut row.bars);
                 }
             }
+            Self::Weather(forecast) => {
+                forecast.hours.truncate(MAX_SERIES);
+                forecast.days.truncate(16);
+                forecast.humidity = forecast.humidity.map(|n| n.min(100));
+                for hour in &mut forecast.hours {
+                    hour.rain = hour.rain.map(|n| n.min(100));
+                }
+                for day in &mut forecast.days {
+                    day.rain = day.rain.map(|n| n.min(100));
+                }
+            }
             _ => {}
         }
     }
@@ -530,11 +632,44 @@ impl StructuredBody {
                     + opt(&options.metric)
                     + opt(&options.range)
             }
+            Self::Weather(forecast) => {
+                size_of::<Forecast>()
+                    + forecast.place.capacity()
+                    + forecast.unit.capacity()
+                    + forecast.wind_unit.capacity()
+                    + forecast.hours.capacity() * size_of::<ForecastHour>()
+                    + forecast.days.capacity() * size_of::<ForecastDay>()
+            }
             Self::Agenda { entries } => {
                 entries.capacity() * size_of::<AgendaEntry>()
                     + entries
                         .iter()
                         .map(|e| e.title.capacity() + opt(&e.secondary))
+                        .sum::<usize>()
+            }
+            Self::Feed(feed) => {
+                size_of::<FeedBody>()
+                    + opt(&feed.title)
+                    + opt(&feed.site_link)
+                    + opt(&feed.icon)
+                    + feed.media.capacity() * size_of::<(String, String)>()
+                    + feed
+                        .media
+                        .iter()
+                        .map(|(id, url)| id.capacity() + url.capacity())
+                        .sum::<usize>()
+                    + feed.items.capacity() * size_of::<FeedItem>()
+                    + feed
+                        .items
+                        .iter()
+                        .map(|i| {
+                            i.title.capacity()
+                                + opt(&i.link)
+                                + opt(&i.summary)
+                                + opt(&i.image)
+                                + opt(&i.category)
+                                + opt(&i.author)
+                        })
                         .sum::<usize>()
             }
         }
@@ -565,9 +700,9 @@ pub struct WidgetOutput {
 
 // Retained display and alert values share one cache. Reserve space for a
 // later error beside the last good data. The aggregate is 1.25% of 20 MiB.
-const WIDGET_OUTPUT_BYTES: usize = 32 * 1024;
+pub(crate) const WIDGET_OUTPUT_BYTES: usize = 32 * 1024;
 const WIDGET_CACHE_BYTES: usize = 256 * 1024;
-const WIDGET_ERROR_BYTES: usize = 512;
+pub(crate) const WIDGET_ERROR_BYTES: usize = 512;
 
 fn map_bytes<'a>(len: usize, entries: impl Iterator<Item = (&'a String, &'a Value)>) -> usize {
     // Allow for the tree root, node slack and links as well as the entries.
@@ -590,7 +725,7 @@ fn value_bytes(value: &Value) -> usize {
 }
 
 impl WidgetOutput {
-    fn retained_bytes(&self) -> usize {
+    pub(crate) fn retained_bytes(&self) -> usize {
         size_of::<Self>()
             + self.structured.as_ref().map_or(0, |body| {
                 size_of::<StructuredBody>() + 2 * size_of::<usize>() + body.retained_bytes()
@@ -755,6 +890,25 @@ impl WidgetCache {
         self.provider_attempts
             .get(id)
             .is_some_and(|attempt| attempt.public)
+    }
+
+    /// A viewer asked for `id` now: make it due at once, unless a fetch of
+    /// it started or finished less than `floor` ago.
+    pub(crate) fn expedite(&mut self, id: &str, now: Instant, floor: Duration) -> bool {
+        let last = self
+            .provider_attempts
+            .get(id)
+            .map(|attempt| attempt.at)
+            .or_else(|| self.slots.get(id)?.completed.map(|(_, at)| at));
+        if last.is_some_and(|at| now.saturating_duration_since(at) < floor) {
+            return false;
+        }
+        // The next fetch restores the public flag when it reaches one.
+        self.provider_attempts.remove(id);
+        if let Some(slot) = self.slots.get_mut(id) {
+            slot.completed = None;
+        }
+        true
     }
 
     pub(crate) fn begin_provider(&mut self, id: &str, started: Instant, public: bool) -> u64 {

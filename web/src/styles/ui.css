@@ -228,6 +228,27 @@ textarea.in{height:auto;min-height:88px;padding:8px 10px;line-height:1.5;resize:
 .meter rect{fill:var(--s,var(--primary))}
 .meter.warn rect{fill:var(--warn)}.meter.bad rect{fill:var(--bad)}
 
+/* The data signature (ui/trend.ts, docs/features/boards.md): one Trend for
+   a value over time, one Meter for a share of a fixed total, Pips for N of
+   M things. Same stroke, fill and "now" dot everywhere. */
+.trend{position:relative;display:block;min-width:0}
+.trend>.spark{width:100%;height:100%}
+.trend .spark .area{opacity:.16}
+.trend-now{position:absolute;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--s,var(--primary));box-shadow:0 0 0 2px var(--card);pointer-events:none;transition:top var(--dur-3) var(--ease),left var(--dur-3) var(--ease)}
+.pips{display:flex;gap:2px;height:6px;min-width:0}
+.pips>i{flex:1 1 0;max-width:14px;min-width:3px;border-radius:2px;background:var(--ok)}
+.pips>.warn{background:var(--warn)}.pips>.bad{background:var(--bad)}.pips>.off{background:color-mix(in srgb,var(--foreground) 16%,transparent)}
+/* a number that ticks fades in when it changes */
+.tick{display:inline-block;animation:tick-in var(--dur-3) var(--ease-out)}
+@keyframes tick-in{from{opacity:.6;transform:translateY(1px)}}
+@media (prefers-reduced-motion:reduce){.tick{animation:none}.trend-now{transition:none}}
+
+/* One quiet scrollbar for boards, their editor, panel and picker: thin, no
+   track, a thumb that firms up on hover; space kept so nothing jumps. */
+:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*),:where(.inspector-body,.picker,.dlg-bd){scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}
+:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):hover,:where(.inspector-body,.picker,.dlg-bd):hover,:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):focus-visible{--sb-thumb:color-mix(in srgb,var(--foreground) 40%,transparent)}
+:root{--sb-thumb:color-mix(in srgb,var(--foreground) 22%,transparent)}
+
 /* ---- keyboard row focus (j/k) ---- */
 .kfocus>td,.kfocus{background:color-mix(in srgb,var(--foreground) 8%,transparent)!important}
 tr.kfocus>td:first-child{box-shadow:inset 2px 0 0 var(--ring)}
@@ -337,14 +358,10 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .sw-secondary{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground);font-size:var(--fs-xs)}
 .sw-health{font-size:var(--fs-xs);text-transform:capitalize}.sw-up{color:var(--success)}.sw-warn{color:var(--warning)}.sw-down{color:var(--danger)}
 .sw-meter{display:grid;gap:6px}.sw-meter-head{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-sm)}
-.sw-meter progress{appearance:none;width:100%;height:8px;border:0;border-radius:var(--r-pill);background:var(--muted);overflow:hidden;color:var(--primary)}
-.sw-meter progress::-webkit-progress-bar{background:var(--muted)}
-.sw-meter progress::-webkit-progress-value{background:var(--ch-cpu);border-radius:var(--r-pill)}
-.sw-meter progress::-moz-progress-bar{background:var(--ch-cpu);border-radius:var(--r-pill)}
 /* rich shapes: meters, stat tiles, rows, agenda. --brand is the provider's colour (ui/brand.ts). */
 .widget-content{--accent-c:var(--brand,var(--primary))}
 .widget-content[data-brand]{border-top:2px solid color-mix(in oklab,var(--brand) 55%,transparent);padding-top:var(--s-3)}
-.sw-bar{display:block;block-size:6px;border-radius:var(--r-pill);background:var(--muted);overflow:hidden}
+.sw-bar{display:block;block-size:6px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--foreground) 9%,transparent);overflow:hidden}
 .sw-bar>span{display:block;block-size:100%;border-radius:inherit;background:var(--accent-c);transition:inline-size var(--dur-3) var(--ease)}
 .sw-bar.warn>span{background:var(--warn)}.sw-bar.bad>span{background:var(--bad)}
 .sw-bar-thin{block-size:4px}
@@ -367,6 +384,7 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .sw-tile[data-tone=warn]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warning) 30%,transparent)}
 .sw-tile .sw-tile-trend{display:block}
 .sw-spark{width:100%;height:22px;--s:var(--accent-c)}
+.sw-tile-trend{margin-top:2px}
 .sw-rich{list-style:none;margin:0;padding:0;display:grid}
 .sw-rich-row{display:grid;gap:6px;min-width:0;padding:var(--s-2) 0;border-top:1px solid var(--border)}
 .sw-rich-row:first-child{border-top:0;padding-top:0}
@@ -456,6 +474,7 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .widget-preview-frame{position:relative;display:grid;gap:var(--s-2);padding:var(--s-3);border-radius:var(--r);background:var(--surface);border:1px solid var(--border);max-height:220px;overflow:hidden;pointer-events:none;user-select:none}
 .widget-preview-frame::after{content:"";position:absolute;inset:auto 0 0;height:28px;background:linear-gradient(transparent,var(--surface))}
 .widget-preview[data-compact] .widget-preview-frame{max-height:170px}
+.widget-preview-frame:has(.wx){height:220px;grid-template-rows:auto minmax(0,1fr)}.widget-preview-frame .widget-content:has(.wx){container:wbody/size;min-height:0}
 .widget-preview-head{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--fs-sm)}
 .widget-preview-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .widget-preview-icon.service-icon{width:24px;height:24px;border-radius:6px;font-size:var(--fs-micro)}
@@ -478,3 +497,6 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .widget-choice[data-on]{border-color:color-mix(in srgb,var(--foreground) 30%,var(--border))}
 .widget-choice-head{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}
 .widget-choice>p{font-size:var(--fs-xs);color:var(--muted-foreground)}
+/* a feed's icon (ui/FeedAvatar.tsx): on a light plate with a ring in its accent; without one, its letter in the accent */
+img.feed-avatar{background:#fff!important;padding:2px;box-shadow:0 0 0 1px color-mix(in srgb,var(--fa) 40%,var(--border))}
+.feed-letter{background:color-mix(in srgb,var(--fa) 16%,var(--card))!important;color:var(--fa)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fa) 26%,transparent);font-weight:650}

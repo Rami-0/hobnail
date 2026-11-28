@@ -32,26 +32,30 @@ fn none() -> Values {
     Values::new()
 }
 fn top_cpu() -> Values {
-    object(json!({"sort": "cpu", "count": 4}))
-}
-fn cpu_day() -> Values {
-    object(json!({"metric": "cpu", "range": "24h"}))
-}
-fn memory_day() -> Values {
-    object(json!({"metric": "mem", "range": "24h"}))
+    object(json!({"sort": "cpu", "count": 5}))
 }
 fn object(value: serde_json::Value) -> Values {
     value.as_object().cloned().unwrap_or_default()
 }
 
 /// Sections of the seeded board. Phones read each section top to bottom,
-/// left to right, so the host comes first and then what needs attention.
+/// left to right: what changed and what needs you first, then the host and
+/// its last day, then the containers.
 const LAYOUT: &[(&str, &[Spec])] = &[
+    (
+        "Now",
+        &[
+            ("activity", "Since you last looked", none, [0, 0, 4, 4]),
+            ("attention", "Needs attention", none, [4, 0, 8, 4]),
+        ],
+    ),
     (
         "This host",
         &[
-            ("host", "Host", none, [0, 0, 8, 3]),
-            ("attention", "Needs attention", none, [8, 0, 4, 3]),
+            ("host", "Host", none, [0, 0, 7, 3]),
+            ("memory", "Memory by container", none, [7, 0, 5, 7]),
+            ("strips", "Stack health, last 24 h", none, [0, 3, 7, 4]),
+            ("charts", "Host charts, last hour", none, [0, 7, 12, 4]),
         ],
     ),
     (
@@ -60,13 +64,6 @@ const LAYOUT: &[(&str, &[Spec])] = &[
             ("containers", "Top containers", top_cpu, [0, 0, 4, 4]),
             ("stacks", "Stacks", none, [4, 0, 4, 4]),
             ("events", "Recent events", none, [8, 0, 4, 4]),
-        ],
-    ),
-    (
-        "Last 24 hours",
-        &[
-            ("history", "CPU", cpu_day, [0, 0, 6, 3]),
-            ("history", "Memory", memory_day, [6, 0, 6, 3]),
         ],
     ),
 ];

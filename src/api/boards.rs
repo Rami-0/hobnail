@@ -1319,7 +1319,11 @@ pub(super) fn suggestions(
         .filter(|(_, _, kind)| kind != "hobnail")
         .map(|(id, name, kind)| BoardSuggestion {
             icon: crate::providers::get(&kind).map(|p| p.icon.to_owned()),
-            title: name,
+            // A feed that kept the provider's name goes by its own title.
+            title: crate::providers::get(&kind)
+                .filter(|p| p.id == "feed" && p.name == name)
+                .and_then(|_| state.feed_media.title(&id))
+                .unwrap_or(name),
             payload: BoardPayload::Integration {
                 integration_id: id,
                 title: None,
@@ -1646,14 +1650,14 @@ mod tests {
         let board = state.db.dashboard(|conn| -> rusqlite::Result<_> {
             conn.execute("INSERT INTO boards (id,name,created,updated) VALUES ('fixture','Board',0,0)", [])?;
             conn.execute(
-                "INSERT INTO integrations (id,name,kind,origin) VALUES ('clock','Fixture','clock','')",
+                "INSERT INTO integrations (id,name,kind,origin) VALUES ('json','Fixture','http','')",
                 [],
             )?;
             for position in 0..512usize {
                 let id = format!("{position:032x}");
                 let widget_id = format!("provider:{id}");
                 conn.execute(
-                    "INSERT INTO provider_widgets VALUES (?1,'clock','fixture','clock','{}')",
+                    "INSERT INTO provider_widgets VALUES (?1,'json','fixture','json','{}')",
                     [&widget_id],
                 )?;
                 let payload = BoardPayload::Widget { widget_id, title: None };
@@ -1678,7 +1682,7 @@ mod tests {
         });
         {
             let mut cache = state.widgets.lock().unwrap();
-            let key = cache_key("clock", "clock", "clock", &Values::new());
+            let key = cache_key("http", "json", "json", &Values::new());
             let attempt = cache.begin(&key);
             assert!(cache.record(
                 &key,
@@ -1705,9 +1709,9 @@ mod tests {
             (1..32).contains(&shown),
             "expected only budgeted Arc references"
         );
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert!(bytes.len() < 768 * 1024);
         assert!(peak < 1024 * 1024);
-        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         let resolved = json["resolved"].as_array().unwrap();
         assert_eq!(resolved.len(), 512);
         assert_eq!(

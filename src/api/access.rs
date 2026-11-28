@@ -205,6 +205,7 @@ pub(crate) fn check_scope(
                     // the request body or query before using either resource.
                     Handler::ProviderTest
                     | Handler::ProviderInstall
+                    | Handler::ProviderPlacement
                     | Handler::ProviderWidgetOptions => principal
                         .scopes
                         .as_ref()
@@ -277,7 +278,10 @@ pub enum Handler {
     ProviderCatalog,
     ProviderTest,
     ProviderInstall,
+    ProviderPlacement,
     ProviderWidgetOptions,
+    ProviderRefresh,
+    FeedMedia,
     Boards,
     BoardCreate,
     Board,
@@ -376,6 +380,18 @@ pub const ROUTES: &[Route] = &[
         pattern: "/api/v1/boards",
         access: Access::Viewer,
         handler: Handler::Boards,
+    },
+    Route {
+        method: "GET",
+        pattern: "/api/v1/feed-media/<id>",
+        access: Access::Viewer,
+        handler: Handler::FeedMedia,
+    },
+    Route {
+        method: "POST",
+        pattern: "/api/v1/providers/refresh",
+        access: Access::Viewer,
+        handler: Handler::ProviderRefresh,
     },
     Route {
         method: "POST",
@@ -478,6 +494,18 @@ pub const ROUTES: &[Route] = &[
         pattern: "/api/v1/providers/install",
         access: Access::Admin,
         handler: Handler::ProviderInstall,
+    },
+    Route {
+        method: "GET",
+        pattern: "/api/v1/providers/placement",
+        access: Access::Admin,
+        handler: Handler::ProviderPlacement,
+    },
+    Route {
+        method: "PUT",
+        pattern: "/api/v1/providers/placement",
+        access: Access::Admin,
+        handler: Handler::ProviderPlacement,
     },
     Route {
         method: "GET",

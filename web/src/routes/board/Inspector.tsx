@@ -16,6 +16,7 @@ import { Select } from "../../ui/Select.tsx";
 import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { ACCENT_NAMES, ACCENTS, BACKGROUNDS, DENSITIES, SURFACES } from "./look.ts";
+import { WidgetOptions } from "./WidgetOptions.tsx";
 
 type Change = (action: Action, message: string, merge?: string) => void;
 
@@ -96,9 +97,11 @@ export function BoardPanel({ doc, fallbackName, icons, change, onClose }: { doc:
 const title = (payload: BoardPayload) => payload.kind === "link" ? payload.title : payload.title ?? "";
 const plain: TileLook = { hide_status: false, hide_metrics: false };
 
-export function TilePanel({ doc, s, i, item, title: shown, min, scoped, change, onMove, onRemove, onClose }: {
-  doc: BoardDocument; s: number; i: number; item: BoardItem; title: string; min: Size; scoped: boolean;
+export function TilePanel({ doc, s, i, item, title: shown, min, scoped, board, change, onMove, onRemove, onClose, onOptions }: {
+  doc: BoardDocument; s: number; i: number; item: BoardItem; title: string; min: Size; scoped: boolean; board: string;
   change: Change; onMove: (section: number) => void; onRemove: () => void; onClose: () => void;
+  /** A widget's own options were saved: redraw it. */
+  onOptions: () => void;
 }) {
   const p = item.payload;
   const look = item.look ?? plain;
@@ -127,6 +130,7 @@ export function TilePanel({ doc, s, i, item, title: shown, min, scoped, change, 
     change({ type: "layout", section: s, rects: next }, `Resized to ${r.w} by ${r.h}`);
   };
   return <Side title={`Customize ${shown}`} testId="board-item-editor" onClose={onClose}>
+    {p.kind === "widget" && p.widget_id.startsWith("provider:") && <WidgetOptions key={p.widget_id} board={board} placement={p.widget_id} onSaved={onOptions} />}
     <Field id="item-title" label={p.kind === "link" ? "Title" : "Custom title"}><TextInput value={title(p)} required={p.kind === "link"} maxLength={80} placeholder={p.kind === "link" ? "" : shown} onChange={(e) => setTitle(e.target.value)} /></Field>
     <Field id="item-icon" label="Icon" hint="A dashboard-icons name, e.g. jellyfin"><TextInput value={icon} maxLength={96} onChange={(e) => setIcon(e.target.value)} /></Field>
     {p.kind === "link" ? <LinkUrl id="item-url" value={linkValue} onChange={setLink} />

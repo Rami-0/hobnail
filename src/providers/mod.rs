@@ -131,8 +131,26 @@ pub const DEFAULT_REFRESH: u64 = 60;
 pub const MAX_RESPONSE: usize = 128 * 1024;
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// An image URL the feed media proxy may follow (a redirect's target).
+pub(crate) fn feed_media_url(url: &str) -> Option<String> {
+    feed::media_url(url, None)
+}
+
 pub fn get(id: &str) -> Option<&'static Provider> {
     REGISTRY.iter().find(|provider| provider.id == id)
+}
+
+/// The body of a widget computed from its validated options alone (Hobnail's
+/// own views, the clock, notes and bookmarks): boards draw it at once
+/// instead of waiting for a background fetch. `None` for every other widget.
+pub fn instant(provider: &str, widget: &str, options: &Values) -> Option<widgets::StructuredBody> {
+    match provider {
+        "hobnail" => hobnail::body(widget, options),
+        "clock" => clock::body(options),
+        "markdown_note" => markdown_note::body(options),
+        "bookmarks" => bookmarks::body(options),
+        _ => None,
+    }
 }
 
 #[derive(Serialize)]
@@ -795,6 +813,51 @@ impl OutputRedactor {
                     if row.progress.is_some_and(|n| self.matches(&n.to_string())) {
                         row.progress = None;
                     }
+                }
+            }
+            Weather(forecast) => {
+                self.redact(&mut forecast.place);
+            }
+            Feed(feed) => {
+                // Links and media ids are dropped whole, never redacted in
+                // place: a partly redacted URL is still a request target.
+                self.redact_option(&mut feed.title);
+                let withhold = |link: &mut Option<String>| {
+                    if link.as_ref().is_some_and(|link| self.matches(link)) {
+                        *link = None;
+                    }
+                };
+                withhold(&mut feed.site_link);
+                withhold(&mut feed.icon);
+                feed.media
+                    .retain(|(id, url)| !self.matches(id) && !self.matches(url));
+                for item in &mut feed.items {
+                    self.redact(&mut item.title);
+                    self.redact_option(&mut item.summary);
+                    self.redact_option(&mut item.category);
+                    self.redact_option(&mut item.author);
+                    withhold(&mut item.link);
+                    withhold(&mut item.image);
+                    if item
+                        .time
+                        .is_some_and(|time| self.matches(&time.to_string()))
+                    {
+                        item.time = None;
+                    }
+                }
+                // An id whose URL was withheld no longer resolves.
+                let feed = &mut **feed;
+                let known = |id: &mut Option<String>, media: &[(String, String)]| {
+                    if id
+                        .as_ref()
+                        .is_some_and(|id| !media.iter().any(|(m, _)| m == id))
+                    {
+                        *id = None;
+                    }
+                };
+                known(&mut feed.icon, &feed.media);
+                for item in &mut feed.items {
+                    known(&mut item.image, &feed.media);
                 }
             }
             Agenda { entries } => {

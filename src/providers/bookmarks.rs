@@ -81,12 +81,16 @@ fn validate(options: &Values) -> Result<(), &'static str> {
     links(options).map(|_| ())
 }
 
-fn fetch<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
-    Box::pin(async move {
-        Ok(StructuredBody::ItemList {
-            items: links(options).map_err(|_| Class::Protocol)?,
-        })
+/// Bookmarks come from their options alone, so boards show them at once.
+pub(super) fn body(options: &Values) -> Option<StructuredBody> {
+    Some(StructuredBody::ItemList {
+        items: links(options).ok()?,
     })
+}
+
+fn fetch<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    let body = body(options).ok_or(Class::Protocol);
+    Box::pin(async move { Ok(body?) })
 }
 
 #[cfg(test)]

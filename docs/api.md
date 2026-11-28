@@ -59,6 +59,10 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/providers/detected` | Unscoped Admin or Owner | Local containers that look like a provider, and Tailscale when this host is on a tailnet, with proposed URLs; never contacted. |
 | GET | `/api/v1/providers/widgets` | Admin | Read widget options for an integration |
 | POST | `/api/v1/providers/install` | Admin | Save an instance and add selected widgets |
+| GET | `/api/v1/providers/placement` | Admin | Read one board widget's source and options |
+| PUT | `/api/v1/providers/placement` | Admin | Change one board widget's options |
+| POST | `/api/v1/providers/refresh` | Viewer | Fetch one visible board widget now |
+| GET | `/api/v1/feed-media/<id>` | Viewer | A feed's icon or entry image, proxied by opaque id |
 | GET | `/api/v1/integrations` | Viewer | Integrations. |
 | POST | `/api/v1/integrations` | Admin | Integration create. |
 | GET | `/api/v1/integrations/<id>` | Viewer | Integration. |
@@ -175,7 +179,21 @@ Provider catalog and installation:
   48 recent checks) and `agenda` (`entries` of `{time, title, secondary?,
   all_day?, status?}`, `time` in Unix seconds). `glyph` is one of a fixed
   generic set (see `web/src/api/gen/Glyph.ts`); `status`, `tone` and `bars`
-  use `up`, `warn` and `down`.
+  use `up`, `warn` and `down`. `weather` is a forecast (see
+  `web/src/api/gen/Forecast.ts`). `feed` (the RSS / Atom provider) is
+  `{title, site_link, icon, items}`: the feed's own title (at most 120 bytes),
+  its site link (absolute http(s)), its icon as a media id, and at most 20
+  `items` of `{title, link, time, summary, image, category, author}` (`time`
+  in Unix seconds, `image` a media id; caps 160, 512, 240, 40 and 60 bytes).
+  Media ids are only for `GET /api/v1/feed-media/<id>`; a feed body never
+  carries an image URL. Every field is redacted like the rest of the body;
+  a link or image whose URL names a secret is dropped whole.
+- Integration views add `display_name` for a feed integration that keeps
+  the provider's own name ("RSS / Atom"): the feed's title from its last
+  good fetch, else its host. Clients show it in place of `name`; a feed the
+  user named has none. Widget views of a feed add `provider: "feed"` so the
+  tile can draw its own loading and error states, and their `title` is that
+  same resolved name.
 - `GET /api/v1/icons/<name>` serves the server's vendored brand icons (the
   bootstrap's `brand_icons`: `{name, color, mono}`) whatever `[icons] remote`
   says, with `private, max-age=2592000`. Other names need `[icons] remote =
@@ -198,7 +216,49 @@ Provider catalog and installation:
   selection land in the same board revision, and an ID that is not this
   integration's placement on that board is refused. `section` (an index
   into the board's sections) adds new widgets to that section instead of
-  a new "Widgets" section.
+  a new "Widgets" section. With `add: true` every selection becomes a new
+  tile, even when the board already has this integration's widget of that
+  kind (the board picker's Add).
+- `GET /api/v1/providers/placement?board=<id>&placement=<widget id>` returns
+  `{id, integration, provider, widget, options}` for a provider widget saved
+  on that board (the integration, provider and widget descriptor it comes
+  from, and its saved options).
+- `PUT /api/v1/providers/placement` accepts `{board, placement, options}`
+  and replaces the options of one widget placement saved on that board (the
+  board editor's Customize panel). The options are validated like an
+  install's; the board document and its version do not change. A placement
+  that is not saved on the board yet is refused. Scoped admins need the
+  board and the placement's integration. The response is `{id, options}`
+  with the defaults filled in.
+- `POST /api/v1/providers/refresh` accepts `{board, placement}` and makes
+  one provider widget placement on that board due now (a feed tile's refresh
+  button, its `r` key and its error state's Retry). The caller needs the
+  board and the placement's integration, like reading the widget; anything
+  else is 404. Widgets drawn from their options alone (clock, notes) are 404
+  too. The answer is 202 `{queued: true}`: the fetch runs on the scheduler's
+  next tick and its result arrives on the stream as a `widget` event. A
+  placement whose fetch started or finished in the last 30 s is refused with
+  429 `rate_limited`.
+- `GET /api/v1/feed-media/<id>` serves a feed's icon or one entry's image
+  from Hobnail's own origin (the page CSP stays `img-src 'self' data:`, and
+  the browser never contacts a feed host). `<id>` is 32 lowercase hex digits
+  from a `feed` body's `icon` or `items[].image`; it is a keyed hash, and
+  the route takes no URL. Only ids in the map from the integration's last
+  good fetch resolve, for a viewer who sees the integration and a board it
+  is placed on (scoped accounts need both grants). The server fetches the
+  image under the feed connection's rules: `[http] allow_hosts`, the
+  restricted-address check, the provider internet switch (public addresses
+  refused while it is off, also for images already cached), at most three
+  redirects each checked again from scratch, a 5 s deadline, at most four
+  image fetches at once. The body is capped at 256 KiB while it streams and
+  must sniff as PNG, JPEG, GIF, WebP or ICO from its own bytes (SVG and
+  anything else is refused, whatever its `Content-Type`). The answer has
+  `Content-Type` from the sniffed type, `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: default-src 'none'`,
+  `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private,
+  max-age=86400`. Every failure is a plain 404 (`no-store`), remembered for
+  ten minutes; the tile then shows its lettered fallback. At most 64 images
+  and 8 MiB stay in memory; a miss fetches again.
 - `GET /api/v1/providers/widgets?integration=<id>&board=<id>` returns a map
   of widget descriptor IDs to arrays of placements `{id, options}`. Scoped
   admins can test or update a granted integration by supplying its ID. Reading

@@ -6,19 +6,24 @@ export interface SparkPaths {
   line: string;
   /** The filled area under each stretch. */
   area: string;
+  /** The newest point ("now"), in percent of the box from its top left. */
+  end: { x: number; y: number };
+  /** Point `i` (a number in `values`), in percent of the box. */
+  at: (i: number) => { x: number; y: number };
 }
 
 const f1 = (n: number) => (Math.round(n * 10) / 10).toString();
 
 /**
- * Sparkline paths in a `w` × `h` box, scaled from min(0, lowest) to `max`
+ * Sparkline paths in a `w` × `h` box, scaled from min(0 or `min`, lowest) to `max`
  * (or the highest value). Values above `max` are drawn at the top. Null for
  * fewer than two numbers.
  */
-export function sparkPaths(values: readonly (number | null)[], max?: number, w = 100, h = 24): SparkPaths | null {
+export function sparkPaths(values: readonly (number | null)[], max?: number, w = 100, h = 24, min?: number): SparkPaths | null {
   const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   if (nums.length < 2 || values.length < 2) return null;
-  const lo = Math.min(0, ...nums);
+  // `min` sets the floor for series that are not zero based (temperatures).
+  const lo = min !== undefined && Number.isFinite(min) ? Math.min(min, ...nums) : Math.min(0, ...nums);
   const hi = max !== undefined && Number.isFinite(max) && max > lo ? max : Math.max(...nums);
   const span = hi - lo < 1e-9 ? 1 : hi - lo;
   const n = values.length;
@@ -40,7 +45,10 @@ export function sparkPaths(values: readonly (number | null)[], max?: number, w =
     else end();
   });
   end();
-  return line ? { line, area } : null;
+  let last = n - 1;
+  while (last > 0 && !(typeof values[last] === "number" && Number.isFinite(values[last]))) last--;
+  const at = (i: number) => ({ x: (x(i) / w) * 100, y: (y(values[i] ?? lo) / h) * 100 });
+  return line ? { line, area, end: at(last), at } : null;
 }
 
 /** Health strip bucket codes (GET /api/v1/strips; db::strips::Cell order). */

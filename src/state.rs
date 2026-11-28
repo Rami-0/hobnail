@@ -189,6 +189,9 @@ pub struct AppState {
     pub(crate) provider_viewers: crate::api::provider_widgets::Viewers,
     pub(crate) provider_connections: crate::providers::Connections,
     pub(crate) provider_requests: Arc<tokio::sync::Semaphore>,
+    /// Feed media ids to URLs from each feed's last good fetch, and the
+    /// images the media proxy served.
+    pub(crate) feed_media: crate::api::feed_media::Registry,
 }
 
 impl AppState {
@@ -226,6 +229,7 @@ impl AppState {
             provider_viewers: Default::default(),
             provider_connections: Default::default(),
             provider_requests: Arc::new(tokio::sync::Semaphore::new(4)),
+            feed_media: Default::default(),
             env,
         })
     }

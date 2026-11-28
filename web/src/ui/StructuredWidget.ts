@@ -1,4 +1,4 @@
-import { createElement as h, type ReactNode } from "react";
+import { createElement as h, lazy, Suspense, type ReactNode } from "react";
 import type { BodyRow } from "../api/gen/BodyRow.ts";
 import type { Health } from "../api/gen/Health.ts";
 import type { MeterRow } from "../api/gen/MeterRow.ts";
@@ -7,9 +7,14 @@ import type { StructuredBody } from "../api/gen/StructuredBody.ts";
 import { agendaDays, agendaTime } from "./agenda.ts";
 import { RichText } from "./RichText.ts";
 import { Clock } from "./Clock.ts";
-import { level, sparkPaths } from "./svg.ts";
+import { level } from "./svg.ts";
+import { Trend } from "./trend.ts";
+import { Weather } from "./Weather.ts";
 import { GLYPHS } from "./widgetGlyphs.ts";
 import { widgetLink } from "./widgetLink.ts";
+
+// A lazy chunk: only boards and galleries with a feed load it.
+const FeedView = lazy(() => import("./FeedWidget.tsx"));
 
 const TONE: Record<Health, string> = { up: "ok", warn: "warn", down: "bad" };
 const WORD: Record<Health, string> = { up: "up", warn: "warning", down: "down" };
@@ -29,16 +34,10 @@ function bar(percent: number, label: string, usage: boolean, className = "sw-bar
 function meterRow(meter: MeterRow, key: number) {
   return h("li", { key, className: "sw-meter-row" },
     h("div", { className: "sw-meter-head" }, h("span", { className: "sw-label" }, meter.label),
-      h("span", { className: "sw-meter-value" }, meter.detail && h("span", { className: "sw-secondary" }, meter.detail), h("strong", null, `${meter.percent}%`))),
+      h("span", { className: "sw-meter-value" }, meter.detail && h("span", { className: "sw-secondary" }, meter.detail), h("strong", { className: "num" }, `${meter.percent}%`))),
     bar(meter.percent, meter.label, true));
 }
 
-function spark(values: readonly number[], label: string) {
-  const p = sparkPaths(values);
-  if (!p) return null;
-  return h("svg", { className: "spark sw-spark", viewBox: "0 0 100 24", preserveAspectRatio: "none", role: "img", "aria-label": label, focusable: "false" },
-    h("path", { className: "area", d: p.area }), h("path", { className: "line", d: p.line }));
-}
 
 function tile(t: StatTile, key: number) {
   const Glyph = t.glyph ? GLYPHS[t.glyph] : null;
@@ -46,7 +45,7 @@ function tile(t: StatTile, key: number) {
     h("dt", null, Glyph && h("span", { className: "sw-glyph", "aria-hidden": true }, h(Glyph)), h("span", { className: "sw-tile-label" }, t.label)),
     h("dd", null, h("span", { className: "sw-tile-value" }, t.value),
       t.delta && h("span", { className: "sw-delta" }, t.delta)),
-    t.series?.length ? h("dd", { className: "sw-tile-trend" }, spark(t.series, `${t.label} trend`)) : null);
+    t.series?.length ? h("dd", { className: "sw-tile-trend" }, h(Trend, { values: t.series, label: `${t.label} trend`, className: "sw-spark" })) : null);
 }
 
 function bars(states: readonly Health[], label: string) {
@@ -100,8 +99,12 @@ export function StructuredWidget({ body, renderIcon }: {
       return h(Clock, body);
     case "meter":
       return h("div", { className: "sw-meter" },
-        h("div", { className: "sw-meter-head" }, h("span", null, body.label), h("strong", null, `${Math.round(body.percent)}%`)),
-        h("progress", { "aria-label": body.label, value: body.percent, max: 100 }));
+        h("div", { className: "sw-meter-head" }, h("span", null, body.label), h("strong", { className: "num" }, `${Math.round(body.percent)}%`)),
+        bar(body.percent, body.label, true));
+    case "weather":
+      return h(Weather, body);
+    case "feed":
+      return h(Suspense, { fallback: null }, h(FeedView, { body }));
     case "table":
       return h("div", { className: "provider-table" },
         h("table", { className: "tbl" },

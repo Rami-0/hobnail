@@ -5,13 +5,80 @@
 // Credentials are accepted as given; session logins answer with fixed
 // fictional sessions so the server's session paths run.
 import http from "node:http";
+import zlib from "node:zlib";
 
 const port = Number(process.argv[2] ?? 8082);
 const now = Math.floor(Date.now() / 1000);
 const iso = (offset) => new Date((now + offset) * 1000).toISOString();
 const series = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 
+// Feeds (RSS / Atom) and their images, for feed-check: an image-rich RSS
+// 2.0 feed in a large news site's shape (channel image, media:thumbnail,
+// categories, creators), a text-only Atom feed and a broken one. The images
+// are drawn here: small PNG scenes and a square icon.
+function png(width, height, pixel) {
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 4 + 1)] = 0;
+    for (let x = 0; x < width; x++) raw.set(pixel(x, y), y * (width * 4 + 1) + 1 + x * 4);
+  }
+  const chunk = (type, data) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0); out.write(type, 4, "latin1"); data.copy(out, 8);
+    out.writeUInt32BE(zlib.crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+const hsl = (h, s, l) => { const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return [0, 8, 4].map((n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))))); };
+/** A quiet scene: sky, a sun, two hills, in one hue family. */
+const scene = (hue) => png(320, 180, (x, y) => {
+  const hill = (base, amp, f, p) => base + amp * Math.sin(x / f + p);
+  const sun = (x - 230) ** 2 + (y - 60) ** 2 < 26 ** 2;
+  const [r, g, b] = y > hill(130, 10, 38, hue) ? hsl(hue + 40, 0.35, 0.28) : y > hill(108, 14, 55, 1) ? hsl(hue + 20, 0.4, 0.42)
+    : sun ? hsl(45, 0.9, 0.78) : hsl(hue, 0.55, 0.62 + (y / 180) * 0.18);
+  return [r, g, b, 255];
+});
+const IMAGES = Array.from({ length: 12 }, (_, i) => scene((i * 47) % 360));
+const ICON = png(64, 64, (x, y) => (x > 12 && x < 52 && ((y > 14 && y < 24) || (y > 28 && y < 38) || (y > 42 && y < 52)) ? [255, 255, 255, 255] : [187, 25, 25, 255]));
+const HEADLINES = [
+  ["Leaders agree on a framework for coastal flood defences", "Europe", "Jo Reporter", "Ministers from twelve countries signed the plan after two days of talks, promising shared funding for sea walls and early warnings."],
+  ["Storm Ada brings gales and heavy rain to the west", "Weather", "Sam Forecast", "Gusts of up to 80 mph are expected overnight, with travel disruption likely on bridges and ferries."],
+  ["Central bank holds rates as inflation eases", "Business", "Market Desk", "The decision was widely expected; policymakers signalled cuts could follow early next year."],
+  ["Scientists map a reef hidden beneath a river delta", "Science", null, "Sonar surveys revealed a 300 km reef system thriving in murky water once thought too dark for coral."],
+  ["Rail strike called off after late-night talks", "UK", "Transport team", "Unions said the new offer addressed pay and working hours; services return to normal on Monday."],
+  ["Film festival opens with a debut from a first-time director", "Culture", "Arts desk", null],
+  ["How a small town rebuilt its high street", "Features", "Ana Writer", "Empty shops became workshops, a library and a market hall. Five years on, footfall has doubled."],
+  ["Election count continues in the capital", "Politics", null, "Results from the final districts are expected by midday."],
+  ["Tech giant unveils a repairable phone", "Technology", "Ben Gadget", "Screens and batteries can be replaced in minutes with a single screwdriver."],
+  ["Marathon record falls in near-perfect conditions", "Sport", "Sports desk", "The winner crossed the line 31 seconds inside the previous best."],
+  ["Museum returns artefacts to their country of origin", "World", null, "The handover ends a ten-year campaign by community leaders."],
+  ["What the new recycling rules mean for you", "Explainers", "Consumer team", "Councils will collect food waste weekly from April."],
+];
+const escapeXml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const newsFeed = (base) => `<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0"><channel>
+<title><![CDATA[Example News - World]]></title><description>Example News - World</description><link>https://news.example.test/world</link>
+<image><url>${base}/feeds/icon.png</url><title>Example News</title><link>https://news.example.test/world</link></image>
+${HEADLINES.map(([title, category, author, summary], i) => `<item><title><![CDATA[${title}]]></title>${summary ? `<description><![CDATA[${summary}]]></description>` : ""}
+<link>https://news.example.test/world/${i}</link><pubDate>${new Date((now - 900 - i * 2700) * 1000).toUTCString()}</pubDate><category>${category}</category>${author ? `<dc:creator>${escapeXml(author)}</dc:creator>` : ""}
+${i === 4 || i === 9 ? "" : `<media:thumbnail width="320" height="180" url="${base}/feeds/img/${i}.png"/>`}</item>`).join("\n")}
+</channel></rss>`;
+const NOTES = ["Moving the backups to a second disk", "A short guide to reading logs", "Why the cache is cold on Mondays", "Notes from the upgrade to the new kernel", "What we learned from the outage", "Keeping certificates fresh", "A checklist for new machines", "Measuring memory honestly", "When to page someone", "Writing a runbook people read"];
+const notesFeed = () => `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Field Notes</title><link rel="alternate" href="https://notes.example.test/"/><updated>${iso(-600)}</updated>
+${NOTES.map((title, i) => `<entry><title>${title}</title><link href="https://notes.example.test/${i}"/><updated>${iso(-3600 * (i * 7 + 2))}</updated><author><name>Field team</name></author>
+<summary>${i % 3 === 2 ? "" : "A plain-text note from the team: what changed, why, and what to watch for next time."}</summary></entry>`).join("\n")}
+</feed>`;
+const feedRoute = (type, text) => ({ status: 200, text, headers: { "content-type": type } });
+
 const routes = {
+  "GET /feeds/news.xml": (_q, req) => feedRoute("application/rss+xml", newsFeed(`http://${req.headers.host}`)),
+  "GET /feeds/notes.atom": () => feedRoute("application/atom+xml", notesFeed()),
+  "GET /feeds/broken.xml": () => feedRoute("text/html", "<!doctype html><html><body><h1>502 Bad Gateway</h1></body></html>"),
+  "GET /feeds/icon.png": { bytes: ICON, type: "image/png" },
+  ...Object.fromEntries(IMAGES.map((bytes, i) => [`GET /feeds/img/${i}.png`, { bytes, type: "image/png" }])),
   // Pi-hole v6
   "POST /pihole/api/auth": { session: { valid: true, sid: "fake-sid", validity: 300 } },
   "DELETE /pihole/api/auth": null,
@@ -110,6 +177,7 @@ http.createServer((req, res) => {
     const route = routes[key];
     const body = typeof route === "function" ? route(url.searchParams, req) : route;
     if (body === null) return res.writeHead(204).end();
+    if (body?.bytes) return res.writeHead(200, { "content-type": body.type, "content-length": body.bytes.length }).end(body.bytes);
     if (body && typeof body.text === "string" && body.status) return res.writeHead(body.status, { "content-type": "text/plain", ...body.headers }).end(body.text);
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
   });

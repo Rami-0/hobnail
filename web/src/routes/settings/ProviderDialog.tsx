@@ -28,6 +28,11 @@ import type { Prefill } from "../../integrations/detected.ts";
 const brand = (color: string) => ({ "--brand": brandColor(color) }) as CSSProperties;
 const advanced = (field: { id: string; kind: string }) => field.kind === "bool" || field.id === "fingerprint";
 
+/** A feed's name is optional: it goes by its own title until named. */
+const optionalName = (entry: Provider | undefined) => entry?.id === "feed";
+/** The name field's starting text: empty for a feed that kept the provider's name. */
+const startName = (entry: Provider | undefined, name: string) => optionalName(entry) && name === entry?.name ? "" : name;
+
 /** The connect step for a provider with these values, as a detected
  * service or a widget picked elsewhere starts it. */
 function startValues(entry: Provider, prefill?: Prefill): Values {
@@ -53,7 +58,7 @@ export default function ProviderDialog({ providers, item, preferredBoard, icons,
   const [category, setCategory] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const verdictRef = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(item?.name ?? (preset && prefill ? prefill.name : ""));
+  const [name, setName] = useState(startName(providers.find((p) => p.id === item?.kind) ?? preset, item?.name ?? (preset && prefill ? prefill.name : "")));
   const [icon, setIcon] = useState(item?.admin?.icon ?? "");
   const [config, setConfig] = useState<Values>(() => item ? {
     ...item.admin?.options, base_url: item.admin?.base_url,
@@ -137,7 +142,7 @@ export default function ProviderDialog({ providers, item, preferredBoard, icons,
   function choose(entry: Provider, start?: Prefill) {
     setProvider(entry);
     setConfig(startValues(entry, start));
-    setName(start?.name ?? entry.name);
+    setName(startName(entry, start?.name ?? entry.name));
     if (start) setFocusSecret((n) => n + 1);
     revision.current++;
     setTested(undefined);
@@ -164,7 +169,7 @@ export default function ProviderDialog({ providers, item, preferredBoard, icons,
     if (fingerprint && (!/^[0-9a-f]{64}$/i.test(fingerprint) || !connection.base_url.startsWith("https://"))) {
       connectionErrors.fingerprint = "Use HTTPS and enter 64 hexadecimal digits.";
     }
-    if (!name.trim()) connectionErrors.name = "Enter an instance name.";
+    if (!name.trim() && !optionalName(provider)) connectionErrors.name = "Enter an instance name.";
     setErrors(connectionErrors);
     if (Object.keys(connectionErrors).length) {
       setChoosing(false);
@@ -187,7 +192,7 @@ export default function ProviderDialog({ providers, item, preferredBoard, icons,
     if (Object.keys(widgetFields).length) return;
 
     const integration: IntegrationInput = {
-      kind: provider.id, name: name.trim(), ...connection, icon: icon || null, fingerprint: fingerprint || null,
+      kind: provider.id, name: name.trim() || provider.name, ...connection, icon: icon || null, fingerprint: fingerprint || null,
     };
     setBusy(true);
     if (test) {
@@ -276,7 +281,8 @@ export default function ProviderDialog({ providers, item, preferredBoard, icons,
           <div><small>{provider.category}</small><strong>{provider.name}</strong><p>{provider.description}</p></div>
           <a href={provider.docs} target="_blank" rel="noreferrer"><BookOpenIcon aria-hidden="true" />Setup guide<span className="sr"> (opens in a new tab)</span></a></div>
         <div className="provider-connect" data-aside={item ? undefined : ""}><div className="provider-settings">
-        <Field label="Name" id="integration-name" error={errors.name} hint="How it is labelled on boards."><TextInput name="name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={optionalName(provider) ? "Name (optional)" : "Name"} id="integration-name" error={errors.name} hint={optionalName(provider) ? "Leave empty to use the feed's own title, or its host." : "How it is labelled on boards."}>
+          <TextInput name="name" required={!optionalName(provider)} maxLength={80} value={name} placeholder={optionalName(provider) ? item?.display_name ?? "The feed's title" : undefined} onChange={(e) => setName(e.target.value)} /></Field>
         {item && <Field label="Icon name" id="integration-icon" error={errors.icon}><TextInput name="icon" value={icon} onChange={(e) => setIcon(e.target.value)} /></Field>}
         <SchemaForm id="integration" schema={schema.filter((field) => !advanced(field))} {...formProps} />
         {schema.some(advanced) && <details className="advanced" open={showAdvanced || schema.some((field) => advanced(field) && !!errors[field.id])} onToggle={(e) => setShowAdvanced(e.currentTarget.open)}>

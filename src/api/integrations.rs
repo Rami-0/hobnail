@@ -68,6 +68,16 @@ pub struct IntegrationView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     admin: Option<IntegrationDetails>,
+    /// The name it goes by when it was not given one: a feed's own title
+    /// from its last good fetch, else its host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    display_name: Option<String>,
+    /// A feed's icon from its last good fetch, as a media id for
+    /// `GET /api/v1/feed-media/<id>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    feed_icon: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -173,6 +183,8 @@ fn read(row: &rusqlite::Row<'_>, admin: bool) -> rusqlite::Result<IntegrationVie
         has_secret: !credentials.is_empty(),
         enabled: config.enabled,
         check: None,
+        display_name: None,
+        feed_icon: None,
         admin: admin.then_some(IntegrationDetails {
             base_url: config.base_url,
             icon: config.icon,
@@ -230,6 +242,12 @@ pub(super) fn suggestion_targets(
 }
 
 fn attach_check(state: &AppState, view: &mut IntegrationView) {
+    view.display_name = providers::get(&view.kind).and_then(|provider| {
+        super::provider_widgets::display_name(state, provider, &view.id, &view.name, &view.origin)
+    });
+    view.feed_icon = (view.kind == "feed")
+        .then(|| state.feed_media.icon(&view.id))
+        .flatten();
     view.check = state
         .integration_checks
         .lock()
