@@ -3,7 +3,7 @@ import { EASE_IN, EASE_OUT, ms } from "../../ui/motion.ts";
 import { chipName, fgProperty, filterRows, matcher, matchRanges, nextMatch, Ring, streamParams, type LogLine, type MatchPosition, type Row } from "./model.ts";
 
 /** A row's height on one line, and a wrapped line's (logs.css .log-row). */
-const ROW = 22, LINE = 21;
+const ROW = 24, LINE = 21;
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 

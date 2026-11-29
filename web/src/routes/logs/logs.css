@@ -77,8 +77,8 @@
 .log-body{height:clamp(280px,calc(100dvh - 330px),900px);overflow:auto;overflow-anchor:none;position:relative;padding:0;background:var(--sheet);font:12px/21px var(--mono);scroll-behavior:auto;overscroll-behavior:contain}
 .log-body:focus-visible{outline-offset:-2px}
 .log-window{position:absolute;inset:0 0 auto}
-/* A row: 22 px on one line (pane.ts ROW), 21 px per wrapped line (LINE). */
-.log-row{display:flex;gap:12px;min-height:22px;padding:0 14px 1px 12px;border-left:2px solid transparent;box-sizing:border-box;align-items:baseline;overflow-wrap:anywhere;cursor:pointer}
+/* A row: 24 px on one line (pane.ts ROW), 21 px more per wrapped line (LINE). */
+.log-row{display:flex;gap:12px;min-height:24px;padding:1.5px 14px 1.5px 12px;border-left:2px solid transparent;box-sizing:border-box;align-items:baseline;overflow-wrap:anywhere;cursor:pointer}
 .log-row:hover{background:var(--tint)}
 .log-row[data-level=e]{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 9%,transparent)}
 .log-row[data-level=w]{border-left-color:var(--warn)}
@@ -88,9 +88,11 @@
 .log-text{min-width:0;flex:1;white-space:pre-wrap}
 .log-nowrap .log-text{white-space:pre;overflow:visible}
 .log-name{width:var(--log-name-width,12ch);flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-/* Links in a line stay inline (ui.css gives page links a tap height): every row keeps its height. */
-.log-text a{display:inline;min-height:0;min-width:0;color:var(--sea);text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);text-underline-offset:2px}
-.log-row summary{cursor:pointer;list-style:none}
+/* Links in a line stay inline on a wide screen with a mouse (ui.css gives page links a tap height): every row keeps its height. */
+.logs-page .log-body .log-text a{color:var(--sea);text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);text-underline-offset:2px}
+@media (pointer:fine) and (min-width:700px){.logs-page .log-body .log-text a{display:inline;min-height:0;min-width:0}}
+/* The summary is a 24 px target laid out as one 21 px line (the row keeps its height). */
+.logs-page .log-row summary{min-height:24px;line-height:24px;margin-block:-1.5px;cursor:pointer;list-style:none}
 .log-row summary::-webkit-details-marker{display:none}
 .log-row summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 0 1px;vertical-align:2px;border-right:1.5px solid var(--text-2);border-bottom:1.5px solid var(--text-2);transform:rotate(-45deg);transition:transform var(--m-1) var(--spring)}
 .log-row details[open]>summary::before{transform:rotate(45deg)}
@@ -183,4 +185,4 @@
  .log-pane-head>strong a,.log-pane-head>.linkb{min-height:var(--hit);display:inline-flex;align-items:center}
  .log-body{height:max(280px,calc(100dvh - 340px))}
 }
-@media (pointer:coarse),(max-width:699px){.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}.log-row{min-height:26px;padding-block:2px}}
+@media (pointer:coarse),(max-width:699px){.logs-page .log-row summary{min-height:var(--hit);line-height:var(--hit);margin-block:0}.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}}
