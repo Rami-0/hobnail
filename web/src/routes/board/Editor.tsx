@@ -37,6 +37,9 @@ import { Tile } from "./Tile.tsx";
 import { BoardPanel, TilePanel } from "./Inspector.tsx";
 import { canvasVars, cellVars } from "./look.ts";
 import { SegThumb } from "../../ui/SegThumb.tsx";
+import { useFlip } from "../../boards/flip.ts";
+import { shrinkOut } from "../../ui/motion.ts";
+import { toast } from "../../ui/toast.ts";
 
 const ProviderDialog = lazy(() => import("../settings/ProviderDialog.tsx"));
 
@@ -139,6 +142,8 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
   const detection = useDetected(!scoped && picker !== null, scan);
   const boot = useBootstrap();
   const live = useContainers();
+  const keyOf = (s: number, i: number) => { const item = doc.sections[s]?.items[i]; return item ? item.id ?? `item-${i}` : ""; };
+  useFlip(root, drag ? { key: keyOf(drag.s, drag.i), dx: drag.mode === "move" ? drag.dx : 0, dy: drag.mode === "move" ? drag.dy : 0 } : null);
   useEffect(() => { if (!initialPicker) root.current?.querySelector<HTMLButtonElement>(".editor-fields button")?.focus({ preventScroll: true }); }, [initialPicker]);
   const path = `/api/v1/boards/${view.board.id}`;
   const modified = dirty(base, doc);
@@ -597,7 +602,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
           <Button variant="ghost" size="icon" aria-label={`Delete section ${section.title}`} title="Delete section" onClick={() => { change({ type: "delete-section", section: s }, "Section removed"); focusItem(Math.min(s, doc.sections.length - 2), 0); }}><Trash2Icon aria-hidden="true" /></Button>
         </div>
       </div>
-      {!section.collapsed && <div className="canvas editing" data-canvas={s} style={canvasVars(height)}>
+      <div className="fold"><div><div className="canvas editing" data-canvas={s} style={canvasVars(height)}>
         {section.items.length === 0 && !placeholder && <div className="canvas-empty"><LayoutDashboardIcon aria-hidden="true" /><strong>Drag widgets here</strong><span>or add one from what Hobnail found.</span>
           <Button size="sm" variant="outline" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add</Button></div>}
         {placeholder && <div className="canvas-placeholder" style={cellVars(placeholder)} aria-hidden="true"><span>{placeholder.w} × {placeholder.h}</span></div>}
@@ -610,7 +615,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
           const rect = moving ? at : rects[i] ?? at;
           const style = moving ? { ...cellVars(rect), "--dx": `${drag.dx}px`, "--dy": `${drag.dy}px` } : cellVars(rect);
           const selected = tilePanel?.s === s && tilePanel.i === i;
-          return <div key={item.id ?? `item-${i}`} className="canvas-item editable" data-section={s} data-item={i} style={style}
+          return <div key={item.id ?? `item-${i}`} data-key={item.id ?? `item-${i}`} className="canvas-item editable" data-section={s} data-item={i} style={style}
             data-moving={moving ? "" : undefined} data-resizing={resizing ? "" : undefined} data-selected={selected ? "" : undefined} data-added={added === `${s}:${i}` ? "" : undefined}
             onPointerDown={(e) => grabTile(e, s, i)} onContextMenu={(e) => { if (drag) e.preventDefault(); }}>
             <Tile inert item={item} resolved={view.resolved.find((r) => r.id === item.id)} />
@@ -620,13 +625,18 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
               <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} earlier`} title="Move earlier" disabled={order[0] === i} onClick={() => reorder(s, i, -1)}><ArrowUpIcon aria-hidden="true" /></Button>
               <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} later`} title="Move later" disabled={order[order.length - 1] === i} onClick={() => reorder(s, i, 1)}><ArrowDownIcon aria-hidden="true" /></Button>
               <Button variant="ghost" size="icon" data-testid="tile-customize" aria-label={`Customize ${label}`} aria-pressed={selected} title="Customize" onClick={() => setPanel(selected ? null : { kind: "tile", s, i })}><SlidersHorizontalIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" aria-label={`Remove ${label}`} title="Remove" onClick={() => { change({ type: "delete", section: s, item: i }, `${label} removed`); if (selected) setPanel(null); focusItem(s, Math.max(0, i - 1)); }}><Trash2Icon aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" className="tool-remove" aria-label={`Remove ${label}`} title="Remove" onClick={(e) => {
+                shrinkOut(e.currentTarget.closest<HTMLElement>(".canvas-item"), () => {
+                  change({ type: "delete", section: s, item: i }, `${label} removed`); if (selected) setPanel(null); focusItem(s, Math.max(0, i - 1));
+                  toast(`${label} removed`, { action: { label: "Undo", run: undo } });
+                });
+              }}><Trash2Icon aria-hidden="true" /></Button>
             </div>
             <span className="resize-handle" aria-hidden="true" title="Drag to resize" onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "resize"); }} />
             {resizing && <span className="size-badge" aria-hidden="true">{rect.w} × {rect.h}</span>}
           </div>;
         })}
-      </div>}
+      </div></div></div>
     </section>; })}
     <p id="board-move-help" className="sr">Arrow keys move the tile one cell; Shift with arrow keys resizes it.</p>
     <Button className="add-section" data-testid="board-add-section" icon={<PlusIcon aria-hidden="true" />} disabled={doc.sections.length >= MAX_SECTIONS} onClick={() => change({ type: "section", title: "New section" }, "Section added")}>Add section</Button></fieldset>
@@ -643,7 +653,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
       onClose={closePanel} />}
     </div>
 
-    <Dialog open={picker !== null} wide title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
+    <Dialog open={picker !== null} wide layout="tray" title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
       initialFocus={tab === "links" ? linkTitle : search} onClose={closePicker} testId="board-picker">
       <div className="picker" data-tab={tab}>
         <div className="picker-tabs" role="group" aria-label="What to add">

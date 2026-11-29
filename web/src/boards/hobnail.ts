@@ -62,6 +62,17 @@ export function hostTiles(system: SystemView, trends: Trends): HostTile[] {
   ];
 }
 
+/** A host series' sample as text: percent, a rate, a load or degrees (the chart's crosshair). */
+export function hostValue(key: string, value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  switch (key) {
+    case "network": return rate(value);
+    case "load": return value.toFixed(2);
+    case "temp": return `${Math.round(value)} °C`;
+    default: return pct(value);
+  }
+}
+
 const DOT: Record<string, Health> = { ok: "up", warn: "warn", bad: "down" };
 export const rowHealth = (row: Pick<ContainerRow, "dot" | "state">): Health =>
   DOT[row.dot] ?? (row.state === "running" ? "up" : "down");

@@ -17,6 +17,7 @@ import { Switch } from "../../ui/Switch.tsx";
 import { ACCENT_NAMES, ACCENTS, BACKGROUNDS, DENSITIES, SURFACES } from "./look.ts";
 import { WidgetOptions } from "./WidgetOptions.tsx";
 import { SegThumb } from "../../ui/SegThumb.tsx";
+import { Presence } from "../../ui/Presence.tsx";
 
 type Change = (action: Action, message: string, merge?: string) => void;
 
@@ -49,6 +50,7 @@ function Aside({ title, testId, onClose, children }: { title: string; testId: st
     return () => document.removeEventListener("keydown", key);
   }, []);
   return <aside ref={ref} className="inspector" role="region" aria-label={title} data-testid={testId}>
+    <Presence kind="panel" />
     <header className="inspector-head"><h2>{title}</h2>
       <Button variant="ghost" size="icon" className="inspector-close" aria-label="Close" title="Close (Esc)" onClick={onClose}><XIcon aria-hidden="true" /></Button></header>
     <div className="inspector-body">{children}</div>

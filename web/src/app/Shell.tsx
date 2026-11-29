@@ -445,6 +445,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
                 </nav>
               ) : <span className="title">{title}</span>}
             </div>
+            <div className="top-tools" id="top-tools" />
             {phone && (
               <Button variant="ghost" className="icon-btn" data-testid="palette-open" aria-label="Search or jump to…" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-expanded={palette} onClick={() => setPalette(true)}>
                 <SearchIcon aria-hidden="true" />

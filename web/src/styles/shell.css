@@ -221,6 +221,13 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 /* ---- top bar: crumbs, theme, account ---- */
 .top{position:sticky;top:var(--gutter);z-index:var(--z-top);display:flex;align-items:center;gap:10px;height:var(--top-h);padding:0 18px;border-radius:var(--r-xl) var(--r-xl) 0 0;background:var(--sheet)}
 .crumbs{flex:1;min-width:0;display:flex;align-items:center;color:var(--muted-foreground)}
+/* a page's own actions (app/TopTools.tsx): quiet ghost buttons beside the crumbs */
+.top-tools{display:flex;align-items:center;gap:2px;flex:none}
+@media (pointer:coarse),(max-width:699px){.top-tools{gap:var(--s-2)}}
+.top-tools:empty{display:none}
+.top-tools .btn{background:transparent;color:var(--muted-foreground)}
+.top-tools .btn:hover{background:var(--raise);color:var(--foreground)}
+@media (max-width:699px){.top-tools .btn{width:var(--ctl-icon);padding:0;gap:0}.top-tools .btn .bar-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .crumbs>.title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:600}
 .crumb{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--fs-body)}
 .crumb>a,.crumb-up{flex:none;display:inline-flex;align-items:center;min-height:var(--hit);color:var(--muted-foreground);white-space:nowrap}
