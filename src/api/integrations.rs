@@ -96,6 +96,13 @@ pub struct IntegrationDetails {
     widgets: u32,
 }
 
+impl IntegrationView {
+    /// The saved URL, read with administrator details.
+    pub(super) fn base_url(&self) -> Option<&str> {
+        self.admin.as_ref().map(|admin| admin.base_url.as_str())
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct Config {
     base_url: String,

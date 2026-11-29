@@ -38,7 +38,10 @@ struct Draft {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Install {
-    integration: IntegrationInput,
+    /// The connection to save. Omitted with `integration_id`: place tiles
+    /// of that saved connection as it is (the picker's "Your services").
+    #[serde(default)]
+    integration: Option<IntegrationInput>,
     integration_id: Option<String>,
     board_id: Option<String>,
     #[serde(default)]
@@ -180,14 +183,30 @@ pub(super) async fn route(
         return Ok(super::json(StatusCode::OK, &verdict));
     }
     let input: Install = super::read_json(req, 32768).await?;
-    let widget_only = integrations::provider(&input.integration.kind)?.widget_only;
+    let kind = match (&input.integration, &input.integration_id) {
+        (Some(integration), _) => integration.kind.clone(),
+        (None, Some(id)) => {
+            check_integration(user, Some(id))?;
+            state
+                .db
+                .dashboard(|conn| integrations::get(conn, id, true))?
+                .kind
+        }
+        (None, None) => {
+            return Err(ApiError::bad_request(
+                "Choose a connection.",
+                Some("integration"),
+            ))
+        }
+    };
+    let widget_only = integrations::provider(&kind)?.widget_only;
     if !widget_only {
         // A widget-only provider's connection is found below, then checked.
         check_integration(user, input.integration_id.as_deref())?;
     }
     let (integration, board) = state
         .db
-        .dashboard(|conn| install(state, conn, input, user))?;
+        .dashboard(|conn| install(state, conn, &kind, input, user))?;
     if let Some((id, version)) = board {
         boards::publish(state, &id, version);
     }
@@ -199,10 +218,11 @@ pub(super) async fn route(
 fn install(
     state: &AppState,
     conn: &Connection,
+    kind: &str,
     input: Install,
     user: &Principal,
 ) -> Result<(IntegrationView, Option<(String, u32)>), ApiError> {
-    let provider = integrations::provider(&input.integration.kind)?;
+    let provider = integrations::provider(kind)?;
     let placing = !input.widgets.is_empty() || !input.remove.is_empty();
     if input.widgets.len() > 512 || input.remove.len() > 512 || placing && input.board_id.is_none()
     {
@@ -259,15 +279,21 @@ fn install(
         let local = local_connection(conn, provider, &url)?;
         check_integration(user, Some(&local.id))?;
         (local, false)
+    } else if let (None, Some(id)) = (&input.integration, &input.integration_id) {
+        let saved = integrations::get(conn, id, true)?;
+        if saved.kind != kind {
+            return Err(ApiError::not_found());
+        }
+        (saved, false)
     } else {
+        let integration = input.integration.expect("a connection to save");
         let changed = if let Some(id) = &input.integration_id {
-            integrations::connection_changed(conn, id, &input.integration)?
+            integrations::connection_changed(conn, id, &integration)?
         } else {
             false
         };
-        let digest =
-            integrations::draft_digest(&input.integration, input.integration_id.as_deref());
-        let saved = integrations::save(conn, input.integration_id.as_deref(), input.integration)?;
+        let digest = integrations::draft_digest(&integration, input.integration_id.as_deref());
+        let saved = integrations::save(conn, input.integration_id.as_deref(), integration)?;
         if changed {
             state.integration_checks.lock().unwrap().remove(&saved.id);
         }
@@ -463,6 +489,7 @@ pub(super) fn local_connection(
 /// Returns the connection it left.
 fn rehome(
     conn: &Connection,
+    user: &Principal,
     provider: &'static providers::Provider,
     placement: &str,
     current: &str,
@@ -475,7 +502,15 @@ fn rehome(
     else {
         return Ok(None);
     };
+    let reads = integrations::get(conn, current, true)?.base_url() == Some(url);
+    if reads {
+        return Ok(None);
+    }
+    // Another address means another connection: one a scoped account may
+    // neither see nor create. Checked before anything is written.
+    check_integration(user, None)?;
     let target = local_connection(conn, provider, url)?;
+    check_integration(user, Some(&target.id))?;
     if target.id == current {
         return Ok(None);
     }
@@ -823,6 +858,7 @@ async fn placement(
         let provider = integrations::provider(&saved.provider)?;
         rehome(
             conn,
+            user,
             provider,
             &input.placement,
             &saved.integration,

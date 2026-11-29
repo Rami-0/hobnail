@@ -3863,13 +3863,44 @@ async fn widget_only_tiles_carry_their_options_and_hide_their_connection() {
             404,
         )
         .await;
-    // None of them is a connection to manage.
+    // Another tile of a saved connection, placed as it is.
+    let pihole = owner
+        .json(
+            "POST",
+            "/api/v1/integrations",
+            json!({"name":"Pi-hole","kind":"pihole","base_url":"http://pihole.example.test","enabled":true,
+                   "credentials":{"password":"example"}}),
+            201,
+        )
+        .await;
+    let placed = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({"integration_id":pihole["id"],"board_id":board,"section":0,"add":true,
+                   "widgets":[{"id":"dns","options":{}}]}),
+            201,
+        )
+        .await;
+    assert_eq!(placed["id"], pihole["id"]);
+    assert_eq!(placed["admin"]["base_url"], "http://pihole.example.test");
+    owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({"board_id":board,"widgets":[{"id":"dns","options":{}}]}),
+            400,
+        )
+        .await;
+    let listed = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
     assert_eq!(
-        owner
-            .json("GET", "/api/v1/integrations", Value::Null, 200)
-            .await,
-        json!([])
+        listed.as_array().unwrap().len(),
+        1,
+        "only Pi-hole is a connection"
     );
+    assert_eq!(listed[0]["kind"], "pihole");
 }
 
 #[tokio::test]
