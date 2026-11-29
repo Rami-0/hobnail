@@ -1093,6 +1093,20 @@ height. No looping animation except the busy spinner, a problem-state
 pulse, the weather sky and skeletons, and none while the tab is hidden. A
 highlight that fades from a row the user jumped to lasts 3 × `--dur-slow`.
 
+Boards (stage 2): an expanded tile grows out of the tile into a 940 × 600
+view and shrinks back into it (`Dialog layout="focus"`); the container peek
+slides in from the right edge (a bottom sheet on phones) and the Add widget
+tray rises from the bottom edge, each leaving the way it came. In the editor,
+tiles that change place glide there with FLIP (`boards/flip.ts`: positions
+read without transforms, one layout per commit, transforms only; a glide
+that is interrupted starts from where the tile is on screen); a dropped tile
+settles from where the pointer left it, a removed one shrinks away, a tile
+that comes back (Undo) pops in. Sections fold by their row height. The
+memory map's blocks glide only when the ranking or the shares really change
+(a few megabytes of drift keep it still). The one loop on a board is the
+problem cell's pulse in the Home ribbon; the board shows no motion on a live
+update.
+
 ### 12.7 Colour (the redesign's five themes)
 
 The sketch's palette (docs/design/redesign/sketch.html) in `tokens.css`:

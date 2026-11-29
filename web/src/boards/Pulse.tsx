@@ -2,7 +2,7 @@
 // what needs you, in words, over every container this account can see, each
 // a cell sized by the memory it uses. Names and cells open the container's
 // peek. The words are in headline.ts.
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { navigate } from "../app/router.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import { bytes, duration } from "../format/index.ts";
@@ -62,9 +62,14 @@ function Ribbon({ rows }: { rows: ContainerRow[] }) {
   const narrow = width > 0 && width < 600;
   const min = narrow ? MIN_CELL.narrow : MIN_CELL.wide, gap = narrow ? GAP.narrow : GAP.wide;
   const max = width > 0 ? Math.max(2, Math.floor((width + gap) / (min + gap))) : rows.length;
-  const memOf = (row: { name: string }) => map.get(row.name)?.mem_bytes ?? rows.find((r) => r.name === row.name)?.mem_bytes ?? null;
-  const cells = ribbonCells(rows, memOf, max);
-  const memText = (row: { name: string }) => { const m = memOf(row); return m ? bytes(m) : null; };
+  // One pass per update: the ribbon redraws with every stats sample.
+  const { cells, labels } = useMemo(() => {
+    const listed = new Map(rows.map((r) => [r.name, r.mem_bytes]));
+    const memOf = (row: { name: string }) => map.get(row.name)?.mem_bytes ?? listed.get(row.name) ?? null;
+    const memText = (row: { name: string }) => { const m = memOf(row); return m ? bytes(m) : null; };
+    const list = ribbonCells(rows, memOf, max);
+    return { cells: list, labels: list.map((cell) => cellLabel(cell, memText)) };
+  }, [rows, map, max]);
   const index = Math.max(0, Math.min(at, cells.length - 1));
   const move = (i: number) => {
     const next = Math.max(0, Math.min(cells.length - 1, i));
@@ -88,7 +93,7 @@ function Ribbon({ rows }: { rows: ContainerRow[] }) {
       aria-activedescendant={cells.length ? `${uid}-${index}` : undefined} data-narrow={narrow ? "" : undefined}
       onKeyDown={key} onClick={click} onFocus={() => label(tip.current, box.current, box.current?.querySelectorAll(".rb-c")[index] ?? null)}>
       {cells.map((cell, i) => <span key={cell.key} id={`${uid}-${i}`} role="option" aria-selected={i === index} className="rb-c" data-i={i} data-state={cell.state}
-        data-label={cellLabel(cell, memText)} aria-label={cellLabel(cell, memText)} data-name={cell.kind === "one" ? cell.row.name : undefined}
+        data-label={labels[i]} aria-label={labels[i]} data-name={cell.kind === "one" ? cell.row.name : undefined}
         style={{ flexGrow: cell.weight } as CSSProperties} />)}
       <span className="rb-tip" ref={tip} aria-hidden="true" />
     </div>

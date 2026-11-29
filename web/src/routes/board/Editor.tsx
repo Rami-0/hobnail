@@ -39,7 +39,6 @@ import { canvasVars, cellVars } from "./look.ts";
 import { SegThumb } from "../../ui/SegThumb.tsx";
 import { useFlip } from "../../boards/flip.ts";
 import { shrinkOut } from "../../ui/motion.ts";
-import { toast } from "../../ui/toast.ts";
 
 const ProviderDialog = lazy(() => import("../settings/ProviderDialog.tsx"));
 
@@ -628,7 +627,6 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
               <Button variant="ghost" size="icon" className="tool-remove" aria-label={`Remove ${label}`} title="Remove" onClick={(e) => {
                 shrinkOut(e.currentTarget.closest<HTMLElement>(".canvas-item"), () => {
                   change({ type: "delete", section: s, item: i }, `${label} removed`); if (selected) setPanel(null); focusItem(s, Math.max(0, i - 1));
-                  toast(`${label} removed`, { action: { label: "Undo", run: undo } });
                 });
               }}><Trash2Icon aria-hidden="true" /></Button>
             </div>

@@ -151,9 +151,9 @@ function Containers({ options, expanded }: { options: HobnailOptions; expanded: 
   // CPU rows share one scale, so a busier line is a taller one.
   const top = sort === "cpu" ? Math.max(1, ...list.flatMap((row) => row.trail.filter((n): n is number => n !== null))) : undefined;
   return <div className="hw-fit fit" ref={box}>
-    <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} data-row="">
+    <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} className="rl" data-row="">
       <span className={`dot ${TONE[row.status]}`} aria-hidden="true" />
-      <span className="hw-row-text"><a className="hw-row-link" href={row.href}>{row.title}</a><span className="hw-row-sub">{row.secondary}</span></span>
+      <span className="hw-row-text"><a className="hw-row-link row-link" href={row.href}>{row.title}</a><span className="hw-row-sub">{row.secondary}</span></span>
       <Trend className="hw-row-trend" values={row.trail} max={top} label="" color={TOP_COLOR[sort]} />
       <Tick className="hw-row-value" value={row.value ?? ""} />
     </li>)}</ul>
@@ -168,9 +168,9 @@ function Stacks() {
   if (!groups) return waiting(error ?? "Loading stacks…");
   if (!list.length) return waiting("No stacks yet.");
   return <div className="hw-fit fit" ref={box}>
-    <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} data-row="">
+    <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} className="rl" data-row="">
       <span className={`dot ${TONE[row.status]}`} aria-hidden="true" />
-      <span className="hw-row-text"><a className="hw-row-link" href={row.href}>{row.title}</a></span>
+      <span className="hw-row-text"><a className="hw-row-link row-link" href={row.href}>{row.title}</a></span>
       <Pips className="hw-row-pips" states={row.pips} label={row.secondary ?? ""} />
       <Tick className="hw-row-value" value={row.count} />
     </li>)}</ul>

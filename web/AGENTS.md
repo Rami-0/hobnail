@@ -223,6 +223,13 @@ its minimum, a middle and a large size, with real scrollbars), like app-check an
 data to OUT. Saved link metadata never counts as health evidence. Widget tiles render
 the structured widget read model and subscribe to its live updates.
 
+`web/e2e/board-motion-check.mjs` (after board-check, on the same instance)
+samples in real time that an expanded tile, the peek and the Add widget tray
+open and close with several frames and leave nothing behind, that focus
+returns, that a pointer drag glides the other tiles, that Remove and Undo
+animate and a section folds; with Off and reduced motion each lands at once.
+It writes the stage 2 screenshots to OUT.
+
 `web/e2e/feed-check.mjs` runs the feed tile against the fixture feeds of
 `web/e2e/fake-providers.mjs` (start the instance with `FEED_FIXTURES=1
 web/e2e/fake-instance.sh start …`, which serves them on 127.0.0.1:8082 inside
@@ -255,6 +262,13 @@ same-session conflicts use the original document for a three-way rebase.
 | `[data-feed] .feed[data-tier="xs\|s\|m\|l\|tall\|wide"]`, `.feed[data-cards]`, `.feed-hero` | a feed tile's body, its size tier, its card grid and lead story (ui/FeedWidget.tsx, ui/feedTier.ts) |
 | `.feed-row[data-row]`, `.feed-row[data-read]`, `.feed-dot`, `.feed-more[aria-expanded]`, `.feed [data-i]` | a whole feed row, one read in this browser, the unread dot, the summary chevron, the roving-tabindex entries |
 | `img.feed-avatar`, `.feed-letter`, `.feed-img img`, `.tile-refresh[data-busy]`, `.feed-state`, `.feed-stale`, `.feed-foot` | the feed's proxied icon or its letter (head and integration card), a proxied thumbnail, the refresh button while it runs, the loading/empty/error state, "Showing last update", "+N more" |
+| `[data-testid="pulse"]`, `[data-testid="headline"]`, `.pulse-name`, `.rb[role=listbox]`, `.rb-c[data-state][data-name]` | the Home board's headline (wording in `boards/headline.ts`), a container named in it, the ribbon (one tab stop; arrows, Home, End, Enter) and its cells (merged cells have `data-count`, no `data-name`) |
+| `.dlg.peek[data-testid="peek"]`, `[data-testid="peek-open"]`, `[data-testid="tile-peek"]` | the container peek (`boards/Peek.tsx`, opened by `openPeek(name)`), its Open full page, a container tile's Details |
+| `[data-testid="tile-expand"]`, `.dlg.focus[data-testid="tile-focus"]` | a tile's expand control and the expanded view |
+| `.board-tile[data-look="sky\|paper\|dock"]` | the weather's sky, a note's paper, a link list's dock |
+| `.hw-hostv[data-chart]`, `.hw-pick[aria-pressed]`, `.hw-big` | the host widget's metric tabs over one chart (shown when the tile has room) |
+| `.hw-attn-head[aria-expanded]` | a Needs attention row that unfolds (detail, probe, Open logs, Details) |
+| `#top-tools` | the top bar's slot for a page's own actions (`app/TopTools.tsx`); Add widget and Edit board live there |
 | `[data-testid="alerts"]` | Alerts read page |
 | `[data-testid="host-sample"][data-sampled-at]` | Timestamp of the current Host sample |
 | `[data-testid="host-disclosure"]` | A Host facts disclosure |

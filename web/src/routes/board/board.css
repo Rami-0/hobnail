@@ -201,8 +201,9 @@ p.tile-foot{justify-content:flex-start}
 .editor-section-head .section-toggle{margin:0;display:inline-flex;justify-content:center;width:var(--ctl-icon);min-height:var(--ctl-icon);padding:0}
 .editor-section[data-collapsed] .section-chevron{transform:rotate(-90deg)}
 .section-title-input{flex:0 1 260px;min-width:0}
-.section-title-input .in{font-weight:600;height:32px;background:var(--card);border-color:var(--border)}
-.section-title-input .in:focus{border-color:var(--input)}
+.section-title-input .in{font-weight:600;background:transparent;border-color:transparent}
+.section-title-input .in:hover{border-color:var(--border)}
+.section-title-input .in:focus{background:var(--card);border-color:var(--input)}
 .editor-section-tools{display:flex;align-items:center;gap:2px;margin-inline-start:auto}
 .editor-section-tools svg{width:15px;height:15px}
 
@@ -360,7 +361,7 @@ p.tile-foot{justify-content:flex-start}
   .editor-bar-tools .btn:has(.bar-label){padding-inline:var(--s-2)}
   .editor-section{padding:var(--s-2) var(--s-3) var(--s-3)}
   .editor-section-head .section-title-input{flex:1 1 0}
-  .editor-section-tools{flex-basis:100%;justify-content:flex-end;margin-top:calc(-1 * var(--s-1))}
+  .editor-section-tools{flex-basis:100%;justify-content:flex-end;margin-top:var(--s-1)}
 }
 
 /* ---- narrow tiles: the identity row wraps, stat cells drop to two ---- */
@@ -416,7 +417,7 @@ p.tile-foot{justify-content:flex-start}
 .hw-rows>li a.hw-row-link{display:block;min-height:0;min-width:0;font:500 var(--fs-sm) var(--font);color:var(--foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* the whole row is the link's target (a full-size touch target on phones) */
 .hw-row-link::after{content:"";position:absolute;inset:0}
-.hw-row-sub{font-size:var(--fs-xs);color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hw-row-sub{pointer-events:none;font-size:var(--fs-xs);color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hw-row-trend{flex:0 1 72px;min-width:40px;height:22px}
 .hw-row-pips{flex:0 1 40%;min-width:24px;justify-content:flex-end}
 .hw-row-value{flex:none;min-width:3.6em;text-align:right;font-size:var(--fs-sm);font-weight:500;color:var(--foreground)}
@@ -804,5 +805,4 @@ p.tile-foot{justify-content:flex-start}
   .pulse-name::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--hit);translate:0 -50%}
   .tile-tools{gap:var(--s-3)}
   .tile-tools .btn{width:var(--ctl-icon);height:var(--ctl-icon)}
-  .section-title-input .in{height:var(--hit)}
 }

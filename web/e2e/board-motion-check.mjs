@@ -200,14 +200,14 @@ try {
       moved(await probe, "the first tile makes room", 3);
       assert.ok(await tab.until(`${cell(2)}.style.getPropertyValue("--x") === "0" && ${cell(2)}.style.getPropertyValue("--y") === "0"`), "the dragged tile lands top-left");
     });
-    await step("edit: Remove shrinks the tile away and Undo brings it back", async () => {
+    await step("edit: Remove shrinks the tile away and Undo pops it back", async () => {
       const count = `document.querySelectorAll('[data-section="0"] .canvas-item').length`;
       const before = await tab.ev(count);
       const scale = `(() => { const e = document.querySelector('[data-section="0"][data-item="1"]'); return e ? Math.round(new DOMMatrix(getComputedStyle(e).transform).a * 100) : "gone"; })()`;
       const r = await sample(tab, `document.querySelector('[data-section="0"][data-item="1"] .tile-tools button[aria-label^="Remove"]').click()`, scale, 700);
       moved(r, "remove", 3);
       assert.ok(await tab.until(`${count} === ${before - 1}`), "the tile is gone");
-      assert.ok(await tab.until(`[...document.querySelectorAll('[data-testid=toast]')].some((t) => /removed/.test(t.textContent))`), "a toast offers Undo");
+      assert.ok(await tab.until(`document.querySelector("output.sr")?.textContent.includes("removed")`), "the removal is announced");
       await inp.click('[data-testid="board-undo"]');
       assert.ok(await tab.until(`${count} === ${before}`), "Undo brings it back");
     });

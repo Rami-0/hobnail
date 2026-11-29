@@ -71,7 +71,12 @@ Behaviour notes:
   roles or test ids, `[data-leaving]`) plays the entry backwards and goes.
   The real layer has already left, so focus return, Escape, scroll lock and
   the unsaved-changes guard behave as before. A dialog grows out of the
-  control focused when it opened; on phones it is a sheet. Menus, select
+  control focused when it opened; on phones it is a sheet. `layout`
+  `focus` grows out of a box (`from`, e.g. a board tile) and shrinks back
+  into it, `peek` slides in from the right edge and `tray` rises from the
+  bottom edge (both bottom sheets on phones). `motion.ts` also has the FLIP
+  helpers (`flipFrom`, `glide`, `popIn`, `shrinkOut`) the board editor uses
+  (`boards/flip.ts`). Menus, select
   lists and tooltips animate in CSS on the SDK's `data-starting-style` /
   `data-ending-style`. `SegThumb` inside a `.seg` slides one thumb to the
   chosen item. Buttons give to .95 on press.
