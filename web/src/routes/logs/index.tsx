@@ -28,6 +28,7 @@ import { matcher, names, paneHref, permalink, searchState, type Row } from "./mo
 import { copyLogText, LogPane, type PaneStatus, type ViewOptions } from "./pane.ts";
 import { ContainerContext } from "./ContainerContext.tsx";
 import "../containers/containers.css";
+import "../../styles/sheet.css";
 import "./logs.css";
 
 const savePref = (key: string, value: boolean) => { try { localStorage.setItem(`rh-logs-${key}`, value ? "1" : "0"); } catch { /* private browser */ } };

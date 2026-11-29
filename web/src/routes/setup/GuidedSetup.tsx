@@ -11,7 +11,7 @@ import type { SetupResult } from "../../api/gen/SetupResult.ts";
 import type { SetupTarget } from "../../api/gen/SetupTarget.ts";
 import type { SetupUpdate } from "../../api/gen/SetupUpdate.ts";
 import { navigate } from "../../app/router.ts";
-import { applyTheme, currentTheme, isTheme } from "../../app/theme.ts";
+import { applyTheme, currentTheme, isTheme, THEME_LABEL } from "../../app/theme.ts";
 import { freshSuggestions, origin, payloadIdentity } from "../../boards/document.ts";
 import { LinkUrl } from "../../boards/LinkUrl.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -25,8 +25,9 @@ import { PageHeader } from "../../ui/PageHeader.tsx";
 import { SchemaForm, pinField } from "../../configuration/SchemaForm.tsx";
 import { connectionValues, hasEndpoint, initial as defaults } from "../../configuration/schema.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
-import { ThemeSelect } from "../../configuration/ThemeSelect.tsx";
+import { ThemeCards } from "../../app/ThemeCards.tsx";
 import { incompleteField, move, selectedGroups, stepOrder, STEPS } from "./model.ts";
+import "../../styles/sheet.css";
 import "./setup.css";
 
 const PATH = "/api/v1/onboarding";
@@ -369,16 +370,20 @@ function Wizard({ initial }: { initial: SetupDraft }) {
 
   const connections = step === "connections" ? [...groups.values()].flat().map(connection).filter(Boolean) : [];
 
-  return <main id="main" className="page narrow" data-testid="guided-setup">
-    <PageHeader title="Set up Hobnail" />
-    <Card>
-      <CardContent>
-        <p className="muted">Step {stepIndex + 1} of {stepOrder.length}</p>
+  return <main id="main" className="page setup" data-testid="guided-setup">
+    <h1 className="sr">Set up Hobnail</h1>
+    <Card className="setup-card">
+      <div className="setup-top"><img src="/icon.svg" alt="" width="28" height="28" /><b>Set up Hobnail</b><span className="muted">Step {stepIndex + 1} of {stepOrder.length}</span></div>
+      <div className="setup-progress" role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={stepOrder.length} aria-valuenow={stepIndex + 1}>
+        <i style={{ width: `${((stepIndex + 1) / stepOrder.length) * 100}%` }} /></div>
+      <CardContent className="setup-body" key={step}>
         <h2 ref={heading} tabIndex={-1} data-testid="setup-step">{STEPS[step]}</h2>
         <fieldset className="setup-fields" disabled={busy || failure?.stale}>
           {step === "appearance" && <>
             <p>Choose a default theme for Hobnail. You can change it later in Settings.</p>
-            <ThemeSelect value={doc.theme} fallback={draft.theme_default} onChange={(theme) => setDoc((previous) => ({ ...previous, theme }))} />
+            <ThemeCards label="Default theme" value={isTheme(doc.theme) ? doc.theme : null} onPick={(theme) => setDoc((previous) => ({ ...previous, theme }))} />
+            {doc.theme !== null && <Button size="sm" variant="ghost" data-testid="setup-theme-default" onClick={() => setDoc((previous) => ({ ...previous, theme: null }))}>
+              Use the current default ({THEME_LABEL[isTheme(draft.theme_default) ? draft.theme_default : "auto"]})</Button>}
           </>}
           {step === "discover" && <>
             <p>Hobnail looks for Docker containers, bookmarks, widgets and saved integrations. You choose what goes on your board.</p>

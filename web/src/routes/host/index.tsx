@@ -1,6 +1,6 @@
+import { LockIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { ActivityIcon, CpuIcon, MemoryStickIcon, ThermometerIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
 import type { HostValue } from "../../api/gen/HostValue.ts";
 import type { HostView } from "../../api/gen/HostView.ts";
@@ -11,10 +11,13 @@ import { useBootstrap, useNow, watchReadTopic } from "../../live/index.ts";
 import { useRead } from "../../live/read.ts";
 import { Button } from "../../ui/Button.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
-import { Meter } from "../../ui/Sparkline.tsx";
+import { EmptyState, Note } from "../../ui/Note.tsx";
+import { LayerChips } from "../container/LayerChips.tsx";
+import { ChartPlaceholder, Meter } from "../../ui/Sparkline.tsx";
 import { RANGES, windowSteps } from "../history/window.ts";
 import { apiQuery, parseWindow } from "../container/range.ts";
 import { historyHref } from "../container/events.ts";
+import "../../styles/sheet.css";
 import "../history/history.css";
 import "./host.css";
 import { SegThumb } from "../../ui/SegThumb.tsx";
@@ -49,94 +52,145 @@ export default function Host() {
     document.addEventListener("visibilitychange", sync);
     return () => { document.removeEventListener("visibilitychange", sync); release?.(); };
   }, [allowed]);
-  if (boot?.scoped) return <p className="page">Host is unavailable with board-scoped access.</p>;
+  if (boot?.scoped) return <div className="page narrow"><div className="card-list"><EmptyState compact level={2} icon={<LockIcon aria-hidden="true" />} title="Host is unavailable with board-scoped access.">Ask the owner if you need it.</EmptyState></div></div>;
   const host = live ?? initial;
   const facts = new Map(host?.groups.map((group) => [group.name, group.values]));
   const memory = new Map(facts.get("Memory")?.map((entry) => [entry.label, entry.value]));
   const used = memory.get("Used");
   const total = memory.get("Total");
+  const viewer = boot?.role === "viewer";
+  const cores = facts.get("CPU cores") ?? [];
+  const groupsMax = Math.max(1, ...(host?.process_groups ?? []).map((g) => g.cpu_pct ?? 0));
   return <div className="page hx" data-testid="host">
-    <PageHeader title="Host" description="Live kernel metrics for this machine. Rates are averages since the previous reading." />
-    {error && <p role="alert">{error}</p>}
+    <PageHeader title="Host" description={host
+      ? <>{host.hostname}, updated <RelativeTime at={host.at} />, up {duration(host.uptime_secs)}. Rates are averages since the previous reading.</>
+      : "Live kernel metrics for this machine."} />
+    {error && <Note kind="bad">{error}</Note>}
     {host ? <>
-      <div className="hx-grid">
-      <section className="panel hx-p host-summary" data-testid="host-sample" data-sampled-at={host.at}>
-        <div className="panel-h"><h2><CpuIcon aria-hidden="true" /> CPU</h2><span className="hx-h muted">{host.cpu_cores} cores</span></div>
-        <div className="hx-big"><b>{pct(host.cpu_pct)}</b><span className="muted">busy</span>
-          <span className="hx-load">load <b>{host.load.map((n) => n.toFixed(2)).join(" · ")}</b></span>
-        </div>
-        <Meter value={host.cpu_pct ?? 0} max={100} label="Total CPU usage" className="m-cpu" />
-        <div className="hx-legend">{facts.get("CPU time")?.map((entry) => <span key={entry.label}>{entry.label} <b>{format(entry.value, entry.unit)}</b></span>)}</div>
-        {!!facts.get("CPU cores")?.length && <ul className="hx-cores">{facts.get("CPU cores")?.map((entry) => <li key={entry.label}>
-          <span className="hx-l">{entry.label}</span><Meter value={entry.value ?? 0} max={100} label={entry.label} className="m-cpu" />
-          <span className="hx-v">{format(entry.value, entry.unit)}</span>
-        </li>)}</ul>}
-      </section>
-      <section className="panel hx-p">
-        <div className="panel-h"><h2><ActivityIcon aria-hidden="true" /> Pressure stall</h2></div>
-        <Pressure values={facts.get("Pressure")} />
-      </section>
-      <section className="panel hx-p">
-        <div className="panel-h"><h2><MemoryStickIcon aria-hidden="true" /> Memory</h2><span className="hx-h muted">{format(total ?? null, "bytes")}</span></div>
-        <div className="hx-big"><b>{format(used ?? null, "bytes")}</b><span className="muted">in use · {format(memory.get("Available") ?? null, "bytes")} available</span></div>
-        <Meter value={used ?? 0} max={total || 1} label="Memory in use" className="m-mem" />
-        <Facts values={facts.get("Memory")?.filter((entry) => !["Used", "Total", "Available"].includes(entry.label))} />
-        <details className="hx-more" data-testid="host-disclosure"><summary>Paging activity</summary><Facts values={facts.get("Paging activity")} /></details>
-      </section>
-      <section className="panel hx-p">
-        <div className="panel-h"><h2><ThermometerIcon aria-hidden="true" /> Sensors</h2></div>
-        {facts.has("Sensors") ? <Facts values={facts.get("Sensors")} /> :
-          <p className="muted">No hwmon temperatures or fans are exposed under /sys/class/hwmon.</p>}
-      </section>
-      {host.processes && boot?.role !== "viewer" && <details className="panel hx-p hx-wide" open>
-        <summary>Top processes</summary>
+      <div className="duo stretch">
+        <section className="card hx-cpu" data-testid="host-sample" data-sampled-at={host.at}>
+          <div className="ch"><h2>CPU</h2><span className="dim">load {host.load.map((n) => n.toFixed(2)).join(", ")}</span></div>
+          <div className="cbody">
+            <div className="big">{pct(host.cpu_pct)}<small>busy, {host.cpu_cores} cores</small></div>
+            <Meter value={host.cpu_pct ?? 0} max={100} label="Total CPU usage" className="m-cpu thick" />
+            <div className="legendline">{facts.get("CPU time")?.map((entry) => <span key={entry.label}>
+              <i className="hs" style={{ "--hs": SPLIT[entry.label] ?? "var(--muted-foreground)" } as CSSProperties} aria-hidden="true" />{entry.label} <b>{format(entry.value, entry.unit)}</b>
+            </span>)}</div>
+            {cores.length > 0 && <ul className="cores" aria-label="CPU cores">{cores.map((entry) => <li key={entry.label} title={`${entry.label}: ${format(entry.value, entry.unit)}`}>
+              <span className="core-bar" aria-hidden="true"><i style={{ height: `${Math.max(0, Math.min(100, entry.value ?? 0))}%` }} />
+                <small>{entry.label.replace(/^Core /, "")}</small></span>
+              <b>{format(entry.value, entry.unit)}</b>
+              <span className="sr">{entry.label}</span>
+            </li>)}</ul>}
+          </div>
+        </section>
+        <section className="card hx-mem">
+          <div className="ch"><h2>Memory</h2><span className="dim">{format(used ?? null, "bytes")} of {format(total ?? null, "bytes")}</span></div>
+          <div className="cbody">
+            <div className="big">{total ? pct(((used ?? 0) / total) * 100) : "—"}<small>in use</small></div>
+            <Meter value={used ?? 0} max={total || 1} label="Memory in use" className="m-mem thick" />
+            <div className="card-list inset">
+              <Facts values={facts.get("Memory")?.filter((entry) => !["Used", "Total"].includes(entry.label))} />
+              <details className="line-fold hx-more" data-testid="host-disclosure"><summary>Paging activity</summary><Facts values={facts.get("Paging activity")} /></details>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div className="duo">
+        <section className="sec">
+          <div className="sec-h"><h2>Pressure stall</h2></div>
+          <Pressure values={facts.get("Pressure")} />
+        </section>
+        <section className="sec">
+          <div className="sec-h"><h2>Sensors</h2></div>
+          <div className="card-list">{facts.has("Sensors") ? facts.get("Sensors")?.map((entry) => <div className="line" key={entry.label}>
+            <span className="grow">{entry.label}</span>
+            {entry.unit === "temp" && <Meter value={entry.value ?? 0} max={100} label={entry.label} className="m-temp" />}
+            <b>{format(entry.value, entry.unit)}</b>
+          </div>) : <p className="line muted">No hwmon temperatures or fans are exposed under /sys/class/hwmon.</p>}</div>
+        </section>
+      </div>
+      {host.processes && !viewer && <section className="sec">
+        <div className="sec-h"><h2>Top processes</h2></div>
         {/* It scrolls sideways on phones; keyboard users need to reach it (axe scrollable-region-focusable), and a tab stop needs a name. */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-        {host.processes.length ? <div className="host-table" role="region" aria-label="Top processes" tabIndex={0}><table className="tbl"><thead><tr>
+        {host.processes.length ? <div className="card-list tw host-table" role="region" aria-label="Top processes" tabIndex={0}><table className="tbl"><thead><tr>
           <th scope="col">PID</th><th scope="col">Command</th><th scope="col">Container</th>
           <th scope="col" className="num">UID</th><th scope="col" className="num">CPU</th><th scope="col" className="num">RSS</th><th scope="col" className="num">Threads</th>
         </tr></thead><tbody>{host.processes.map((p) => <tr key={p.pid}>
-          <td>{p.pid}</td><td>{p.command}</td><td>{p.container === null ? "Host" : <a href={containerHref(p.container)}>{p.container}</a>}</td>
+          <td className="num-l">{p.pid}</td><td><code>{p.command}</code></td><td>{p.container === null ? "Host" : <a href={containerHref(p.container)}>{p.container}</a>}</td>
           <td className="num">{p.uid ?? "—"}</td><td className="num">{pct(p.cpu_pct)}</td><td className="num">{bytes(p.rss_bytes)}</td><td className="num">{p.threads}</td>
-        </tr>)}</tbody></table></div> : <p>No processes visible.</p>}
-      </details>}
-      {!!host.process_groups?.length && boot?.role !== "viewer" && <details className="panel hx-p hx-wide">
-        <summary>Process usage by container</summary>
-        {host.process_lifetime && <p className="muted">CPU averages since the processes started.</p>}
-        <ul className="history-events">{host.process_groups.map((group) => <li key={group.container ?? "host"}>
-          {group.container ? <a href={containerHref(group.container)}>{group.container}</a> : "Host"}
-          {" · "}{group.count} processes · {pct(group.cpu_pct)} CPU · {bytes(group.rss_bytes)}
+        </tr>)}</tbody></table></div> : <div className="card-list"><p className="line muted">No processes visible.</p></div>}
+      </section>}
+      {!!host.process_groups?.length && !viewer && <section className="sec">
+        <div className="sec-h"><h2>Process usage by container</h2>{host.process_lifetime && <span className="muted small">CPU averages since the processes started.</span>}</div>
+        <ul className="card-list">{host.process_groups.map((group) => <li className="line" key={group.container ?? "host"}>
+          <span className="t">{group.container ? <a href={containerHref(group.container)}>{group.container}</a> : "Host"}
+            <small>{group.count} processes, {bytes(group.rss_bytes)}</small></span>
+          <Meter value={group.cpu_pct ?? 0} max={groupsMax} label={`${group.container ?? "Host"} CPU`} className="m-cpu" />
+          <b>{pct(group.cpu_pct)}</b>
         </li>)}</ul>
-      </details>}
-      {["Disks", "Mounts", "Network", "GPU"].filter((name) => facts.has(name)).map((name) =>
-        <section className="panel hx-p hx-wide" key={name}><div className="panel-h"><h2>{name}</h2></div><Facts values={facts.get(name)} /></section>
-      )}
+      </section>}
+      <div className="hx-dev">
+        {["Disks", "Mounts", "Network", "GPU"].filter((name) => facts.has(name)).map((name) =>
+          <section className="sec" key={name}><div className="sec-h"><h2>{name}</h2></div><Grid name={name} values={facts.get(name) ?? []} /></section>
+        )}
       </div>
-      <p className="foot-line">Updated <RelativeTime at={host.at} /> · up {duration(host.uptime_secs)}</p>
       <History recording={boot?.features.history ?? false} />
-    </> : !error && <p role="status">Loading host facts…</p>}
+    </> : !error && <div className="duo stretch" role="status" aria-label="Loading host facts">
+      <div className="card hx-wait"><div className="cbody"><div className="skel"><i /><i /><i /></div></div></div>
+      <div className="card hx-wait"><div className="cbody"><div className="skel"><i /><i /><i /></div></div></div>
+    </div>}
   </div>;
 }
 
+/** The CPU time split's colours (the sketch's legend). */
+const SPLIT: Record<string, string> = { User: "var(--ch-cpu)", System: "var(--plum)", "I/O wait": "var(--warn)", Interrupts: "var(--sea)", Steal: "var(--copper)" };
+
 function Facts({ values }: { values: HostValue[] | undefined }) {
-  return <dl className="hx-kv">{values?.map((entry) => <div key={entry.label}>
+  return <dl className="kv">{values?.map((entry) => <div className="kv-r" key={entry.label}>
     <dt>{entry.label}</dt><dd>{format(entry.value, entry.unit)}</dd>
   </div>)}</dl>;
+}
+
+/** "sda read", "sda write", "nvme0 read" … as a table (device by measure);
+ * values that do not form one stay label/value lines. */
+function Grid({ name, values }: { name: string; values: HostValue[] }) {
+  const rows = new Map<string, Map<string, HostValue>>();
+  const cols: string[] = [];
+  let table = values.length > 1;
+  for (const v of values) {
+    const i = v.label.indexOf(" ");
+    if (i < 1) { table = false; break; }
+    const row = v.label.slice(0, i), col = v.label.slice(i + 1);
+    if (!rows.has(row)) rows.set(row, new Map());
+    rows.get(row)?.set(col, v);
+    if (!cols.includes(col)) cols.push(col);
+  }
+  if (!table || cols.length > 8 || [...rows.values()].some((r) => r.size < 2)) return <div className="card-list"><Facts values={values} /></div>;
+  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+  return <div className="card-list tw" role="region" aria-label={name} tabIndex={0}><table className="tbl"><thead><tr>
+    <th scope="col"><span className="sr">{name === "Mounts" ? "Mount" : "Device"}</span></th>
+    {cols.map((c) => <th scope="col" className="num" key={c}>{c[0]?.toUpperCase() + c.slice(1)}</th>)}
+  </tr></thead><tbody>{[...rows].map(([row, byCol]) => <tr key={row}>
+    <th scope="row"><code>{row}</code></th>
+    {cols.map((c) => { const v = byCol.get(c); return <td className="num" key={c}>{v ? format(v.value, v.unit) : "—"}</td>; })}
+  </tr>)}</tbody></table></div>;
 }
 
 const pressureWindows = ["some now", "some 10 s", "some 1 min", "some 5 min", "full 10 s"];
 
 function Pressure({ values }: { values: HostValue[] | undefined }) {
-  if (!values?.length) return <p className="muted">Pressure information is unavailable.</p>;
+  if (!values?.length) return <div className="card-list"><p className="line muted">Pressure information is unavailable.</p></div>;
   const byLabel = new Map(values.map((entry) => [entry.label, entry.value]));
   return <>
-    <table className="tbl hx-t"><thead><tr><th scope="col"><span className="sr">Resource</span></th>
+    <div className="card-list tw"><table className="tbl hx-t"><thead><tr><th scope="col"><span className="sr">Resource</span></th>
       {["Now", "10 s", "1 min", "5 min", "Full 10 s"].map((label) => <th scope="col" className="num" key={label}>{label}</th>)}
     </tr></thead><tbody>{[["cpu", "CPU"], ["memory", "Memory"], ["io", "I/O"]].map(([key, label]) => <tr key={key}>
       <th scope="row">{label}</th>
       {pressureWindows.map((window) => <td className="num" key={window}>{format(byLabel.get(key + " " + window) ?? null, "pct")}</td>)}
-    </tr>)}</tbody></table>
-    <p className="hx-note">Share of time tasks were stalled waiting for this resource. <strong>Some</strong>: at least one task waited. <strong>Full</strong>: all non-idle tasks waited at once.</p>
+    </tr>)}</tbody></table></div>
+    <p className="hint-line small">Share of time tasks were stalled waiting for this resource. <strong>Some</strong>: at least one task waited. <strong>Full</strong>: all non-idle tasks waited at once.</p>
   </>;
 }
 
@@ -151,24 +205,27 @@ function History({ recording }: { recording: boolean }) {
   const group = search.get("group") ?? "cpu";
   const metrics = data?.metrics.filter((m) => group.split(" ").some((prefix) => m.key.startsWith(`${prefix}.`))) ?? [];
   const steps = data ? windowSteps(data.from, data.to, Math.floor(now)) : null;
-  return <section className="history-block" id="history" aria-label="Host history">
-    <h2>History</h2>
-    <div className="toolbar history-controls">
+  return <section className="sec hx-hist" id="history" aria-label="Host history">
+    <div className="sec-h"><h2>History</h2></div>
+    <div className="rangebar">
       <div className="seg" role="group" aria-label="Range"><SegThumb />{RANGES.map((r) => <Button key={r} aria-pressed={r === range && window.kind !== "zoom"}
         onClick={() => setSearch({ range: r, from: null, to: null })}>{r}</Button>)}</div>
-      {steps && (["earlier", "in", "out", "later"] as const).map((k, i) => <Button variant="ghost" size="sm" key={k} disabled={!steps[k]}
-        onClick={() => { if (steps[k]) setSearch(steps[k]); }}>{["Earlier", "Zoom in", "Zoom out", "Later"][i]}</Button>)}
+      {steps && <div className="moves">{(["earlier", "in", "out", "later"] as const).map((k, i) => <Button variant="ghost" size="sm" key={k} disabled={!steps[k]}
+        onClick={() => { if (steps[k]) setSearch(steps[k]); }}>{["‹ Earlier", "Zoom in", "Zoom out", "Later ›"][i]}</Button>)}</div>}
       {window.kind === "zoom" && <Button variant="ghost" size="sm" onClick={() => setSearch({ from: null, to: null })}>Reset zoom</Button>}
+      <span className="grow" />
+      <LayerChips band={metrics.some((m) => m.max !== null)} />
     </div>
-    <div className="history-controls seg" role="group" aria-label="Metric group">
-      {HISTORY.map(([key, label]) => <Button key={key} aria-pressed={key === group} onClick={() => setSearch({ group: key ?? null })}>{label}</Button>)}
+    <div className="chips" role="group" aria-label="Metric group">
+      {HISTORY.map(([key, label]) => <Button key={key} className="chip" aria-pressed={key === group} onClick={() => setSearch({ group: key ?? null })}>{label}</Button>)}
     </div>
-    {error && <p role="alert">{error}</p>}
-    {!metrics.length && <p>{data ? "No samples for this group." : "Loading host history…"}</p>}
+    {error && <Note kind="bad">{error}</Note>}
+    {!metrics.length && (data ? <div className="card-list"><p className="line muted">No samples for this group.</p></div> : <ChartPlaceholder count={2} />)}
     {data && !!metrics.length && <NearCharts
       series={{ from: data.from, to: data.to, range, step: 0, cpu: [], mem: [], cpu_max: null, mem_max: null, markers: data.markers }}
       metrics={metrics}
       recording={recording}
+      legend={false}
       onZoom={(from, to) => setSearch({ from: String(from), to: String(to) })}
       onMarker={(id, at) => navigate(historyHref(id, at, data.markers.find((e) => e.id === id)?.level ?? "warn"))}
     />}

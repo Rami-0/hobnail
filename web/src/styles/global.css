@@ -6,13 +6,27 @@
 @import "./ui.css";
 @import "./shell.css";
 
-/* ---- sign-in and setup ---- */
-.login{width:100%;max-width:420px;margin:clamp(var(--s-6),8vh,96px) auto 0;padding:var(--pad-card-lg)}
-.login .page-heading{align-items:flex-start;flex-direction:column}
-.login .page-heading>svg{width:var(--ctl-h);height:var(--ctl-h);padding:var(--s-2);background:var(--muted);border:1px solid var(--border);border-radius:var(--r)}
+/* ---- sign-in (the sketch's .auth): the mark, the title, one card ---- */
+.page.auth{max-width:380px;margin:clamp(var(--s-6),9vh,110px) auto 0;justify-items:center;gap:var(--s-4);animation:auth-in calc(420ms * var(--k)) var(--out) both}
+@keyframes auth-in{from{opacity:0;transform:scale(.98)}}
+.auth-mark{width:68px;height:68px;transition:transform var(--m-3) var(--spring)}
+.auth-mark:hover{transform:rotate(-24deg) scale(1.08)}
+.login{width:100%;padding:var(--s-6) var(--s-6) var(--s-6)}
+.login .page-header{margin-bottom:var(--s-4);text-align:center}
+.login .page-heading{justify-content:center}
+.login .page-heading h1{font-size:var(--fs-h2)}
 .login form,.login-acts{display:grid;gap:var(--s-4)}
 .login-acts{gap:var(--s-1)}
 .form-msg{font-size:var(--fs-sm);color:var(--danger)}
+.form-msg:not(:empty){animation:auth-shake calc(420ms * var(--k)) ease-in-out}
+@keyframes auth-shake{25%{transform:translateX(-6px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+
+/* ---- a page that does not exist (the sketch's .lost) ---- */
+.page.lost{max-width:560px;justify-items:center;text-align:center;gap:var(--s-3);padding-block:60px}
+.lost-ribbon{display:flex;gap:3px;width:min(520px,100%);height:26px;margin-bottom:var(--s-3)}
+.lost-ribbon span{flex:1;border-radius:4px;background:color-mix(in srgb,var(--success) 55%,var(--raise))}
+.lost-ribbon span.off{background:var(--raise)}
+.lost-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s-2)}
 
 /* ---- booting and no-JavaScript ---- */
 .boot{display:grid;place-items:center;min-height:100vh;color:var(--text-3);font-size:var(--fs-sm)}

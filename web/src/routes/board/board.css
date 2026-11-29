@@ -230,7 +230,7 @@ p.tile-foot{justify-content:flex-start}
   width:calc((100% + var(--cv-gap)) * var(--w) / 12 - var(--cv-gap));height:calc(var(--h) * (var(--cv-row) + var(--cv-gap)) - var(--cv-gap));
   border:2px dashed var(--board-accent);border-radius:var(--r-lg);background:color-mix(in srgb,var(--board-accent) 10%,transparent);
   transition:left var(--m-1) var(--out),top var(--m-1) var(--out),width var(--m-1) var(--out),height var(--m-1) var(--out)}
-.canvas-placeholder span,.size-badge{font:600 var(--fs-xs)/1 var(--font);font-variant-numeric:tabular-nums;padding:var(--s-1) var(--s-2);border-radius:var(--r-pill);background:var(--foreground);color:var(--background)}
+.canvas-placeholder span,.size-badge{font:600 var(--fs-xs)/1 var(--font);padding:var(--s-1) var(--s-2);border-radius:var(--r-pill);background:var(--foreground);color:var(--background)}
 .size-badge{position:absolute;z-index:3;left:50%;top:50%;translate:-50% -50%;box-shadow:var(--shadow-sm)}
 [data-resizing] .board-tile{box-shadow:0 0 0 2px var(--board-accent),0 0 0 6px color-mix(in srgb,var(--board-accent) 18%,transparent)}
 .canvas-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--s-1) var(--s-3);padding:var(--s-3);border:1.5px dashed var(--border);border-radius:14px;color:var(--muted-foreground);font-size:var(--fs-sm);text-align:center}
@@ -311,7 +311,7 @@ p.tile-foot{justify-content:flex-start}
 /* ---- picker (the Add widget tray): preview cards that lift on hover ---- */
 .picker{display:grid;gap:var(--s-4)}
 .picker-count{opacity:.7;font-size:var(--fs-xs)}
-.picker-tabs .picker-count{min-width:1.4em;padding:0 var(--s-1);border-radius:var(--r-pill);background:color-mix(in srgb,var(--foreground) 9%,transparent);opacity:1;font-variant-numeric:tabular-nums}
+.picker-tabs .picker-count{min-width:1.4em;padding:0 var(--s-1);border-radius:var(--r-pill);background:color-mix(in srgb,var(--foreground) 9%,transparent);opacity:1}
 .picker-note{display:flex;align-items:center;gap:var(--s-2);font-size:var(--fs-xs);color:var(--muted-foreground)}
 .picker-note svg{width:14px;height:14px;flex:none}
 .picker-apps-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);flex-wrap:wrap}
@@ -335,11 +335,13 @@ p.tile-foot{justify-content:flex-start}
 .picker-link .btn[type=submit]{justify-self:start}
 
 /* docked bottom-right like the toasts, above the phone bottom bar: never over the page header */
-.board-tour{position:fixed;z-index:var(--z-pop);inset:auto var(--s-4) var(--s-4) auto;width:min(320px,calc(100vw - 2 * var(--s-4)));max-height:calc(100dvh - 2 * var(--s-4));overflow:auto;display:grid;gap:var(--s-2);box-shadow:var(--shadow-2);background:var(--raised)}
+.board-tour{position:fixed;z-index:var(--z-pop);inset:auto var(--s-4) var(--s-4) auto;width:min(320px,calc(100vw - 2 * var(--s-4)));max-height:calc(100dvh - 2 * var(--s-4));overflow:auto;display:grid;gap:var(--s-2);box-shadow:var(--shadow-2);background:var(--raised);border:1px solid var(--copper);border-radius:var(--r-lg);padding:var(--s-4);animation:tour-in calc(480ms * var(--k)) var(--spring)}
+@keyframes tour-in{from{opacity:0;transform:translateY(30px) scale(.9)}}
 .board-tour h2{font-size:var(--fs-body)}
-.board-tour .acts{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+.board-tour .acts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-1)}
 @media (max-width:699px){.board-tour{inset:auto var(--s-3) calc(var(--bbar-h) + var(--s-3) + env(safe-area-inset-bottom)) var(--s-3);width:auto;max-height:calc(100dvh - var(--bbar-h) - 2 * var(--s-3))}}
-[data-board-tour-anchor]{outline:2px solid var(--ring);outline-offset:2px}
+/* the control the tour talks about wears the sketch's copper ring (no loop: GOAL motion rules) */
+[data-board-tour-anchor]{outline:2px solid var(--copper);outline-offset:2px;box-shadow:0 0 0 7px color-mix(in srgb,var(--copper) 28%,transparent);border-radius:12px;transition:box-shadow var(--m-2) var(--out)}
 /* while the tour runs, its Next is the only filled action (V-39) */
 :root.side-open .board-tour{visibility:hidden}
 

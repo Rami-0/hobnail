@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { cssSyntax } from "./cssSyntax.ts";
 import { api } from "../../api/session.ts";
-import { applyDefaultTheme, isTheme, readTheme, THEME_KEY } from "../../app/theme.ts";
+import { applyDefaultTheme, currentTheme, isTheme, readTheme, subscribeTheme, THEME_KEY } from "../../app/theme.ts";
+import { ThemeCards } from "../../app/ThemeCards.tsx";
+import { chooseTheme } from "../../app/ThemeButton.tsx";
 import { local } from "../../app/prefs.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Note } from "../../ui/Note.tsx";
@@ -59,6 +61,7 @@ export default function Appearance() {
   const theme = useSettings<GeneralData>("general");
   const css = useSettings<{ hash: string; css: string; max_bytes: number }>("appearance");
   const [personal, setPersonal] = useState(() => readTheme(local()));
+  const here = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme);
   const [previous, setPrevious] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>();
@@ -73,32 +76,37 @@ export default function Appearance() {
     return () => controller.abort();
   }, []);
   return <>
-    <section className="settings-section"><h2>Theme</h2>
+    <section className="settings-section set-theme" data-testid="theme-cards">
+      <header><h2>Theme</h2><p className="muted">{personal ? "Chosen in this browser; other browsers keep their own." : "This browser follows the default theme until you choose one here."}</p></header>
       <FailureNote failure={failure ?? theme.failure} retry={() => window.location.reload()} />
-      {theme.data && dashboard && <ThemeSelect value={dashboard.default_theme}
-        fallback={String(theme.data.effective.theme ?? "auto")} disabled={busy}
-        onChange={async (value) => {
-          setBusy(true);
-          const result = await api.request<DashboardSettings>("PATCH", "/api/v1/settings", { body: { default_theme: value } });
-          if (result.kind === "ok") {
-            setFailure(undefined);
-            setDashboard(result.data);
-            void fetchBootstrap();
-          } else setFailure(result);
-          setBusy(false);
-        }} />}
-      {personal && <div><Button onClick={() => {
+      {/* This browser's theme: the colours spread from the card pressed. */}
+      <ThemeCards label="Theme in this browser" value={here} onPick={(t, from) => { chooseTheme(t, from); setPersonal(t); }} />
+      {personal && <div><Button size="sm" variant="ghost" onClick={() => {
         local()?.removeItem?.(THEME_KEY);
         setPersonal(null);
         const fallback = dashboard?.default_theme ?? theme.data?.effective.theme;
         applyDefaultTheme(isTheme(fallback) ? fallback : "auto");
       }}>Use the default here</Button></div>}
+      {theme.data && dashboard && <div className="settings-list"><div className="settings-row">
+        <div><strong>Default theme</strong><p>New browsers, and browsers that have not chosen, start with this.</p></div>
+        <ThemeSelect hideLabel value={dashboard.default_theme}
+          fallback={String(theme.data.effective.theme ?? "auto")} disabled={busy}
+          onChange={async (value) => {
+            setBusy(true);
+            const result = await api.request<DashboardSettings>("PATCH", "/api/v1/settings", { body: { default_theme: value } });
+            if (result.kind === "ok") {
+              setFailure(undefined);
+              setDashboard(result.data);
+              void fetchBootstrap();
+            } else setFailure(result);
+            setBusy(false);
+          }} />
+      </div></div>}
     </section>
     <MotionChoice />
     <FailureNote failure={css.failure} retry={() => { void css.load(); }} />
     {css.data && <>
-      <Note kind="info">Custom CSS loads after the app styles on every page. Maximum {css.data.max_bytes / 1024} KiB.</Note>
-      <SettingsForm title="Custom CSS" path="appearance" fields={fields} renderDetails={cssDetails}
+      <SettingsForm title="Custom CSS" description={`Loads after the app styles on every page. Maximum ${css.data.max_bytes / 1024} KiB.`} path="appearance" fields={fields} renderDetails={cssDetails}
         onSaved={(before) => setPrevious(String(before.css ?? ""))}
         renderActions={(_input, saving, replace) => previous === undefined ? null : <Button disabled={saving} onClick={() => replace({ css: previous })}>Previous version</Button>}
         snapshot={{ hash: css.data.hash, values: { css: css.data.css } }} encode={(values) => ({ css: values.css ?? "" })}

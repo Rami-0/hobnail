@@ -6,6 +6,7 @@ import { rowLink, viewerHost } from "../../format/index.ts";
 import { TabNav } from "../../ui/TabNav.tsx";
 import { ServiceIcon, StatusDot } from "../containers/parts.tsx";
 import { tabs } from "../container/range.ts";
+import "../../styles/sheet.css";
 import "../container/container.css";
 
 export function ContainerContext({ name, query }: { name: string; query: string }) {

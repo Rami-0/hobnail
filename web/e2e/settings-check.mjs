@@ -50,7 +50,7 @@ const browser = await launch();
 const pages = [
   ["general", "Page"], ["containers", "Hidden containers"], ["appearance", "Custom CSS"],
   ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
-  ["boards", "Boards"], ["integrations", "Integrations"], ["users", "Invitations"],
+  ["boards", "Your boards"], ["integrations", "Provider internet access"], ["users", "Invitations"],
 ];
 const present = (selector) => `!!document.querySelector(${q(selector)})`;
 const text = (selector, value) => `Array.from(document.querySelectorAll(${q(selector)})).some((el) => el.textContent.includes(${q(value)}))`;

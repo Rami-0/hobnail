@@ -10,8 +10,9 @@ import { collectFields, Controls, endpoint, FailureNote, initialFields, saved, t
 
 type Snapshot = { hash: string; values: Values };
 
-export function SettingsForm({ title, path, fields, snapshot, reload, encode, renderActions, renderDetails, onSaved, wide }: {
+export function SettingsForm({ title, description, path, fields, snapshot, reload, encode, renderActions, renderDetails, onSaved, wide }: {
   title: string;
+  description?: string;
   path: string;
   fields: Control[];
   snapshot: Snapshot;
@@ -102,8 +103,8 @@ export function SettingsForm({ title, path, fields, snapshot, reload, encode, re
     setErrors({});
   }
   return <Card className="settings-section">
-    <CardHeader title={title} />
-    <form className={wide ? "settings-form settings-wide" : "settings-form"} noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <CardHeader title={title} description={description} />
+    <form className={wide ? "settings-form setform settings-wide" : "settings-form setform"} noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
       {renderDetails?.(input, dirty)}
       <Controls fields={fields} input={input} base={snapshot.values} errors={errors} onChange={(values) => setDraft({ base, input: values })} />
       <FailureNote failure={failure} busy={busy} retry={() => { void refreshEditingSession().then((session) => { if (session?.user) void save(); else setFailure({ kind: "sign_in", status: 401, message: editingSessionRequired }); }); }} rebase={() => { void rebase(); }} />

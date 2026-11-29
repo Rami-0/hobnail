@@ -11,6 +11,7 @@ import { Note } from "../../ui/Note.tsx";
 import { toast } from "../../ui/toast.ts";
 import { passwordErrors } from "./password.ts";
 import { MotionChoice } from "../../app/MotionChoice.tsx";
+import "../../styles/sheet.css";
 import "../settings/settings.css";
 
 const sessionsPath = "/api/v1/account/sessions";
@@ -66,7 +67,7 @@ export default function AccountPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [passwordRevision, setPasswordRevision] = useState(0);
-  return <div className="page settings-page" data-testid="account-page">
+  return <div className="page narrow settings-page" data-testid="account-page">
     <PageHeader title="Account" description={user?.name} actions={user && <Badge className="settings-role" variant="secondary">{user.role}</Badge>} />
     <Card className="settings-section">
       <CardHeader title="Change password" />
@@ -104,6 +105,6 @@ export default function AccountPage() {
       </form>
     </Card>
     <Sessions key={passwordRevision} />
-    <Card><MotionChoice /></Card>
+    <MotionChoice />
   </div>;
 }

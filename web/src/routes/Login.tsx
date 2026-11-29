@@ -1,7 +1,7 @@
 import { Card, CardContent } from "../ui/Card.tsx";
 import { Field, TextInput } from "../ui/Field.tsx";
 import { PageHeader } from "../ui/PageHeader.tsx";
-import { LockIcon, LogInIcon } from "lucide-react";
+import { LogInIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { InviteValidation } from "../api/gen/InviteValidation.ts";
@@ -84,9 +84,10 @@ function Credentials({ mode, token, next }: {
     invite?.valid === false ? "This invitation is invalid or expired." : error;
 
   return (
-    <main id="main" className="page narrow">
+    <main id="main" className="page auth">
+      <img className="auth-mark" src="/icon.svg" alt="" width="68" height="68" />
       <Card className="login">
-        <PageHeader title={title} icon={<LockIcon aria-hidden="true" />} description={
+        <PageHeader title={title} description={
           mode === "onboarding" ? <span data-testid="no-password">Create the owner account to get started.</span> :
           invite?.valid ? `You were invited as ${invite.role}.` : undefined
         } />

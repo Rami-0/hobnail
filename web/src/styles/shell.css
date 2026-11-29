@@ -245,8 +245,8 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 main{padding:4px var(--page-pad) var(--s-12);min-width:0;outline:none}
 main>.banner{max-width:var(--page-max);margin:0 auto var(--gap-page)}
 .page{max-width:var(--page-max);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-page);container-type:inline-size}
-.page.narrow{max-width:760px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--pad-card);min-width:0}
+.page.narrow{max-width:940px;margin-inline:0 auto}
+.panel{background:var(--surface);border:0;border-radius:var(--r-lg);box-shadow:var(--lift);padding:var(--pad-card);min-width:0}
 @media (max-width:699px){
  .top{top:0;padding-inline:var(--page-pad) var(--s-2);border-radius:0}
  main{padding-bottom:calc(var(--bbar-h) + var(--s-6) + env(safe-area-inset-bottom))}

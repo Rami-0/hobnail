@@ -135,8 +135,8 @@ try {
     await clickNoteButton("Retry");
     await step("Appearance");
   }
-  await click('button[aria-label="Default theme"]');
-  await click(`[role="option"][data-value="${theme}"]`);
+  // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
+  await click(`[data-theme-card="${theme}"]`);
   await require("theme applied", `document.documentElement.dataset.theme === ${q(theme)}`);
   await shot("appearance");
   if (failures) {

@@ -162,8 +162,8 @@ try {
   await credentials("onboarding");
   await step(0, true);
   await require("Back is disabled on Appearance", `${el(attr("setup-back"))}?.disabled`);
-  await click('button[aria-label="Default theme"]');
-  await click(`[role="option"][data-value="${theme}"]`);
+  // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
+  await click(`[data-theme-card="${theme}"]`);
   await require("appearance previews the requested theme", `document.documentElement.dataset.theme === ${q(theme)}`);
   await user.key("Tab");
   await require("keyboard focus is visible on the wizard action", `document.activeElement.matches('button:focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`);

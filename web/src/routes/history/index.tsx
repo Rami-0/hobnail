@@ -1,6 +1,8 @@
+import { LockIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { Checkbox } from "../../ui/Checkbox.tsx";
-import { eventLabel } from "../container/events.ts";
+import { eventLabel, levelClass } from "../container/events.ts";
+import { LayerChips } from "../container/LayerChips.tsx";
+import { EmptyState, Note } from "../../ui/Note.tsx";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
 import type { HistoryView } from "../../api/gen/HistoryView.ts";
@@ -13,6 +15,7 @@ import { ChartPlaceholder } from "../../ui/Sparkline.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { historyWindow, RANGES, windowSteps } from "./window.ts";
 import { MAX_DEFER_MS, QUIET_MS, quietDelay } from "./quiet.ts";
+import "../../styles/sheet.css";
 import "./history.css";
 import { SegThumb } from "../../ui/SegThumb.tsx";
 
@@ -68,12 +71,17 @@ export default function History() {
     if (target) document.getElementById(target)?.scrollIntoView({ block: "nearest" });
   }, [selected, hash, data]);
   const names = useMemo(() => new Set(containers?.groups.flatMap((g) => g.containers.map((c) => c.name))), [containers]);
-  if (sessionScoped) return <p className="page">History is unavailable with board-scoped access.</p>;
+  if (sessionScoped) return <div className="page narrow"><div className="card-list"><EmptyState compact level={2} icon={<LockIcon aria-hidden="true" />} title="History is unavailable with board-scoped access.">Ask the owner if you need it.</EmptyState></div></div>;
 
   const steps = data ? windowSteps(data.from, data.to, data.now) : null;
+  const starts = data ? Object.entries(data.starts_per_day) : [];
+  // Starts per day over every container, oldest day first (the API lists newest first).
+  const totals = Array.from({ length: 7 }, (_, i) => starts.reduce((sum, [, days]) => sum + (days[6 - i] ?? 0), 0));
+  const most = Math.max(1, ...totals);
+  const dayName = (i: number) => new Date(((data?.now ?? 0) - (6 - i) * 86400) * 1000).toLocaleDateString(undefined, { weekday: "short" });
   return <div className="page" data-testid="history">
-    <PageHeader title="History" description="Host metrics and incidents from the local history database." />
-    <div className="toolbar hist-bar">
+    <PageHeader title="History" description="What changed while you were away: host metrics and incidents from the local history database." />
+    <div className="rangebar hist-bar">
       <nav className="seg" aria-label="Range">
         <SegThumb />
         {RANGES.map((r) => {
@@ -83,44 +91,53 @@ export default function History() {
           return <a key={r} href={"/app/history?" + rangeQuery.toString()} aria-current={!zoomed && r === range ? "true" : undefined}>{r}</a>;
         })}
       </nav>
-      {steps && <nav className="zoom-nav" aria-label="Move or zoom the window">
+      {steps && <nav className="moves" aria-label="Move or zoom the window">
         {(["earlier", "in", "out", "later"] as const).map((key, index) => <Button variant="ghost" size="sm" key={key}
           disabled={!steps[key]} onClick={() => { if (steps[key]) setSearch(steps[key]); }}>{["‹ Earlier", "Zoom in", "Zoom out", "Later ›"][index]}</Button>)}
       </nav>}
-      <Checkbox label="Compare with yesterday" disabled={!!data && data.to - data.from > 86400}
-        checked={search.get("cmp") === "1"} onChange={(on) => setSearch({ cmp: on ? "1" : null })} />
-      {zoomed ? <Button variant="ghost" size="sm" onClick={() => setSearch({ from: null, to: null, before: null })}>Reset zoom</Button> :
-        <span className="hint muted">Drag across a chart to zoom in</span>}
+      {zoomed && <Button variant="ghost" size="sm" onClick={() => setSearch({ from: null, to: null, before: null })}>Reset zoom</Button>}
+      <span className="grow" />
+      <LayerChips band={!!data?.metrics.some((m) => m.max !== null)} yesterday={{
+        on: search.get("cmp") === "1",
+        disabled: !!data && data.to - data.from > 86400,
+        set: (on) => setSearch({ cmp: on ? "1" : null }),
+      }} />
     </div>
-    {error && <p role="alert">{error}</p>}
+    {!zoomed && <p className="hint-line">Drag across a chart to zoom in.</p>}
+    {error && <Note kind="bad">{error}</Note>}
     {!data ? !error && <ChartPlaceholder count={8} /> : <>
       <HistoryCharts data={data} />
-      <section className="panel history-block">
-        <div className="panel-h"><h2>Container starts per day</h2></div>
-        {Object.keys(data.starts_per_day).length === 0 ? <p>No container starts recorded in the last seven days.</p> :
-          <ul>{Object.entries(data.starts_per_day).map(([name, days]) => <li key={name}>
-            {names.has(name) ? <a href={containerHref(name)}>{name}</a> : name}
-            {" "}<span aria-label="Starts per day, newest first">{days.join(" · ")}</span>
-          </li>)}</ul>}
+      <section className="sec">
+        <div className="sec-h"><h2>Container starts per day</h2></div>
+        {starts.length === 0 ? <div className="card-list"><p className="line muted">No container starts recorded in the last seven days.</p></div> : <div className="card-list">
+          <div className="daybars" aria-hidden="true">{totals.map((n, i) => <span key={dayName(i)} title={`${dayName(i)}: ${n} starts`}>
+            <i style={{ height: `${Math.max(2, (n / most) * 100)}%` }} /><small>{dayName(i)}</small></span>)}</div>
+          <ul className="history-starts">{starts.map(([name, days]) => <li className="line" key={name}>
+            <span className="grow">{names.has(name) ? <a href={containerHref(name)}>{name}</a> : name}</span>
+            <span className="dim" aria-label="Starts per day, newest first">{days.join(" · ")}</span>
+          </li>)}</ul>
+        </div>}
       </section>
-      <section className="panel history-block" id="events" aria-label="Incident timeline">
-        <div className="panel-h"><h2>Incident timeline</h2></div>
-        <div className="history-controls seg" role="group" aria-label="Incident severity">
-          {["incidents", "all", "info", "warn", "error"].map((item) => <Button key={item} aria-pressed={level === item} onClick={() => { if (item !== level || search.has("before")) setSearch({ level: item, before: null }); }}>{item === "all" ? "All events" : item}</Button>)}
+      <section className="sec" id="events" aria-label="Incident timeline">
+        <div className="sec-h"><h2>Incident timeline</h2></div>
+        <div className="chips" role="group" aria-label="Incident severity">
+          {["incidents", "all", "info", "warn", "error"].map((item) => <Button key={item} className="chip" aria-pressed={level === item} onClick={() => { if (item !== level || search.has("before")) setSearch({ level: item, before: null }); }}>{item === "all" ? "All events" : item}</Button>)}
         </div>
-        {data.events.length === 0 && !extra && <p>No matching events in this window.</p>}
-        <ul className="history-events rows">
-          {[...(extra ? [extra] : []), ...data.events].map((event) => <li key={event.id} id={`ev-${event.id}`} data-selected={event.id === selected || undefined}>
-            <RelativeTime at={event.at} /> <strong>{eventLabel(event.kind)}</strong>{" "}
-            {names.has(event.subject) ? <>
-              <a href={containerHref(event.subject)}>{event.subject}</a>{" "}
-              <a href={logsHref(event.subject, event.at)}>Logs</a>
-            </> : event.subject}
-            {event.message && <div className="muted">{event.message}</div>}
+        {data.events.length === 0 && !extra && <div className="card-list"><p className="line muted">No matching events in this window.</p></div>}
+        {(data.events.length > 0 || extra) && <ul className="card-list history-events">
+          {[...(extra ? [extra] : []), ...data.events].map((event) => <li key={event.id} id={`ev-${event.id}`} className="line ev" data-selected={event.id === selected || undefined}>
+            <span className={`dot ${levelClass(event.level) || "ok"}`} aria-hidden="true" />
+            <span className="grow ev-t"><span className="ev-k">{eventLabel(event.kind)}</span>
+              {names.has(event.subject) ? <a href={containerHref(event.subject)}>{event.subject}</a> : <span>{event.subject}</span>}
+              {event.message && <span className="ev-s">{event.message}</span>}</span>
+            <span className="when"><RelativeTime at={event.at} /></span>
+            {names.has(event.subject) ? <a className="btn sm ghost" href={logsHref(event.subject, event.at)} aria-label={`Logs of ${event.subject} at that moment`}>Logs</a> : <span className="ev-pad" aria-hidden="true" />}
           </li>)}
-        </ul>
-        {search.has("before") && <Button onClick={() => setSearch({ before: null })}>Back to newest</Button>}
-        {data.older !== null && <Button onClick={() => setSearch({ before: String(data.older) })}>Older events</Button>}
+        </ul>}
+        <div className="toolbar-tight">
+          {data.older !== null && <Button size="sm" variant="ghost" onClick={() => setSearch({ before: String(data.older) })}>Older events</Button>}
+          {search.has("before") && <Button size="sm" variant="ghost" onClick={() => setSearch({ before: null })}>Back to newest</Button>}
+        </div>
       </section>
     </>}
   </div>;
@@ -132,6 +149,7 @@ const HistoryCharts = memo(function HistoryCharts({ data }: { data: HistoryView 
     metrics={data.metrics}
     recording={data.recording}
     onZoom={(from, to) => setSearch({ from: String(from), to: String(to), before: null })}
+    legend={false}
     onMarker={(id) => navigate(`/app/history?${historyWindow(new URLSearchParams(window.location.search)).query}#ev-${id}`)}
   />;
 });

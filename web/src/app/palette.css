@@ -6,7 +6,7 @@
 .dlg:has(.palette-input) .dlg-b{padding-top:var(--s-4);gap:var(--s-3)}
 .palette-input{padding-inline-end:calc(var(--ctl-icon) + var(--s-3))}
 .palette-results{max-height:55vh;overflow:auto;min-width:0}
-.palette-results .btn{width:100%;height:auto;min-height:var(--ctl-h);justify-content:flex-start;flex-wrap:wrap;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:var(--s-2)}
+.palette-results .btn{width:100%;height:auto;min-height:40px;border-radius:10px;justify-content:flex-start;flex-wrap:wrap;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:var(--s-2)}
 .palette-results .btn[aria-selected=true]{background:var(--accent);color:var(--foreground)}
 .palette-results small{color:var(--muted-foreground);font-size:var(--fs-xs)}
 .palette-results small:last-child{margin-inline-start:auto}

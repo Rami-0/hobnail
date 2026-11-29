@@ -14,8 +14,7 @@ import { EmptyState } from "../../ui/Note.tsx";
 import { Sparkline } from "../../ui/Sparkline.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { TabNav } from "../../ui/TabNav.tsx";
-import { Button } from "../../ui/Button.tsx";
-import { toggleLayer, useLayersOff } from "../../ui/chartLayers.ts";
+import { LayerChips } from "./LayerChips.tsx";
 import { play, type Entry } from "../../ui/motion.ts";
 import { ServiceIcon, StatusDot } from "../containers/parts.tsx";
 import { SPARK_POINTS } from "../containers/liveCells.ts";
@@ -35,6 +34,7 @@ import {
   zoomSearch,
 } from "./range.ts";
 import "../containers/containers.css";
+import "../../styles/sheet.css";
 import "./container.css";
 import "../history/history.css";
 
@@ -187,7 +187,7 @@ export default function ContainerPage() {
   const zoomLink = zoomed ? <a className="btn sm ghost" href={loc.pathname + resetSearch(loc.query, range)} data-testid="reset-zoom">Reset zoom</a> : null;
   // The range bar (the sketch's): presets as one segmented control, the
   // chart layers as chips on the right (every chart on the page follows them).
-  const rangeBar = charts && <div className="cd-rangebar">
+  const rangeBar = charts && <div className="rangebar cd-rangebar">
     <TabNav variant="segmented" label="Range" current={zoomed ? "" : range} testId="range"
       items={RANGES.map((r) => ({ id: r, label: r.replace(/(\d+)(\w)/, "$1 $2"), href: loc.pathname + rangeSearch(loc.query, r) }))} />
     {zoomLink}
@@ -392,15 +392,6 @@ export default function ContainerPage() {
       />
     </div>
   );
-}
-
-/** The chart layers as chips (every chart on the page follows them; ui/chartLayers.ts). */
-function LayerChips({ band }: { band: boolean }) {
-  const off = useLayersOff();
-  return <div className="chips" role="group" aria-label="Chart layers">
-    <Button className="chip" aria-pressed={!off.includes("avg")} onClick={() => toggleLayer("avg")}><i className="lg-swatch avg" aria-hidden="true" />Average</Button>
-    {band && <Button className="chip" aria-pressed={!off.includes("max")} onClick={() => toggleLayer("max")}><i className="lg-swatch max" aria-hidden="true" />Max</Button>}
-  </div>;
 }
 
 /** A tab's body rises into place when the tab changes (not on the first load, not on live updates). */

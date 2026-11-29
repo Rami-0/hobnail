@@ -1,0 +1,139 @@
+/* The sketch's page vocabulary (docs/design/redesign/sketch.html), shared by
+   every page that is not a board: sections with a heading and an action,
+   cards made of lines, label/value rows, the facts strip, folds, tables
+   inside a card, the range bar with its layer chips, big numbers, meters
+   on a line, and the placeholders that hold a chart's place. Imported by
+   the lazy routes that use it (container, Host, History, Alerts, Settings,
+   Account), so the first route does not carry it. */
+
+/* ---- facts (the sketch's .facts strip) ---- */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fact{position:relative;display:grid;align-content:start;gap:1px;min-width:0;padding:10px 14px;background:var(--card)}
+.fact .label{font-size:var(--fs-xs);color:var(--text-2);font-weight:400}
+.fact b{font-size:calc(18rem/14);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fact b.tone-bad{color:var(--bad)}.fact b.tone-warn{color:var(--warn)}
+.fact small{font-size:var(--fs-xs);color:var(--text-2);min-height:1.45em}
+.fact .fact-spark{position:absolute;right:12px;top:12px;width:56px;height:18px;opacity:.9}
+
+/* ---- the range bar: presets, moves, then the chart layers as chips ---- */
+.rangebar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2) var(--s-3)}
+.rangebar .grow{flex:1}
+.rangebar .moves{display:flex;flex-wrap:wrap;gap:var(--s-1)}
+.lg-swatch{display:inline-block;width:10px;height:2px;border-radius:1px;background:var(--ch-cpu)}
+.lg-swatch.max{height:8px;opacity:.4}
+.lg-swatch.cmp{background:none;border-top:2px dashed var(--ch-mem);height:0}
+.charts.two{gap:14px}
+.hint-line{margin:0;font-size:var(--fs-sm);color:var(--text-2)}
+/* a chart still loading: its card, at its size, with a quiet shimmer */
+.chart.ch-wait{height:calc(180px + 26px + var(--s-4) + var(--s-3));border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--lift)}
+
+/* ---- sections, cards made of lines ---- */
+.sec{display:grid;gap:10px;min-width:0;align-content:start}
+.sec-h{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s-2);min-height:var(--ctl-h-sm)}
+.sec-h h2{font-size:var(--fs-title)}
+.sec-h .grow{flex:1}
+.card-list{list-style:none;margin:0;padding:0;min-width:0;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift);overflow:hidden}
+.card-list.tw{overflow-x:auto}
+.card-list.inset{background:var(--sheet);box-shadow:none;border:1px solid var(--line);border-radius:12px}
+.card-list .line{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:44px;margin:0;padding:6px var(--s-4);border:0;border-top:1px solid var(--line);background:none;font-size:var(--fs-body);text-align:left;color:inherit}
+.card-list>.line:first-child,.card-list>.kv:first-child>.kv-r:first-child,.card-list>.fold-row:first-child>.line{border-top:0}
+.card-list .line.act{cursor:pointer;transition:background-color var(--dur-fast) var(--ease)}
+.card-list .line.act:hover{background:var(--tint)}
+.card-list .line.muted{color:var(--text-2)}
+.line .grow{flex:1;min-width:0}
+.line .t{display:grid;gap:1px;flex:1;min-width:0;overflow-wrap:anywhere}
+.line .t>small,.line .dim{font-size:var(--fs-sm);color:var(--text-2)}
+.line>b,.line .val{flex:none;font-weight:600;white-space:nowrap}
+.line .meter{flex:0 1 140px;height:6px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
+.cols>*{min-width:0}
+.kv{margin:0}
+.kv-r{display:flex;align-items:baseline;gap:var(--s-3);min-height:44px;padding:11px var(--s-4);border-top:1px solid var(--line)}
+.kv dt{flex:0 0 140px;color:var(--text-2);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.kv dd{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.kv.mono dt,.kv.mono dd{font:var(--fs-sm) var(--mono)}
+.btn.fold-h{display:flex;width:100%;height:auto;min-height:44px;justify-content:flex-start;gap:var(--s-2);padding:6px var(--s-4);border-radius:0;font:inherit;text-align:left;color:inherit}
+.btn.fold-h:hover{background:var(--tint)}
+.fold-h .chev{width:16px;height:16px;flex:none;color:var(--text-2);transition:transform var(--m-2) var(--spring)}
+.fold-row.open>.fold-h .chev{transform:rotate(180deg)}
+.fold-row>.fold>div>.kv>.kv-r:first-child{border-top:1px solid var(--line)}
+/* a <details> drawn as a line of a card (its summary is the line) */
+details.line-fold{border-top:1px solid var(--line)}
+details.line-fold>summary{display:flex;align-items:center;gap:var(--s-2);min-height:44px;padding:6px var(--s-4);cursor:pointer;list-style:none;color:var(--text-2);font-size:var(--fs-sm)}
+details.line-fold>summary::-webkit-details-marker{display:none}
+details.line-fold>summary::after{content:"";width:7px;height:7px;margin-left:auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px;transition:rotate var(--m-2) var(--spring)}
+details.line-fold[open]>summary::after{rotate:225deg;translate:0 2px}
+details.line-fold>summary:hover{background:var(--tint);color:var(--text)}
+.card-list .tbl{font-size:var(--fs-sm)}
+.card-list .tbl th{height:36px;padding:0 var(--s-3);font-size:var(--fs-xs);font-weight:500;color:var(--text-2);background:none}
+.card-list .tbl :is(th,td):first-child{padding-left:18px}.card-list .tbl :is(th,td):last-child{padding-right:18px}
+.card-list .tbl td{height:44px;border-bottom:0;border-top:1px solid var(--line)}
+.card-list .tbl th{border-bottom:0}
+.card-list .tbl tbody th[scope=row]{height:44px;border-top:1px solid var(--line);font-size:var(--fs-sm);font-weight:500;color:var(--text)}
+.card-list .tbl tbody tr:hover :is(td,th){background:var(--tint)}
+.card-list .tbl code{color:var(--text)}
+.card-list .tbl .mono.wrap{white-space:normal}
+.toolbar-tight{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ---- cards with a head (the sketch's .card .ch): Host, channels ---- */
+.card{display:grid;align-content:start;min-width:0;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift)}
+.card>.ch{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:13px var(--s-4) var(--s-2)}
+.card>.ch h2{flex:1;min-width:0;font-size:var(--fs-title)}
+.card>.ch .dim{font-size:var(--fs-sm);color:var(--text-2)}
+.card>.cbody{display:grid;gap:10px;align-content:start;padding:var(--s-1) var(--s-4) var(--s-4);min-width:0}
+.card>.card-list,.card>.cbody>.card-list.bleed{border-radius:0;box-shadow:none;background:none}
+/* the big number (the sketch's .big): one value of a card */
+.big{font:700 calc(40rem/14)/1.1 var(--font);letter-spacing:-.035em;color:var(--text)}
+.big small{margin-left:var(--s-2);font-size:var(--fs-body);font-weight:500;letter-spacing:0;color:var(--text-2)}
+.card .meter.thick{height:6px}
+.legendline{display:flex;flex-wrap:wrap;gap:var(--s-1) 14px;font-size:var(--fs-xs);color:var(--text-2)}
+.legendline>span{display:inline-flex;align-items:center;gap:6px}
+.legendline b{font-weight:600;color:var(--text)}
+.hs{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--hs,var(--ch-cpu))}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;align-items:start}
+.duo>*{min-width:0}
+.duo.stretch{align-items:stretch}
+
+/* ---- empty and error states in a card ---- */
+.card-list>.empty,.card>.empty{padding:var(--s-8) var(--s-4)}
+/* skeletons shimmer (the sketch's .skel); reduced motion and Off stop it */
+.chart.ch-wait,.sk-rows .sk,.skel>i{background:linear-gradient(90deg,var(--raise),color-mix(in srgb,var(--muted-foreground) 22%,var(--raise)),var(--raise)) 0 0/200% 100%;animation:sk-shim 1.5s linear infinite}
+.chart.ch-wait{background-color:var(--surface);background-image:linear-gradient(90deg,transparent,color-mix(in srgb,var(--muted-foreground) 8%,transparent),transparent)}
+@keyframes sk-shim{to{background-position:-200% 0}}
+.skel{display:grid;gap:10px;padding:6px 0}
+.skel>i{display:block;height:14px;border-radius:7px}
+.skel>i:nth-child(2){width:72%}.skel>i:nth-child(3){width:48%}
+
+/* ---- theme cards (app/ThemeCards.tsx; the sketch's .theme-card) ---- */
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.btn.theme-card{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;width:100%;align-content:start;gap:3px;height:auto;min-height:0;padding:7px 7px 9px;border-radius:14px;border:1.5px solid var(--line);background:none;color:var(--text);text-align:left;white-space:normal;transition:transform var(--m-2) var(--spring),border-color var(--dur-base) var(--ease),box-shadow var(--dur-base) var(--ease)}
+.btn.theme-card:hover{background:none;transform:translateY(-3px)}
+.btn.theme-card:active{transform:scale(.97)}
+.btn.theme-card[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 3px color-mix(in srgb,var(--copper) 22%,transparent)}
+.theme-card :is(b,small){justify-self:start}
+.theme-card b{padding-inline:2px;font-size:var(--fs-sm);font-weight:600}
+.theme-card small{padding-inline:2px;font-size:11px;color:var(--text-2)}
+.swatch{position:relative;display:block;width:100%;height:52px;margin-bottom:4px;border-radius:9px;overflow:hidden;background:var(--b)}
+.swatch i{position:absolute;border-radius:4px;background:var(--s)}
+.swatch i:nth-child(1){left:7px;top:8px;bottom:8px;width:20px}
+.swatch i:nth-child(2){left:33px;right:7px;top:8px;height:18px}
+.swatch i:nth-child(3){left:33px;width:34px;bottom:9px;height:8px;background:var(--ac)}
+.sw-auto{--b:linear-gradient(115deg,#e4e7ee 49%,#0b0d12 51%);--s:rgb(128 136 160/.5);--ac:#eb9a62}
+.sw-dark{--b:#0b0d12;--s:#232834;--ac:#96a6ff}
+.sw-light{--b:#e4e7ee;--s:#fff;--ac:#4451c9}
+.sw-ember{--b:#171211;--s:#302622;--ac:#fdba95}
+.sw-contrast{--b:#000;--s:#262629;--ac:#fff;box-shadow:inset 0 0 0 1px #82828c}
+
+/* ---- event lines (container Events, History, Alerts) ---- */
+.ev-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--s-2);min-width:0}
+.ev-t .detail,.ev-t .why{font-size:var(--fs-sm);min-width:0;overflow-wrap:anywhere}
+.ev .when,.cd-rules .when,.line .when{flex:none;color:var(--text-2);font-size:var(--fs-sm);white-space:nowrap}
+.ev .btn.sm{flex:none;color:var(--text-2)}
+.ev-pad{width:var(--ctl-h-sm);flex:none}
+.line.ev[data-selected]{box-shadow:inset 3px 0 0 var(--copper);background:var(--tint)}
+.ev .ev-k{font-weight:600}
+.ev .ev-s{font-size:var(--fs-sm);color:var(--text-2)}
+@media (max-width:640px){.line.ev{flex-wrap:wrap;row-gap:0}.line.ev .ev-t{flex-basis:calc(100% - 60px)}}
+.card-list>.empty.compact{padding:var(--s-4);justify-items:start;text-align:left}
+.card-list>.empty.compact .empty-ic{display:none}
+.card-list>.empty.compact :is(h2,h3){font-size:var(--fs-body);font-weight:500;color:var(--text-2)}
