@@ -1,199 +1,280 @@
-/* The shell: sidebar with the stack tree, rail and drawer, top bar with
-   vitals, phone bottom bar, the "live updates stopped" pill. Above 1100 px
-   the sidebar is in the page (`:root[data-side=rail]` collapses it), 700 to
+/* The shell (docs/design/redesign/sketch.html): the sidebar lives on the
+   canvas and the page is a sheet resting on it. Above 1100 px the sidebar
+   is in the page (`:root[data-side=rail]` collapses it to the rail), 700 to
    1100 px it is a rail that opens over the page, under 700 px a drawer
-   (`:root.side-open`).
-   Sidebar metrics (DESIGN.md §12): 240 px wide, 48 px rail, an 8 px gutter
-   and 8 px item padding so every label starts at x = 16, 32 px nav rows,
-   28 px tree rows, 16 px icons. */
+   (`:root.side-open`) and the sheet fills the screen.
+   The window scrolls (keyboard, find in page, phones' toolbars and the
+   browser checks keep working); `.frame` is a fixed outline of the sheet
+   whose canvas-coloured surround keeps its corners round while the page
+   scrolls under the sticky top bar.
+   Sidebar metrics (DESIGN.md §12.5): 264 px wide, 76 px rail, 280 px
+   drawer, 38 px rows (46 px for a board), 17 px icons. */
 
 #root{min-height:100vh}
-.app{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);min-height:100vh}
+.app{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);min-height:100vh;transition:grid-template-columns var(--m-3) var(--out)}
 
 /* ---- sidebar ---- */
 /* (will-change: the sidebar is its own layer, so a live number elsewhere
-   does not repaint the 150-item tree; the edge is a shadow, not a border,
-   so the rail's 48 px are all content and its items sit centred) */
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;min-width:0;background:var(--bg-side);box-shadow:inset -1px 0 0 var(--line);z-index:var(--z-side);will-change:transform}
+   does not repaint the 150-item tree) */
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:10px;min-width:0;width:var(--side-w);padding:12px 10px 10px;background:var(--canvas);z-index:var(--z-side);will-change:transform;transition:width var(--m-3) var(--out)}
 /* short windows (200 % zoom): the sidebar scrolls so its foot stays reachable */
-@media (max-height:520px){.side{overflow-y:auto}}
-.side-head{display:flex;align-items:center;gap:var(--s-2);height:var(--top-h);padding:0 var(--s-2) 0 var(--s-4);border-bottom:1px solid var(--line);flex:none}
-.brand{display:flex;align-items:center;gap:var(--s-2);min-width:0;flex:1;color:var(--text);font:600 var(--fs-body)/var(--lh-tight) var(--font)}
+@media (max-height:520px){.side{overflow-y:auto}.deck{flex:none;min-height:240px}}
+.side-head{display:flex;align-items:center;gap:var(--s-2);height:40px;padding:0 0 0 6px;flex:none}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;color:var(--text);font:700 calc(16rem/14)/1.15 var(--font);letter-spacing:-.01em;white-space:nowrap;overflow:hidden}
 .brand:hover{text-decoration:none}
-.logo{width:24px;height:24px;flex:none}
+.logo{width:32px;height:32px;flex:none;transition:transform var(--m-3) var(--spring)}
+.brand:hover .logo{transform:rotate(-24deg) scale(1.08)}
 .brand-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.brand-site{display:block;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-xs);font-weight:400;color:var(--text-3)}
-.nav{display:grid;gap:var(--s-1);padding:var(--s-2);flex:none}
-.nav-item{position:relative;display:flex;align-items:center;gap:var(--s-2);width:100%;height:var(--ctl-h-sm);padding:0 var(--s-2);border:0;border-radius:var(--r-sm);background:none;color:var(--text-2);font:500 var(--fs-body)/1 var(--font);text-align:left;cursor:pointer}
-.nav-item svg{width:16px;height:16px;flex:none}
-/* hover is a lighter tint than the active row */
-:is(.nav-item,.ctr>a:first-child):hover{background:var(--tint);color:var(--text);text-decoration:none}
-:is(.nav-item,.ctr>a)[aria-current=page]{background:var(--accent);color:var(--text)}
-.nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nav-sep{display:flex;align-items:center;height:var(--ctl-h-sm);padding:0 var(--s-2)}
-.nav-badge{min-width:20px;height:20px;padding:0 var(--s-1);border-radius:var(--r-pill);background:var(--bad);color:var(--on-bad);font-size:var(--fs-xs);font-weight:600;line-height:20px;text-align:center}
-.tree-wrap{display:flex;flex-direction:column;min-height:0;flex:1;border-top:1px solid var(--line);padding-top:var(--s-2)}
-.tree-head{display:flex;align-items:center;justify-content:space-between;height:var(--ctl-h-sm);padding:0 var(--s-4)}
-.tree-cnt{font:var(--fs-xs) var(--mono);color:var(--text-3)}
+.brand-site{display:block;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-xs);font-weight:400;letter-spacing:0;color:var(--text-3)}
+/* Jump to…: the palette, on a lifted surface */
+.btn.finder{flex:none;justify-content:flex-start;gap:10px;height:38px;padding:0 8px 0 11px;border-radius:12px;background:var(--card);box-shadow:var(--shadow-xs);color:var(--muted-foreground);font-weight:400;font-size:var(--fs-body);white-space:nowrap;overflow:hidden;transition:transform var(--m-1) var(--spring),color var(--dur-fast) var(--ease)}
+.btn.finder:hover{background:var(--card);color:var(--foreground);transform:translateY(-1px)}
+.btn.finder:active{transform:scale(.97)}
+.btn.finder svg{width:17px;height:17px}
+.finder-t{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.cmd-k{flex:none;border:0;border-radius:5px;background:var(--raise);color:var(--muted-foreground);font-size:11px;padding:1px 5px}.cmd-k::before{content:"⌘ K"}
+
+/* two panes that slide: the pages, and Settings' own pages */
+.deck{flex:1;min-height:0;overflow:hidden;margin:0 -2px}
+.track{display:flex;width:200%;height:100%;transition:transform var(--m-3) var(--out)}
+.track.deep{transform:translateX(-50%)}
+.pane{position:relative;width:50%;height:100%;overflow:hidden auto;overscroll-behavior:contain;padding:0 2px 8px;scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent;transition:opacity calc(var(--m-3) * .7) var(--out),visibility 0s linear var(--m-3)}
+.track:not(.deep) .set-pane,.track.deep .main-pane{opacity:0;visibility:hidden}
+.track.deep .set-pane,.track:not(.deep) .main-pane{transition-delay:0s}
+.pane-in{position:relative;display:flex;flex-direction:column}
+/* the surface under the current item glides; a lighter pill follows the pointer */
+.glide,.hov{position:absolute;left:0;top:0;width:0;height:0;border-radius:11px;opacity:0;pointer-events:none}
+.glide{z-index:0;background:var(--card);box-shadow:var(--shadow-xs);transition:transform var(--m-2) var(--spring),height var(--m-2) var(--out),width var(--m-2) var(--out),opacity var(--dur-slow) var(--ease)}
+.glide::before{content:"";position:absolute;left:0;top:50%;width:3px;height:16px;margin-top:-8px;border-radius:0 3px 3px 0;background:var(--copper)}
+.hov{z-index:0;background:color-mix(in srgb,var(--foreground) 5%,transparent);transition:transform var(--m-1) var(--out),height var(--m-1) var(--out),width var(--m-1) var(--out),opacity var(--dur-base) var(--ease)}
+.glide[data-on="1"],.hov[data-on="1"]{opacity:1}
+@media (hover:none),(pointer:coarse){.hov{display:none}}
+.pane-in>*{position:relative;z-index:1}
+.nav{display:flex;flex-direction:column}
+.group{display:flex;align-items:center;justify-content:space-between;height:38px;padding:14px 4px 5px 10px;color:var(--muted-foreground);font-size:var(--fs-xs);white-space:nowrap}
+.group:first-child{padding-top:6px;height:30px}
+.group .ia{width:28px;height:28px}
+.nav-sep{overflow:hidden;text-overflow:ellipsis}
+.nav-item{position:relative;display:flex;align-items:center;gap:11px;width:100%;min-height:38px;padding:0 10px;border:0;border-radius:11px;background:none;color:var(--muted-foreground);font:400 var(--fs-body)/1.2 var(--font);text-align:left;white-space:nowrap;cursor:pointer;transition:color var(--dur-base) var(--ease)}
+.btn.nav-item{justify-content:flex-start;height:auto;background:none;font-weight:400}
+.btn.nav-item:hover{background:none}
+.nav-item>svg{width:17px;height:17px;flex:none;transition:transform var(--m-2) var(--spring),color var(--dur-slow) var(--ease)}
+.nav-item:hover{color:var(--text);text-decoration:none}
+.nav-item:hover>svg{transform:scale(1.14) rotate(-4deg)}
+.nav-item[aria-current=page]{color:var(--text);font-weight:600}
+.nav-item[aria-current=page]>svg{color:var(--copper)}
+/* before the glide has measured (and without script layout) the item draws its own surface */
+.pane:has(>.glide:not([data-on="1"])) .nav-item[aria-current=page]{background:var(--card);box-shadow:var(--shadow-xs)}
+.nav-item:focus-visible{outline-offset:-2px}
+.nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nav-item.board-nav{min-height:46px}
+.nav-item.back{font-weight:600;color:var(--text);margin-bottom:6px}
+/* a board in miniature: its first tiles on a 12-column grid */
+.mini{width:34px;height:26px;flex:none;display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:1fr;gap:1.5px;padding:3px;border-radius:6px;background:var(--raise);overflow:hidden}
+.mini i{border-radius:1.5px;background:color-mix(in srgb,var(--muted-foreground) 55%,transparent);transition:background-color var(--dur-slow) var(--ease)}
+.nav-item[aria-current=page] .mini i{background:var(--copper)}
+.meta{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--fs-xs);color:var(--muted-foreground);font-weight:400}
+.meta.go svg{width:16px;height:16px}
+/* the containers in four segments at most (never one node per container) */
+.cstrip{display:flex;gap:2px;width:48px;height:10px}
+.cstrip i{min-width:3px;border-radius:2px;background:var(--ok);opacity:.7}
+.cstrip .bad{background:var(--bad);opacity:1}.cstrip .warn{background:var(--warn);opacity:1}.cstrip .off{background:var(--muted-foreground);opacity:.4}
+.spark.tiny{width:44px;height:18px}
+.spark.tiny .area{display:none}.spark.tiny .base{display:none}
+.nav-badge{display:grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--bad);color:var(--on-bad);font-size:11px;font-weight:700;line-height:1}
+
+/* the stack tree, folded under Containers until opened */
+.tree-wrap{flex:none}
+.btn.tree-t{justify-content:flex-start;height:30px;font-weight:400}.btn.tree-t:hover{background:none}
+.tree-t{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px 0 38px;border:0;border-radius:9px;background:none;color:var(--muted-foreground);font:var(--fs-xs) var(--font);text-align:left;cursor:pointer;transition:color var(--dur-base) var(--ease)}
+.tree-t:hover{color:var(--text)}
+.tree-t-l{flex:1}
+.tree-t .chev{width:14px;height:14px;transition:transform var(--m-2) var(--spring)}
+.tree-wrap.open>.tree-t .chev{transform:rotate(180deg)}
+.tree-t:focus-visible{outline-offset:-2px}
+.tree-cnt{font:var(--fs-xs) var(--font);color:var(--text-3)}
 .tree-cnt b{color:var(--text-2);font-weight:600}
-.tree-filter{position:relative;margin:0 var(--s-2) var(--s-2)}
-.tree-filter svg{position:absolute;left:var(--s-2);top:50%;translate:0 -50%;pointer-events:none;color:var(--text-3);width:16px;height:16px}
-.tree-filter input{width:100%;height:var(--ctl-h-sm);padding-left:var(--s-8)}
-/* positioned: the visually hidden text of items far down the scrolled tree
-   stays inside it and never stretches the page (ROB-03) */
-.tree{position:relative;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--s-2) var(--s-3);flex:1;scrollbar-width:thin}
-.tree-note{display:flex;gap:var(--s-2);align-items:center;padding:var(--s-2);font-size:var(--fs-xs);color:var(--text-3)}
+.fold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--m-2) var(--out),visibility 0s linear var(--m-2)}
+.fold>div{overflow:hidden;min-height:0}
+.open>.fold{grid-template-rows:1fr;visibility:visible;transition-delay:0s}
+.tree-box{display:grid;gap:2px;margin:2px 0 8px 18px;padding-left:10px;border-left:1px solid var(--line)}
+.tree-filter{position:relative;margin:0 0 4px}
+.tree-filter svg{position:absolute;left:var(--s-2);top:50%;translate:0 -50%;pointer-events:none;color:var(--text-3);width:14px;height:14px}
+.tree-filter input{width:100%;height:30px;padding-left:28px;font-size:var(--fs-sm)}
+/* positioned: the visually hidden text of items far down the tree stays inside it (ROB-03) */
+.tree{position:relative;display:grid;gap:2px}
+.tree-note{display:flex;gap:var(--s-2);align-items:center;padding:var(--s-1) var(--s-2);font-size:var(--fs-xs);color:var(--text-3)}
 .tree-note svg{width:16px;height:16px;flex:none}
 .tree-note.bad{color:var(--bad-fg)}
-.sh{display:flex;align-items:center;gap:var(--s-1);height:28px;padding-right:0;border-radius:var(--r-sm);color:var(--text-2);font-size:var(--fs-sm);font-weight:600}
-.sh>.tg{flex:none;width:28px;height:28px;min-width:0;padding:0;color:var(--text-3)}
-.tg .chev{width:12px;height:12px;transition:transform var(--dur-base) var(--ease)}
+.sh{display:flex;align-items:center;gap:var(--s-1);height:28px;border-radius:8px;color:var(--text);font-size:var(--fs-sm);font-weight:600}
+.sh>.tg{flex:none;width:24px;height:28px;min-width:0;padding:0;color:var(--text-3);background:none}
+.tg .chev{width:12px;height:12px;transition:transform var(--m-2) var(--spring)}
 .tg[aria-expanded=true] .chev{transform:rotate(90deg)}
 .stack-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:underline}
-.stack .cnt{font:var(--fs-xs) var(--mono);color:var(--text-3)}
+.stack .cnt{font:var(--fs-xs) var(--font);font-weight:400;color:var(--text-3)}
 .stack .cnt:not(.all-up){color:var(--text-2)}
-.sh .hstrip{flex:none;width:44px;height:6px;opacity:.9}
+.sh .hstrip{flex:none;width:36px;height:6px;opacity:.9}
 .stack ul{list-style:none;margin:0 0 var(--s-1);padding:0}
 .ctr{display:flex;align-items:center;gap:2px}
-.ctr>a:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:var(--s-2);height:28px;padding:0 var(--s-2) 0 var(--s-6);border-radius:var(--r-sm);color:var(--text-2);font:var(--fs-sm) var(--mono)}
+.ctr>a:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:7px;height:28px;padding:0 var(--s-1) 0 22px;border-radius:8px;color:var(--text-2);font-size:var(--fs-sm)}
+.ctr>a:first-child:hover{background:color-mix(in srgb,var(--foreground) 5%,transparent);color:var(--text);text-decoration:none}
+.ctr>a[aria-current=page]{background:var(--card);color:var(--text);box-shadow:var(--shadow-xs)}
 .ctr .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctr.stopped>a:first-child{color:var(--text-3)}
 /* the logs action of a tree item and of a stack: a 28 px ghost square, visible at rest (NAV-07) */
 :is(.tree,.sh) .ia.logs{width:28px;height:28px}
-.side-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);height:48px;padding:0 var(--s-4);border-top:1px solid var(--line);font-size:var(--fs-xs);color:var(--text-3);flex:none}
-.side-foot code{font-size:var(--fs-xs);color:var(--text-3)}
-.live{display:flex;align-items:center;gap:var(--s-2)}
-.btn.keys-btn{flex:none;width:var(--ctl-icon);height:var(--ctl-icon);min-width:0;padding:0;color:var(--text-3)}
+:is(.tree,.sh) .ia.logs svg{width:14px;height:14px}
+
+/* the host's usage: three rings and their numbers */
+.machine{flex:none;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--card);box-shadow:var(--shadow-xs);color:var(--text);white-space:nowrap;overflow:hidden;transition:transform var(--m-1) var(--spring)}
+.machine:hover{text-decoration:none;transform:translateY(-2px)}
+.rings{width:52px;height:52px;transform:rotate(-90deg)}
+.rings circle{fill:none;stroke-width:3.6;stroke-linecap:round}
+.rings .track{stroke:var(--line)}
+.rings .fill{transition:stroke-dashoffset calc(var(--m-3) * 2) var(--out),stroke var(--dur-slow) var(--ease)}
+.r-cpu{--ring:var(--ch-cpu)}.r-mem{--ring:var(--ch-mem)}.r-disk{--ring:var(--ch-disk)}
+:is(.ring,.legend>span).warn{--ring:var(--warn)}:is(.ring,.legend>span).bad{--ring:var(--bad)}
+.rings .fill{stroke:var(--ring)}
+.legend{display:grid;gap:1px;min-width:0;font-size:var(--fs-xs)}
+.legend>span{display:flex;align-items:center;gap:7px}
+.legend i{width:7px;height:7px;flex:none;border-radius:50%;background:var(--ring)}
+.legend b{margin-left:auto;font-weight:600}
+.legend .warn b{color:var(--warn-fg)}.legend .bad b{color:var(--bad-fg)}
+
+/* the foot: live state, shortcuts, version */
+.side-foot{display:flex;align-items:center;gap:var(--s-2);flex:none;min-height:32px;padding:0 4px;font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap;overflow:hidden}
+.side-foot .grow{flex:1}
+.live{display:flex;align-items:center;gap:6px;font-weight:600}
+.btn.keys-btn{flex:none;width:var(--ctl-icon);height:var(--ctl-icon);min-width:0;padding:0;color:var(--text-3);background:none}
 .keys-btn:hover{color:var(--text)}
 .ver{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* the rail toggle flips its icon; it shows no pressed state */
 .rail-toggle[aria-pressed=true]:not(:hover){background:none}
 .scrim{display:none}
 .icon-btn.side-close{display:none}
-@media (max-width:1100px){
- .side-open .scrim{display:block;position:fixed;inset:0;background:var(--scrim);z-index:25;transition:opacity var(--dur-slow) var(--ease)}
- @starting-style{.side-open .scrim{opacity:0}}
- .side-open .icon-btn.side-close{display:inline-flex;margin-left:auto}
- .side-open .rail-toggle{display:none}
-}
+.rail-only{display:none}
 
-/* ---- rail: collapsed sidebar (remembered) and the default from 700 to 1100 px ----
-   The two blocks below are the same rules under two conditions. NAV-27: in
-   the rail the labels stay for screen readers and show as the Tooltip's
-   look on hover and focus; "Stacks" expands the sidebar. */
+/* ---- the rail: collapsed (remembered) on wide screens, the default from 700 to 1100 px ----
+   The same rules under two conditions. NAV-27: in the rail the labels stay
+   for screen readers and show as the Tooltip's look on hover and focus;
+   "Stacks" expands the sidebar. */
 @media (min-width:1101px){:root[data-side=rail]{--side-w:var(--side-rail)}}
 @media (min-width:700px) and (max-width:1100px){:root{--side-w:var(--side-rail)}}
-.rail-only{display:none}
 @media (min-width:1101px){
  :root[data-side=rail] .rail-only{display:flex}
- :root[data-side=rail] :is(.nav-label,.nav-sep){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- :root[data-side=rail] [data-rtip]:is(:hover,:focus-visible)::after{content:attr(data-rtip);position:absolute;left:calc(100% + var(--s-3));top:50%;translate:0 -50%;z-index:5;padding:var(--s-1) var(--s-2);border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground);font:400 var(--fs-xs)/var(--lh) var(--font);white-space:nowrap;box-shadow:var(--shadow-sm);pointer-events:none}
- :root[data-side=rail] :is(.brand-name,.tree-wrap,.ver,.live-t){display:none}
- :root[data-side=rail] .side-head{flex-direction:column;justify-content:center;height:auto;min-height:var(--top-h);padding:var(--s-3) 0;gap:var(--s-2)}
+ :root[data-side=rail] :is(.nav-label,.nav-sep,.finder-t){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ :root[data-side=rail] [data-rtip]:is(:hover,:focus-visible)::after{content:attr(data-rtip);position:absolute;left:calc(100% + var(--s-3));top:50%;translate:0 -50%;z-index:5;padding:5px 10px;border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground);font:600 var(--fs-xs)/var(--lh) var(--font);white-space:nowrap;box-shadow:var(--shadow-sm);pointer-events:none}
+ :root[data-side=rail] :is(.brand-name,.ver,.live-t,.cmd-k,.meta,.legend,.group .ia,.keys-btn,.side-foot .grow){display:none}
+ :root[data-side=rail] .side-head{flex-direction:column;height:auto;padding:0;gap:6px}
  :root[data-side=rail] .brand{flex:none}
- :root[data-side=rail] .nav-item{justify-content:center;padding:0}
- :root[data-side=rail] .nav-badge{position:absolute;top:0;right:0;min-width:14px;height:14px;line-height:14px;padding:0 3px}
+ :root[data-side=rail] :is(.nav-item,.btn.finder){justify-content:center;padding:0}
+ :root[data-side=rail] .group{height:12px;padding:0}
+ :root[data-side=rail] .nav-badge{position:absolute;top:2px;right:6px;min-width:15px;height:15px;padding:0 3px;font-size:10px}
  :root[data-side=rail] .rail-toggle{transform:scaleX(-1)}
- :root[data-side=rail] .side-foot{flex-direction:column;justify-content:center;height:auto;padding:var(--s-2) 0}
+ :root[data-side=rail] .machine{grid-template-columns:1fr;justify-items:center;padding:5px}
+ :root[data-side=rail] .rings{width:42px;height:42px}
+ :root[data-side=rail] .side-foot{justify-content:center;padding:0}
+ /* the labels show beside the rail: nothing clips them */
+ :root[data-side=rail] :is(.deck,.pane){overflow:visible}
 }
 @media (min-width:700px) and (max-width:1100px){
  :root:not(.side-open) .rail-only{display:flex}
- :root:not(.side-open) :is(.nav-label,.nav-sep){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- :root:not(.side-open) [data-rtip]:is(:hover,:focus-visible)::after{content:attr(data-rtip);position:absolute;left:calc(100% + var(--s-3));top:50%;translate:0 -50%;z-index:5;padding:var(--s-1) var(--s-2);border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground);font:400 var(--fs-xs)/var(--lh) var(--font);white-space:nowrap;box-shadow:var(--shadow-sm);pointer-events:none}
- :root:not(.side-open) :is(.brand-name,.tree-wrap,.ver,.live-t){display:none}
- :root:not(.side-open) .side-head{flex-direction:column;justify-content:center;height:auto;min-height:var(--top-h);padding:var(--s-3) 0;gap:var(--s-2)}
+ :root:not(.side-open) :is(.nav-label,.nav-sep,.finder-t){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ :root:not(.side-open) [data-rtip]:is(:hover,:focus-visible)::after{content:attr(data-rtip);position:absolute;left:calc(100% + var(--s-3));top:50%;translate:0 -50%;z-index:5;padding:5px 10px;border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground);font:600 var(--fs-xs)/var(--lh) var(--font);white-space:nowrap;box-shadow:var(--shadow-sm);pointer-events:none}
+ :root:not(.side-open) :is(.brand-name,.ver,.live-t,.cmd-k,.meta,.legend,.group .ia,.keys-btn,.side-foot .grow){display:none}
+ :root:not(.side-open) .side-head{flex-direction:column;height:auto;padding:0;gap:6px}
  :root:not(.side-open) .brand{flex:none}
- :root:not(.side-open) .nav-item{justify-content:center;padding:0}
- :root:not(.side-open) .nav-badge{position:absolute;top:0;right:0;min-width:14px;height:14px;line-height:14px;padding:0 3px}
- :root:not(.side-open) .side-foot{flex-direction:column;justify-content:center;height:auto;padding:var(--s-2) 0}
- .side-open .side{position:fixed;left:0;top:0;width:240px;box-shadow:var(--shadow-sm)}
+ :root:not(.side-open) :is(.nav-item,.btn.finder){justify-content:center;padding:0}
+ :root:not(.side-open) .group{height:12px;padding:0}
+ :root:not(.side-open) .nav-badge{position:absolute;top:2px;right:6px;min-width:15px;height:15px;padding:0 3px;font-size:10px}
+ :root:not(.side-open) .machine{grid-template-columns:1fr;justify-items:center;padding:5px}
+ :root:not(.side-open) .rings{width:42px;height:42px}
+ :root:not(.side-open) .side-foot{justify-content:center;padding:0}
+ :root:not(.side-open) :is(.deck,.pane){overflow:visible}
+ /* open over the page: it widens from the rail */
+ .side{position:fixed;left:0;top:0;transition:width var(--m-3) var(--out),box-shadow var(--m-3) var(--out)}
+ .side-open .side{width:264px;box-shadow:var(--shadow-sm)}
  /* NAV-21: the page keeps its column while the sidebar is open over it */
  .col{grid-column:2}
 }
+@media (max-width:1100px){
+ .scrim{display:block;position:fixed;inset:0;z-index:28;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity var(--m-3) var(--out)}
+ .side-open .scrim{opacity:1;pointer-events:auto}
+ .side-open .icon-btn.side-close{display:inline-flex;margin-left:auto}
+ .side-open .rail-toggle{display:none}
+}
 @media (max-width:699px){
  .app{grid-template-columns:minmax(0,1fr)}
- .side{position:fixed;left:0;top:0;width:min(280px,86vw);transform:translateX(-102%);transition:transform var(--dur-slow) var(--ease),visibility 0s linear var(--dur-slow);box-shadow:none;visibility:hidden}
- .side-open .side{transform:none;box-shadow:var(--shadow-sm);visibility:visible;transition:transform var(--dur-slow) var(--ease)}
- /* The closed drawer's stack tree is not laid out at all (150 items at
-    load, and again with every change of the list); it is when it opens. */
- :root:not(.side-open) .side .tree{content-visibility:hidden}
+ .side{position:fixed;left:0;top:0;width:min(280px,86vw);transform:translateX(-102%);transition:transform var(--m-3) var(--out),visibility 0s linear var(--m-3);visibility:hidden}
+ .side-open .side{transform:none;box-shadow:var(--shadow-sm);visibility:visible;transition:transform var(--m-3) var(--out)}
  .rail-toggle{display:none}
  .side-foot .keys-btn{display:none}
 }
 
-/* ---- top bar: 56 px, the page's own heading names the page ---- */
-.col{min-width:0;display:flex;flex-direction:column}
-.top{position:sticky;top:0;z-index:var(--z-top);display:flex;align-items:center;gap:var(--s-2);height:var(--top-h);padding:0 var(--page-pad);background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.crumbs{flex:1;min-width:0;display:flex;align-items:center}
-/* V-1: the page title is the page header's H1; the top bar repeats it only
-   as a breadcrumb on container pages */
-.crumbs>.title{display:none}
+/* ---- the sheet: the page, resting on the canvas ---- */
+.col{min-width:0;display:flex;flex-direction:column;margin:var(--gutter) var(--gutter) var(--gutter) 0;min-height:calc(100vh - 2 * var(--gutter));border-radius:var(--r-xl);background:var(--sheet)}
+.frame{position:fixed;z-index:var(--z-frame);top:var(--gutter);right:var(--gutter);bottom:var(--gutter);left:var(--side-w);border-radius:var(--r-xl);box-shadow:var(--lift-2),0 0 0 100vmax var(--canvas);pointer-events:none;will-change:transform;transition:left var(--m-3) var(--out)}
+@media (min-width:700px) and (max-width:1100px){.frame{left:var(--side-rail)}}
+@media (max-width:699px){.col{margin:0;border-radius:0;min-height:100vh}.frame{display:none}}
+
+/* ---- top bar: crumbs, theme, account ---- */
+.top{position:sticky;top:var(--gutter);z-index:var(--z-top);display:flex;align-items:center;gap:10px;height:var(--top-h);padding:0 18px;border-radius:var(--r-xl) var(--r-xl) 0 0;background:var(--sheet)}
+.crumbs{flex:1;min-width:0;display:flex;align-items:center;color:var(--muted-foreground)}
+.crumbs>.title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:600}
 .crumb{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--fs-body)}
-.crumb>a{flex:none;display:inline-flex;align-items:center;min-height:var(--hit);color:var(--text-3);white-space:nowrap}
-.crumb>svg{color:var(--text-3);width:16px;height:16px}
-.crumb .title{min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.top .cmd{display:flex;align-items:center;gap:var(--s-2);width:clamp(150px,22vw,280px);padding:0 var(--s-2) 0 var(--s-3);color:var(--muted-foreground);font-weight:400;flex:none}
-.top .cmd:hover{border-color:var(--text-3);color:var(--text-2)}
-.top .cmd>svg{width:16px;height:16px}
-.cmd-t{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cmd-k{flex:none}.cmd-k::before{content:"⌘ K"}
-@media (max-width:1000px){.top .cmd{width:var(--ctl-icon);height:var(--ctl-icon);padding:0;justify-content:center;border-color:transparent;background:none}.cmd-t,.cmd-k{display:none}}
-.vitals{display:flex;gap:var(--s-1);contain:layout paint}
-.chip{display:grid;grid-template-columns:auto auto;grid-template-rows:auto 3px;align-items:baseline;column-gap:var(--s-2);height:var(--ctl-h-sm);padding:var(--s-1) var(--s-2) 3px;border-radius:var(--r-sm);color:var(--text-2);min-width:76px}
-.chip:hover{background:var(--accent);text-decoration:none}
-.chip-l{font-size:var(--fs-xs);font-weight:500;color:var(--text-3)}
-.chip b{font:600 var(--fs-sm) var(--font);color:var(--text);text-align:right;white-space:nowrap}
-.chip.warn b{color:var(--warn-fg)}.chip.bad b{color:var(--bad-fg)}
-.chip .spark{grid-column:1/-1;width:100%;height:10px;align-self:end}
-@media (max-width:899px){.vitals .chip:nth-child(3){display:none}}
+.crumb>a,.crumb-up{flex:none;display:inline-flex;align-items:center;min-height:var(--hit);color:var(--muted-foreground);white-space:nowrap}
+.crumb>a:hover{color:var(--text)}
+.crumb-sep{color:var(--muted-foreground)}
+.crumb .title{min-width:0;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* NAV-73: only in an installed app (no browser reload there) */
 .pwa-reload{display:none!important}
 @media (display-mode:standalone){.pwa-reload{display:inline-flex!important}}
 .acct{position:relative;display:flex;align-items:center;gap:var(--s-2);min-width:0}
-.account-avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--secondary);color:var(--foreground);font:600 var(--fs-xs)/1 var(--font)}
+.account-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--raise);color:var(--foreground);font:700 var(--fs-xs)/1 var(--font);transition:transform var(--m-1) var(--spring)}
+.acct :hover>.account-avatar{transform:scale(1.08)}
 
 /* ---- page frame: one rhythm (24 between sections) ---- */
-main{padding:var(--page-pad) var(--page-pad) var(--s-12);min-width:0;outline:none}
+main{padding:4px var(--page-pad) var(--s-12);min-width:0;outline:none}
 main>.banner{max-width:var(--page-max);margin:0 auto var(--gap-page)}
 .page{max-width:var(--page-max);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-page);container-type:inline-size}
 .page.narrow{max-width:760px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--pad-card);min-width:0}
 @media (max-width:699px){
- .top{padding-inline:var(--page-pad) var(--s-2)}
- .vitals{display:none}
+ .top{top:0;padding-inline:var(--page-pad) var(--s-2);border-radius:0}
  main{padding-bottom:calc(var(--bbar-h) + var(--s-6) + env(safe-area-inset-bottom))}
 }
 /* touch: 32 px icon buttons 12 px apart, so their 44 px tap areas do not overlap */
 @media (pointer:coarse),(max-width:699px){.top{gap:var(--s-3)}}
 
 /* ---- phone bottom bar ---- */
-:root{--bbar-h:56px}
+:root{--bbar-h:58px}
 .bbar{display:none}
 @media (max-width:699px){
- .bbar{position:fixed;left:0;right:0;bottom:0;z-index:22;display:grid;grid-template-columns:repeat(5,1fr);padding:var(--s-1) var(--s-1) calc(var(--s-1) + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg-side) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line)}
- .bb-i{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;border:0;border-radius:var(--r);background:none;color:var(--text-3);font:500 var(--fs-xs) var(--font);cursor:pointer}
+ .bbar{position:fixed;left:0;right:0;bottom:0;z-index:22;display:grid;grid-template-columns:repeat(5,1fr);padding:5px 4px calc(5px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+ .bb-i{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;border:0;border-radius:12px;background:none;color:var(--muted-foreground);font:500 11px var(--font);cursor:pointer;transition:color var(--dur-slow) var(--ease),background-color var(--dur-slow) var(--ease),transform var(--m-1) var(--spring)}
+ .btn.bb-i{height:auto;background:none}
  .bb-i svg{width:20px;height:20px}
- .bb-i[aria-current=page]{background:var(--accent);color:var(--foreground)}
+ .bb-i[aria-current=page]{background:var(--raise);color:var(--foreground);font-weight:600}
+ .bb-i[aria-current=page] svg{color:var(--copper)}
  .bb-i:hover{text-decoration:none;color:var(--text)}
+ .bb-i:active{transform:scale(.9)}
  .bb-n{position:absolute;top:var(--s-1);left:calc(50% + var(--s-2));min-width:18px;height:18px;padding:0 var(--s-1);border-radius:var(--r-pill);background:var(--bad);color:var(--on-bad);font-size:var(--fs-xs);line-height:18px;text-align:center}
 }
 
 /* ---- live updates stopped (ROB-13): a pill at the bottom, clicks go through ---- */
 .live-off{position:fixed;inset:auto var(--s-3) calc(var(--s-3) + env(safe-area-inset-bottom)) var(--s-3);z-index:var(--z-toast);width:fit-content;max-width:min(560px,calc(100vw - 2 * var(--s-3)));margin-inline:auto;display:flex;align-items:center;gap:var(--s-2);padding:var(--s-2) var(--s-3);border:1px solid color-mix(in srgb,var(--warn) 60%,var(--border));border-radius:var(--r);background:var(--raised);box-shadow:var(--shadow-sm);font-size:var(--fs-xs);line-height:var(--lh);color:var(--text);pointer-events:none;
- transition:opacity var(--dur-base) var(--ease),transform var(--dur-base) var(--ease)}
+ transition:opacity var(--dur-base) var(--ease),transform var(--m-2) var(--spring)}
 @starting-style{.live-off{opacity:0;transform:translateY(var(--s-2))}}
 @media (max-width:699px){.live-off{bottom:calc(var(--bbar-h) + var(--s-4) + env(safe-area-inset-bottom))}}
 .live-off .dot{flex:none;background:var(--warn)}
 
-/* ---- motion: hover colour only ---- */
-.nav-item,.ctr>a:first-child,.chip,.bb-i{transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
-
 /* ---- touch: stacked rows keep a 44 px pitch (A11Y-18) ---- */
 @media (pointer:coarse),(max-width:699px){
  .brand,.stack-name{display:inline-flex;align-items:center;min-height:var(--hit);min-width:var(--hit)}
- .nav-item,.chip,.tree-filter input,.ctr>a:first-child,.sh{height:var(--hit)}
- .tree-filter input{font-size:var(--fs-input)}
+ .nav-item,.tree-t,.tree-filter input,.ctr>a:first-child,.sh{min-height:var(--hit)}
+ .sh>.tg{height:var(--hit)}
+ .tree-filter input{height:var(--hit);font-size:var(--fs-input)}
 }
 /* Compact text actions retain a keyboard and pointer target. */
 a.stack-name,.side-foot .keys-btn{display:inline-flex;align-items:center;min-height:var(--hit);min-width:var(--hit)}

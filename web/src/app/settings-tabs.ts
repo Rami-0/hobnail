@@ -16,6 +16,18 @@ export function isSettingsTab(value: string): value is SettingsTab {
   return Object.hasOwn(settingsTabs, value);
 }
 
+/**
+ * The Settings pages an account may open, in order: Users for the owner;
+ * everything else for an administrator with access to everything; Boards
+ * and Integrations for a board-scoped account.
+ */
+export function availableTabs(role: "owner" | "admin" | "viewer" | undefined, scoped: boolean): SettingsTab[] {
+  const owner = role === "owner";
+  const manage = (owner || role === "admin") && !scoped;
+  return (Object.keys(settingsTabs) as SettingsTab[]).filter((id) =>
+    id === "users" ? owner : manage || (scoped && (id === "boards" || id === "integrations")));
+}
+
 /** Settings tabs that were removed, and where their contents live now. */
 export const MOVED_TABS: Record<string, string> = {
   // Alert rules and channels: the Alerts page (`?add=` / `?edit=` kept).

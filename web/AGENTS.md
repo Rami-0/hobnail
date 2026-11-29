@@ -14,8 +14,8 @@ the JSON API. Same origin, no Node in production.
 | Path | What |
 |---|---|
 | `index.html` | the document; no inline script or style |
-| `src/main.tsx` | entry: styles, stored theme and rail, session, React root |
-| `src/app/` | shell (`Shell.tsx`, `Sidebar.tsx`, vitals, account, shortcuts sheet), router (`paths.ts` pure, `router.ts` History API: `useRoute()` with `path`, `params`, `search`, `setSearch`), theme, keyboard map (`keys.ts`), remembered shell state (`prefs.ts`) |
+| `src/main.tsx` | entry: styles, stored theme, motion and rail, session, React root |
+| `src/app/` | shell (`Shell.tsx`, `Sidebar.tsx` with its usage rings and `sidebar.ts`, account, motion choice, shortcuts sheet), router (`paths.ts` pure, `router.ts` History API: `useRoute()` with `path`, `params`, `search`, `setSearch`), theme, keyboard map (`keys.ts`), remembered shell state (`prefs.ts`) |
 | `src/live/` | the live layer: one `EventSource` per tab (`stream.ts`, pure), stores and frame scheduler (`store.ts`), reducers (`reducer.ts`), the app's wiring (`runtime.ts`) and hooks (`hooks.ts`; import from `live/index.ts`) |
 | `src/routes/` | one component per page; `containers/` and `container/` are lazy chunks (default exports) |
 | `src/api/client.ts` | the only fetch wrapper: typed `ApiResult`, CSRF, retry |
@@ -44,7 +44,8 @@ the JSON API. Same origin, no Node in production.
 - **Styles.** Hand-written CSS on the tokens in `src/styles/tokens.css`
   and no Tailwind. `global.css` starts with `@layer ui-sdk;`. Themes are
   `<html data-theme>` (`auto` | `dark` | `light` | `ember` | `contrast`),
-  stored in `localStorage["rh-theme"]`.
+  stored in `localStorage["rh-theme"]`; the motion setting is `<html
+  data-motion>` (`lively` | `calm` | `off`), stored in `localStorage["rh-motion"]`.
 - **Imports.** Relative imports carry the explicit `.ts`/`.tsx` extension
   (Node's test runner strips types but does not resolve extensionless
   paths). Type-only imports use `import type` (`verbatimModuleSyntax`).
@@ -118,10 +119,16 @@ CSP; check CSP against the built client served by Rust.
 | `button[data-testid="user"]` | signed in: the account menu button (contains the user name); opens the menu |
 | `button[data-testid="signout"]` | signed in, inside the account menu (open it first); posts `/api/logout`, returns to sign-in with the current page as the return target |
 | `nav[data-testid="sidebar"]` | the sidebar's page list |
-| `[data-testid="tree-stack"][data-stack="<name>"]`, inside it `[data-testid="tree-count"]` | a stack of the sidebar tree and its running/total count |
+| `.tree-t[aria-expanded]` | the stack tree's fold under Containers (folded by default; `rh-tree-open`) |
+| `[data-testid="tree-stack"][data-stack="<name>"]`, inside it `[data-testid="tree-count"]` | a stack of the sidebar tree (drawn once the tree is unfolded) and its running/total count |
 | `[data-testid="live-status"][data-state="live\|reconnecting\|stopped\|connecting"]` | the live indicator (sidebar foot) |
 | `[data-testid="live-stopped"]` | the "Live updates stopped at HH:MM" pill (after 4 s reconnecting) |
-| `[data-testid="vitals"]` | the top bar's vitals chips (hidden under 700 px, absent with `[system]` off) |
+| `[data-testid="vitals"]` | the sidebar's usage rings (a link to Host; absent with `[system]` off, for board-scoped accounts and in the closed phone drawer) |
+| `[data-testid="palette-open"]` | Jump to… (the sidebar's on wider screens; the top bar's search button under 700 px) |
+| `.track.deep`, `.set-pane [data-testid="settings-tabs"]` | the sidebar slid to Settings, and its menu of Settings pages (only while shown) |
+| `[data-testid="settings-pick"]` | the Settings page's own page picker, shown in the rail and on phones instead of the sidebar's menu |
+| `[data-testid="motion-setting"]` | Lively / Calm / Off (Settings › Appearance, Account) |
+| `.dlg[data-leaving]`, `.toast[data-leaving]` | the copy that plays a closed layer's way out (ui/presence.ts); never focusable, gone within a second |
 | `button[data-testid="drawer-open"]` | phone bottom bar "More": opens the drawer |
 | `[data-testid="shortcuts"]` | the shortcuts sheet (`?`) |
 | `[data-testid="new-build"]` | the "new version" banner |
@@ -295,7 +302,7 @@ request's cursor and backoff; it does not change the SSE protocol.
 
 | Selector | Meaning |
 |---|---|
-| `[data-testid="settings-tabs"]`, `[data-testid="settings-locked"]` | Available Settings tabs and access refusal |
+| `[data-testid="settings-tabs"]`, `[data-testid="settings-pick"]`, `[data-testid="settings-locked"]` | The sidebar's Settings pages (when shown), the page's picker (rail and phones), access refusal |
 | `[data-testid="settings-edit"]` | URL-named collection editor |
 | `[data-testid="settings-<kind>-list"]` | Collection and row controls |
 | `[data-testid="settings-containers"]` | Filterable overrides list and bulk bar |

@@ -32,7 +32,7 @@ configured it.
 | UI technology | React 19, TypeScript, Vite; UI SDK, Lucide and Recharts; hand-written CSS on §11 tokens. No Tailwind or WASM. | One embedded client and same-origin Rust API. |
 | Charts | Drawn in the browser from JSON series; Recharts for full charts, plain SVG for small graphics. | Lazy chart code. |
 | Icons | Lucide React, imported per icon. Opt-in dashboard-icons for service icons. | No icon font or CDN requirement. |
-| Fonts | System stacks only, `tabular-nums` for every number. | Works offline, no download. |
+| Fonts | Schibsted Grotesk (OFL 1.1) for the UI, vendored as one latin variable woff2 with its licence in `web/src/assets/fonts/` and served from the same origin; mono is the system stack. `tabular-nums` wherever numbers line up (tables, values, counts), not in running text. | The approved redesign's face (docs/design/redesign); works offline, no CDN, 46.8 KB once. |
 | Database | SQLite via `rusqlite` (bundled), WAL mode, page cache capped at 2 MiB. | Range queries and rollups are exactly what it is good at. Costs about 1 MB of binary. |
 | Config editing | Lossless edits with `toml_edit` (keeps comments, order, unknown keys), validated with the existing `config::parse` before every write. | A form save must never destroy the user's hand-written comments. |
 | Auth | Application data requires named-account login; Owner/Admin/Viewer and optional board/integration scopes. | See section 6. |
@@ -367,7 +367,7 @@ every rule marked "checked" below (70 checks).
 
 ### 11.1 Rules that hold everywhere
 
-- No web font or CDN requirement. React, UI SDK, Lucide and Recharts are
+- No CDN requirement; the one web font is vendored (§1, superseding "no web font"). React, UI SDK, Lucide and Recharts are
   the client libraries; additions need a measured bundle cost. UI SDK packages
   are pinned exactly to 0.1.0-beta.10 (2026-11-18), the owner's sole seven-day
   age exception; all primitives are wrapped in `web/src/ui/`. Other npm
@@ -485,8 +485,9 @@ overridden).
 
 ### 11.3 Type, space, shape, elevation, motion
 
-**Headings and the display face.** No web font. Every heading uses the
-platform UI stack (`--font`) at weight 600 with −0.01em tracking. Big Shoulders Display appears only as outlines inside the
+**Headings and the display face.** (Superseded by §12.4: the UI face is
+the vendored Schibsted Grotesk; page headings 26/700.) Every heading uses
+`--font` at weight 600 with −0.01em tracking. Big Shoulders Display appears only as outlines inside the
 wordmark SVG (`docs/brand/wordmark*.svg`), which the app does not ship; the
 sidebar keeps the mark glyph plus "Hobnail" in the UI sans. Mono (`--mono`)
 is for identifiers only. A display name is a title and uses the UI sans
@@ -1003,50 +1004,119 @@ setting that applies at once; Checkbox is for selecting things.
 
 | Token | Value | Use |
 |---|---|---|
-| `--r-sm` | 6 | buttons, inputs, menu items, nav and tree rows, seg items |
-| `--r` | 8 | popovers, menus, selects, notes, inner tiles, seg track |
-| `--r-lg` | 12 | cards, tables in a card, log panes, dialogs, toasts |
+| `--r-sm` | 9 | buttons, inputs, menu items, tree rows, seg items |
+| `--r` | 11 | sidebar rows, popover lists, notes, inner tiles, seg track |
+| `--r-lg` | 16 | cards, tables in a card, log panes, menus, toasts |
+| `--r-xl` | 20 | dialogs, the page's sheet |
 | `--r-pill` | 999 | badges, status pills, switch |
-| `--r-xs` | 4 | `kbd` and tiny marks only |
+| `--r-xs` | 5 | `kbd`, checkboxes and tiny marks only |
 
 ### 12.4 Type
 
+Schibsted Grotesk (§1). Sizes on the 14 px root:
+
 | Token | Size / line height | Weight | Use |
 |---|---|---|---|
-| `--fs-xs` | 12 | 400–500 | meta, badges, table headers, captions, counts |
+| `--fs-xs` | 12 | 400–500 | meta, badges, table headers, captions, counts, sidebar groups |
 | `--fs-sm` | 13 | 400–500 | buttons, labels, table cells, descriptions, tree rows |
-| `--fs-body` | 14 | 400–500 | body, inputs, nav rows |
-| `--fs-title` | 16 | 600 | card and dialog titles |
+| `--fs-body` | 14 | 400–600 | body, inputs, sidebar rows |
+| `--fs-title` | 16 | 600 | card titles; dialog titles are 17 |
 | `--fs-h2` | 20 | 600 | the board greeting |
-| `--fs-value` | 24 | 600 | page headings (H1) **and** metric values, tabular |
+| `--fs-value` | 24 | 600 | metric values, tabular |
+| `--fs-h1` | 26 | 700, −0.025em | page headings |
 
-Weights 400, 500 and 600 only. Headings use −0.01em tracking. Mono uses the
-same sizes. `--fs-micro`, `--fs-label` and `--fs-display` remain only as
-read-only aliases for an existing `custom.css`.
+Weights 400, 500 and 600, and 700 for page headings and the brand. Other
+headings use −0.01em tracking. Mono uses the same sizes. `--fs-micro`,
+`--fs-label` and `--fs-display` remain only as read-only aliases for an
+existing `custom.css`. Tabular figures only where numbers line up: the
+face's tabular set widens the period and comma.
 
 ### 12.5 Sidebar
 
-240 px wide, 48 px rail (`--side-rail`), 280 px phone drawer. An 8 px gutter
-and 8 px item padding put every label at x = 16. Head 56 px (the top bar's
-height), brand 14/600 and site 12. Nav rows 32 px, tree rows 28 px with a
-24 px indent, 16 px icons, the logs action a 28 px ghost square, foot 48 px.
-Active row: `--accent` fill; hover: the lighter `--tint`. In the rail the
-32 px items sit centred, labels show with the Tooltip's look, and the rail
-toggle shows no pressed state. The top bar does not repeat the page title;
-container pages show a breadcrumb.
+The sidebar lives on the canvas; the page is a sheet beside it (8 px
+gutter, 20 px radius; full screen on phones). 264 px wide, 76 px rail
+(`--side-rail`), 280 px phone drawer. Brand 32 px mark, 16/700 name and the
+site at 12. "Jump to…" (the palette) under it. Rows are 38 px (46 px for a
+board, with its miniature: the widths of its first 12 tiles on a 12-column
+grid), 17 px icons, 14 px labels; groups (Boards, Monitor) in 12 px. The
+current row sits on a surface (`--card`, lift, a 3 px copper bar) that
+glides to the next current row; a 5 % pill follows the pointer. Containers
+carries a strip of its containers by state (at most four segments, never
+one per container) and, folded under it, the stack tree (28 px rows, 24 px
+indent, logs actions as 28 px ghost squares; open state remembered per
+browser). Host carries the CPU line; Alerts the firing count. Settings
+slides the sidebar over to its own pages, with a back row; in the rail (and
+on phones until the drawer opens) the Settings page shows a page picker
+instead, so one Settings menu is visible at a time. At the bottom: the
+host's usage rings (CPU, memory, first disk; amber from 80 %, red from 90 %,
+in words too), then the foot (live state, shortcuts, version). Board-scoped
+accounts see no rings, line or Host. In the rail the labels show with the
+Tooltip's look. The top bar shows the page as crumbs (Boards / name,
+Settings / page, Containers / name); on phones a search button opens the
+palette.
 
 ### 12.6 Motion
 
-| Token | Value | Allowed for |
+The approved sketch's motion (docs/design/redesign/sketch.html), scaled by
+the motion setting: **Lively**, **Calm** (two thirds of the time, no
+overshoot) or **Off**, per browser (`localStorage["rh-motion"]`,
+`<html data-motion>`), in Settings › Appearance, on the Account page and in
+the palette. `prefers-reduced-motion: reduce` counts as Off whatever the
+setting says. Off and reduced motion set every duration to 0 and stop every
+animation, in tokens.css.
+
+| Token | Value (Lively) | Allowed for |
 |---|---|---|
 | `--dur-fast` | 100 ms | colour, background, border and opacity on hover, focus and press |
-| `--dur-base` | 150 ms | popovers, menus, toasts, chevrons, the switch thumb |
-| `--dur-slow` | 200 ms | dialogs, their backdrop, the drawer and its scrim |
-| `--ease` | cubic-bezier(.2,0,0,1) | everything |
+| `--dur-base` / `--dur-slow` | 150 / 200 ms | colour of chosen states, fades |
+| `--m-1` | 240 ms × k | a press (buttons give to .95 and spring back), the hover pill, small marks |
+| `--m-2` | 420 ms × k | the sidebar glide, the segmented thumb, the switch thumb, folds and chevrons, menus |
+| `--m-3` | 480 ms × k | the drawer, the rail, the Settings slide, the usage rings |
+| `--out` | cubic-bezier(.22,1,.36,1) | arrivals |
+| `--spring` | cubic-bezier(.34,1.32,.5,1) (Calm: `--out`) | things that settle: glides, thumbs, presses |
+| `--in` | cubic-bezier(.5,0,.75,0) | leaving |
 
-Only colour, opacity and transform move (the board editor's drag and resize
-may move a tile's box). No infinite or looping animation except the busy
-spinner; skeletons are still blocks. A highlight that fades from a row the
-user jumped to lasts 3 × `--dur-slow`. `prefers-reduced-motion: reduce` sets
-the three durations to 0 and stops every animation, once, in tokens.css.
+`k` is 1, .65 or 0. Layers (dialogs, phone sheets, toasts) move with the Web
+Animations API from `web/src/ui/motion.ts`: a dialog grows out of the
+control that opened it and goes back into it, a phone sheet slides up and
+back down, a toast springs up; closing plays the entry backwards
+(`ui/presence.ts` keeps a copy in place while React has already removed the
+layer, so focus return, Escape, scroll lock and the unsaved-changes guard
+work exactly as before). Menus, select lists and tooltips grow from their
+trigger and shrink back (CSS on the SDK's `data-starting-style` /
+`data-ending-style`). The page rises (14 px, fade) only when the route
+changes, never on a live update, a query or a tab of the same page. A theme
+change spreads from the theme button in a circle (View Transitions, when the
+browser has them and motion is on). Only colour, opacity and transform move,
+plus the sidebar's and sheet's width while the rail collapses and a fold's
+height. No looping animation except the busy spinner, a problem-state
+pulse, the weather sky and skeletons, and none while the tab is hidden. A
+highlight that fades from a row the user jumped to lasts 3 × `--dur-slow`.
 
+### 12.7 Colour (the redesign's five themes)
+
+The sketch's palette (docs/design/redesign/sketch.html) in `tokens.css`:
+`--canvas` (behind the sheet: sidebar, gutters), `--sheet` (the page),
+`--card` / `--surface` (cards, dialogs, menus), `--raise` (buttons, tracks,
+chips), `--border` / `--line`, `--foreground`, `--muted-foreground`,
+`--copper` (focus, the current mark, links), `--iris` / `--plum` / `--sea`
+(charts), and the status colours. Auto, Dark and Light are one
+`light-dark()` block; Ember and High contrast set their own. Every older
+name (`--bg`, `--bg-side`, `--surface-2`, `--text-*`, `--ok`…, `--accent-fg`,
+`--ctl-border`…) is an alias, so `custom.css` and not-yet-restyled pages keep
+working. Light's status and copper colours are a step darker than the
+sketch's (ok #0b6e4c, warn #7f5700, bad #b02e39, copper #9a4917, sea
+#086590) so they keep 4.5:1 on the canvas; the input border is a separate
+`--input` (3:1 on cards and the sheet), not the sketch's hairline.
+
+Measured (text 4.5:1 needed; worst surface of canvas, sheet, card, raise):
+
+| Pair | Light | Dark | Ember | High contrast |
+|---|---|---|---|---|
+| `--foreground` | 13.89 | 12.94 | 13.61 | 15.09 |
+| `--muted-foreground` | 5.07 | 5.63 | 7.73 | 11.89 |
+| copper / ok / warn / bad | 5.08 / 5.07 / 5.19 / 5.15 | 6.55 / 8.47 / 9.24 / 6.01 | 8.86 / 9.11 / 9.90 / 7.20 | 10.66 / 10.75 / 12.12 / 8.69 |
+| status on its own tint (pills) ok / warn / bad | 5.25 / 5.40 / 5.27 | 7.51 / 8.09 / 5.67 | 8.15 / 8.68 / 6.67 | 10.50 / 11.57 / 8.76 |
+| sheet on foreground (primary button, toast) | 15.88 | 16.03 | 17.17 | 21.00 |
+| sheet on bad (alert count, error toast) | 5.89 | 7.45 | 9.08 | 12.09 |
+| `--input` border on card / sheet (3:1) | 3.60 / 3.32 | 3.60 / 3.90 | 3.62 / 3.93 | 10.39 / 11.48 |

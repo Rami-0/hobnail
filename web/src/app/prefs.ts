@@ -12,6 +12,7 @@ export const SIDE_KEY = "rh-side";
 export const TREE_KEY = "rh-tree";
 export const TREE_Q_KEY = "rh-tree-q";
 export const SET_TAB_KEY = "rh-set-tab";
+export const TREE_OPEN_KEY = "rh-tree-open";
 
 function read(s: KV | null, k: string): string | null {
   try {
@@ -60,6 +61,15 @@ export function writeFolded(s: KV | null, stack: string, folded: boolean): Recor
   else delete c[stack];
   write(s, TREE_KEY, JSON.stringify(c));
   return c;
+}
+
+/** The stack tree under Containers is unfolded (folded by default). */
+export function readTreeOpen(s: KV | null): boolean {
+  return read(s, TREE_OPEN_KEY) === "1";
+}
+
+export function writeTreeOpen(s: KV | null, open: boolean): void {
+  write(s, TREE_OPEN_KEY, open ? "1" : "0");
 }
 
 export function readTreeQuery(s: KV | null): string {

@@ -1,5 +1,5 @@
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { BoxIcon, HistoryIcon, LayoutGridIcon, LockIcon, PlugIcon, PlusIcon, SlidersHorizontalIcon, SunIcon, TerminalIcon, UsersIcon, ZapIcon } from "lucide-react";
+import { LayoutGridIcon, PlugIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
 import { api } from "../../api/session.ts";
 import type { BoardSummary } from "../../api/gen/BoardSummary.ts";
@@ -14,7 +14,7 @@ import { useDetected } from "../../integrations/Detected.tsx";
 import { visibleDetected } from "../../integrations/detected.ts";
 import { homeHref } from "../../app/home.ts";
 import { local, rememberSettingsTab } from "../../app/prefs.ts";
-import { settingsTabs, type SettingsTab } from "../../app/settings-tabs.ts";
+import { availableTabs, settingsTabs } from "../../app/settings-tabs.ts";
 import { navigate, useRoute } from "../../app/router.ts";
 import { fetchBootstrap, onConfigChange, useBootstrap } from "../../live/index.ts";
 import { tourHref } from "../../boards/tour.ts";
@@ -25,7 +25,6 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { Note, EmptyState } from "../../ui/Note.tsx";
-import { TabNav } from "../../ui/TabNav.tsx";
 import "./settings.css";
 
 import Users from "./Users.tsx";
@@ -49,11 +48,6 @@ const panels = {
   general: General,
 };
 
-const tabIcons = {
-  general: SlidersHorizontalIcon, containers: BoxIcon, appearance: SunIcon, history: HistoryIcon,
-  config: TerminalIcon, security: LockIcon, boards: LayoutGridIcon, integrations: PlugIcon, users: UsersIcon,
-} satisfies Record<SettingsTab, typeof BoxIcon>;
-
 export default function SettingsPage() {
   const { route } = useRoute();
   const boot = useBootstrap();
@@ -61,19 +55,19 @@ export default function SettingsPage() {
   const owner = boot?.role === "owner";
   const admin = owner || boot?.role === "admin";
   const manage = admin && !boot?.scoped;
-  const available = (Object.keys(settingsTabs) as SettingsTab[]).filter((id) =>
-    id === "users" ? owner : manage || (!!boot?.scoped && (id === "boards" || id === "integrations")));
+  const available = availableTabs(boot?.role, !!boot?.scoped);
   const allowed = available.includes(tab);
   const tour = tourHref(boot);
   const Panel = tab !== "boards" && tab !== "integrations" ? panels[tab] : null;
   useEffect(() => { if (allowed) rememberSettingsTab(local(), tab); }, [allowed, tab]);
+  // The sidebar is the Settings menu; where it cannot show it (the rail, a
+  // phone with its drawer closed) this picker takes its place (shell.css).
   return <div className={available.length > 0 ? "page set" : "page set locked"}>
+    {available.length > 0 && <div className="set-pick" data-testid="settings-pick">
+      <Select label="Settings page" value={allowed ? tab : ""} options={[...(allowed ? [] : [{ value: "", label: "Choose a page" }]), ...available.map((id) => ({ value: id, label: settingsTabs[id] }))]}
+        onChange={(value) => { if (value) navigate(`/app/settings/${value}`); }} />
+    </div>}
     <PageHeader title="Settings" actions={allowed && tour && <a className="btn btn-outline" href={tour}>Replay board tour</a>} />
-    {available.length > 0 && <TabNav label="Settings sections" current={tab} testId="settings-tabs" layout="settings"
-      items={available.map((id) => {
-        const Icon = tabIcons[id];
-        return { id, label: <><Icon aria-hidden="true" /><span>{settingsTabs[id]}</span></>, href: "/app/settings/" + id };
-      })} />}
     <div className="set-main">
       {boot && !allowed && <Note kind="warn" testId="settings-locked">
         {tab === "users" ? "Only the owner can manage users." : "These settings require an administrator with access to everything."}

@@ -1,22 +1,16 @@
-/* Settings: the page frame of every page (one max width, 24 px rhythm),
-   a vertical section nav filled like the sidebar (V-14, V-16). */
-.page.set{grid-template-columns:200px minmax(0,1fr);align-items:start}
-.set>.page-header{grid-column:1/-1}
-.set-nav{position:sticky;top:calc(var(--top-h) + var(--s-6));border:0;-webkit-mask-image:none;mask-image:none}
-.set-nav ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
-.set-nav .tab{justify-content:flex-start;width:100%;height:max(var(--ctl-h-sm),var(--hit));padding-inline:var(--s-2);border-bottom:0;border-radius:var(--r-sm);transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
-.set-nav .tab:hover{background:var(--tint)}
-.set-nav .tab[aria-current]{background:var(--accent);color:var(--foreground)}
+/* Settings: one column, as wide as its forms. The sidebar is the Settings
+   menu (app/Sidebar.tsx slides to it); where the sidebar cannot show it,
+   the page's own picker does: in the rail (wide screens collapsed, and 700
+   to 1100 px unless the sidebar is open over the page) and on phones while
+   the drawer is closed. One menu at a time. */
+.page.set{grid-template-columns:minmax(0,1fr);max-width:980px;margin-inline:0 auto;align-items:start}
 .set-main{display:grid;gap:var(--gap-page);min-width:0}
-.page.set.locked{grid-template-columns:minmax(0,1fr);max-width:860px}
-@media (max-width:900px){
- .page.set{grid-template-columns:minmax(0,1fr)}
- .set-nav{position:static;border-bottom:1px solid var(--border);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent)}
- .set-nav ul{display:flex;width:max-content;gap:var(--s-1)}
- .set-nav .tab{height:max(var(--ctl-h),var(--hit));border-bottom:2px solid transparent;border-radius:0}
- .set-nav .tab:hover{background:none}
- .set-nav .tab[aria-current]{background:none;border-bottom-color:var(--primary)}
-}
+.page.set.locked{max-width:860px}
+.set-pick{display:none;justify-self:start;min-width:min(100%,260px)}
+.set-pick .sel{display:grid;width:100%}
+.set-pick .select-trigger{width:100%;font-weight:600}
+@media (min-width:1101px){:root[data-side=rail] .set-pick{display:block}}
+@media (max-width:1100px){:root:not(.side-open) .set-pick{display:block}}
 /* a section: heading and description 8 apart, then 16 to its content (V-10) */
 .settings-section{display:grid;gap:var(--gap-card);min-width:0}
 /* a plain header only: a CardHeader or board-heading keeps its own flex row */

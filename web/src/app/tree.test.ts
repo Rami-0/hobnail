@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 import { filterTree, treeOf, treeTotals } from "./tree.ts";
-import { readFolded, readRail, readTreeQuery, settingsHref, writeFolded, writeRail, writeTreeQuery, type KV } from "./prefs.ts";
+import { readFolded, readRail, readTreeOpen, readTreeQuery, settingsHref, writeFolded, writeRail, writeTreeOpen, writeTreeQuery, type KV } from "./prefs.ts";
 
 const ctr = (name: string, stack: string, state = "running", label = "running") => ({
   name,
@@ -85,6 +85,13 @@ test("prefs: storage keys and formats", () => {
   assert.deepEqual(readFolded(kv({ "rh-tree": "[1]" })), {});
   assert.deepEqual(readFolded(kv({ "rh-tree": "{bad" })), {});
   assert.deepEqual(readFolded(kv({ "rh-tree": '{"a":true,"b":1}' })), { a: true });
+  // The tree under Containers is folded until opened, and remembered.
+  assert.ok(!readTreeOpen(s));
+  writeTreeOpen(s, true);
+  assert.equal(s.m.get("rh-tree-open"), "1");
+  assert.ok(readTreeOpen(s));
+  writeTreeOpen(s, false);
+  assert.ok(!readTreeOpen(s));
   writeTreeQuery(s, "we");
   assert.equal(s.m.get("rh-tree-q"), "we");
   assert.equal(readTreeQuery(s), "we");
@@ -104,4 +111,5 @@ test("prefs: storage keys and formats", () => {
   assert.ok(!readRail(broken));
   writeRail(broken, true);
   assert.deepEqual(readFolded(broken), {});
+  assert.ok(!readTreeOpen(broken));
 });
