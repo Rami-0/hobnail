@@ -1,7 +1,8 @@
 // SDK dialog with focus restoration and an optional unsaved-changes guard.
 //
 // Closing: Esc, the header's Close button, a click that starts and ends on
-// the backdrop, and Back. Each asks `guard()` first: when it says there is
+// the backdrop (the SDK's backdrop part, dimmed with --scrim), and Back.
+// Each asks `guard()` first: when it says there is
 // unsaved input, the footer turns into "Discard your changes? Keep editing /
 // Discard" (Esc there means "keep editing"). `onClose` gets why.
 //
@@ -15,7 +16,7 @@
 // Toasts wait while any dialog is open (layers.ts). Ctrl/⌘ Enter submits the
 // first <form> inside the dialog. Footer buttons that submit a form in the
 // body use the `form="<form id>"` attribute.
-import { Dialog as SdkDialog, DialogContent, DialogTitle, DialogDescription } from "@ui-sdk/react/dialog";
+import { Dialog as SdkDialog, DialogBackdrop, DialogContent, DialogTitle, DialogDescription } from "@ui-sdk/react/dialog";
 import { XIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -154,6 +155,7 @@ export function Dialog({
       if (asking && details.reason === "escape-key") keepEditing();
       else request(details.reason === "escape-key" ? "escape" : "backdrop");
     }}>
+    <DialogBackdrop className="dlg-bd" />
     <DialogContent
       ref={ref}
       initialFocus={initialFocus ? () => initialFocus.current : undefined}

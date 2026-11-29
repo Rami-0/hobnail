@@ -22,7 +22,7 @@ once; the global layer declaration and CSP meta tag remain in place.
 | Wrapper | Implementation |
 |---|---|
 | Button | SDK Button; preserves busy and token styling |
-| Dialog | SDK Dialog, Content, Title, Description; Hobnail guard and Back handling |
+| Dialog | SDK Dialog, Backdrop (dimmed with `--scrim`), Content, Title, Description; Hobnail guard and Back handling |
 | Field / TextInput | SDK Field, Label, Description, Error and Input |
 | Select | SDK Select, Trigger, Content and Item |
 | Switch | SDK Switch; button semantics and controlled checked value |
@@ -55,8 +55,11 @@ Behaviour notes:
 - **CSP.** No inline style attributes in markup, no injected `<style>`:
   React's `style` prop (CSSOM) is used only for computed values (a meter's
   width, a sparkline's `--s` colour).
-- **Touch.** 44 px targets and 16 px input text come from the tokens
-  (`--ctl-h`, `--ia`, `--hit`, `--fs-input` in tokens.css).
+- **Touch.** Visible sizes never change on touch. Buttons, icon buttons and
+  icon links reach a 44 px tap area with an invisible centred `::after`
+  (`--hit`, ui.css); segmented items and stacked rows get a 44 px box with
+  the visible part drawn inside. Only text inputs grow, to 40 px with 16 px
+  text (`--ctl-in`, `--fs-input`), inside a 44 px target.
 - Pure logic is in `svg.ts` and `toast.ts`, unit-tested by `*.test.ts`.
 
 ## Dashboard hierarchy

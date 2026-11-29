@@ -42,24 +42,37 @@
 :root{
  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
- --fs-micro:calc(11rem/14);--fs-xs:calc(12rem/14);--fs-sm:calc(13rem/14);--fs-body:1rem;
- --fs-title:calc(16rem/14);--fs-h2:calc(20rem/14);--fs-value:calc(24rem/14);--fs-display:calc(30rem/14);--fs-input:var(--fs-body);
- --lh:1.45;--lh-tight:1.2;--track-label:.04em;--fs-label:var(--fs-xs);
- --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:20px;--s-6:24px;--s-8:32px;--s-10:40px;
+ /* Type (DESIGN.md §12): 12, 13, 14, 16, 20, 24 px on a 14 px root; weights
+    400, 500 and 600 only. Page headings and metric values share --fs-value. */
+ --fs-xs:calc(12rem/14);--fs-sm:calc(13rem/14);--fs-body:1rem;--fs-title:calc(16rem/14);
+ --fs-h2:calc(20rem/14);--fs-value:calc(24rem/14);--fs-input:var(--fs-body);
+ --lh:1.45;--lh-tight:1.25;--track-label:.04em;
+ /* Space: 4, 8, 12, 16, 24, 32, 48. Page sections 24, inside a card 16,
+    heading to body 8. */
+ --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-6:24px;--s-8:32px;--s-12:48px;
+ --gap-page:var(--s-6);--gap-card:var(--s-4);--gap-head:var(--s-2);--pad-card:var(--s-4);--pad-card-lg:var(--s-6);
+ /* Radius: controls and rows, popovers and inner tiles, cards and dialogs. */
  --r-xs:4px;--r-sm:6px;--r:8px;--r-lg:12px;--r-pill:999px;
+ /* Controls: 32, 36, 40 visible; one icon button (32); one segmented control
+    (36 track, 30 items). --hit is the tap area on touch (an invisible
+    extension, ui.css), never a visible size. */
  --ctl-h-sm:max(32px,calc(32rem/14));--ctl-h:max(36px,calc(36rem/14));--ctl-h-lg:max(40px,calc(40rem/14));
- --ia:var(--ctl-h-sm);--hit:24px;--row:40px;
- --dur-1:90ms;--dur-2:160ms;--dur-3:240ms;--dur-4:1600ms;
- --ease-out:cubic-bezier(.2,.7,.3,1);--ease-in:cubic-bezier(.5,0,.75,0);--ease-io:cubic-bezier(.45,0,.25,1);
- --z-top:20;--z-side:30;--z-pop:40;--z-toast:70;--t:var(--dur-2);--ease:var(--ease-out);
- --side-w:240px;--top-h:max(56px,4rem);--page-pad:var(--s-6);--page-max:1480px
+ --ctl-icon:var(--ctl-h-sm);--ctl-in:var(--ctl-h);--seg-h:var(--ctl-h);--seg-item:30px;
+ --hit:24px;--row:40px;
+ /* Motion: hover colour, popovers and toasts, dialogs and the drawer. One
+    easing; only colour, opacity and transform move. */
+ --dur-fast:100ms;--dur-base:150ms;--dur-slow:200ms;--ease:cubic-bezier(.2,0,0,1);
+ --z-top:20;--z-side:30;--z-pop:40;--z-toast:70;
+ --side-w:240px;--side-rail:48px;--top-h:max(56px,4rem);--page-pad:var(--s-6);--page-max:1480px;
+ /* custom.css compatibility: read-only aliases of retired names. */
+ --fs-micro:var(--fs-xs);--fs-label:var(--fs-xs);--fs-display:var(--fs-value)
 }
-@media (pointer:coarse),(max-width:700px){
- :root{--fs-input:calc(16rem/14);--ctl-h:44px;--ctl-h-sm:44px;--ctl-h-lg:44px;--hit:44px}
-}
-@media (max-width:700px){:root{--fs-display:var(--fs-value);--page-pad:var(--s-4)}}
+/* Phones and touch: 44 px tap areas without 44 px controls; only text
+   inputs grow (40 px, 16 px text so iOS does not zoom). */
+@media (pointer:coarse),(max-width:699px){:root{--fs-input:calc(16rem/14);--ctl-in:var(--ctl-h-lg);--hit:44px}}
+@media (max-width:699px){:root{--page-pad:var(--s-4)}}
 @media (prefers-reduced-motion:reduce){
- :root{--dur-1:0ms;--dur-2:0ms;--dur-3:0ms;--dur-4:0ms}
+ :root{--dur-fast:0ms;--dur-base:0ms;--dur-slow:0ms}
  *,*::before,*::after{animation-duration:0ms!important;animation-iteration-count:1!important;transition-duration:0ms!important;scroll-behavior:auto!important}
 }
 
@@ -67,8 +80,8 @@
 *,*::before,*::after{box-sizing:border-box}
 html{font-size:87.5%;background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-body)/var(--lh) var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-h1,h2,h3{margin:0;font-weight:600;line-height:1.25}
-h1{font-size:var(--fs-display);letter-spacing:-.025em}
+h1,h2,h3{margin:0;font-weight:600;line-height:var(--lh-tight);letter-spacing:-.01em}
+h1{font-size:var(--fs-value)}
 h2,h3{font-size:var(--fs-title)}
 p{margin:0}
 a{color:var(--accent-fg);text-decoration:none}
@@ -76,16 +89,18 @@ a{color:var(--accent-fg);text-decoration:none}
 a:hover,p:not(.foot-line,.p-link) a:not([class]){text-decoration:underline}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* Headings and regions focused by script (route changes) show no ring. */
+[tabindex="-1"]:focus{outline:none}
 ::placeholder{color:var(--text-3);opacity:1}
 .sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.mono,code,kbd,pre{font-family:var(--mono);font-size:.92em}
+.mono,code,kbd,pre{font-family:var(--mono)}
 code{color:var(--text-2)}
-kbd{display:inline-block;min-width:18px;padding:0 4px;border:1px solid var(--border);border-radius:var(--r-xs);font-size:.7857rem;line-height:16px;text-align:center;color:var(--text-2);background:var(--surface)}
+kbd{display:inline-block;min-width:18px;padding:0 4px;border:1px solid var(--border);border-radius:var(--r-xs);font-size:var(--fs-xs);line-height:16px;text-align:center;color:var(--text-2);background:var(--surface)}
 .num{font-variant-numeric:tabular-nums}
 .wrap{overflow-wrap:anywhere;white-space:normal}
-.skip{position:absolute;left:8px;top:-40px;translate:0 -100%;z-index:100;padding:6px 10px;border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground)}
+.skip{position:absolute;left:8px;top:-40px;translate:0 -100%;z-index:100;padding:var(--s-2) var(--s-3);border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground)}
 .skip:focus{top:8px;translate:none}
 .muted{color:var(--text-3)}
-.label{font-size:var(--fs-micro);font-weight:600;color:var(--text-3)}
+.label{font-size:var(--fs-xs);font-weight:500;color:var(--text-3)}
 svg.i{width:16px;height:16px;flex:none;vertical-align:-3px}
 [hidden]{display:none!important}

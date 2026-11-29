@@ -32,10 +32,10 @@
 .integration-card>header>div{flex:1;min-width:0;display:grid}
 .integration-card>header .service-icon{width:44px;height:44px;border-radius:var(--r-lg)}
 .integration-card h3{font-size:var(--fs-body);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.integration-card small{font-size:var(--fs-micro);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
+.integration-card small{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
 .integration-url{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);padding:2px 6px;border-radius:var(--r);background:var(--muted)}
-.integration-meta{display:grid;gap:4px;font-size:var(--fs-xs);color:var(--muted-foreground)}
-.integration-widgets{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.integration-meta{display:grid;gap:var(--s-1);font-size:var(--fs-xs);color:var(--muted-foreground)}
+.integration-widgets{display:inline-flex;align-items:center;gap:var(--s-1);font-variant-numeric:tabular-nums}
 .integration-widgets svg{width:12px;height:12px;color:color-mix(in oklab,var(--brand-c) 70%,var(--muted-foreground))}
 .integration-card>footer{display:flex;flex-wrap:wrap;gap:var(--s-1);padding-top:var(--s-2);border-top:1px solid var(--border)}
 
@@ -43,8 +43,8 @@
 .contacts-disclosure{margin-top:var(--s-2);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
 .contacts-disclosure>summary{cursor:pointer;padding:var(--s-2) var(--s-3);font-size:var(--fs-sm);font-weight:500}
 .contacts-disclosure>summary .muted{color:var(--muted-foreground);font-weight:400}
-.contacts-list{list-style:none;margin:0;padding:0 var(--s-3) var(--s-3);display:grid;gap:6px;max-height:360px;overflow:auto}
+.contacts-list{list-style:none;margin:0;padding:0 var(--s-3) var(--s-3);display:grid;gap:var(--s-2);max-height:360px;overflow:auto}
 .contacts-list li{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;font-size:var(--fs-xs);color:var(--muted-foreground)}
 .contacts-list strong{color:var(--foreground);font-weight:600}
-.contacts-public{padding:0 6px;border-radius:999px;background:var(--warning-bg);color:var(--warning)}
+.contacts-public{padding:0 6px;border-radius:var(--r-pill);background:var(--warning-bg);color:var(--warning)}
 .contacts-list li>span:last-child{flex-basis:100%}
