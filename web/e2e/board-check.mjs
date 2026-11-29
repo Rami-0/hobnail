@@ -139,7 +139,9 @@ try {
     check(mid.sections.some((s) => !known.has(s.id) && s.items.length === 1), "the clock is saved into the new section");
     check(mid.sections[0].items.length === firstCount, "adding into a new section does not save the draft's removal");
     await wait(`!!document.querySelector('[data-testid="board-save"]') && !/No changes/.test(document.querySelector('[data-testid="draft-status"]')?.textContent ?? "")`, "the removal is still an unsaved change");
-    await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
+    // The editor has folded the clock in once its Customize panel opens.
+    await wait(visible("board-item-editor"), "the new clock's Customize panel opens");
+    await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"), "Cancel closes the editor");
     const after = (await api("GET", `/boards/${homeId}`)).data.document;
     check(after.sections[0].items.length === firstCount, "Cancel discards the removal");
     // Put Home back as it was for the rest of the check.
