@@ -1,4 +1,4 @@
-import { Badge, statusBadge } from "../../ui/Badge.tsx";
+import { Badge } from "../../ui/Badge.tsx";
 import { TextInput } from "../../ui/Field.tsx";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 // /app/containers: the dense, filterable, sortable table of every container
@@ -18,8 +18,6 @@ import {
   BoxIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  LayersIcon,
-  ListIcon,
   RefreshCwIcon,
   SearchIcon,
 } from "lucide-react";
@@ -338,17 +336,14 @@ export default function ContainersPage() {
           {/* A caption may not take role=status: the live region sits inside it. */}
           <caption className="count"><output data-testid="showing">
             Showing <b className="num">{shown}</b> of <span className="num">{total}</span> containers
-            {hiddenInFolded > 0 ? ` · ${hiddenInFolded} in collapsed stacks` : ""}
+            {hiddenInFolded > 0 ? `, ${hiddenInFolded} in collapsed stacks` : ""}
           </output></caption>
           <thead>
             <tr>
               <SortTh view={view} k="name" label="Name" cls="c-name" setView={setView} />
               <SortTh view={view} k="stack" label="Stack" cls="c-stack" setView={setView} />
-              <th className="c-image" scope="col">
-                Image
-              </th>
               <SortTh view={view} k="state" label="State" cls="c-state" setView={setView} />
-              <SortTh view={view} k="uptime" label="Uptime" cls="c-up c-num" setView={setView} />
+              <SortTh view={view} k="uptime" label="Uptime" cls="c-up" setView={setView} />
               <th className="c-hist" scope="col" title="Health over the last 24 hours">
                 24 h
               </th>
@@ -380,7 +375,7 @@ export default function ContainersPage() {
           {matched === 0 && (
             <tbody className="none">
               <tr>
-                <td colSpan={10}>
+                <td colSpan={9}>
                   {why === "stopped" ? (
                     <EmptyState compact tone="good" icon={<CircleCheckIcon aria-hidden="true" />} title="Nothing is stopped">
                       Every container is running.
@@ -414,8 +409,8 @@ export default function ContainersPage() {
   }
 
   const chip = (label: string, f: StateFilter, n: number) => (
-    <Button variant="ghost"
-      type="button"
+    <Button
+      className="chip"
       data-state={f || "all"}
       aria-pressed={view.state === f}
       onClick={() => setView((v) => ({ ...v, state: f }))}
@@ -426,7 +421,18 @@ export default function ContainersPage() {
 
   return (
     <div className="page wide ctr-page ct">
-      <PageHeader title="Containers" description="Search and group containers, and check their current state and resource usage." />
+      <PageHeader title="Containers"
+        description={total > 0 ? `${c.running} of ${total} running` : "Search and group containers, and check their state and resource usage."}
+        actions={<fieldset className="seg" data-testid="grouping">
+          <legend className="sr">Layout</legend>
+          <SegThumb />
+          <Button variant="ghost" type="button" data-group="stack" aria-pressed={grouped} onClick={() => setView((v) => ({ ...v, group: "stack" }))}>
+            Stacks
+          </Button>
+          <Button variant="ghost" type="button" data-group="flat" aria-pressed={!grouped} onClick={() => setView((v) => ({ ...v, group: "flat" }))}>
+            Flat
+          </Button>
+        </fieldset>} />
       <search className="bar">
         <div className="search-in">
           <SearchIcon aria-hidden="true" />
@@ -462,14 +468,6 @@ export default function ContainersPage() {
             aria-label="Filter containers"
           />
         </div>
-        <fieldset className="seg" data-testid="state-filter">
-          <legend className="sr">State</legend>
-          <SegThumb />
-          {chip("All", "", c.all)}
-          {chip("Running", "running", c.running)}
-          {chip("Stopped", "stopped", c.stopped)}
-          {chip("Problems", "problem", c.problem)}
-        </fieldset>
         <Select
           label="Stack"
           hideLabel
@@ -483,36 +481,30 @@ export default function ContainersPage() {
               : stackOptions
           }
         />
+        <span className="grow" />
         <div className="sortctl">
           <Select
-            label="Sort by"
-            hideLabel
+            label="Sort"
             data-testid="sort-select"
             value={view.sort}
             onChange={(s) => setView((v) => ({ ...v, sort: s as SortKey, dir: null }))}
-            options={SORTS.map((s) => ({ value: s.key, label: `Sort: ${s.label}` }))}
+            options={SORTS.map((s) => ({ value: s.key, label: s.label }))}
           />
           <Button
-            size="icon" variant="ghost"
+            size="icon"
             data-testid="sort-dir"
             aria-label={desc ? "Descending; switch to ascending" : "Ascending; switch to descending"}
             icon={desc ? <ArrowDownIcon aria-hidden="true" /> : <ArrowUpIcon aria-hidden="true" />}
             onClick={() => setView(flipDir)}
           />
         </div>
-        <fieldset className="seg" data-testid="grouping">
-          <legend className="sr">Layout</legend>
-          <SegThumb />
-          <Button variant="ghost" type="button" data-group="stack" aria-pressed={grouped} onClick={() => setView((v) => ({ ...v, group: "stack" }))}>
-            <LayersIcon aria-hidden="true" />
-            <span>Stacks</span>
-          </Button>
-          <Button variant="ghost" type="button" data-group="flat" aria-pressed={!grouped} onClick={() => setView((v) => ({ ...v, group: "flat" }))}>
-            <ListIcon aria-hidden="true" />
-            <span>Flat</span>
-          </Button>
-        </fieldset>
       </search>
+      <div className="chips" role="group" aria-label="State" data-testid="state-filter">
+        {chip("All", "", c.all)}
+        {chip("Running", "running", c.running)}
+        {chip("Stopped", "stopped", c.stopped)}
+        {chip("Problems", "problem", c.problem)}
+      </div>
       {body}
     </div>
   );
@@ -567,7 +559,7 @@ interface SectionProps {
 function Waiting({ n, grouped = false }: { n: number; grouped?: boolean }) {
   if (n <= 0) return null;
   return <tr className="row-wait" aria-hidden="true" style={{ "--n": n } as CSSProperties}>
-    <td colSpan={grouped ? 9 : 10}><span className="sr">Loading</span></td>
+    <td colSpan={grouped ? 8 : 9}><span className="sr">Loading</span></td>
   </tr>;
 }
 
@@ -585,15 +577,17 @@ const SectionBody = memo(function SectionBody({ section, closed, rows, strip, st
     );
   }
   const all = g.containers.length;
+  // A compose project of this name has a merged logs page (app/tree.ts).
+  const project = g.containers.some((c) => c.stack === g.name);
   return (
     <tbody className={closed ? "grp closed" : "grp"}>
       <tr className="grp-h" data-testid="group" data-stack={g.name}>
-        <th colSpan={9} scope="rowgroup">
+        <th className="c-name" scope="rowgroup">
           <Button variant="ghost"
             type="button"
             className="grp-t"
             aria-expanded={!closed}
-            title={`${g.running} running${g.stopped ? ` · ${g.stopped} stopped` : ""}`}
+            title={`${g.running} running${g.stopped ? `, ${g.stopped} stopped` : ""}`}
             onClick={() => onFold(g.name, !closed)}
           >
             {CHEVRON_DOWN_ICON}
@@ -603,13 +597,14 @@ const SectionBody = memo(function SectionBody({ section, closed, rows, strip, st
             <span className="cnt num">
               {g.running}/{all}
             </span>
-            {strip && (
-              <span className="grp-strip">
-                <HealthStrip codes={strip} label={g.title} step={stripStep} />
-              </span>
-            )}
           </Button>
         </th>
+        <Blank cls="c-stack" /><Blank cls="c-state" /><Blank cls="c-up" />
+        <td className="c-hist">{strip && <HealthStrip codes={strip} label={g.title} step={stripStep} />}</td>
+        <Blank cls="c-num c-cpu" /><Blank cls="c-num c-mem" /><Blank cls="c-ports" />
+        <td className="c-act">
+          {project && <a className="btn sm ghost stack-logs" href={`/app/stacks/${encodeURIComponent(g.name)}/logs`} aria-label={`Logs of the stack ${g.title}`}>Stack logs</a>}
+        </td>
       </tr>
       {!closed &&
         rows.map((r) => (
@@ -619,6 +614,12 @@ const SectionBody = memo(function SectionBody({ section, closed, rows, strip, st
     </tbody>
   );
 });
+
+/** An empty cell: the group row keeps the table's columns (and hides with them). */
+function Blank({ cls }: { cls: string }) {
+  // eslint-disable-next-line jsx-a11y/control-has-associated-label -- an empty layout cell
+  return <td className={cls} aria-hidden="true" />;
+}
 
 interface RowProps {
   row: ContainerRow;
@@ -646,37 +647,31 @@ const Row = memo(function Row({ row: r, strip, stripStep, now, host, cells }: Ro
   return (
     <tr ref={ref} className={running ? "row" : "row stopped"} data-testid="row" data-name={r.name}>
       <td className="c-name">
-        <StatusDot dot={r.dot} />
-        <ServiceIcon name={r.icon} label={r.title} />
-        <a className="nm" href={href} title={r.name}>
-          <span className="nm-t">{r.title}</span>
-          {r.title !== r.name && <span className="sub mono">{r.name}</span>}
-        </a>
-        {r.restarts > 0 && <Badge variant="warning">{r.restarts}× exit/1h</Badge>}
+        <span className="namecell">
+          <ServiceIcon name={r.icon} label={r.title} />
+          <span className="nc">
+            <span className="nc-1">
+              <StatusDot dot={r.dot} />
+              <a className="nm" href={href} title={r.name}>
+                <span className="nm-t">{r.title}</span>
+                {r.title !== r.name && <span className="sub mono">{r.name}</span>}
+              </a>
+              {r.restarts > 0 && <Badge variant="warning">{r.restarts}× exit/1h</Badge>}
+            </span>
+            <span className="mono img" title={r.image}>{imageLabel(r.image)}</span>
+          </span>
+        </span>
       </td>
       <td className="c-stack" data-l="Stack">
         <a href={`/app/containers?stack=${encodeURIComponent(r.stack)}`}>{r.stack}</a>
       </td>
-      <td className="c-image" data-l="Image">
-        <span className="mono img" title={r.image}>
-          {imageLabel(r.image)}
-        </span>
+      <td className="c-state" title={statusText(r, now)}>
+        <span className={`pill st ${r.dot}`} title={r.exit_code !== null && r.exit_code !== 0 ? "exit code" : undefined}>{r.exit_code !== null && r.exit_code !== 0 ? `${r.label}, code ${r.exit_code}` : r.label}</span>
       </td>
-      <td className="c-state" data-l="State" title={statusText(r, now)}>
-        <Badge variant={statusBadge(r.dot)}>{r.label}</Badge>
-        {r.exit_code !== null && r.exit_code !== 0 && (
-          <>
-            {" "}
-            <span className="mono exit" title="exit code">
-              {r.exit_code}
-            </span>
-          </>
-        )}
-      </td>
-      <td className="c-up c-num" data-l="Uptime">
+      <td className="c-up">
         {up === null ? <span className="muted">—</span> : <span className="num">{duration(up)}</span>}
       </td>
-      <td className="c-hist" data-l="24 h">
+      <td className="c-hist">
         {near ? <HealthStrip codes={strip ?? []} label={r.title} step={stripStep} /> : null}
       </td>
       <ResourceCells name={r.name} running={running} near={near} visible={visible} cells={cells} />
@@ -743,9 +738,9 @@ const ResourceCell = memo(function ResourceCell({ kind, value, history, max }: {
   max: number;
 }) {
   const cpu = kind === "cpu";
-  return <td className={`c-num c-${kind}`} data-l={cpu ? "CPU" : "Memory"}>
-    <span className={value === null ? "num muted" : "num"}>{value === null ? "—" : cpu ? pct(value) : bytes(value)}</span>
+  return <td className={`c-num c-${kind}`}>
     {history && <Sparkline values={history} max={max} label="" color={cpu ? "--ch-cpu" : "--ch-mem"} className="cell-spark" />}
+    <span className={value === null ? "num muted" : "num"}>{value === null ? "—" : cpu ? pct(value) : bytes(value)}</span>
   </td>;
 });
 

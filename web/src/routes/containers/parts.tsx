@@ -21,17 +21,22 @@ export function avatarHue(label: string): number {
   return h % 360;
 }
 
-/** The icon of a container or stack: a served file, a dashboard icon, or a letter avatar. */
-export function ServiceIcon({ name, label }: { name: string | null; label: string }) {
+/** One or two letters for a name: "media-server" → "MS", "proxy" → "P". */
+export function avatarInitials(label: string): string {
+  const words = label.split(/[\s._-]+/).map((w) => [...w].find((x) => /\p{L}|\p{N}/u.test(x))).filter((x): x is string => !!x);
+  return (words.length ? words.slice(0, 2).join("") : "?").toUpperCase();
+}
+
+/** The icon of a container or stack (the sketch's plate): a served file, a dashboard icon, or a letter plate. */
+export function ServiceIcon({ name, label, size = "sm" }: { name: string | null; label: string; size?: "xs" | "sm" | "lg" }) {
   const n = name?.trim() ?? "";
   if (n && !n.startsWith("builtin:") && isSafeIconName(n)) {
     const src = /\.(svg|png)$/.test(n) ? `/icons/${n}` : `/icons/di/${n}.svg?l=${avatarLetter(label)}`;
-    return <img className="icon" src={src} alt="" loading="lazy" width={20} height={20} />;
+    return <span className={`icon plate ${size}`} aria-hidden="true"><img src={src} alt="" loading="lazy" width={20} height={20} /></span>;
   }
-  const first = [...label].find((x) => /\p{L}|\p{N}/u.test(x));
   return (
-    <span className="icon avatar" style={{ "--h": avatarHue(label) } as CSSProperties} aria-hidden="true">
-      {first ? first.toUpperCase() : "?"}
+    <span className={`icon avatar ${size}`} style={{ "--h": avatarHue(label) } as CSSProperties} aria-hidden="true">
+      {avatarInitials(label)}
     </span>
   );
 }
