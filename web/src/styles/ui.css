@@ -289,9 +289,8 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .service-icon{display:inline-grid;place-items:center;flex:none;width:var(--ctl-h);height:var(--ctl-h);object-fit:contain;border-radius:var(--r);background:var(--field);color:var(--text-2);font-weight:600}.nav-item>.service-icon{width:20px;height:20px;font-size:var(--fs-xs)}
 .service-icon.widget-item-icon{width:20px;height:20px;margin-inline-end:var(--s-1);vertical-align:middle;font-size:var(--fs-xs)}
 
-/* Text actions outside prose use the same real hit box as icon actions
-   (.p-link: a paragraph that holds only a link). */
-.page :is(li,header,strong,h2,h3,nav,span,td,.panel-h,.settings-row,.foot-line)>a,.page>a,.panel>a,.log-pane-head>a,.log-pane-tools a,.crumb a,.p-link>a{display:inline-flex;align-items:center;min-height:var(--hit);min-width:var(--hit)}
+/* Text actions outside prose use the same real hit box as icon actions. */
+.page :is(li,header,strong,h2,h3,nav,span,td,.panel-h,.settings-row,.foot-line)>a,.page>a,.panel>a,.log-pane-head>a,.log-pane-tools a,.crumb a{display:inline-flex;align-items:center;min-height:var(--hit);min-width:var(--hit)}
 .page summary{min-height:var(--hit);line-height:var(--hit)}
 
 /* Reserve chart grid layout before its lazy implementation arrives. */
@@ -502,7 +501,6 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .advanced>div{display:grid;gap:var(--s-4)}
 .widget-choice{display:grid;gap:var(--s-2);padding:var(--s-3);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
 .widget-choice[data-on]{border-color:color-mix(in srgb,var(--foreground) 30%,var(--border))}
-.widget-choice-head{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}
 .widget-choice>p{font-size:var(--fs-xs);color:var(--muted-foreground)}
 /* a feed's icon (ui/FeedAvatar.tsx): on a light plate with a ring in its accent; without one, its letter in the accent */
 img.feed-avatar{background:#fff!important;padding:2px;box-shadow:0 0 0 1px color-mix(in srgb,var(--fa) 40%,var(--border))}
