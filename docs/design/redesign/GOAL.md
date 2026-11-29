@@ -93,9 +93,9 @@ deploy to port 3300 with the data backed up first.
 - [x] Logs: single, side by side, stack; all existing controls
 
 ### 4. Everything else
-- [ ] Host, History, Alerts
-- [ ] All Settings pages, Account, sign-in, setup, 404
-- [ ] Command palette, shortcuts, tour, banners, empty and error states
+- [x] Host, History, Alerts
+- [x] All Settings pages, Account, sign-in, setup, 404
+- [x] Command palette, shortcuts, tour, banners, empty and error states
 
 ### 5. Acceptance
 - [ ] Screenshot comparison of every screen against the sketch, in dark and
@@ -317,3 +317,65 @@ CLS and load task and the desktop list's filter INP above, to bring back
 under the stage 2 figures; a container's charts look sparse on a young
 instance (real history only); Host and History still show each chart's own
 layer toggles until stage 4 gives them a range bar.
+
+### Stage 4, Everything else (2026-11-29): built and checked, not deployed
+
+First, three defects from the stage 2 and 3 screenshots: running values read
+"1 . 7 GiB", "05 : 05" because the vendored font's `tnum` swapped the
+period, comma, colon, semicolon, percent and number sign for tabular-width
+glyphs. The woff2's `tnum` now covers the ten digits only
+(`web/src/assets/fonts/tnum-digits.py`, fontTools, run once), tabular
+figures apply only to columns (td, `.num`, ticks, counts), and numbers are
+in the UI font (mono stays for identifiers). The container list keeps Ports
+at 1440 px with the sidebar open (hidden under a 1060 px page, 1160 in
+Flat). The stack row's name cell drew a stronger bottom border than its
+other cells (specificity), so the divider seemed to stop partway.
+
+Shipped: `web/src/styles/sheet.css`, one page vocabulary lifted from the
+container page (sections, cards of lines, label/value rows, folds, tables
+in a card, the range bar, big numbers, skeleton shimmer), imported by the
+lazy routes that use it. Host: CPU and memory cards with the big number,
+meter, the CPU split as a coloured legend and a bar per core; memory facts
+and Paging activity in an inset card; pressure, sensors (meter lines),
+top processes, per-container use (meter lines) and the device groups as
+tables (device by measure, else label/value lines); History with the range
+bar and layer chips over the metric-group chips. History: the range bar
+carries Average, Max and Yesterday (the old Compare checkbox and each
+chart's toggles, now one place; Yesterday fetches and shows the comparison
+together), the starts per day as day bars over their per-container lines,
+the timeline as event lines with severity chips. Alerts: the firing count
+as the hero, incidents, rules, channels and the log as cards of lines.
+Settings: every page has its own title and the sketch's description
+(`settingsDescriptions`); sections are cards whose lists run to the edges
+(collections, revisions, boards, sessions, sign-ins); forms are field rows
+with the Save bar at the foot; Appearance has theme preview cards for this
+browser (the colours spread from the card pressed) and keeps the real
+default theme as its own row ("New browsers, and browsers that have not
+chosen, start with this"); Motion sits at its heading's end; Integrations
+are cards with the service colour along the top, Edit / Test / Remove, and
+Provider internet access, what each provider contacts and the advanced JSON
+widgets as lines and folds of one card. Sign-in: the mark over one card, a
+shake on an error. Setup: one card with the step count, a copper progress
+line, the step sliding in, theme cards (and "Use the current default" for
+the real null default). 404: the host's ribbon over "No such page" and the
+two ways back. Shortcuts grouped as the sketch's inset cards; palette rows
+name first; the tour card in copper rising with a spring, its target ringed
+in copper; banners drop in once. `web/e2e/stage4-shots.mjs` takes the
+screenshots.
+
+Differs from the sketch, and why:
+- Alerts keeps every section on one page (no Active / Log / Rules /
+  Channels tabs): one URL per state, and the checks and links (`?add=`,
+  `?edit=`) address sections that tabs would hide.
+- Host keeps one metric group of history at a time (the real group chips)
+  rather than all six groups at 90 px; Top processes and per-container use
+  are no longer collapsible (sections, as in the sketch).
+- Integrations' provider-internet switch is a line of its card with its
+  state sentence, not in the toolbar; the toolbar's action is the real "Add
+  a widget" (connections are made from a board), not "Add connection".
+- The tour ring does not breathe (no loop outside GOAL's list).
+- Settings keeps "Replay board tour" in its header (the check and the
+  shortcuts sheet use it); the account menu is unchanged.
+- The setup's theme step still saves a default (or none); there is no
+  "Docker is connected" card beyond what the real discovery step shows.
+
