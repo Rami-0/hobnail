@@ -381,7 +381,11 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
     const result = await api.get<BoardView>(path);
     if (result.kind === "ok") onView(result.data);
   };
-  const startConnect = (next: Connect) => { setLastPicker(picker ?? 0); setPicker(null); setConnect(next); };
+  const startConnect = async (next: Connect) => {
+    const section = picker ?? 0;
+    if (!(await ensureSection(section))) return;
+    setLastPicker(section); setPicker(null); setConnect(next);
+  };
   const endConnect = async (saved: boolean) => {
     const was = connect; setConnect(null);
     if (saved) {
@@ -439,9 +443,24 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
    * tile of a saved connection (`integration`). The server saves it on the
    * board at once; the editor folds it in. Its Customize panel opens when
    * it has options, except in quick mode, which saves and closes. */
+  /** The server places tiles into a saved section: a section that exists
+   * only in this edit (a new board's first) is saved first, or the server
+   * would start another one. */
+  const ensureSection = async (section: number) => {
+    if (latest.current.sections[section]?.id) return true;
+    operation.current = true; await settle();
+    const result = await api.request<BoardView>("PUT", path, { body: latest.current });
+    operation.current = false;
+    if (result.kind !== "ok") { setError(result.message); return false; }
+    const saved = result.data.document;
+    latest.current = saved;
+    setBase(saved); setHistory({ past: [], doc: saved, future: [] }); onRebase(saved.version); onView(result.data);
+    return true;
+  };
   const addInstant = async (provider: Provider, widget: Widget, options: Values = {}, integration?: string) => {
     const section = picker;
     if (section === null || operation.current) return;
+    if (!(await ensureSection(section))) return;
     const id = `${integration ?? provider.id}:${widget.id}`;
     setAdding(id);
     const before = new Set(latest.current.sections.flatMap((entry) => entry.items.flatMap((item) => item.payload.kind === "widget" ? [item.payload.widget_id] : [])));
@@ -653,11 +672,11 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
             </CardButton>; })}
         </div>}
         {tab === "widgets" && !scoped && catalog && <><h3 className="picker-heading">Connect a service</h3>
-          <DetectedCards compact detection={detection} providers={integrationProviders} onConnect={(prefill) => startConnect({ prefill, tab })} />
+          <DetectedCards compact detection={detection} providers={integrationProviders} onConnect={(prefill) => void startConnect({ prefill, tab })} />
           {toConnect.length > 0 ? <div className="suggestions" data-testid="picker-connect-list">{toConnect.map((provider) => {
             const names = connected.get(provider.id);
             return <CardButton key={provider.id} className="suggestion suggestion-brand" data-testid="picker-connect" data-provider={provider.id} style={{ "--brand": brandColor(provider.color) } as CSSProperties}
-              onClick={() => startConnect({ prefill: { provider: provider.id, url: "", name: provider.name }, tab })}>
+              onClick={() => void startConnect({ prefill: { provider: provider.id, url: "", name: provider.name }, tab })}>
               <ServiceIcon className="board-avatar" tint name={provider.icon} title={provider.name} enabled={boot?.remote_icons ?? false} />
               <span className="suggestion-copy"><strong>{provider.name}</strong>
                 <span><PlugIcon aria-hidden="true" />{names ? `Connected as ${names.join(", ")}: connect another` : `${provider.category} · ${provider.widgets.length === 1 ? "1 widget" : `${provider.widgets.length} widgets`}`}</span></span>

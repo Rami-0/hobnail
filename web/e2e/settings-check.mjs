@@ -151,7 +151,7 @@ try {
       await tab.shot(path.join(out, `${label}-account.png`));
       // The shared collection editor, on the config-file JSON widgets
       // (Settings › Integrations, advanced); old Bookmarks links redirect.
-      await go("/app/settings/bookmarks?add=bookmark", "true");
+      await tab.send("Page.navigate", { url: new URL("/app/settings/bookmarks?add=bookmark", base).href });
       await wait(`location.pathname === "/app/settings/config"`, "the old Bookmarks tab opens the config file");
       await go("/app/settings/integrations?add=widget", present(editor));
       await inp.click(editor + ' button[type="submit"]');
@@ -213,7 +213,7 @@ try {
       assert.equal(after[0].note, "widgets: reordered");
       assert.equal(after[1].id, beforeRevision, "one Save creates exactly one revision");
       console.log(`ok ${label}: three arrow clicks and Cancel save no revisions, Save order creates one`);
-      await go("/app/settings/widgets?add=widget", "true");
+      await tab.send("Page.navigate", { url: new URL("/app/settings/widgets?add=widget", base).href });
       await wait(`location.pathname === "/app/settings/integrations" && ${present(editor)}`, "the old Widgets tab opens Integrations with the editor");
       await inp.key("Escape");
       await go("/app/alerts?add=channel", present(editor));
@@ -330,7 +330,7 @@ try {
         const addedChannel = ok(await call("/api/settings/channels", "POST", { base_hash: notifications.hash, action: "add", item: { name: channel, type: "webhook", url: "http://127.0.0.1:1/refused", timeout: "1s" } }, owner), "seed refused channel");
         ok(await call("/api/settings/alerts", "POST", { base_hash: addedChannel.hash, action: "add", item: { name: `browser-rule-${width}`, type: "http", url: "http://127.0.0.1:1/refused", enabled: false, channels: [channel] } }, owner), "seed channel reference");
         // Rules and channels live on Alerts; the old Settings tab redirects there.
-        await go("/app/settings/notifications", "true");
+        await tab.send("Page.navigate", { url: new URL("/app/settings/notifications", base).href });
         await wait(`location.pathname === "/app/alerts" && ${text('[data-testid="alerts-manage"] .settings-row', channel)}`, "Notifications redirects to Alerts, which manages channels");
         await tab.ev(`Array.from(document.querySelectorAll('[data-testid="settings-channel-list"] .settings-row')).find(row=>row.querySelector('h3')?.textContent===${q(channel)}).setAttribute('data-channel-check','')`);
         await button('[data-channel-check]', "Send test");

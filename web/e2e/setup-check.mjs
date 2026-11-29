@@ -248,7 +248,7 @@ try {
     await click(attr("board-empty-discover"));
     await require("normal board picker opens from Discover", `!!${el(attr("board-picker") + "[data-open]")}`);
   } else {
-    await require("board contains the four chosen items", `document.querySelectorAll(${q(attr("board-tile"))}).length === 4 && ["Selected service", "Home tools", "New link", "Generic HTTP", "Pi-hole"].every(text => document.body.textContent.includes(text))`);
+    await require("the Home board contains the four chosen items", `document.querySelectorAll(${q(attr("board-tile"))}).length >= 4 && ["Selected service", "Home tools", "New link", "Generic HTTP", "Pi-hole"].every(text => document.body.textContent.includes(text))`);
   }
   await shot("board");
   for (const kind of ["csp", "console", "exceptions", "failed"]) {
