@@ -16,6 +16,7 @@ pub const TECHNITIUM: Provider = Provider {
     description: "Show DNS queries, blocks, cache hits and clients for the past hour, and the top domains and clients.",
     docs: "https://github.com/TechnitiumSoftware/DnsServer/blob/v14.3.0/APIDOCS.md",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Technitium DNS web console.",
     fields: &[
         SERVICE_URL,

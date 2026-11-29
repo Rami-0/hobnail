@@ -46,10 +46,13 @@ pub(super) const WEATHER: Provider = Provider {
     description: "Show the weather now, the next 24 hours and the week ahead for coordinates you enter.",
     docs: "https://open-meteo.com/en/docs",
     public_internet: true,
+    widget_only: true,
     contacts: "api.open-meteo.com receives your latitude and longitude. No key is needed for the free API.",
+    // The location is each tile's own (widget options); the connection is
+    // only the fixed public API.
     fields: &[
         Field { label: "API URL", default: Some(URL), choices: URLS, help: "Use the Open-Meteo forecast API.", ..SERVICE_URL },
-        LATITUDE, LONGITUDE, ENABLED,
+        ENABLED,
     ],
     test,
     widgets: &[Widget {
@@ -61,6 +64,8 @@ pub(super) const WEATHER: Provider = Provider {
         min_size: size(2, 2),
         sample: r#"{"kind":"weather","place":"Lisbon","unit":"°C","wind_unit":"km/h","offset":0,"temp":19.4,"feels":18.6,"code":2,"day":true,"humidity":64,"wind":14,"hours":[{"time":1764075600,"temp":19.4,"rain":5,"code":2},{"time":1764082800,"temp":20.6,"rain":5,"code":1},{"time":1764090000,"temp":21.2,"rain":10,"code":2},{"time":1764097200,"temp":19.8,"rain":20,"code":3},{"time":1764104400,"temp":17.1,"rain":40,"code":61},{"time":1764111600,"temp":15.9,"rain":55,"code":61},{"time":1764118800,"temp":15.2,"rain":30,"code":3},{"time":1764126000,"temp":14.6,"rain":10,"code":2},{"time":1764133200,"temp":14.1,"rain":5,"code":1},{"time":1764140400,"temp":13.8,"rain":0,"code":0},{"time":1764147600,"temp":15.3,"rain":0,"code":0},{"time":1764154800,"temp":17.9,"rain":0,"code":1},{"time":1764162000,"temp":19.6,"rain":5,"code":2}],"days":[{"time":1764028800,"code":61,"high":21.2,"low":13.8,"rain":55},{"time":1764115200,"code":1,"high":20.4,"low":12.9,"rain":5},{"time":1764201600,"code":3,"high":18.1,"low":12.2,"rain":20},{"time":1764288000,"code":63,"high":16.5,"low":11.4,"rain":80},{"time":1764374400,"code":2,"high":17.8,"low":10.9,"rain":15}]}"#,
         fields: &[
+            LATITUDE,
+            LONGITUDE,
             Field { default: Some("°C"), choices: &["°C", "°F"], ..Field::new("units", "Temperature units", Kind::Select, "Fahrenheit also gives the wind in mph.") },
             Field { default: Some("true"), ..Field::new("outlook", "Week ahead", Kind::Bool, "Shown when the tile is tall enough.") },
             PLACE,
@@ -114,13 +119,16 @@ struct Daily {
     precipitation_probability_max: Vec<Option<f32>>,
 }
 
-fn coordinate<'a>(conn: &'a Conn<'_>, field: Field) -> Result<&'a str, Fault> {
-    conn.options()
-        .get(field.id)
-        .filter(|value| field.accepts(value))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .ok_or_else(|| Class::Protocol.into())
+/// A coordinate from the tile's options. A connection saved before the
+/// location moved onto the tile may still carry one.
+fn coordinate<'a>(conn: &'a Conn<'_>, options: &'a Values, field: Field) -> Option<&'a str> {
+    [options, conn.options()].into_iter().find_map(|values| {
+        values
+            .get(field.id)
+            .filter(|value| field.accepts(value))
+            .and_then(Value::as_str)
+            .map(str::trim)
+    })
 }
 
 /// A percentage from the API, kept in 0..=100.
@@ -139,12 +147,11 @@ fn zone_city(zone: &str) -> String {
 
 async fn forecast(
     conn: &Conn<'_>,
+    (latitude, longitude): (&str, &str),
     fahrenheit: bool,
     week: bool,
     place: &str,
 ) -> Result<StructuredBody, Fault> {
-    let latitude = coordinate(conn, LATITUDE)?;
-    let longitude = coordinate(conn, LONGITUDE)?;
     let (units, wind_units, unit, wind_unit) = if fahrenheit {
         ("fahrenheit", "mph", "°F", "mph")
     } else {
@@ -240,16 +247,25 @@ async fn forecast(
 
 fn fetch<'a>(conn: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
     Box::pin(async move {
-        if !conn.base_url_is_one_of(URLS) {
-            return Err(Class::Blocked.into());
-        }
         let place = options
             .get(PLACE.id)
             .filter(|value| PLACE.accepts(value))
             .and_then(Value::as_str)
             .map_or("", str::trim);
+        let (Some(latitude), Some(longitude)) = (
+            coordinate(conn, options, LATITUDE),
+            coordinate(conn, options, LONGITUDE),
+        ) else {
+            return Ok(StructuredBody::Unavailable {
+                message: "Enter a latitude and longitude in this tile's Customize panel.".into(),
+            });
+        };
+        if !conn.base_url_is_one_of(URLS) {
+            return Err(Class::Blocked.into());
+        }
         forecast(
             conn,
+            (latitude, longitude),
             options.get("units").and_then(Value::as_str) == Some("°F"),
             options.get("outlook").and_then(Value::as_bool) != Some(false),
             place,
@@ -258,8 +274,16 @@ fn fetch<'a>(conn: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody>
     })
 }
 
+/// The API answers for any place; the test asks about 0°, 0°.
 fn test<'a>(conn: &'a Conn<'_>) -> Job<'a, ()> {
-    Box::pin(async move { fetch(conn, &Values::new()).await.map(|_| ()) })
+    Box::pin(async move {
+        if !conn.base_url_is_one_of(URLS) {
+            return Err(Class::Blocked.into());
+        }
+        forecast(conn, ("0", "0"), false, false, "")
+            .await
+            .map(|_| ())
+    })
 }
 
 #[cfg(test)]
@@ -287,7 +311,9 @@ mod tests {
             }],
             |_, _| "",
             async |conn| {
-                let body = forecast(conn, true, true, "").await.unwrap();
+                let body = forecast(conn, ("52.52", "-13.41"), true, true, "")
+                    .await
+                    .unwrap();
                 let json = serde_json::to_value(body).unwrap();
                 assert_eq!(json["kind"], "weather");
                 assert_eq!(json["place"], "New York");
@@ -303,6 +329,22 @@ mod tests {
                 assert_eq!(json["days"].as_array().unwrap().len(), 2);
                 assert_eq!(json["days"][1]["code"], 95);
                 assert_eq!(json["days"][1]["low"], serde_json::Value::Null);
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_tile_without_a_location_asks_for_one_and_contacts_nothing() {
+        exercise(
+            &WEATHER,
+            &[],
+            Values::new(),
+            &[],
+            |_, _| "",
+            async |conn| {
+                let body = fetch(conn, &Values::new()).await.unwrap();
+                assert!(matches!(body, StructuredBody::Unavailable { .. }));
             },
         )
         .await;
@@ -342,7 +384,9 @@ mod tests {
             |_, _| "",
             async |conn| {
                 for _ in bodies {
-                    let fault = forecast(conn, false, true, "").await.unwrap_err();
+                    let fault = forecast(conn, ("52.52", "13.41"), false, true, "")
+                        .await
+                        .unwrap_err();
                     assert!(matches!(fault.class, Class::Protocol));
                 }
             },
@@ -357,6 +401,9 @@ mod tests {
             assert!(!LATITUDE.accepts(&json!(invalid)));
         }
         assert!(!WEATHER.fields[0].accepts(&json!("https://example.test")));
+        // The location is the tile's; the connection holds only the API.
+        assert!(WEATHER.fields.iter().all(|f| f.id != "latitude"));
+        assert!(WEATHER.widgets[0].fields.iter().any(|f| f.id == "latitude"));
         assert_eq!(
             WEATHER.widgets[0].refresh(&Values::new(), true).as_secs(),
             900

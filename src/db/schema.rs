@@ -317,7 +317,31 @@ UPDATE boards AS board SET sections=json((
 ALTER TABLE boards ADD COLUMN appearance TEXT NOT NULL DEFAULT '{}'
   CHECK (json_valid(appearance) AND json_type(appearance) = 'object');
 ",
+    "
+-- Widget-only providers: a weather tile's location and a feed tile's URL
+-- move from the connection onto each tile (its widget options). Tiles keep
+-- the connection they hang off, so duplicate weather connections keep
+-- working; the connection no longer carries the location.
+UPDATE provider_widgets SET options=json_set(options,
+    '$.latitude', (SELECT json_extract(i.config,'$.options.latitude') FROM integrations i WHERE i.id=provider_widgets.integration_id),
+    '$.longitude', (SELECT json_extract(i.config,'$.options.longitude') FROM integrations i WHERE i.id=provider_widgets.integration_id))
+  WHERE json_extract(options,'$.latitude') IS NULL AND EXISTS (
+    SELECT 1 FROM integrations i WHERE i.id=provider_widgets.integration_id AND i.kind='weather'
+      AND json_type(i.config,'$.options.latitude')='text' AND json_type(i.config,'$.options.longitude')='text');
+UPDATE integrations SET config=json_remove(config,'$.options.latitude','$.options.longitude')
+  WHERE kind='weather';
+UPDATE provider_widgets SET options=json_set(options,
+    '$.url', (SELECT json_extract(i.config,'$.base_url') FROM integrations i WHERE i.id=provider_widgets.integration_id))
+  WHERE json_extract(options,'$.url') IS NULL AND EXISTS (
+    SELECT 1 FROM integrations i WHERE i.id=provider_widgets.integration_id AND i.kind='feed'
+      AND json_type(i.config,'$.base_url')='text');
+",
 ];
+
+/// The migration that moves widget-only providers' per-tile values from the
+/// connection onto the tile (v17).
+#[cfg(test)]
+const TILE_OPTIONS: usize = 16;
 
 /// The migration after which saved board layouts move from responsive spans
 /// to canvas rectangles (v16); the JSON rewrite needs the grid's flow, in Rust.
@@ -660,6 +684,81 @@ mod tests {
             )
             .unwrap();
         assert_eq!(markers, (String::new(), "provider".into(), None));
+    }
+
+    #[test]
+    fn tile_options_migration_moves_weather_locations_and_feed_urls_onto_tiles() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure(&conn, false).unwrap();
+        for migration in &MIGRATIONS[..TILE_OPTIONS] {
+            conn.execute_batch(migration).unwrap();
+        }
+        conn.pragma_update(None, "user_version", TILE_OPTIONS as i64)
+            .unwrap();
+        conn.execute_batch(
+            r#"
+            INSERT INTO boards(id,name,icon,created,updated,sections) VALUES ('board','Home',NULL,1,1,'[]');
+            INSERT INTO integrations(id,name,kind,origin,config) VALUES
+              ('w1','Weather (Open-Meteo)','weather','https://api.open-meteo.com','{"base_url":"https://api.open-meteo.com","icon":null,"enabled":true,"fingerprint":null,"options":{"latitude":"38.7","longitude":"-9.1"}}'),
+              ('w2','Weather (Open-Meteo)','weather','https://api.open-meteo.com','{"base_url":"https://api.open-meteo.com","icon":null,"enabled":true,"fingerprint":null,"options":{"latitude":"52.5","longitude":"13.4"}}'),
+              ('f1','RSS / Atom','feed','https://news.example.test','{"base_url":"https://news.example.test/feed.xml","icon":null,"enabled":true,"fingerprint":null,"options":{}}'),
+              ('p1','Pi-hole','pihole','http://pihole.example.test','{"base_url":"http://pihole.example.test","icon":null,"enabled":true,"fingerprint":null,"options":{"latitude":"1"}}');
+            INSERT INTO provider_widgets(id,integration_id,board_id,widget,options) VALUES
+              ('provider:a','w1','board','forecast','{"units":"°C"}'),
+              ('provider:b','w2','board','forecast','{}'),
+              ('provider:c','w2','board','forecast','{"latitude":"1","longitude":"2"}'),
+              ('provider:d','f1','board','items','{"summaries":false}'),
+              ('provider:e','p1','board','summary','{}');
+            "#,
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let options = |id: &str| -> serde_json::Value {
+            let raw: String = conn
+                .query_row(
+                    "SELECT options FROM provider_widgets WHERE id=?1",
+                    [id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            serde_json::from_str(&raw).unwrap()
+        };
+        use serde_json::json;
+        assert_eq!(
+            options("provider:a"),
+            json!({"units":"°C","latitude":"38.7","longitude":"-9.1"})
+        );
+        // Duplicate connections keep their own tiles and locations.
+        assert_eq!(
+            options("provider:b"),
+            json!({"latitude":"52.5","longitude":"13.4"})
+        );
+        assert_eq!(
+            options("provider:c"),
+            json!({"latitude":"1","longitude":"2"}),
+            "a tile's own location wins"
+        );
+        assert_eq!(
+            options("provider:d"),
+            json!({"summaries":false,"url":"https://news.example.test/feed.xml"})
+        );
+        assert_eq!(
+            options("provider:e"),
+            json!({}),
+            "other providers are untouched"
+        );
+        let config = |id: &str| -> serde_json::Value {
+            let raw: String = conn
+                .query_row("SELECT config FROM integrations WHERE id=?1", [id], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            serde_json::from_str(&raw).unwrap()
+        };
+        assert_eq!(config("w1")["options"], json!({}));
+        assert_eq!(config("p1")["options"], json!({"latitude":"1"}));
+        // At the latest version, migrating again does nothing.
+        assert_eq!(version(&conn).unwrap(), MIGRATIONS.len());
     }
 
     #[test]

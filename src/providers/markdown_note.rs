@@ -26,6 +26,7 @@ pub(super) const MARKDOWN_NOTE: Provider = Provider {
     description: "Keep formatted notes and links on your dashboard.",
     docs: "https://github.com/Rami-0/hobnail/blob/main/docs/features/integrations.md#markdown-note",
     public_internet: false,
+    widget_only: true,
     contacts: "None. Notes are parsed locally and links are never fetched.",
     fields: &[ENABLED],
     test: local_test,

@@ -14,6 +14,7 @@ pub const SABNZBD: Provider = Provider {
     description: "Show download speed, the queue with progress, recent history and free space.",
     docs: "https://sabnzbd.org/wiki/advanced/api",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured SABnzbd web interface.",
     fields: &[
         SERVICE_URL,

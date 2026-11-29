@@ -13,6 +13,7 @@ pub const GLANCES: Provider = Provider {
         "Show CPU, memory, swap and disk meters, trends and load, top processes and sensors.",
     docs: "https://glances.readthedocs.io/en/latest/api/restful.html",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Glances web server.",
     fields: &[
         SERVICE_URL,

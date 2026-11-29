@@ -15,6 +15,7 @@ pub const ADGUARD_HOME: Provider = Provider {
     description: "Show DNS queries, blocked queries, protection status and the top domains and clients.",
     docs: "https://github.com/AdguardTeam/AdGuardHome/blob/v0.107.73/openapi/openapi.yaml",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured AdGuard Home Web UI.",
     fields: &[
         SERVICE_URL,

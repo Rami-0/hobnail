@@ -20,6 +20,7 @@ pub const BESZEL: Provider = Provider {
     description: "Show every monitored system's status with its CPU, memory and disk use, and a fleet summary.",
     docs: "https://beszel.dev/guide/what-is-beszel",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Beszel hub (its PocketBase REST API).",
     fields: &[
         Field {

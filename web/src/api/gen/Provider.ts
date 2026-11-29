@@ -11,4 +11,11 @@ color: string,
 /**
  * How to recognise a local container running this service.
  */
-detect: Detect | null, description: string, docs: string, public_internet: boolean, contacts: string, fields: Array<Field>, widgets: Array<Widget>, };
+detect: Detect | null, description: string, docs: string, public_internet: boolean,
+/**
+ * Nothing to connect (Hobnail's own data, the clock, notes, link lists,
+ * weather, feeds): a widget only. Its connection is an internal record,
+ * not listed under Settings › Integrations, and every per-tile value
+ * (location, feed URL, links) is a widget option.
+ */
+widget_only: boolean, contacts: string, fields: Array<Field>, widgets: Array<Widget>, };

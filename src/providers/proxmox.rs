@@ -17,6 +17,7 @@ pub const PROXMOX: Provider = Provider {
         "Show cluster nodes, node CPU, memory and disk, guests and their state, and storage use.",
     docs: "https://pve.proxmox.com/pve-docs/api-viewer/index.html",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Proxmox VE API server.",
     fields: &[
         SERVICE_URL,

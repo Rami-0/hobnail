@@ -2,7 +2,8 @@
 
 export type DashboardSettings = {
 /**
- * The board `/app` opens.
+ * The board `/app` opens. Setting `home_board` sets it too (one "Home
+ * board" setting); kept for older clients.
  */
 default_board: string | null,
 /**

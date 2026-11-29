@@ -17,6 +17,7 @@ pub const WG_EASY: Provider = Provider {
     description: "Show WireGuard peers, last handshakes and transfer counters.",
     docs: "https://wg-easy.github.io/wg-easy/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured wg-easy Web UI.",
     fields: &[
         SERVICE_URL,

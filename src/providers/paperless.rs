@@ -13,6 +13,7 @@ pub const PAPERLESS: Provider = Provider {
     description: "Show the total document count and inbox.",
     docs: "https://paperless-ngx-docs.readthedocs.io/en/latest/api.html",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Paperless-ngx server.",
     fields: &[
         SERVICE_URL,

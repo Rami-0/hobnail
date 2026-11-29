@@ -11,6 +11,7 @@ pub(super) const SSL_EXPIRY: Provider = Provider {
     description: "Inspect the certificate presented by a TLS server, including expired and untrusted certificates.",
     docs: "https://www.rfc-editor.org/rfc/rfc9525.html",
     public_internet: false,
+    widget_only: false,
     contacts: "The configured TLS hostname and port. Public addresses require internet access.",
     fields: &[
         Field {

@@ -23,6 +23,7 @@ pub const GITHUB: Provider = Provider {
     description: "Show repository activity and watch releases for apps you run.",
     docs: "https://docs.github.com/en/rest",
     public_internet: true,
+    widget_only: false,
     contacts: "GitHub’s public REST API at https://api.github.com.",
     fields: &[
         Field {

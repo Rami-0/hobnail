@@ -11,6 +11,7 @@ pub const SONARR: Provider = Provider {
     description: "Show upcoming episodes, the download queue, missing episodes and health.",
     docs: "https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/openapi.json",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Sonarr service. Public addresses require internet access.",
     fields: arr::FIELDS,
     test: arr::test_v3,

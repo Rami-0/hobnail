@@ -15,6 +15,7 @@ pub const TRANSMISSION: Provider = Provider {
     description: "Show transfer speeds, torrent counts and torrents with their progress.",
     docs: "https://github.com/transmission/transmission/blob/4.0.6/docs/rpc-spec.md",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Transmission RPC server.",
     fields: &[
         SERVICE_URL,

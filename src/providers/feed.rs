@@ -23,6 +23,7 @@ pub(super) const FEED: Provider = Provider {
     description: "Read a feed's entries with its own title, icon and images.",
     docs: "https://www.rssboard.org/rss-specification",
     public_internet: false,
+    widget_only: true,
     contacts: "The configured feed URL, and the hosts of the icon and images the feed names (through Hobnail, never from the browser). Public feeds require internet access.",
     fields: &[
         Field {
@@ -40,7 +41,14 @@ pub(super) const FEED: Provider = Provider {
         default_size: size(4, 4),
         min_size: size(2, 2),
         sample: r#"{"kind":"feed","title":"Example News","site_link":null,"icon":null,"items":[{"title":"An example headline about the day's main story","link":null,"time":null,"summary":"A short summary of the story, as the feed gives it.","image":null,"category":"World","author":null},{"title":"Another story from the same feed","link":null,"time":null,"summary":null,"image":null,"category":null,"author":null},{"title":"A third headline","link":null,"time":null,"summary":null,"image":null,"category":null,"author":null}]}"#,
+        // The feed's address is the tile's own option. The server keeps one
+        // internal connection per address (see provider_widgets).
         fields: &[
+            Field {
+                label: "Feed URL",
+                help: "The RSS or Atom address. Public feeds need provider internet access.",
+                ..SERVICE_URL_OPTION
+            },
             Field {
                 default: Some("true"),
                 ..Field::new("summaries", "Show summaries", Kind::Bool, "")

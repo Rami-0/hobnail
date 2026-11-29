@@ -14,6 +14,7 @@ pub const NEXTCLOUD: Provider = Provider {
     description: "Show free storage, users, recent activity counts and shares.",
     docs: "https://github.com/nextcloud/serverinfo",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Nextcloud server.",
     fields: &[
         SERVICE_URL,

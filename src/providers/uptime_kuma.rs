@@ -13,6 +13,7 @@ pub const UPTIME_KUMA: Provider = Provider {
     description: "Show monitor health, 24-hour uptime and the pinned incident from a status page.",
     docs: "https://github.com/louislam/uptime-kuma/wiki",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Uptime Kuma service. Public addresses require internet access.",
     fields: &[
         SERVICE_URL,
