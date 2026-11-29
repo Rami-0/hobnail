@@ -17,11 +17,11 @@
 .lpick-grp{display:grid;gap:1px}
 .lpick-gh{display:flex;justify-content:space-between;align-items:center;gap:var(--s-2);padding:10px 6px 3px;font-size:var(--fs-xs);font-weight:600;color:var(--text-2);min-width:0}
 .lpick-gh>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lpick-gh .linkb{font-size:11px;font-weight:500;flex:none}
+.lpick-gh .linkb{display:inline-flex;align-items:center;min-height:24px;font-size:11px;font-weight:500;flex:none}
 .lpick-i{display:flex;align-items:center;gap:9px;min-height:32px;padding:0 8px;border-radius:9px;transition:background-color var(--dur-fast) var(--ease)}
 .lpick-i:hover{background:var(--tint)}
 .lpick-i.on{background:var(--raise)}
-.lpick-i .lpick-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.lpick-i .lpick-nm{flex:1;align-self:stretch;display:flex;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .lpick-i .lpick-nm:hover{text-decoration:none;color:var(--copper)}
 .lpick-none{padding:10px;margin:0}
 .lpick-cb{position:relative;z-index:2;flex:none}
@@ -63,6 +63,7 @@
 .log-pane-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-height:46px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);font-size:var(--fs-sm)}
 .log-pane-head>strong{min-width:0;overflow-wrap:anywhere}
 .log-pane-head>strong a{color:var(--text)}
+.log-pane-head>strong a,.log-pane-head>.linkb{display:inline-flex;align-items:center;min-height:24px}
 .log-pane-head .lp-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0}
 .lstate{display:inline-flex;align-items:center;gap:6px;color:var(--text-2)}
 .lmatch{display:inline-flex;align-items:center;gap:2px;color:var(--text-2)}
@@ -87,10 +88,11 @@
 .log-text{min-width:0;flex:1;white-space:pre-wrap}
 .log-nowrap .log-text{white-space:pre;overflow:visible}
 .log-name{width:var(--log-name-width,12ch);flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.log-text a{color:var(--sea);text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);text-underline-offset:2px}
+/* Links in a line stay inline (ui.css gives page links a tap height): every row keeps its height. */
+.log-text a{display:inline;min-height:0;min-width:0;color:var(--sea);text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);text-underline-offset:2px}
 .log-row summary{cursor:pointer;list-style:none}
 .log-row summary::-webkit-details-marker{display:none}
-.log-row summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 2px 1px;border-right:1.5px solid var(--text-2);border-bottom:1.5px solid var(--text-2);transform:rotate(-45deg);transition:transform var(--m-1) var(--spring)}
+.log-row summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 0 1px;vertical-align:2px;border-right:1.5px solid var(--text-2);border-bottom:1.5px solid var(--text-2);transform:rotate(-45deg);transition:transform var(--m-1) var(--spring)}
 .log-row details[open]>summary::before{transform:rotate(45deg)}
 .log-row pre{margin:4px 0 6px;padding:8px 12px;border-radius:10px;background:var(--card);white-space:pre-wrap;font:inherit}
 .log-current{outline:1.5px solid var(--copper);outline-offset:-1.5px}
@@ -155,7 +157,7 @@
 .lpick-h{display:flex;align-items:center;gap:var(--s-2);min-height:40px;margin:0;padding:6px 6px 2px;font-size:var(--fs-sm);font-weight:600;color:var(--text-2)}
 .lpick-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .lpick-h .cnt{font-weight:600}
-.lpick-h .linkb{margin-left:auto;font-size:var(--fs-xs)}
+.lpick-h .linkb{display:inline-flex;align-items:center;min-height:24px;margin-left:auto;font-size:var(--fs-xs)}
 .lpick-list{list-style:none;margin:0;padding:0;display:grid;gap:1px}
 .lpick-list li{display:flex;align-items:center;gap:9px;min-height:max(32px,var(--hit));padding:0 8px;border-radius:9px;font-size:var(--fs-body);min-width:0}
 .lpick-list li:hover{background:var(--tint)}
@@ -181,4 +183,4 @@
  .log-pane-head>strong a,.log-pane-head>.linkb{min-height:var(--hit);display:inline-flex;align-items:center}
  .log-body{height:max(280px,calc(100dvh - 340px))}
 }
-@media (pointer:coarse),(max-width:699px){.lpick-i{min-height:var(--hit)}.log-row{min-height:26px;padding-block:2px}}
+@media (pointer:coarse),(max-width:699px){.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}.log-row{min-height:26px;padding-block:2px}}

@@ -33,7 +33,8 @@ try {
     const label = `${width}-${theme}`; const measurements = { label };
     const logRequests = []; tab.on("Network.requestWillBeSent", ({request}) => { if (request.url.includes("/api/logs/stream?")) logRequests.push({url:request.url, at:Date.now()}); });
     const wait = async (expr, message, ms = 12000) => assert.ok(await tab.until(expr, ms), message);
-    const clickText = async (text) => { await tab.ev(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${q(text)})?.click()`); await sleep(150); };
+    // A button by its text, or a switch by its label (Wrap and Time are switches).
+    const clickText = async (text) => { await tab.ev(`Array.from(document.querySelectorAll('button')).find(b=>(b.getAttribute('role')==='switch'?b.closest('label')?.textContent:b.textContent)?.trim()===${q(text)})?.click()`); await sleep(150); };
     const choose = async (label, value) => {
       await inp.click(`[aria-label="${label}"]`);
       await wait(`!!document.querySelector('[role="option"][data-value="${value}"]')`, `option ${label} ${value}`);
@@ -125,7 +126,7 @@ try {
       if (width === 390) { await inp.click('.log-filters'); await sleep(500); }
       const anchor = await tab.ev(`(() => { const b=document.querySelector('[data-testid=log-body]'), br=b.getBoundingClientRect(); const all=[...b.querySelectorAll('[data-log-id]')]; const r=all.find(r=>r.getBoundingClientRect().top >= br.top-.5) || all.find(r=>r.getBoundingClientRect().bottom > br.top+1); return {id:r.dataset.logId, offset:r.getBoundingClientRect().top-br.top}; })()`);
       for (const label of ['Wrap','Time','Wrap','Time']) {
-        await tab.ev(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${q(label)}).click()`);
+        await tab.ev(`Array.from(document.querySelectorAll('button')).find(b=>(b.getAttribute('role')==='switch'?b.closest('label')?.textContent:b.textContent)?.trim()===${q(label)}).click()`);
         await sleep(200);
         const after = await tab.ev(`(() => { const b=document.querySelector('[data-testid=log-body]'), r=b.querySelector('[data-log-id="${anchor.id}"]'); return r ? r.getBoundingClientRect().top-b.getBoundingClientRect().top : null; })()`);
         if (after === null || Math.abs(after-anchor.offset)>=4) console.log("anchor drift", anchor, await tab.ev(`(()=>{const b=document.querySelector('[data-testid=log-body]'),edge=b.getBoundingClientRect().top;return {top:b.scrollTop,height:b.clientHeight,total:b.scrollHeight,rows:[...b.querySelectorAll('[data-log-id]')].map(r=>({id:r.dataset.logId,y:r.getBoundingClientRect().top-edge,h:r.offsetHeight}))}})()`));

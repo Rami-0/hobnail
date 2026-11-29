@@ -538,3 +538,5 @@ img.feed-avatar{background:#fff!important;padding:2px;box-shadow:0 0 0 1px color
 .btn.chip[aria-pressed=true]{background:var(--raise);color:var(--foreground);border-color:color-mix(in srgb,var(--copper) 60%,var(--line))}
 .btn.chip:active{transform:scale(.93)}
 .btn.chip .n{font-weight:700;font-size:var(--fs-xs);color:inherit}
+/* touch: wrapped rows of chips keep their 44 px tap areas apart */
+@media (pointer:coarse),(max-width:699px){.chips{row-gap:14px}}

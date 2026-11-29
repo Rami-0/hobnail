@@ -287,7 +287,9 @@ visible row window. Controls remain React components from `src/ui/`.
 
 | Selector | Meaning |
 |---|---|
-| `[data-testid="logs-picker"]`, `[data-testid="logs-picker-row"]` | Filterable grouped picker and container row |
+| `[data-testid="logs-picker"]`, `[data-testid="logs-picker-row"]` | Filterable grouped picker (`/app/logs` with nothing chosen) and container row |
+| `.lpick-side`, `.lpick-side .lpick-i [role="checkbox"]` | The viewer's list beside the panes (`/app/logs?c=…`, stack logs): a tick adds or removes that pane, a name opens it alone |
+| `.log-panes > [data-pane]` | A pane's box (`data-pane` = container name, or `stack:<name>`); panes glide in and out (FLIP in `routes/logs/index.tsx`) |
 | `[data-testid="logs-viewer"]` | Single, stack or split viewer |
 | `[data-testid="log-container-head"]`, `[data-testid="ctr-tabs"]` | Container identity and its range-preserving section links |
 | `[data-testid="log-pane"][data-state]` | Pane and stream state |
@@ -298,7 +300,9 @@ visible row window. Controls remain React components from `src/ui/`.
 | `#logs-from`, `#logs-to` | Custom-range fields and field-local validation |
 | `.log-current`, `.log-selected` | Current search/permalink result and line-action selection |
 | `.log-actions` | Copy/link actions and keyboard focus return |
-| `.log-level-count`, `.log-name`, `.log-history-start` | Retained level totals, stack chips and loaded-history boundaries |
+| `.log-levels .chip`, `.log-level-count`, `.log-name`, `.log-history-start` | Level chips (pressed = shown), retained level totals, stack chips and loaded-history boundaries |
+| `.log-filters`, `.show-filters` | Under 760 px: the button that unfolds the list and the filters, and the page while they are shown |
+| `.log-jump.leaving` | The inert copy of "Jump to latest" sinking out (no test id) |
 | `a[download][href^="/api/logs/download"]` | Native authenticated text download link |
 
 `[data-testid="log-body"]` also exposes `data-search-ms` (matching/filtering
@@ -306,6 +310,12 @@ work in the latest frame, measured with `performance.now()`) and
 `data-search-lines` (retained rows searched). These are measurement attributes,
 not the input-to-paint latency. `log-members` contains compose-member links.
 The live and older queues share a maximum of 128 decoded lines per frame.
+`web/e2e/logs-motion-check.mjs` samples in real time that a ticked pane
+comes in while the others glide, a closed pane fades and leaves, JSON drops
+open and lifts away, "Jump to latest" rises and sinks, and a container tab's
+body rises; with Off and reduced motion each lands at once.
+`web/e2e/stage3-shots.mjs` writes the stage 3 screenshots (containers,
+container tabs, logs) to OUT.
 `web/e2e/logs-check.mjs` defaults to both widths/themes; use `--log-fixtures`
 when starting fake-instance and `E2E_ENV=LOG_FIXTURES LOG_FIXTURES=1` for its
 real missing-container and read-error cases. The reconnect test dispatches an

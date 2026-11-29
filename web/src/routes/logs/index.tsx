@@ -10,7 +10,7 @@
 // visible window); nothing here animates per line.
 import { ChevronDownIcon, DownloadIcon, PauseIcon, PlayIcon, SearchIcon, SlidersHorizontalIcon, XIcon, ArrowUpIcon, ArrowDownIcon, Columns2Icon } from "lucide-react";
 import { useRead } from "../../live/read.ts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import type { LogsPicker } from "../../api/gen/LogsPicker.ts";
 import { api } from "../../api/session.ts";
 import { logsHref } from "../../app/paths.ts";
@@ -82,7 +82,7 @@ function JumpPill({ show, unseen, onJump }: { show: boolean; unseen: number; onJ
   return null;
 }
 
-function Pane({ title, query, picker, options, range, target, close, stack, icon }: {
+const Pane = memo(function Pane({ title, query, picker, options, range, target, close, stack, icon }: {
   title: string; query: string; picker: LogsPicker; options: ViewOptions; range: string; target: number | null; close?: string | undefined; stack?: boolean; icon?: string | null | undefined;
 }) {
   const box = useRef<HTMLDivElement>(null), controller = useRef<LogPane | null>(null), copy = useRef<HTMLButtonElement>(null), self = useRef<HTMLElement>(null);
@@ -157,7 +157,7 @@ function Pane({ title, query, picker, options, range, target, close, stack, icon
       {levelTotals.map((l) => <span key={l} className={`lv lv-${l}`}><i aria-hidden="true" />{status.counts[l]} {(levelNames[l] ?? "").toLowerCase()}</span>)}
     </footer>
   </section>;
-}
+});
 
 function Picker({ data }: { data: LogsPicker }) {
   const route = useRoute(), q = route.search.get("q") ?? "", selected = names(route.search, "sel").slice(0, 4);
@@ -209,8 +209,9 @@ function Picker({ data }: { data: LogsPicker }) {
 }
 
 /** The sketch's list beside the viewer: tick to add or remove a pane, a name opens it alone. */
-function SidePicker({ data, panes, stack }: { data: LogsPicker; panes: string[]; stack: string | null }) {
+const SidePicker = memo(function SidePicker({ data, list, stack }: { data: LogsPicker; list: string; stack: string | null }) {
   const route = useRoute();
+  const panes = list ? list.split(",") : [];
   const [q, setQ] = useState("");
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   const groups = data.groups.map((g) => ({ ...g, containers: g.containers.filter((c) => terms.every((t) => `${g.title} ${c.title} ${c.name} ${c.search}`.toLowerCase().includes(t))) })).filter((g) => g.containers.length);
@@ -239,6 +240,18 @@ function SidePicker({ data, panes, stack }: { data: LogsPicker; panes: string[];
       {!groups.length && <p className="muted lpick-none">No containers match.</p>}
     </div>
   </aside>;
+});
+
+/** The level chips with the retained totals of every pane (their own state: a count never re-renders the page). */
+function LevelChips({ levels }: { levels: string }) {
+  const [paneCounts, setPaneCounts] = useState<Record<string, Record<string, number>>>({});
+  useEffect(() => {
+    const count = (e: Event) => { const detail = (e as CustomEvent<{ query: string; counts: Record<string, number> | null }>).detail; setPaneCounts((previous) => { const next = { ...previous }; if (detail.counts) next[detail.query] = detail.counts; else delete next[detail.query]; return next; }); };
+    window.addEventListener("rh:log-counts", count); return () => window.removeEventListener("rh:log-counts", count);
+  }, []);
+  const totals = (l: string) => Object.values(paneCounts).reduce((total, counts) => total + (counts[l] ?? 0), 0);
+  return <div className="log-levels chips" role="group" aria-label="Log levels">{LEVELS.map((l) => <Button key={l} className="chip" aria-pressed={levels.includes(l)} onClick={() => setSearch({ levels: levels.includes(l) ? levels.replace(l, "") || "-" : levels.replace("-", "") + l }, { replace: true })}>
+    <i className={`lvdot lv-${l}`} aria-hidden="true" />{levelNames[l]} <span className="log-level-count n">{totals(l)}</span></Button>)}</div>;
 }
 
 /** Errors and warnings over the range, as bars (fetched when first unfolded). */
@@ -282,11 +295,6 @@ export default function LogsPage() {
   const route = useRoute();
   const live = useContainers();
   const [picker, setPicker] = useState<LogsPicker | null>(null), [error, setError] = useState(""), [errorState, setErrorState] = useState("error");
-  const [paneCounts, setPaneCounts] = useState<Record<string, Record<string, number>>>({});
-  useEffect(() => {
-    const count = (e: Event) => { const detail = (e as CustomEvent<{ query: string; counts: Record<string, number> | null }>).detail; setPaneCounts((previous) => { const next = { ...previous }; if (detail.counts) next[detail.query] = detail.counts; else delete next[detail.query]; return next; }); };
-    window.addEventListener("rh:log-counts", count); return () => window.removeEventListener("rh:log-counts", count);
-  }, []);
   useEffect(() => { const ac = new AbortController(); void api.get<LogsPicker>("/api/v1/logs/picker", { signal: ac.signal }).then((r) => { if (ac.signal.aborted) return; if (r.kind === "ok") setPicker(r.data); else { setError(r.message); setErrorState(r.kind === "sign_in" || r.kind === "forbidden" ? "no access" : "error"); } }); return () => ac.abort(); }, []);
   const [linked] = useState(() => searchState(route.search));
   const [regex, setRegex] = useState(false), [wrap, setWrap] = useState(() => stored("wrap")), [time, setTime] = useState(() => stored("time")), [paused, setPaused] = useState(false), [expanded, setExpanded] = useState(false);
@@ -339,7 +347,6 @@ export default function LogsPage() {
   const ctr = route.route.name === "container_logs" ? route.route.ctr : null;
   const single = ctr !== null;
   const icons = new Map((live.data?.groups ?? []).flatMap((g) => g.containers.map((c) => [c.name, c.icon] as const)));
-  const totals = (l: string) => Object.values(paneCounts).reduce((total, counts) => total + (counts[l] ?? 0), 0);
   const invalid = matcher(search, regex, sensitive).error;
   const count = stack !== null ? 1 : Math.max(1, panes.length);
   const toolbar = <div className="log-toolbar">
@@ -369,15 +376,14 @@ export default function LogsPage() {
       </div>
     </div>
     {invalid && <p className="log-err">{invalid}</p>}
-    <div className="log-levels chips" role="group" aria-label="Log levels">{LEVELS.map((l) => <Button key={l} className="chip" aria-pressed={levels.includes(l)} onClick={() => setSearch({ levels: levels.includes(l) ? levels.replace(l, "") || "-" : levels.replace("-", "") + l }, { replace: true })}>
-      <i className={`lvdot lv-${l}`} aria-hidden="true" />{levelNames[l]} <span className="log-level-count n">{totals(l)}</span></Button>)}</div>
+    <LevelChips levels={levels} />
   </div>;
   return <div className={`page logs-page${expanded ? " show-filters" : ""}`} data-testid="logs-viewer">
     {single ? <ContainerContext name={ctr ?? ""} query={route.query} /> :
       <PageHeader title="Logs" description={stack !== null ? `The ${stack} stack, merged` : panes.length > 1 ? `${panes.length} containers side by side` : panes[0] ?? ""} />}
     {(missing.length > 0 || (stack !== null && !stackExists)) && <p className="banner warn" role="alert">Not found: {missing.join(", ") || stack}</p>}
     <div className={single ? "loglayout single" : "loglayout"}>
-      {!single && <SidePicker data={picker} panes={panes} stack={stack} />}
+      {!single && <SidePicker data={picker} list={panes.join(",")} stack={stack} />}
       <div className="lmain">
         {toolbar}
         {linked.regexFromLink && !regex && <p className="log-note">Search from the link is plain text. Turn on .* to use it as a regular expression.</p>}
