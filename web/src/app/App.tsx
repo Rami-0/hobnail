@@ -16,7 +16,6 @@ import { navigate, useRoute, type Route } from "./router.ts";
 import { routePages } from "./route-pages.ts";
 import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
 import { Shell } from "./Shell.tsx";
-import { useBootstrap } from "../live/index.ts";
 
 // Start the direct-entry route while the session request is in flight.
 const opened = matchRoute(window.location.pathname).name;
@@ -83,9 +82,6 @@ function Loading() {
 
 export function App() {
   const { route, pathname, query, hash } = useRoute();
-  const boot = useBootstrap();
-  // A board's top-bar title is its name ("Home"), not "Board".
-  const title = route.name === "board" ? boot?.boards.find((board) => board.id === route.id)?.name ?? titleOf(route) : titleOf(route);
   const s = useSession();
   const authPage = route.name === "login" || route.name === "invite";
   const owner = s.session?.user?.role === "owner";
@@ -146,7 +142,7 @@ export function App() {
     : route.name === "board" ? route.id : route.name === "container" ? route.ctr : undefined;
   const page = Page ? <Page key={key} /> : route.name === "home" ? <Home /> : route.name === "overview" ? <Home home /> : <NotFound path={pathname} />;
   return (
-    <Shell title={title}>
+    <Shell title={titleOf(route)}>
       <LoadBoundary key={route.name.endsWith("logs") ? "logs" : pathname} fallback={<Loading />}>{page}</LoadBoundary>
     </Shell>
   );

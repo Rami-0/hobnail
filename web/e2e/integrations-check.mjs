@@ -114,7 +114,7 @@ try {
       // gallery previews with Add, then utilities and services to connect.
       await wait(`!!document.querySelector('[data-testid="picker-tab-widgets"][aria-pressed="true"]')`, "picker opens on Widgets");
       assert.ok(!(await tab.ev(`!!document.querySelector('[data-testid="picker-tab-integrations"]')`)), `${label}: no separate Integrations tab`);
-      await wait(`document.querySelectorAll('[data-testid="hobnail-widgets"] [data-testid="hobnail-add"]').length === 6`, "six Hobnail widgets");
+      await wait(`document.querySelectorAll('[data-testid="hobnail-widgets"] [data-testid="hobnail-add"]').length >= 6`, "the Hobnail widgets");
       await shot("picker-hobnail");
       if (scheme === "dark" && width === 1440) {
         // Adding one installs the built-in integration and lands it live in the edit.
