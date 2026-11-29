@@ -793,9 +793,9 @@ impl<'a> PayloadValidator<'a> {
                 if !unchanged {
                     let allowed = if widget_id.starts_with("provider:") {
                         super::provider_widgets::placement_scope(self.conn, widget_id)?.is_some_and(
-                            |(board, integration)| {
+                            |(board, integration, kind)| {
                                 self.user.can_see_board(&board)
-                                    && self.user.can_see_integration(&integration)
+                                    && self.user.can_use_connection(&integration, &kind)
                             },
                         )
                     } else {
@@ -1031,7 +1031,7 @@ fn mask_provider_widgets(
         }
     }
     let mut lookup = conn.prepare(
-        "SELECT i.id,i.name FROM provider_widgets pw
+        "SELECT i.id,i.name,i.kind FROM provider_widgets pw
          JOIN integrations i ON i.id=pw.integration_id WHERE pw.id=?1",
     )?;
     for section in &mut doc.sections {
@@ -1066,19 +1066,23 @@ fn mask_provider_widgets(
             }
             let integration = lookup
                 .query_row([widget_id.as_str()], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
                 })
                 .optional()?;
             if integration
                 .as_ref()
-                .is_some_and(|(id, _)| user.can_see_integration(id))
+                .is_some_and(|(id, _, kind)| user.can_use_connection(id, kind))
             {
                 continue;
             }
             *title = Some("Widget unavailable".into());
             if integration
                 .as_ref()
-                .is_some_and(|(_, name)| section.title == *name)
+                .is_some_and(|(_, name, _)| section.title == *name)
                 || (integration.is_none() && provider_only)
             {
                 section.title = "Widgets".into();

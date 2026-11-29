@@ -11,11 +11,11 @@ import type { ScopeTargets } from "../../api/gen/ScopeTargets.ts";
 import type { Method } from "../../api/client.ts";
 import { api } from "../../api/session.ts";
 import { Button } from "../../ui/Button.tsx";
+import { Checkbox } from "../../ui/Checkbox.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Note } from "../../ui/Note.tsx";
 import { Select } from "../../ui/Select.tsx";
-import { Switch } from "../../ui/Switch.tsx";
 import { toast } from "../../ui/toast.ts";
 import { emptyScopes, toggleScope } from "./scopes.ts";
 
@@ -39,8 +39,9 @@ function ScopeFields({ scopes, targets, onChange }: { scopes: Scopes | null; tar
       onChange={(value) => onChange(value === "all" ? null : emptyScopes())} />
     {scopes && (["boards", "integrations"] as const).map((kind) => <fieldset key={kind} className="settings-form">
       <legend className="settings-role">{kind}</legend>
+      {kind === "integrations" && <p className="muted">Widgets that need no connection (Hobnail, clock, notes, link lists, weather, feeds) come with the boards.</p>}
       {targets[kind].length === 0 && <p className="muted">No {kind} available.</p>}
-      {targets[kind].map((target) => <Switch key={target.id} label={target.name} aria-label={target.name} checked={scopes[kind].includes(target.id)}
+      {targets[kind].map((target) => <Checkbox key={target.id} className="scope-target" label={target.name} checked={scopes[kind].includes(target.id)}
         onChange={(checked) => onChange(toggleScope(scopes, kind, target.id, checked))} />)}
     </fieldset>)}
   </>;

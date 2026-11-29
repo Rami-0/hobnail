@@ -120,6 +120,15 @@ impl Principal {
                 .as_ref()
                 .is_none_or(|s| s.integrations.iter().any(|i| i == id))
     }
+
+    /// The tiles of connection `id` (of provider `kind`) on a board this
+    /// account can see; callers check the board. A widget-only connection
+    /// (Hobnail's own views, a clock, note, link list, weather or feed) has
+    /// nothing of its own to grant and is not listed for granting, so the
+    /// board's grant covers it. Any other connection needs its own grant.
+    pub fn can_use_connection(&self, id: &str, kind: &str) -> bool {
+        crate::providers::get(kind).is_some_and(|p| p.widget_only) || self.can_see_integration(id)
+    }
 }
 
 /// An unrestricted view, or the names visible in the request's snapshot.
@@ -203,13 +212,19 @@ pub(crate) fn check_scope(
                     | Handler::IntegrationTest => principal.can_see_integration(id),
                     // These handlers check the integration and board IDs from
                     // the request body or query before using either resource.
-                    Handler::ProviderTest
-                    | Handler::ProviderInstall
-                    | Handler::ProviderPlacement
-                    | Handler::ProviderWidgetOptions => principal
+                    // Testing is for real connections only; placing a tile
+                    // needs a board, whose grant covers widget-only ones.
+                    Handler::ProviderTest => principal
                         .scopes
                         .as_ref()
                         .is_some_and(|scope| !scope.integrations.is_empty()),
+                    Handler::ProviderInstall
+                    | Handler::ProviderPlacement
+                    | Handler::ProviderWidgetOptions => {
+                        principal.scopes.as_ref().is_some_and(|scope| {
+                            !scope.integrations.is_empty() || !scope.boards.is_empty()
+                        })
+                    }
                     _ => false,
                 };
                 if !granted {
@@ -1104,6 +1119,20 @@ mod tests {
         });
         assert!(account.can_see_board("one"));
         assert!(!account.can_see_board("two"));
+        // Widget-only connections ride on the board's grant; others do not.
+        assert!(account.can_use_connection("two", "http"));
+        assert!(!account.can_use_connection("one", "http"));
+        for kind in [
+            "hobnail",
+            "clock",
+            "weather",
+            "feed",
+            "markdown_note",
+            "bookmarks",
+        ] {
+            assert!(account.can_use_connection("ungranted", kind), "{kind}");
+        }
+        assert!(!account.can_use_connection("ungranted", "no-such-kind"));
         assert!(account.can_see_integration("two"));
         assert!(!account.can_see_integration("one"));
         account.scopes = None;

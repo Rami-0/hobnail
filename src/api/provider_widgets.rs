@@ -86,13 +86,13 @@ struct PlacementOptions {
     options: Values,
 }
 
+fn forbidden() -> ApiError {
+    ApiError::new(StatusCode::FORBIDDEN, "forbidden", "insufficient role")
+}
+
 fn check_integration(user: &Principal, id: Option<&str>) -> Result<(), ApiError> {
     if user.is_scoped() && !id.is_some_and(|id| user.can_see_integration(id)) {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "insufficient role",
-        ));
+        return Err(forbidden());
     }
     Ok(())
 }
@@ -224,6 +224,7 @@ fn install(
 ) -> Result<(IntegrationView, Option<(String, u32)>), ApiError> {
     let provider = integrations::provider(kind)?;
     let placing = !input.widgets.is_empty() || !input.remove.is_empty();
+    let on_board = input.board_id.is_some();
     if input.widgets.len() > 512 || input.remove.len() > 512 || placing && input.board_id.is_none()
     {
         return Err(ApiError::bad_request(
@@ -276,8 +277,12 @@ fn install(
                 Some("widgets"),
             ));
         }
+        // A scoped account adds one only onto a board it was granted
+        // (checked above); the board's grant covers the connection.
+        if user.is_scoped() && !on_board {
+            return Err(forbidden());
+        }
         let local = local_connection(conn, provider, &url)?;
-        check_integration(user, Some(&local.id))?;
         (local, false)
     } else if let (None, Some(id)) = (&input.integration, &input.integration_id) {
         let saved = integrations::get(conn, id, true)?;
@@ -496,7 +501,6 @@ pub(super) fn local_connection(
 /// Returns the connection it left.
 fn rehome(
     conn: &Connection,
-    user: &Principal,
     provider: &'static providers::Provider,
     placement: &str,
     current: &str,
@@ -513,11 +517,9 @@ fn rehome(
     if reads {
         return Ok(None);
     }
-    // Another address means another connection: one a scoped account may
-    // neither see nor create. Checked before anything is written.
-    check_integration(user, None)?;
+    // Another address means another connection, of a widget-only provider:
+    // the board's grant covers it (the caller checked the board).
     let target = local_connection(conn, provider, url)?;
-    check_integration(user, Some(&target.id))?;
     if target.id == current {
         return Ok(None);
     }
@@ -544,14 +546,16 @@ fn validate_options(widget: &providers::Widget, options: &mut Values) -> Result<
         .map_err(|field| ApiError::bad_request("Enter a valid widget option.", Some(field)))
 }
 
+/// A placement's board, connection and the connection's provider kind.
 pub(super) fn placement_scope(
     conn: &Connection,
     id: &str,
-) -> rusqlite::Result<Option<(String, String)>> {
+) -> rusqlite::Result<Option<(String, String, String)>> {
     conn.query_row(
-        "SELECT board_id, integration_id FROM provider_widgets WHERE id=?1",
+        "SELECT pw.board_id, pw.integration_id, i.kind FROM provider_widgets pw
+         JOIN integrations i ON i.id=pw.integration_id WHERE pw.id=?1",
         [id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )
     .optional()
 }
@@ -697,7 +701,7 @@ pub(super) fn view(
             else {
                 return Ok(None);
             };
-            if !user.can_see_integration(&integration) {
+            if !user.can_use_connection(&integration, &provider) {
                 return Ok(None);
             }
             let Some(provider) = providers::get(&provider) else {
@@ -817,9 +821,8 @@ fn saved_placement(
             Some("placement"),
         ));
     };
-    check_integration(user, Some(&integration))?;
-    if !user.can_see_integration(&integration) {
-        return Err(ApiError::not_found());
+    if !user.can_use_connection(&integration, &kind) {
+        return Err(forbidden());
     }
     let spec = providers::get(&kind)
         .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
@@ -865,7 +868,6 @@ async fn placement(
         let provider = integrations::provider(&saved.provider)?;
         rehome(
             conn,
-            user,
             provider,
             &input.placement,
             &saved.integration,
@@ -919,7 +921,7 @@ fn refresh(
             )
             .optional()?
             .ok_or_else(ApiError::not_found)?;
-        if !user.can_see_integration(&integration) {
+        if !user.can_use_connection(&integration, &kind) {
             return Err(ApiError::not_found());
         }
         let spec = providers::get(&kind)
@@ -964,17 +966,22 @@ pub(super) fn board_targets(
         .db
         .dashboard(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT DISTINCT pw.id, pw.integration_id FROM board_items item
+                "SELECT DISTINCT pw.id, pw.integration_id, i.kind FROM board_items item
              JOIN provider_widgets pw ON pw.id=json_extract(item.config,'$.widget_id')
+             JOIN integrations i ON i.id=pw.integration_id
              WHERE item.board_id=?1 AND pw.board_id=?1 AND item.kind='widget'",
             )?;
             let rows = stmt.query_map([board], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
             })?;
             let mut targets = HashSet::new();
             for row in rows {
-                let (id, integration) = row?;
-                if user.can_see_integration(&integration) {
+                let (id, integration, kind) = row?;
+                if user.can_use_connection(&integration, &kind) {
                     targets.insert(id);
                 }
             }

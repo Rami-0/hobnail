@@ -383,8 +383,9 @@ try {
           if (role === "viewer") {
             await inp.click(dialog + ' button[aria-label="Access"]');
             await inp.click('[role="option"][data-value="limited"]');
-            await wait(present(dialog + ' [role="switch"]'), "scope targets show by name");
-            await inp.click(dialog + ` [role="switch"][aria-label=${q(board.name)}]`);
+            await wait(present(dialog + ' .scope-target [role="checkbox"]'), "scope targets show by name");
+            await tab.ev(`[...document.querySelectorAll(${q(dialog + " .scope-target")})].find((l) => l.textContent.trim() === ${q(board.name)})?.querySelector('[role="checkbox"]')?.setAttribute("data-check-scope", "")`);
+            await inp.click(dialog + ' [data-check-scope]');
           } else {
             await wait(present(dialog + ' button[aria-label="Role"]'), "invitation role control is ready");
             await inp.click(dialog + ' button[aria-label="Role"]');

@@ -660,10 +660,33 @@ async fn scoped_viewers_only_read_containers_on_their_boards() {
             "{route}"
         );
     }
-    use crate::api::access::{Access, ROUTES};
+    use crate::api::access::{Access, Handler, ROUTES};
+    // Placing a tile is open to a board grant (widget-only connections ride
+    // on it); the handler still refuses a board or connection not granted.
+    let placing = |h: Handler| {
+        matches!(
+            h,
+            Handler::ProviderInstall | Handler::ProviderPlacement | Handler::ProviderWidgetOptions
+        )
+    };
+    for route in ROUTES
+        .iter()
+        .filter(|r| r.access == Access::Admin && placing(r.handler))
+    {
+        let status = admin
+            .call(route.method, route.pattern, json!({}))
+            .await
+            .status;
+        assert!(
+            matches!(status, 400 | 403 | 404),
+            "{} {}: {status}",
+            route.method,
+            route.pattern
+        );
+    }
     for (method, route) in ROUTES
         .iter()
-        .filter(|r| r.access == Access::Admin)
+        .filter(|r| r.access == Access::Admin && !placing(r.handler))
         .map(|r| {
             (
                 r.method,
@@ -3666,7 +3689,8 @@ async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
     )
     .await;
     assert_eq!(status, 401);
-    // Scoped viewers need both the board and the integration.
+    // Scoped viewers need the board. A feed is widget-only, so the board's
+    // grant covers its connection; a grant elsewhere does not.
     let board_only = owner
         .guest(
             "board-only",
@@ -3688,16 +3712,26 @@ async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
             json!({"boards":[board],"integrations":[id]}),
         )
         .await;
-    for (who, want) in [(&board_only, 404), (&integration_only, 404), (&both, 200)] {
+    for (who, want) in [(&board_only, 200), (&integration_only, 404), (&both, 200)] {
         let (status, _, _) = get(who.cookie.clone(), format!("/api/v1/feed-media/{image}")).await;
         assert_eq!(status, want);
     }
     // Refresh now: visible placements only, and not twice in 30 s.
     let refresh = json!({"board": board, "placement": placement});
-    let refused = board_only
-        .call("POST", "/api/v1/providers/refresh", refresh.clone())
+    let refused = integration_only
+        .call(
+            "POST",
+            "/api/v1/providers/refresh",
+            json!({"board": elsewhere, "placement": placement}),
+        )
         .await;
     assert_eq!(refused.status, 404, "{}", refused.body);
+    // The board grant passes the visibility check; the placement was just
+    // fetched, so it meets the 30 s limit like any viewer of it.
+    let seen = board_only
+        .call("POST", "/api/v1/providers/refresh", refresh.clone())
+        .await;
+    assert_eq!(seen.status, 429, "{}", seen.body);
     let soon = both
         .call("POST", "/api/v1/providers/refresh", refresh.clone())
         .await;
@@ -4245,4 +4279,83 @@ async fn a_new_tile_turns_its_disabled_widget_only_connection_back_on() {
         .unwrap();
     assert!(enabled, "the connection is on again");
     assert_eq!(installed["enabled"], true);
+}
+
+#[tokio::test]
+async fn a_board_grant_covers_widget_only_tiles_but_not_real_connections() {
+    let state = crate::testutil::state_with(Vec::new(), "[http]\nallow_hosts=['127.0.0.1']\n");
+    crate::auth::set_password_for_tests(&state.db, PW);
+    let owner = Client::owner(start(state.clone()).await).await;
+    let board = owner.board("Shared board").await;
+    let other = owner.board("Other board").await;
+    let install = "/api/v1/providers/install";
+    let clock = |board: &str| {
+        json!({
+            "integration":{"name":"Clock","kind":"clock","base_url":"","enabled":true,"options":{},"credentials":{}},
+            "board_id":board,"add":true,"widgets":[{"id":"clock","options":{}}]
+        })
+    };
+    owner.json("POST", install, clock(&board), 201).await;
+    let service = owner
+        .json(
+            "POST",
+            install,
+            json!({
+                "integration":{"name":"Private service name","kind":"http","enabled":true,"base_url":"http://127.0.0.1:9"},
+                "board_id":board,"add":true,"widgets":[{"id":"json","options":{"paths":["value"]}}]
+            }),
+            201,
+        )
+        .await;
+    // The owner's scope form lists the real connection only.
+    let listed = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    let kinds: Vec<_> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["kind"].clone())
+        .collect();
+    assert_eq!(kinds, [json!("http")]);
+
+    let board_only = json!({"boards":[board],"integrations":[]});
+    let viewer = owner
+        .guest("board-viewer", "viewer", board_only.clone())
+        .await;
+    let path = format!("/api/v1/boards/{board}");
+    let view = viewer.json("GET", &path, Value::Null, 200).await;
+    let shown: Vec<_> = view["resolved"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["widget"] != Value::Null)
+        .collect();
+    assert_eq!(shown.len(), 1, "the clock resolves on the granted board");
+    let text = view.to_string();
+    assert!(!text.contains("Private service name"));
+    assert_eq!(
+        text.matches("Widget unavailable").count(),
+        1,
+        "the service still needs its grant"
+    );
+
+    let admin = owner.guest("board-editor", "admin", board_only).await;
+    admin.json("POST", install, clock(&board), 201).await;
+    admin.json("POST", install, clock(&other), 404).await;
+    let mut unplaced = clock(&board);
+    unplaced.as_object_mut().unwrap().remove("board_id");
+    unplaced["widgets"] = json!([]);
+    admin.json("POST", install, unplaced, 403).await;
+    admin
+        .json(
+            "POST",
+            install,
+            json!({"integration_id":service["id"],"board_id":board,"add":true,"widgets":[{"id":"json","options":{"paths":["value"]}}]}),
+            403,
+        )
+        .await;
+    // The scoped editor round-trips the board with both tiles on it.
+    let doc = admin.json("GET", &path, Value::Null, 200).await["document"].clone();
+    admin.json("PUT", &path, doc, 200).await;
 }
