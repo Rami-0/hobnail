@@ -147,7 +147,7 @@ for (const width of [390, 1440]) {
       await check(`!${el(dialog)}`, "Pi-hole install saved");
       await check(`!${el(attr("board-editor"))}`, "quick add saves and closes the editor");
       await tab.send("Page.navigate", { url: new URL(`/app/boards/${board}`, base).href });
-      await check(`[...document.querySelectorAll(${q(attr("board-tile"))})].some(tile => tile.textContent.includes("1234") && tile.textContent.includes("26.0%") && tile.textContent.includes("Enabled"))`, "live Pi-hole stats on board");
+      await check(`[...document.querySelectorAll(${q(attr("board-tile"))})].some(tile => /1[,.\u202f ]?234/.test(tile.textContent) && tile.textContent.includes("26.0%") && tile.textContent.includes("Enabled"))`, "live Pi-hole stats on board");
       await shot("pihole-board");
       for (const kind of ["csp", "console", "exceptions", "failed"]) assert.deepEqual(events[kind], [], `${profile} ${kind}`);
       console.log(`PASS ${profile}`);

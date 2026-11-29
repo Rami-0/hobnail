@@ -380,6 +380,9 @@ try {
         for (const role of ["viewer", "admin"]) {
           await go("/app/settings/users", present('[data-testid="invite-create"]'));
           await inp.click('[data-testid="invite-create"]');
+          // The page may still be loading its lists when the button appears.
+          if (!(await tab.until(present(dialog), 3000))) await inp.click('[data-testid="invite-create"]');
+          await wait(present(dialog), "the invitation dialog opens");
           if (role === "viewer") {
             await inp.click(dialog + ' button[aria-label="Access"]');
             await inp.click('[role="option"][data-value="limited"]');

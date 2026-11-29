@@ -347,8 +347,8 @@ body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-
 .hw-row-pips{flex:0 1 40%;min-width:24px;justify-content:flex-end}
 .hw-row-value{flex:none;min-width:3.6em;text-align:right;font-size:var(--fs-sm);font-weight:500;color:var(--foreground)}
 @container wbody (max-height:239px){.hw-rows>li{height:32px}.hw-row-sub{display:none}}
-/* touch: each row is a 44 px target for its stretched link */
-@media (pointer:coarse),(max-width:699px){.hw-rows>li:has(.hw-row-sub),.hw-rows>li:not(:has(.hw-row-sub)){height:var(--hit)}.editor-bar-tools,.editor-section-tools{gap:var(--s-3)}}
+/* touch: each row is a 44 px target for its stretched link (plus its 1 px top border) */
+@media (pointer:coarse),(max-width:699px){.hw-rows>li:has(.hw-row-sub),.hw-rows>li:not(:has(.hw-row-sub)){height:calc(var(--hit) + 1px)}.editor-bar-tools,.editor-section-tools{gap:var(--s-3)}}
 @container wbody (max-width:259px){.hw-row-trend{display:none}.hw-row-pips{flex-basis:30%}}
 
 /* host: eight cells, two or four across (eight on a wide short tile).
