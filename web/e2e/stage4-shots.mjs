@@ -28,7 +28,8 @@ const cookie = signed.headers.get("set-cookie").split(";")[0], split = cookie.in
 const S = "/app/settings/";
 // [name, route, ready selector, action?, signed out?]
 const PAGES = [
-  ["home", "/app", '[data-testid="headline"]'],
+  // BOARD: a board id, for an instance whose owner has not finished setup (/app opens the setup there).
+  ["home", process.env.BOARD ? `/app/boards/${process.env.BOARD}` : "/app", '[data-testid="headline"]'],
   ["containers", "/app/containers", '[data-testid="row"]'],
   ["container", "/app/containers/svc043", 'figure[data-testid="chart-cpu"] svg'],
   ["host", "/app/host", '[data-testid="host-sample"]'],

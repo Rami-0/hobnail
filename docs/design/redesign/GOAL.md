@@ -379,3 +379,38 @@ Differs from the sketch, and why:
 - The setup's theme step still saves a default (or none); there is no
   "Docker is connected" card beyond what the real discovery step shows.
 
+Checks (images `hobnail-redesign:8acd8cb` … `9d44c6b`, fake instances, 150
+containers): settings-check, pages-check, shell-check, csp-check,
+chunk-check, board-check, board-motion-check, gallery-check,
+logs-motion-check, logs-check, setup-check (35), m3-check, slice-check,
+integrations-check (with `--services`) and app-check (74, on a fresh
+instance; it fails after settings-check has run on the same instance, as
+its order assumes) pass. a11y-check: 55 audits, 0 violations (its first
+run found History's and Host's range moves and chips too close on touch;
+fixed). feed-check: the same 2 integration-card failures (the card's name
+and icon come from the integration's last fetched feed; one feed
+integration serves several feed URLs in the fixture, so the last fetch
+wins: a server-side question, not this page's markup). m2-check fails at
+"first board contains four chosen items", after the wizard; the stage 3
+image fails it earlier (an error boundary at "Select what to include"),
+so it was not green before this stage either. Unit tests pass. Size: dist
+gzip 570.4 KB (was 564.0), first route 148.9 KB, every chunk under 60 KB.
+
+perf-check, the stage 3 image (`6bc300f`) and this one back to back on
+fresh instances: all targets 30 misses each side (LCP everywhere, phone
+load tasks, Home phone INP and live update as before). Host and History,
+after the chart placeholders stopped shimmering (they doubled the load's
+main-thread time): Host phone busy 571 against 579 ms, History phone 1372
+against 1349 ms, 11 misses against 10 (History phone live updates 50 to
+65 ms against 47 to 61 ms). The earlier stages' regressions (phone list
+CLS and load task, desktop filter-then-sort, Home phone INP ~450 ms) were
+not reworked in this stage.
+
+Screenshots: `/home/dev/hobnail-design/app-shots/stage4/` (every page and
+Settings tab at 1440 dark, a set in light, ember and contrast and at 390,
+sign-in, setup, 404, palette, shortcuts; home, containers and a container
+for the three defects).
+
+Left: the deploy to port 3300 (not done, by instruction); m2-check's last
+steps and feed-check's integration-card name; the phone list and Home
+regressions above; Alerts' tabs (see above).
