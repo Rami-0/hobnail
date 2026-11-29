@@ -17,6 +17,7 @@ import { apiQuery, parseWindow } from "../container/range.ts";
 import { historyHref } from "../container/events.ts";
 import "../history/history.css";
 import "./host.css";
+import { SegThumb } from "../../ui/SegThumb.tsx";
 
 const HISTORY = [["cpu", "CPU"], ["psi", "Pressure"], ["mem swap", "Memory"], ["disk mount", "Disks"], ["net", "Network"], ["temp", "Temperatures"]];
 
@@ -153,7 +154,7 @@ function History({ recording }: { recording: boolean }) {
   return <section className="history-block" id="history" aria-label="Host history">
     <h2>History</h2>
     <div className="toolbar history-controls">
-      <div className="seg" role="group" aria-label="Range">{RANGES.map((r) => <Button key={r} aria-pressed={r === range && window.kind !== "zoom"}
+      <div className="seg" role="group" aria-label="Range"><SegThumb />{RANGES.map((r) => <Button key={r} aria-pressed={r === range && window.kind !== "zoom"}
         onClick={() => setSearch({ range: r, from: null, to: null })}>{r}</Button>)}</div>
       {steps && (["earlier", "in", "out", "later"] as const).map((k, i) => <Button variant="ghost" size="sm" key={k} disabled={!steps[k]}
         onClick={() => { if (steps[k]) setSearch(steps[k]); }}>{["Earlier", "Zoom in", "Zoom out", "Later"][i]}</Button>)}

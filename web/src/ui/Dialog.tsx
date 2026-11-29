@@ -22,6 +22,27 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 
 import { Button } from "./Button.tsx";
 import { dialogOpened } from "./layers.ts";
+import type { Rect } from "./motion.ts";
+import { Presence } from "./Presence.tsx";
+
+/**
+ * The box of the control that opened a dialog: it grows out of it. Read as
+ * the dialog mounts, before it moves focus inside (Presence's layout effect
+ * runs before the dialog's own effects).
+ */
+function openerBox(): Rect | null {
+  const a = document.activeElement;
+  if (!(a instanceof HTMLElement) || a === document.body) return null;
+  const r = a.getBoundingClientRect();
+  return r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+}
+
+/** The backdrop that opened with the dialog: the newest one still in place. */
+function backdrop(): HTMLElement[] {
+  const all = document.querySelectorAll<HTMLElement>(".dlg-bd:not([data-leaving])");
+  const last = all[all.length - 1];
+  return last ? [last] : [];
+}
 
 export type DialogCloseReason = "escape" | "cancel" | "backdrop" | "done";
 
@@ -68,6 +89,8 @@ export function Dialog({
     live.current = { onClose, guard, open, asking };
   });
   const pending = useRef<DialogCloseReason>("cancel");
+  // A phone's dialog is a bottom sheet.
+  const sheet = typeof window !== "undefined" && window.matchMedia("(max-width:699px)").matches;
   const lastField = useRef<HTMLElement | null>(null);
 
   /** A close request: asks first when the guard says there is unsaved input. */
@@ -164,6 +187,7 @@ export function Dialog({
     >
       {open && (
         <>
+          <Presence kind={sheet ? "sheet" : "dialog"} from={openerBox} with={backdrop} />
           <div className="dlg-h">
             <div className="dlg-t">
               <DialogTitle>{title}</DialogTitle>

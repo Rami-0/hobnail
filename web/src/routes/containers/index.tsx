@@ -74,6 +74,7 @@ import {
   type View,
 } from "./view.ts";
 import "./containers.css";
+import { SegThumb } from "../../ui/SegThumb.tsx";
 
 const VIEW_KEY = "rh-app-ctr-view";
 /** Folded stacks in the container list. */
@@ -463,6 +464,7 @@ export default function ContainersPage() {
         </div>
         <fieldset className="seg" data-testid="state-filter">
           <legend className="sr">State</legend>
+          <SegThumb />
           {chip("All", "", c.all)}
           {chip("Running", "running", c.running)}
           {chip("Stopped", "stopped", c.stopped)}
@@ -500,6 +502,7 @@ export default function ContainersPage() {
         </div>
         <fieldset className="seg" data-testid="grouping">
           <legend className="sr">Layout</legend>
+          <SegThumb />
           <Button variant="ghost" type="button" data-group="stack" aria-pressed={grouped} onClick={() => setView((v) => ({ ...v, group: "stack" }))}>
             <LayersIcon aria-hidden="true" />
             <span>Stacks</span>

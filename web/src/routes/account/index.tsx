@@ -10,6 +10,7 @@ import { Field, TextInput } from "../../ui/Field.tsx";
 import { Note } from "../../ui/Note.tsx";
 import { toast } from "../../ui/toast.ts";
 import { passwordErrors } from "./password.ts";
+import { MotionChoice } from "../../app/MotionChoice.tsx";
 import "../settings/settings.css";
 
 const sessionsPath = "/api/v1/account/sessions";
@@ -103,5 +104,6 @@ export default function AccountPage() {
       </form>
     </Card>
     <Sessions key={passwordRevision} />
+    <Card><MotionChoice /></Card>
   </div>;
 }

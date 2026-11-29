@@ -36,6 +36,7 @@ import { initial as fieldDefaults } from "../../configuration/schema.ts";
 import { Tile } from "./Tile.tsx";
 import { BoardPanel, TilePanel } from "./Inspector.tsx";
 import { canvasVars, cellVars } from "./look.ts";
+import { SegThumb } from "../../ui/SegThumb.tsx";
 
 const ProviderDialog = lazy(() => import("../settings/ProviderDialog.tsx"));
 
@@ -646,6 +647,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
       initialFocus={tab === "links" ? linkTitle : search} onClose={closePicker} testId="board-picker">
       <div className="picker" data-tab={tab}>
         <div className="picker-tabs" role="group" aria-label="What to add">
+          <SegThumb />
           {TABS.map(({ id, label, icon: Icon }) => <Button key={id} size="sm" variant="ghost" data-testid={`picker-tab-${id}`} aria-pressed={tab === id} icon={<Icon aria-hidden="true" />}
             onClick={() => setTab(id)}>{label}{counts[id] > 0 && <span className="picker-count">{counts[id]}</span>}</Button>)}
         </div>

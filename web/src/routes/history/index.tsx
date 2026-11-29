@@ -14,6 +14,7 @@ import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { historyWindow, RANGES, windowSteps } from "./window.ts";
 import { MAX_DEFER_MS, QUIET_MS, quietDelay } from "./quiet.ts";
 import "./history.css";
+import { SegThumb } from "../../ui/SegThumb.tsx";
 
 /** Apply background History reads once the current gesture has settled. */
 function useQuietCommit() {
@@ -74,6 +75,7 @@ export default function History() {
     <PageHeader title="History" description="Host metrics and incidents from the local history database." />
     <div className="toolbar hist-bar">
       <nav className="seg" aria-label="Range">
+        <SegThumb />
         {RANGES.map((r) => {
           const rangeQuery = new URLSearchParams(search);
           rangeQuery.set("range", r);

@@ -1,5 +1,5 @@
-// Entry module. Order matters: styles, then the stored theme and sidebar
-// rail on <html> (before the first render, see app/theme.ts for the
+// Entry module. Order matters: styles, then the stored theme, motion and
+// sidebar rail on <html> (before the first render, see app/theme.ts for the
 // first-paint limit), then the session request, then React. The live
 // stream starts with the first component that asks for live data.
 //
@@ -15,8 +15,10 @@ import { LoadBoundary, LoadError } from "./ui/LoadBoundary.tsx";
 import { interceptLinks } from "./app/router.ts";
 import { applyStoredRail } from "./app/Shell.tsx";
 import { applyStoredTheme } from "./app/theme.ts";
+import { applyStoredMotion } from "./ui/motion.ts";
 
 applyStoredTheme();
+applyStoredMotion();
 applyStoredRail();
 interceptLinks();
 void refreshSession();

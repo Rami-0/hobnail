@@ -11,6 +11,7 @@ import type { DashboardSettings } from "../../api/gen/DashboardSettings.ts";
 import { fetchBootstrap } from "../../live/index.ts";
 import type { GeneralData } from "./General.tsx";
 import { SettingsForm } from "./SettingsForm.tsx";
+import { MotionChoice } from "../../app/MotionChoice.tsx";
 import { FailureNote, useSettings, type Control, type Failure } from "./shared.tsx";
 
 const fields: Control[] = [{ key: "css", label: "custom.css", format: "code" }];
@@ -93,6 +94,7 @@ export default function Appearance() {
         applyDefaultTheme(isTheme(fallback) ? fallback : "auto");
       }}>Use the default here</Button></div>}
     </section>
+    <MotionChoice />
     <FailureNote failure={css.failure} retry={() => { void css.load(); }} />
     {css.data && <>
       <Note kind="info">Custom CSS loads after the app styles on every page. Maximum {css.data.max_bytes / 1024} KiB.</Note>
