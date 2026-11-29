@@ -282,11 +282,38 @@ Differs from the sketch, and why:
 - The search box keeps showing on phones; the list and the other filters
   fold behind "Containers and filters".
 
-Checks (image `hobnail-redesign:fee0fae`, fake instance, 150 containers):
-logs-check (both widths, dark and light; four-pane burst 51-56 ms and
-single burst 59-61 ms on the throttled phone, 67 / 55 ms on the stage 2
-image), logs-motion-check (new, 18 steps), a11y-check 0 violations (the 7
-Processes findings and every new one fixed), app-check, pages-check,
-board-check, board-motion-check, shell-check, csp-check and chunk-check
-pass. feed-check: the 2 pre-existing Settings integration card failures.
-The stage 2 image failed logs-check at the end (no Logs crumb link). PERF
+- Phone rows have no table head (sort is the toolbar's Sort, one path);
+  measured, a visible head made every phone re-sort a 300 ms interaction.
+- The 24 h strip is drawn without the sketch's hairline gaps (a mask per
+  row cost paint while filtering 150 rows).
+
+Checks (image `hobnail-redesign:6bc300f`, fake instance, 150 containers):
+logs-check passes at both widths, dark and light (throttled phone: single
+burst 52 ms, four-pane burst 64 ms; the stage 2 image 55 / 67 ms, and it
+failed the check's last step for want of a Logs crumb link);
+logs-motion-check (new) 18 steps, every motion sampled in real time with
+Lively, Off and reduced motion; a11y-check 54 audits, 0 violations (the 7
+Processes findings at 390 px fixed, and every new one); app-check (67),
+pages-check, board-check (180), board-motion-check, shell-check, csp-check
+(72 visits) and chunk-check pass. feed-check: only the 2 pre-existing
+Settings integration card failures. Unit tests 225 pass. Size: dist gzip
+564.0 KB (was 557.4), first route 148.0 KB, largest chunk 54.8 KB (the
+charts vendor, unchanged); Recharts stays lazy.
+
+perf-check, app / chart / logs, the stage 2 image and this one back to
+back on fresh instances: 9 budget misses before, 12 after, all of them
+near their limits and moving between runs (in three paired runs the
+before side had 9 to 11). Measured differences that hold: logs desktop
+load and live tasks unchanged; the four-pane log burst better (above);
+phone CLS higher but under budget (containers 0.049 to 0.068, container
+logs 0.027 to 0.054); Home desktop INP for filter-then-sort spread 136 to
+248 ms after against 136 to 200 ms before. The misses after: LCP on every
+page (as before), the phone load task of the list, chart and logs pages
+(204, 291, 220 ms observer; before 215, 269, under 200 ms), one desktop
+live-update task of 57.5 ms on the list.
+
+Left: the deploy to port 3300 (not done, by instruction); the phone list's
+CLS and load task and the desktop list's filter INP above, to bring back
+under the stage 2 figures; a container's charts look sparse on a young
+instance (real history only); Host and History still show each chart's own
+layer toggles until stage 4 gives them a range bar.
