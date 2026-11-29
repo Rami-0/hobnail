@@ -11,7 +11,8 @@
 
 /* ---- the list beside the panes ---- */
 .lpick-side{position:sticky;top:calc(var(--top-h) + 8px);display:grid;gap:8px;padding:10px;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift);min-width:0}
-.lpick-side>.in{height:36px;border-radius:10px}
+.lpick-side>.in{border-radius:10px}
+@media (pointer:fine) and (min-width:700px){.lpick-side>.in{height:36px}}
 .lpick-side .lpick-n{font-size:var(--fs-xs);padding:0 4px}
 .lpick-scroll{max-height:calc(100dvh - var(--top-h) - 170px);overflow:auto;display:grid;gap:1px;overscroll-behavior:contain}
 .lpick-grp{display:grid;gap:1px}
@@ -150,7 +151,8 @@
 .logs-picker-toolbar{position:sticky;top:var(--top-h);z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) 10px;padding:var(--s-2) 0;background:var(--bg)}
 .lpick-f{flex:1 1 300px;display:flex;align-items:center;gap:var(--s-2);min-width:0}
 .lpick-f .search-in{flex:1 1 240px;max-width:440px}
-.lpick-f .search-in>.in{height:38px;border-radius:12px;border-color:var(--line);background:var(--card)}
+.lpick-f .search-in>.in{border-radius:12px;border-color:var(--line);background:var(--card)}
+@media (pointer:fine) and (min-width:700px){.lpick-f .search-in>.in{height:38px}}
 .lpick-n{font-size:var(--fs-sm)}
 .logs-picker-toolbar>.btn{margin-left:auto}
 .lpick-hint{margin:calc(-1 * var(--s-2)) 0 0;font-size:var(--fs-sm)}
@@ -185,4 +187,4 @@
  .log-pane-head>strong a,.log-pane-head>.linkb{min-height:var(--hit);display:inline-flex;align-items:center}
  .log-body{height:max(280px,calc(100dvh - 340px))}
 }
-@media (pointer:coarse),(max-width:699px){.logs-page .log-row summary{min-height:var(--hit);line-height:var(--hit);margin-block:0}.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}}
+@media (pointer:coarse),(max-width:699px){.searchbox{height:auto;min-height:calc(var(--hit) + 2px);gap:14px}.searchbox>.in{height:var(--hit)}.logs-page .log-row summary{min-height:var(--hit);line-height:var(--hit);margin-block:0}.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}}

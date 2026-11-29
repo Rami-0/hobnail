@@ -9,7 +9,7 @@
 .ch-t{font-size:var(--fs-body);font-weight:600}
 .ch-v{margin-left:auto;font:600 var(--fs-body) var(--font);color:var(--text)}
 .ch-lg{display:flex;flex-wrap:wrap;gap:var(--s-1);margin:0;border:0;padding:0;min-inline-size:0;flex-basis:100%}
-.ch-lg .btn{gap:var(--s-1);height:26px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--line);font-size:var(--fs-xs);color:var(--text-2)}
+.ch-lg .btn{--button-height:26px;gap:var(--s-1);padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--line);font-size:var(--fs-xs);color:var(--text-2)}
 .ch-lg .btn[aria-pressed=true]{background:var(--raise);color:var(--text);border-color:color-mix(in srgb,var(--copper) 60%,var(--line))}
 .ch-lg .btn::before{content:"";width:10px;height:2px;border-radius:1px;background:var(--lg-c,currentColor)}
 .ch-cpu .ch-lg .btn.lg{--lg-c:var(--ch-cpu)}.ch-mem .ch-lg .btn.lg{--lg-c:var(--ch-mem)}
@@ -41,4 +41,5 @@
 .ch-marks .btn.mk.bad::before{background:var(--bad)}
 .ch-marks .btn.mk:hover::before,.ch-marks .btn.mk:focus-visible::before{transform:scale(1.6)}
 .mk:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+@media (pointer:coarse),(max-width:699px){.ch-lg .btn{--button-height:var(--ctl-h-sm)}.ch-h{margin-bottom:var(--s-3)}}
 @media (pointer:coarse){.ch-marks .btn.mk{width:44px;height:44px;margin-left:-22px;top:-22px}.ch-marks .btn.mk::before{left:16.5px;top:16.5px}}

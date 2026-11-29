@@ -97,14 +97,13 @@
 .cd .tbl code{color:var(--text)}
 .cd .tbl .mono.wrap{white-space:normal}
 .toolbar-tight{display:flex;gap:6px;flex-wrap:wrap}
-.cd .chips.history-controls{margin:0}
 
 /* processes: sortable heads; at touch sizes each head is a 44 px target */
 .proc .sort-b{display:inline-flex;gap:var(--s-1);height:var(--ctl-h-sm);padding:0 6px;margin-inline:-6px;color:inherit;font:inherit}
 .proc th.num{text-align:right}
 .proc .sort-i{width:12px;height:12px}
 .proc td.cmd{white-space:nowrap}
-@media (pointer:coarse),(max-width:699px){.cd .proc th{height:auto;padding-block:0}.proc .sort-b{height:var(--hit)}.proc .sort-b::after{display:none}}
+@media (pointer:coarse),(max-width:699px){.cd .proc th{height:auto;padding-block:0}.proc .sort-b{height:var(--hit);min-width:var(--hit);justify-content:center}.proc .sort-b::after{display:none}}
 
 @media (max-width:640px){
  .cd-title h1{font-size:var(--fs-h1)}

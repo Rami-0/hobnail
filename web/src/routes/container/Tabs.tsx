@@ -211,7 +211,7 @@ function Events({ name, root, scoped }: { name: string; root: string; scoped: bo
   const { data, error } = useRead<ContainerEvents>(`${root}/events?${params}`, undefined, 15000);
   return <section className="sec" data-testid="container-events" aria-labelledby="cd-events">
     <h2 id="cd-events" className="sr">Events</h2>
-    <div className="chips history-controls" role="group" aria-label="Event type">{KINDS.map(([key, label]) => <Button key={key} className="chip" aria-pressed={kind === key}
+    <div className="chips" role="group" aria-label="Event type">{KINDS.map(([key, label]) => <Button key={key} className="chip" aria-pressed={kind === key}
       onClick={() => setSearch({ kind: key ?? "all", before: null })}>{label}</Button>)}</div>
     {error && <p role="alert">{error}</p>}
     {data && !data.events.length && <div className="card-list"><p className="line muted">No matching events.</p></div>}
