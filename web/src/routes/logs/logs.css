@@ -67,6 +67,8 @@
 .log-pane-head>strong a,.log-pane-head>.linkb{display:inline-flex;align-items:center;min-height:24px}
 .log-pane-head .lp-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0}
 .lstate{display:inline-flex;align-items:center;gap:6px;color:var(--text-2)}
+/* "connecting" turning into "live" must not unwrap the head (no shift of the lines below). */
+.lstate>[role=status]{display:inline-block;min-width:10ch}
 .lmatch{display:inline-flex;align-items:center;gap:2px;color:var(--text-2)}
 .lmatch output{margin-right:4px;color:var(--text);font-variant-numeric:tabular-nums}
 .log-pane-head>.btn{color:var(--text-2)}
