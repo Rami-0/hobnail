@@ -361,7 +361,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
     });
     return () => controller.abort();
   }, [path, picker]);
-  const wantCatalog = picker !== null && !scoped && !catalog;
+  const wantCatalog = picker !== null && !catalog;
   useEffect(() => {
     if (!wantCatalog) return;
     const controller = new AbortController();
@@ -529,7 +529,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
           onChange={(field, value) => setFilling({ ...filling, values: { ...filling.values, [field]: value } })} />
         {filling.errors.form && <p className="field-error" role="alert">{filling.errors.form}</p>}
       </form>}
-      <Button size="sm" variant="default" data-testid="widget-add" data-widget={`${provider.id}:${widget.id}`} busy={adding === id} disabled={!!adding || scoped && !integration}
+      <Button size="sm" variant={open ? "default" : "outline"} data-testid="widget-add" data-widget={`${provider.id}:${widget.id}`} busy={adding === id} disabled={!!adding}
         icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => pick(provider, widget, integration?.id)}>{open ? "Add to board" : "Add"}</Button>
     </WidgetPreview>;
   };
@@ -658,11 +658,11 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
         {tab === "widgets" && native && nativeWidgets.length > 0 && <><h3 className="picker-heading">This host</h3><div className="native-gallery" data-testid="hobnail-widgets">
           {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}
             live={<HobnailWidget preview view={widget.id} options={viewOptions(widget.id, fieldDefaults(widget.fields))} />}>
-            <Button size="sm" variant="outline" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding || scoped}
+            <Button size="sm" variant="outline" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding}
               icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(native, widget)}>Add</Button>
           </WidgetPreview>)}
         </div></>}
-        {tab === "widgets" && utilityWidgets.length > 0 && !scoped && <><h3 className="picker-heading">Utilities</h3><div className="native-gallery" data-testid="utility-widgets">
+        {tab === "widgets" && utilityWidgets.length > 0 && <><h3 className="picker-heading">Utilities</h3><div className="native-gallery" data-testid="utility-widgets">
           {utilityWidgets.map(({ provider, widget }) => widgetCard(provider, widget))}
         </div></>}
         {tab === "widgets" && (serviceWidgets.length > 0 || shown.length > 0) && <><h3 className="picker-heading">Your services</h3>
@@ -715,7 +715,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
       </div>
     </Dialog>
     {connect && catalog && <Suspense fallback={null}><ProviderDialog providers={integrationProviders} item={null} board={{ id: view.board.id, section: connectSection }}
-      prefill={connect.prefill} icons={boot?.remote_icons ?? false} internet={catalog.internet}
+      prefill={connect.prefill} icons={boot?.remote_icons ?? false}
       onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
     <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
   </div>;

@@ -204,7 +204,8 @@ server draft endpoint. Never put credentials in drafts, URLs or storage.
 | `[data-testid="board-draft"]`, `[data-testid="draft-resume"]`, `[data-testid="draft-discard"]` | draft recovery choices |
 | `[data-testid="board-conflict"]`, `[data-testid="board-rebase"]` | explicit conflict recovery |
 | `[data-testid="settings-boards"]`, `[data-testid="board-create"]`, `[data-testid="board-form"]` | board management and dialog |
-| `[data-testid="settings-integrations"]`, `[data-testid="integration-create"]`, `[data-testid="integration-form"]` | integration management and dialog |
+| `[data-testid="settings-integrations"]`, `a[data-testid="integration-add-widget"]`, `[data-testid="integration-form"]` | integration management (no Add there: the link opens a board's picker) and the connect / edit dialog |
+| `[data-testid="picker-connect"][data-provider="<id>"]`, `[data-testid="provider-next"]`, `[data-testid="provider-add"]` | the picker's "Connect a service" cards; the connect dialog's Next (after a test) and Add to board |
 | `[data-testid="integration-row"]`, `[data-testid="integration-test"]`, `[data-testid="integration-verdict"]` | connection and test evidence |
 | `[role="dialog"][data-open][data-testid="edit-dialog"]` | existing container editor, now SDK dialog |
 | `[data-testid="sort-select"] button`, `[role="option"][data-value="cpu"]` | SDK sort trigger and option |

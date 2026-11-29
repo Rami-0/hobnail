@@ -51,28 +51,11 @@ export default function Tour({ admin, empty, onClose }: { admin: boolean; empty:
     const describedBy = target?.getAttribute("aria-describedby");
     target?.setAttribute("aria-describedby", [describedBy, "board-tour-description"].filter(Boolean).join(" "));
     target?.setAttribute("data-board-tour-anchor", "");
-    const position = () => {
-      const rect = target?.getBoundingClientRect();
-      const gap = 12;
-      const below = (rect?.bottom ?? gap) + gap;
-      const above = (rect?.top ?? gap) - card.offsetHeight - gap;
-      const top = below + card.offsetHeight <= window.innerHeight - gap ? below : above;
-      card.style.top = `${Math.max(gap, Math.min(top, window.innerHeight - card.offsetHeight - gap))}px`;
-      const left = rect?.left ?? gap;
-      card.style.left = `${Math.max(gap, Math.min(left, document.documentElement.clientWidth - card.offsetWidth - gap))}px`;
-    };
+    // The card docks in the corner (board.css), where toasts go, so it never
+    // covers the page header or the first tiles; the ring marks the control.
     target?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-    position();
     next.current?.focus({ preventScroll: true });
-    const observer = new ResizeObserver(position);
-    observer.observe(card);
-    if (target) observer.observe(target);
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
     return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
       target?.removeAttribute("data-board-tour-anchor");
       if (describedBy) target?.setAttribute("aria-describedby", describedBy);
       else target?.removeAttribute("aria-describedby");

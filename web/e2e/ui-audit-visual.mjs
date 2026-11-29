@@ -87,7 +87,7 @@ const MEASURE = String.raw`(() => {
     if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) add("outline-at-rest", s.outlineWidth + " " + s.outlineColor, e);
   }
   // cards and surfaces
-  const CARD = ".panel,.card,.settings-row,.tablewrap,.log-pane,.alerts,[data-testid=board-tile],.integration-card,.widget-preview,.lpick-g,.strip,.history-block,.inspector,.dlg,.empty,.banner,.note,.catalog-card,.detected-card,.widget-choice,.advanced,.board-section,.editor-section,.sw-tile,.sw-cell,.menu-body,.sdk-select-list,.toast";
+  const CARD = ".panel,.card,.settings-row,.tablewrap,.log-pane,.alerts,[data-testid=board-tile],.integration-card,.widget-preview,.lpick-g,.strip,.history-block,.inspector,.dlg,.empty,.banner,.note,.detected-card,.widget-choice,.advanced,.board-section,.editor-section,.sw-tile,.sw-cell,.menu-body,.sdk-select-list,.toast";
   const cards = [];
   for (const e of [...document.querySelectorAll(CARD)].filter(vis)) {
     const s = getComputedStyle(e), r = e.getBoundingClientRect();

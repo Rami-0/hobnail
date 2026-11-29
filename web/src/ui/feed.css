@@ -37,6 +37,8 @@
 /* the summary chevron (small and medium rows) */
 .feed-more{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:24px;margin-inline-start:2px;padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);cursor:pointer}
 .feed-more:hover{background:var(--muted);color:var(--foreground)}
+/* touch: a 44 px tap area around the 24 px chevron, as for icon buttons */
+@media (pointer:coarse),(max-width:699px){.feed-more{position:relative}.feed-more::after{content:"";position:absolute;left:50%;top:50%;width:var(--hit);height:var(--hit);translate:-50% -50%}}
 @media (hover:hover){.feed-more{opacity:0;transition:opacity var(--dur-fast) var(--ease)}.feed-row:hover .feed-more,.feed-row:focus-within .feed-more,.feed-more[aria-expanded="true"]{opacity:1}}
 .feed-more svg{width:14px;height:14px;transition:rotate var(--dur-base) var(--ease)}
 .feed-more[aria-expanded="true"] svg{rotate:180deg}

@@ -452,18 +452,6 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 
 /* ---- integration catalog and setup (routes/settings/ProviderDialog.tsx) ---- */
 .catalog{display:grid;gap:var(--s-3)}
-.catalog-filters{display:flex;flex-wrap:wrap;gap:var(--s-1)}
-.catalog-filters .btn[aria-pressed="true"]{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
-.catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:var(--s-2)}
-.catalog-card{--brand-c:var(--brand,var(--border));display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s-1) var(--s-3);align-content:start;padding:var(--s-3);border:1px solid var(--border);border-radius:var(--r-lg);background:linear-gradient(160deg,color-mix(in oklab,var(--brand-c) 9%,var(--card)),var(--card) 55%);transition:border-color var(--dur-fast) var(--ease),background-color var(--dur-fast) var(--ease)}
-.catalog-card:hover{border-color:color-mix(in oklab,var(--brand-c) 45%,var(--border));background-color:var(--muted)}
-.catalog-count{grid-column:1/-1;display:inline-flex;align-items:center;gap:var(--s-1);font-size:var(--fs-xs);color:var(--muted-foreground);font-variant-numeric:tabular-nums}
-.catalog-count svg{width:12px;height:12px;color:color-mix(in oklab,var(--brand-c) 70%,var(--muted-foreground))}
-.catalog-card .service-icon{grid-row:span 2;width:40px;height:40px;font-size:var(--fs-sm)}
-.catalog-card strong{font-weight:600;font-size:var(--fs-body);align-self:end}
-.catalog-card small{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
-.catalog-card p{grid-column:1/-1;font-size:var(--fs-xs);color:var(--muted-foreground);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.catalog-card .catalog-warn{color:var(--warning)}
 .provider-head{--brand-c:var(--brand,var(--border));display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-radius:var(--r-lg);border:1px solid color-mix(in oklab,var(--brand-c) 22%,var(--border));background:linear-gradient(120deg,color-mix(in oklab,var(--brand-c) 12%,var(--card)),var(--muted) 70%)}
 .provider-head .service-icon{width:48px;height:48px;border-radius:var(--r-lg)}
 .provider-head small{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}

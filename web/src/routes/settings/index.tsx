@@ -223,7 +223,7 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
     })}</div>
     {editing && <Suspense fallback={<p>Opening integration catalog…</p>}>
       <ProviderDialog providers={providers} item={editing}
-        icons={icons} internet={internet} onClose={close} onSaved={() => { close(); setScan((n) => n + 1); void load(); }} />
+        icons={icons} onClose={close} onSaved={() => { close(); setScan((n) => n + 1); void load(); }} />
     </Suspense>}
     {manage && <div className="settings-section">
       <h3>Provider internet access</h3>

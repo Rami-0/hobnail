@@ -203,9 +203,6 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 .bg-swatch[data-bg="ocean"] .bg-swatch-preview{background:radial-gradient(circle at 10% 0%,#0ea5e977,transparent 65%),radial-gradient(circle at 100% 40%,#3b82f666,transparent 60%),var(--background)}
 .bg-swatch[data-bg="forest"] .bg-swatch-preview{background:radial-gradient(circle at 6% 0%,#16a34a77,transparent 65%),radial-gradient(circle at 100% 30%,#84cc1655,transparent 60%),var(--background)}
 .bg-swatch[data-bg="graphite"] .bg-swatch-preview{background:radial-gradient(color-mix(in srgb,var(--foreground) 22%,transparent) 1px,transparent 1.4px) 0 0/8px 8px,var(--background)}
-.icon-field{display:flex;align-items:center;gap:var(--s-2)}
-.icon-field .board-avatar{width:36px;height:36px}
-.icon-field .in{flex:1}
 .size-steppers{display:grid;grid-template-columns:auto auto auto 1fr auto auto auto;align-items:center;gap:var(--s-2);font-size:var(--fs-sm);color:var(--muted-foreground)}
 .size-steppers .btn{width:var(--ctl-icon);height:var(--ctl-icon);padding:0}
 .size-steppers svg{width:16px;height:16px}
@@ -220,10 +217,6 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 .picker-apps-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);flex-wrap:wrap}
 .picker-apps-head .picker-note{flex:1 1 240px}
 .suggestion-brand{--brand-c:var(--brand,var(--border));border-color:color-mix(in oklab,var(--brand-c) 26%,var(--border));background:linear-gradient(150deg,color-mix(in oklab,var(--brand-c) 9%,var(--card)),var(--card) 60%)}
-.suggestion-new{border-style:dashed;background:transparent}
-.suggestion-new:disabled{opacity:.6;cursor:progress}
-.suggestion-new-icon{background:color-mix(in oklab,var(--primary) 14%,var(--card))!important;color:var(--primary)!important}
-.suggestion-new-icon svg{width:16px;height:16px}
 .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:var(--s-2);max-height:min(320px,40dvh);overflow:auto;padding:2px}
 .suggestion{display:flex;align-items:center;gap:var(--s-3);min-width:0;width:100%;min-height:56px;padding:var(--s-2) var(--s-3);border:1px solid var(--border);border-radius:var(--r);background:var(--card);color:inherit;font:inherit;text-align:start;cursor:pointer;transition:border-color var(--dur-fast) var(--ease),background-color var(--dur-fast) var(--ease)}
 .suggestion:hover{border-color:var(--ring);background:color-mix(in srgb,var(--foreground) 4%,var(--card))}
@@ -240,9 +233,11 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 .picker-link-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:var(--s-3);align-items:start}
 .picker-link .btn[type=submit]{justify-self:start}
 
-.board-tour{position:fixed;z-index:var(--z-pop);inset:auto;width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;display:grid;gap:var(--s-2);box-shadow:var(--shadow-2);background:var(--raised)}
+/* docked bottom-right like the toasts, above the phone bottom bar: never over the page header */
+.board-tour{position:fixed;z-index:var(--z-pop);inset:auto var(--s-4) var(--s-4) auto;width:min(320px,calc(100vw - 2 * var(--s-4)));max-height:calc(100dvh - 2 * var(--s-4));overflow:auto;display:grid;gap:var(--s-2);box-shadow:var(--shadow-2);background:var(--raised)}
 .board-tour h2{font-size:var(--fs-body)}
 .board-tour .acts{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+@media (max-width:699px){.board-tour{inset:auto var(--s-3) calc(var(--bbar-h) + var(--s-3) + env(safe-area-inset-bottom)) var(--s-3);width:auto;max-height:calc(100dvh - var(--bbar-h) - 2 * var(--s-3))}}
 [data-board-tour-anchor]{outline:2px solid var(--ring);outline-offset:2px}
 /* while the tour runs, its Next is the only filled action (V-39) */
 body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-color:var(--border);background:var(--card);color:var(--foreground)}
@@ -334,7 +329,7 @@ body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-
 @container board (min-width:560px){.fit{--fit:1}}
 .native-gallery .fit{--fit:1}
 .hw-fit{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.hw-more{flex:none;align-self:flex-start;height:22px;display:inline-flex;align-items:center;font-size:var(--fs-xs);color:var(--muted-foreground)}
+.hw-more{flex:none;align-self:flex-start;height:24px;display:inline-flex;align-items:center;font-size:var(--fs-xs);color:var(--muted-foreground)}
 .hw-more:hover{color:var(--foreground)}
 
 /* list rows: dot, name (and a line under it when there is room), a mark, the value */
@@ -398,6 +393,9 @@ body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-
 .hw-attn-list{list-style:none;margin:0;padding:0}
 .hw-attn-list li{display:flex;align-items:center;gap:var(--s-2);min-width:0;height:32px;border-top:1px solid var(--border);font-size:var(--fs-sm)}
 .hw-attn-list li:first-child{border-top:0}
+/* touch: a row is a 44 px target, so its name and logs links (44 px boxes,
+   ui.css) sit inside it instead of across the next row */
+@media (pointer:coarse),(max-width:699px){.hw-attn-list li{height:var(--hit)}}
 .hw-attn-name{flex:0 1 auto;min-width:4ch;font-weight:500;color:var(--foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hw-attn-why{flex:1 1000 0;min-width:0;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs)}
 .hw-attn-when{flex:none;color:var(--muted-foreground);white-space:nowrap;font-size:var(--fs-xs)}

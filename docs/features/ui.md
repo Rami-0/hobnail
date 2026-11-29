@@ -144,10 +144,12 @@ OS, the ◐ button overrides it per browser.
   styles in `web/src/styles/`. UI SDK is pinned exactly to 0.1.0-beta.10,
   published 2026-11-18 under the owner's sole seven-day age exception.
 
-- **Motion:** four duration tokens (`--dur-1` 90 ms hover and press,
-  `--dur-2` 160 ms toast, menu, tab underline, palette, leaving dialogs,
-  `--dur-3` 240 ms dialogs, the phone sheet, the drawer and its scrim,
-  `--dur-4` 1.6 s the highlight on a new or changed row) and three easings.
+- **Motion:** three duration tokens and one easing (DESIGN.md §12.6):
+  `--dur-fast` 100 ms colour, background, border and opacity on hover,
+  focus and press; `--dur-base` 150 ms popovers, menus, toasts, chevrons,
+  the switch thumb; `--dur-slow` 200 ms dialogs, their backdrop, the drawer
+  and its scrim; `--ease` for all. A jumped-to row's highlight fades over
+  3 × `--dur-slow`. No looping animation except the busy spinner.
   Only opacity and transform move; nothing animates per log line or per live
   tick (meters change at once). A `<details>` you open unfolds; a removed
   list row fades where it was and is out of the pointer's way at once.

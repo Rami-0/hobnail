@@ -42,7 +42,7 @@ function startValues(entry: Provider, prefill?: Prefill): Values {
  * here only because a widget needs it. */
 export default function ProviderDialog({ providers, item, icons, onClose, onSaved, prefill, board }: {
   providers: Provider[]; item: IntegrationView | null;
-  icons: boolean; internet?: boolean; onClose: () => void; onSaved: () => void;
+  icons: boolean; onClose: () => void; onSaved: () => void;
   /** The new connection's provider and any detected URL. */
   prefill?: Prefill;
   /** Where the new connection's widgets go. */
