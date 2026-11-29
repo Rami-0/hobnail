@@ -64,10 +64,10 @@ export default function Host() {
         <div className="hx-big"><b>{pct(host.cpu_pct)}</b><span className="muted">busy</span>
           <span className="hx-load">load <b>{host.load.map((n) => n.toFixed(2)).join(" · ")}</b></span>
         </div>
-        <Meter value={host.cpu_pct ?? 0} max={100} label="Total CPU usage" />
+        <Meter value={host.cpu_pct ?? 0} max={100} label="Total CPU usage" className="m-cpu" />
         <div className="hx-legend">{facts.get("CPU time")?.map((entry) => <span key={entry.label}>{entry.label} <b>{format(entry.value, entry.unit)}</b></span>)}</div>
         {!!facts.get("CPU cores")?.length && <ul className="hx-cores">{facts.get("CPU cores")?.map((entry) => <li key={entry.label}>
-          <span className="hx-l">{entry.label}</span><Meter value={entry.value ?? 0} max={100} label={entry.label} />
+          <span className="hx-l">{entry.label}</span><Meter value={entry.value ?? 0} max={100} label={entry.label} className="m-cpu" />
           <span className="hx-v">{format(entry.value, entry.unit)}</span>
         </li>)}</ul>}
       </section>
@@ -78,7 +78,7 @@ export default function Host() {
       <section className="panel hx-p">
         <div className="panel-h"><h2><MemoryStickIcon aria-hidden="true" /> Memory</h2><span className="hx-h muted">{format(total ?? null, "bytes")}</span></div>
         <div className="hx-big"><b>{format(used ?? null, "bytes")}</b><span className="muted">in use · {format(memory.get("Available") ?? null, "bytes")} available</span></div>
-        <Meter value={used ?? 0} max={total || 1} label="Memory in use" />
+        <Meter value={used ?? 0} max={total || 1} label="Memory in use" className="m-mem" />
         <Facts values={facts.get("Memory")?.filter((entry) => !["Used", "Total", "Available"].includes(entry.label))} />
         <details className="hx-more" data-testid="host-disclosure"><summary>Paging activity</summary><Facts values={facts.get("Paging activity")} /></details>
       </section>

@@ -90,7 +90,7 @@ try {
     };
     const selectContainer = async (name) => {
       await wait(`Array.from(document.querySelectorAll('[data-testid="settings-containers"] label.cb')).some(el=>el.textContent.trim()===${q(name)})`, `container selection ${name} is loaded`);
-      await tab.ev(`Array.from(document.querySelectorAll('[data-testid="settings-containers"] label.cb')).find(el=>el.textContent.trim()===${q(name)}).querySelector('[role="switch"]').setAttribute('data-container-check','')`);
+      await tab.ev(`Array.from(document.querySelectorAll('[data-testid="settings-containers"] label.cb')).find(el=>el.textContent.trim()===${q(name)}).querySelector('[role="checkbox"]').setAttribute('data-container-check','')`);
       await inp.click('[data-container-check]');
       await tab.ev(`document.querySelector('[data-container-check]')?.removeAttribute('data-container-check')`);
     };

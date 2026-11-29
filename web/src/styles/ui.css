@@ -278,7 +278,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
  .tab,.menu-item{min-width:var(--hit)}
  /* the seg track stays 36 px (drawn by ::before); items are 44 px boxes
     with their 30 px chip drawn inside */
- :is(.seg,.picker-tabs){min-height:var(--hit);padding-block:0;background:none}
+ :is(.seg,.picker-tabs){min-height:var(--hit);margin-block:var(--s-1);padding-block:0;background:none}
  :is(.seg,.picker-tabs)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-h)) / 2) 0;z-index:-1;border-radius:var(--r);background:var(--muted)}
  :is(.seg,.picker-tabs)>:is(a,button,.btn){height:var(--hit);min-width:var(--hit);background:none!important;box-shadow:none!important}
  :is(.seg,.picker-tabs)>:is(a,button)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-item)) / 2) 0;z-index:-1;border-radius:var(--r-sm)}

@@ -701,9 +701,8 @@ const Row = memo(function Row({ row: r, strip, stripStep, now, host, cells }: Ro
       </td>
       <td className="c-act">
         <div className="ra">
-          {<a className="btn sm" href={logsHref(r.name)} title="Logs (l)" aria-label={`Logs of ${r.title}`} data-testid="logs">
+          {<a className="ia logs" href={logsHref(r.name)} title="Logs (l)" aria-label={`Logs of ${r.title}`} data-testid="logs">
             {LOGS_ICON}
-            Logs
           </a>}
           {open ? (
             <a className="ia" href={open} target="_blank" rel="noopener noreferrer" title="Open service" aria-label={`Open ${r.title}`} data-testid="open">

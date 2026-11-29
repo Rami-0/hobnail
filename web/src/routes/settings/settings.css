@@ -1,17 +1,33 @@
-.page.set{max-width:1240px;grid-template-columns:200px minmax(0,1fr);align-items:start;gap:var(--s-6)}
+/* Settings: the page frame of every page (one max width, 24 px rhythm),
+   a vertical section nav filled like the sidebar (V-14, V-16). */
+.page.set{grid-template-columns:200px minmax(0,1fr);align-items:start}
 .set>.page-header{grid-column:1/-1}
-.set-nav{position:sticky;top:calc(var(--top-h) + var(--s-6));border:0}
-.set-nav ul{list-style:none;margin:0;padding:0;display:grid}
-.set-nav .tab{justify-content:flex-start;width:100%;padding-inline:var(--s-2);height:var(--ctl-h)}
-.set-main{display:grid;gap:var(--s-6);min-width:0}
+.set-nav{position:sticky;top:calc(var(--top-h) + var(--s-6));border:0;-webkit-mask-image:none;mask-image:none}
+.set-nav ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
+.set-nav .tab{justify-content:flex-start;width:100%;height:max(var(--ctl-h-sm),var(--hit));padding-inline:var(--s-2);border-bottom:0;border-radius:var(--r-sm);transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.set-nav .tab:hover{background:var(--tint)}
+.set-nav .tab[aria-current]{background:var(--accent);color:var(--foreground)}
+.set-main{display:grid;gap:var(--gap-page);min-width:0}
 .page.set.locked{grid-template-columns:minmax(0,1fr);max-width:860px}
 @media (max-width:900px){
- .page.set{grid-template-columns:minmax(0,1fr);gap:var(--s-4)}
- .set-nav{position:static;border-bottom:1px solid var(--border)}
- .set-nav ul{display:flex;width:max-content}
+ .page.set{grid-template-columns:minmax(0,1fr)}
+ .set-nav{position:static;border-bottom:1px solid var(--border);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent)}
+ .set-nav ul{display:flex;width:max-content;gap:var(--s-1)}
+ .set-nav .tab{height:max(var(--ctl-h),var(--hit));border-bottom:2px solid transparent;border-radius:0}
+ .set-nav .tab:hover{background:none}
+ .set-nav .tab[aria-current]{background:none;border-bottom-color:var(--primary)}
 }
-.settings-section{display:grid;gap:var(--s-4);min-width:0}.settings-section>header p{margin-top:var(--s-2)}.settings-list{display:grid;gap:var(--s-3)}.settings-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--s-3);padding:var(--s-4);background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);overflow-wrap:anywhere}.settings-row>div{min-width:0}.settings-actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}.settings-page .board-heading{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
-.settings-form{display:grid;gap:var(--s-3);max-width:42rem;min-width:0}
+/* a section: heading and description 8 apart, then 16 to its content (V-10) */
+.settings-section{display:grid;gap:var(--gap-card);min-width:0}
+.settings-section>header{display:grid;gap:var(--gap-head)}
+.settings-section>header>div{display:grid;gap:var(--gap-head);min-width:0}
+.settings-list{display:grid;gap:var(--s-3)}
+.settings-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--s-3);padding:var(--pad-card);background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);overflow-wrap:anywhere}
+.settings-row>div{min-width:0;display:grid;gap:var(--s-1)}
+.settings-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+/* a section header with its action at the end (Boards, Integrations, Invitations) */
+.settings-section>header.board-heading,.settings-page .board-heading{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
+.settings-form{display:grid;gap:var(--s-4);max-width:42rem;min-width:0}
 .settings-role{text-transform:capitalize}
 .settings-code{width:100%;min-width:0;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
 .settings-form fieldset{min-width:0}
@@ -19,7 +35,6 @@
 .settings-wide{max-width:none}
 .settings-path{overflow-wrap:anywhere}
 .settings-row:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-@media (max-width:699px){.settings-section .btn,.settings-form .btn{min-height:var(--ctl-h)}}
 .settings-pair{display:grid;grid-template-columns:1fr 1fr auto;gap:var(--s-2);align-items:end}
 @media (max-width:519px){.settings-pair{grid-template-columns:1fr}}
 .settings-section>.sel{justify-self:start}
@@ -27,24 +42,31 @@
 
 /* ---- integration cards (Settings → Integrations) ---- */
 .integration-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:var(--s-3)}
-.integration-card{--brand-c:var(--brand,var(--border));display:grid;gap:var(--s-2);align-content:start;padding:var(--s-4);border:1px solid color-mix(in oklab,var(--brand-c) 24%,var(--border));border-radius:var(--r-lg);background:linear-gradient(160deg,color-mix(in oklab,var(--brand-c) 9%,var(--card)),var(--card) 55%)}
+/* a calm, neutral card (V-37): the brand colour stays in the icon */
+.integration-card{--brand-c:var(--brand,var(--border));display:grid;gap:var(--s-3);align-content:start;padding:var(--pad-card);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
 .integration-card>header{display:flex;align-items:center;gap:var(--s-3);min-width:0}
 .integration-card>header>div{flex:1;min-width:0;display:grid}
-.integration-card>header .service-icon{width:44px;height:44px;border-radius:var(--r-lg)}
+.integration-card>header .service-icon{width:40px;height:40px;border-radius:var(--r)}
 .integration-card h3{font-size:var(--fs-body);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .integration-card small{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
-.integration-url{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);padding:2px 6px;border-radius:var(--r);background:var(--muted)}
+.integration-url{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--muted)}
 .integration-meta{display:grid;gap:var(--s-1);font-size:var(--fs-xs);color:var(--muted-foreground)}
 .integration-widgets{display:inline-flex;align-items:center;gap:var(--s-1);font-variant-numeric:tabular-nums}
 .integration-widgets svg{width:12px;height:12px;color:color-mix(in oklab,var(--brand-c) 70%,var(--muted-foreground))}
-.integration-card>footer{display:flex;flex-wrap:wrap;gap:var(--s-1);padding-top:var(--s-2);border-top:1px solid var(--border)}
+.integration-card>footer{display:flex;flex-wrap:wrap;gap:var(--s-1);padding-top:var(--s-3);border-top:1px solid var(--border)}
+/* one variant and size in the footer (V-26): ghost sm, Remove last in danger colour */
+.integration-card>footer>.btn{--button-height:var(--ctl-h-sm);border-color:transparent;background:transparent}
+.integration-card>footer>.btn:hover{background:var(--accent)}
+.integration-card>footer>.btn:not(:first-child):not([data-testid]):last-child{margin-inline-start:auto;color:var(--bad-fg)}
 
 /* Provider internet access: the per-provider destinations, collapsed */
 .contacts-disclosure{margin-top:var(--s-2);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
 .contacts-disclosure>summary{cursor:pointer;padding:var(--s-2) var(--s-3);font-size:var(--fs-sm);font-weight:500}
 .contacts-disclosure>summary .muted{color:var(--muted-foreground);font-weight:400}
 .contacts-list{list-style:none;margin:0;padding:0 var(--s-3) var(--s-3);display:grid;gap:var(--s-2);max-height:360px;overflow:auto}
-.contacts-list li{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;font-size:var(--fs-xs);color:var(--muted-foreground)}
+.contacts-list li{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-2);align-items:baseline;font-size:var(--fs-xs);color:var(--muted-foreground)}
 .contacts-list strong{color:var(--foreground);font-weight:600}
-.contacts-public{padding:0 6px;border-radius:var(--r-pill);background:var(--warning-bg);color:var(--warning)}
+.contacts-public{padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--warning-bg);color:var(--warning)}
 .contacts-list li>span:last-child{flex-basis:100%}
+/* a card that holds one form is as wide as the form (V-15) */
+.panel:has(>.settings-form:not(.settings-wide)){max-width:calc(42rem + 2 * var(--pad-card) + 2px)}

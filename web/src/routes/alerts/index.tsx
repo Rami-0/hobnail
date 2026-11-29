@@ -10,6 +10,8 @@ import { useBootstrap, useContainers, useNow } from "../../live/index.ts";
 import { useRead } from "../../live/read.ts";
 import { Button } from "../../ui/Button.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
+import { EmptyState } from "../../ui/Note.tsx";
+import { BellOffIcon, HistoryIcon, SendIcon } from "lucide-react";
 import "../history/history.css";
 import "./alerts.css";
 
@@ -55,7 +57,7 @@ export default function Alerts() {
         {data.rules.length ? <ul className="history-events">{data.rules.map((rule) => <li key={rule.name}>
           <strong>{rule.name}</strong> · {rule.kind} · {rule.summary}{!!rule.channels.length && <> · {rule.channels.join(", ")}</>}
           {admin && <Button variant="ghost" size="sm" aria-label={`Edit ${rule.name}`} onClick={() => setSearch({ add: null, edit: `rule:${rule.name}` })}>Edit</Button>}
-        </li>)}</ul> : <p>No alert rules configured.</p>}
+        </li>)}</ul> : <EmptyState compact level={3} icon={<BellOffIcon aria-hidden="true" />} title="No alert rules configured" />}
       </section>
       <section className="panel history-block">
         <CardHeader title="Notification channels"
@@ -66,7 +68,7 @@ export default function Alerts() {
           {channel.last_failure !== null && <> · Last failure <RelativeTime at={channel.last_failure} /></>}
           {channel.pending > 0 && <> · {channel.pending} pending</>}
           {admin && <Button variant="ghost" size="sm" aria-label={`Edit ${channel.name}`} onClick={() => setSearch({ add: null, edit: `channel:${channel.name}` })}>Edit</Button>}
-        </li>)}</ul> : <p>No channels configured.</p>}
+        </li>)}</ul> : <EmptyState compact level={3} icon={<SendIcon aria-hidden="true" />} title="No channels configured" />}
       </section>
       <section className="panel history-block">
         <div className="panel-h"><h2>Alert log</h2></div>
@@ -76,7 +78,7 @@ export default function Alerts() {
             aria-pressed={Number(search.get("to")) - Number(search.get("from")) === span}
             onClick={() => setSearch({ from: String(Math.floor(now) - Number(span)), to: String(Math.floor(now)), before: null })}>{label}</Button>)}
         </div>
-        {!data.log.length && <p>No alert events found.</p>}
+        {!data.log.length && <EmptyState compact level={3} icon={<HistoryIcon aria-hidden="true" />} title="No alert events found" />}
         <ul className="history-events">{data.log.map((event) => <li key={event.id}>
           <RelativeTime at={event.at} /> · <strong>{eventLabel(event.kind)}</strong>{" "}
           {names.has(event.subject) ? <>

@@ -562,12 +562,12 @@ export default function Editor({ view, initial, initialPicker, scoped, changed, 
         {tab === "widgets" && native && nativeWidgets.length > 0 && <div className="native-gallery" data-testid="hobnail-widgets">
           {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}
             live={<HobnailWidget preview view={widget.id} options={viewOptions(widget.id, fieldDefaults(widget.fields))} />}>
-            <Button size="sm" variant="default" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding || scoped}
+            <Button size="sm" variant="outline" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding || scoped}
               icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(native, widget)}>Add</Button>
           </WidgetPreview>)}
           {quickWidgets.map(({ provider, widget }) => <WidgetPreview compact key={`${provider.id}:${widget.id}`} widget={widget} icon={provider.icon} color={provider.color} title={provider.name}
             live={widget.sample.kind === "clock" ? <div className="widget-content"><StructuredWidget body={widget.sample} /></div> : undefined}>
-            <Button size="sm" variant="default" data-testid="widget-add" data-widget={`${provider.id}:${widget.id}`} busy={adding === `${provider.id}:${widget.id}`} disabled={!!adding || scoped}
+            <Button size="sm" variant="outline" data-testid="widget-add" data-widget={`${provider.id}:${widget.id}`} busy={adding === `${provider.id}:${widget.id}`} disabled={!!adding || scoped}
               icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(provider, widget)}>Add</Button>
           </WidgetPreview>)}
         </div>}

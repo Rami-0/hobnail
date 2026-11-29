@@ -66,7 +66,7 @@ function Swatches({ label, value, onChange }: { label: string; value: Accent | u
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   return <div className="inspector-group" role="group" aria-label={label}><span className="inspector-label">{label}</span>
-    <div className="segmented">{options.map((option) => <Button key={option.value} variant="ghost" size="sm" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.label}</Button>)}</div>
+    <div className="seg">{options.map((option) => <Button key={option.value} variant="ghost" size="sm" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.label}</Button>)}</div>
   </div>;
 }
 
