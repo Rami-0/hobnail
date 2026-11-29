@@ -406,7 +406,8 @@ other open questions as listed in the brief. What changed:
 - A board's top-bar title is its name ("Home", not "Board").
 
 **Measured again** with `web/e2e/ui-audit-ia.mjs` (updated to the new
-paths) against `hobnail-ia:f5a4586` on a throwaway fixture
+paths) against `hobnail-ia:f5a4586`, and again on `hobnail-ia:a6f5337` with
+the same counts, on a throwaway fixture
 (`FEED_FIXTURES=1`, port 3444), 1440 px, from the Home board. The run had no
 CSP violations, console errors, exceptions or failed requests.
 
@@ -433,6 +434,17 @@ collection · Config file · Security · Boards · Integrations · Users. Picker
 tabs: Widgets · Apps · Containers · Links. Settings › Integrations after the
 walk listed one card (Sonarr, "Connected", actions Edit · Test · Remove):
 no Hobnail, Weather or feed card, none "Not tested".
+
+**Browser checks on `hobnail-ia:a6f5337` / `2d94b0b`, throwaway port 3395.**
+app-check, board-check (170 checks, 0 failures), setup-check and
+integrations-check pass. settings-check still fails: the revision-list text
+expected "bookmarks" (fixed in the script afterwards, not re-run) and, in
+the 1440-light profile, "Save keeps the staged order" on the config-file
+widgets list, which the earlier dark profile also edits; not investigated.
+ui-audit-ia's "second weather tile" row reads `false` because its tile
+count check races the save; the tile is added (Now went from 3 to 4 tiles).
+setup-check's four-tile count and integrations-check's widget count and
+host selector were stale before this branch and were corrected.
 
 **Not done or open.**
 - Guided setup keeps its own Select/Configure steps (it uses the same

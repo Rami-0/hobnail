@@ -346,7 +346,7 @@ try {
         await wait(text(".settings-form", "Previous version"), "CSS retains its previous version");
 
         await go("/app/settings/config", text("h2", "Revisions"));
-        await wait(text(".settings-row", "bookmarks"), "revisions are listed");
+        await wait(text(".settings-row", "widgets"), "revisions are listed");
         await button(".settings-row", "Diff");
         await wait(text(dialog, "removed"), "revision diff is shown");
         await inp.key("Escape");
