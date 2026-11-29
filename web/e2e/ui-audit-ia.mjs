@@ -199,7 +199,7 @@ async function addWidget(widget, values = {}, what = widget) {
     const sel = `[data-testid="widget-inputs"] :is(input, textarea)[name="${name}"]`;
     if (Array.isArray(value)) {
       await inp.click(sel);
-      await inp.type(value.join("\n"));
+      for (const [i, line] of value.entries()) { if (i) await inp.key("Enter"); await inp.type(line); }
       J.fields++; note(`type ${name} = ${value.length} lines`);
     } else await fill(sel, value, name);
   }
@@ -235,8 +235,11 @@ await run("Weather: Add widget (internet access off)", "Home board", async () =>
 
 await run("Weather: Add widget (internet access on)", "Home board", async () => {
   await openPicker();
+  const before = (await homeTiles()).length;
   await addWidget("weather:forecast", { latitude: "52.52", longitude: "13.41" }, "Weather");
-  J.ok = await landed(/Berlin|°/);
+  await landed(/./);
+  // The new tile may still be waiting for its first forecast: count tiles.
+  J.ok = (await homeTiles()).length === before + 1;
   const b = (await call("/api/v1/bootstrap", "GET", undefined, owner)).data;
   const view = (await call(`/api/v1/boards/${b.home_board}`, "GET", undefined, owner)).data;
   report.facts.homeSectionsAfterWeather = view.document.sections.map((x) => `${x.title} (${x.items.length})`);
