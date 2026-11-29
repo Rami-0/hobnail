@@ -297,3 +297,75 @@ All on `hobnail-review:f12f33e`, through `scripts/e2e.sh`.
 - Whether m1, m8 and the Data collection `dl` are new or were already on
   the base.
 - The owner's instances on 3200 and 3300 were not touched or read.
+
+## Fixes
+
+On `ui-normalize` after `f12f33e`. Verified on image `hobnail-fix:f719aab`
+with fresh fixtures on the throwaway ports 3396 and 3397 (the checks
+accept only 3395–3399; 3200 and 3300 were not touched).
+
+### Major
+
+| Finding | Status |
+|---|---|
+| M1 status pill base rule | Fixed `af76b1b`: `.status-pill` shares the badge's base rule. Computed on a board tile and an integration card: 22 px high, `border-radius: 999px`, 0 8 px padding, 12 px text. |
+| M2 Collection "Add …" full-width | Fixed `af76b1b`: `.settings-section>header:not(.card-header,.board-heading)`. Add channel 102 px wide, Add pattern 99 px (were 1118 px). |
+| M3 row actions stacked | Fixed `af76b1b`: `.settings-row>div:not(.settings-actions)`. Boards row actions are one 36 px row at 1440 and 390, and so is a Collection row with an entry (a seeded config-file widget). |
+| Sweep of edc40ee, fb38784, 161ecec, ecb0a6a, fbea98f | Done: every selector of the base compared with the branch, per declaration. Apart from `.badge` (e1c9a67) and `.status-pill` (M1), the dropped selectors were rewritten into `:is()` lists or shared rules, or were deliberate redesigns (`.port`, the picker checkbox). The new element-qualified selectors that out-ranked wrappers were the two in M2 and M3. |
+| M4 `ensureSection` saved the draft | Fixed `fda510d`, `a1192d5`: it saves the base document plus the empty new section, adopts the section's id into the draft and sends the server's section index to install and connect. Cancel discards the other edits. Unit tests in `document.test.ts`; board-check reproduces the review's case (8 new checks, `fda510d`, `1a903c2`). gallery-check then found that the adopted section did not compare equal (key order), which left the quick editor open; fixed in `a1192d5`. |
+| M5 bookmarks duplicated on upgrade | Fixed `1624517`: a bookmark whose URL is already a link tile on the board is skipped, and the move is recorded even when nothing is left to add. Upgrade test from the old seed's layout, run twice. |
+| M6 disabled widget-only connection | Fixed `5c52a1e`: migration 17 enables widget-only connections (the kinds are checked against the registry in a test), and `local_connection` re-enables what it returns (HTTP test). |
+| M7 board-scoped accounts | Fixed `c3c8e82`: `Principal::can_use_connection` accepts a widget-only connection on a board the account can see; real connections still need a grant. Hobnail's tiles read containers and host data through the stream and APIs, which keep the account's scope. Install, placement and widget options accept a board grant at the gate, and the handlers still check the board and connection. The Users scope form lists real integrations only, says that widget-only ones come with the boards, and uses Checkbox (m7). Tests in `access.rs` and a gate test: a board-only viewer sees the clock, not the service; a board-only admin installs a clock on its board (201), not on another (404), not without a board (403), and gets 403 for the service. In `29a831e` the picker lets a scoped editor add Hobnail and utility widgets. |
+| M8 setup-check at 390 | Check at fault, fixed `38974f7`: when the field scrolls into view before the tap, the tap's last events land after the touch calls return and undo a select-all pressed at once. Waiting for the tap made the same steps pass. 390 passes 3 of 3, plus 1440 (35 checks each). |
+
+### Confirmed leftovers
+
+| Item | Status |
+|---|---|
+| gallery-check, m3-check, matrix/flows | Moved to the picker's connect path (`51a15f0`). gallery-check passes. m3-check passes, 264 checks, after it learned the tile's number format (`f719aab`). matrix/flows was not run: it needs the Playwright matrix setup. |
+| a11y-check sweep fixture | Fixed `51a15f0` (canvas item shape, removed tabs). It now runs to the end; it also scrolls lazily mounted charts into view (`641e9c9`). |
+| Tour covering the Home header | Fixed `29a831e`: the card docks bottom-right like the toasts (above the phone bar), and the ring stays on the control. Seen at 1440 and 390. |
+| Home hit targets 390 (43) and 1440 (3); Settings › Boards 390 (6) | Fixed `29a831e`, `641e9c9`, `f719aab`: Needs attention rows are 44 px on touch, the feed chevron has a 44 px tap area, "+N more" is 24 px, Stacks rows are 45 px on touch, and clustered icon buttons sit 12 px apart on touch. The rule (19 routes, 390 and 1440) now finds 5 failures, all Home's Top containers rows at 390: their stretched link is the row's top line and the rule measures from that line's centre. The rule printed only 8 groups per route, so these may have been hidden in the base's 43. The fresh fixture had no feed tile, so the chevron fix was not measured. |
+
+### Minor and polish
+
+| Item | Status |
+|---|---|
+| m1 | Fixed with the hit targets above, apart from the Top containers rows. |
+| m2 | Fixed `29a831e`: a widget card's Add is outline; only "Add to board" in its inline form is filled. |
+| m3 | Fixed `11a043e`: the Feed items preview has a sized frame, as the weather preview has. |
+| m4, m5, m6 | Deferred: naming and the Logs header and filter are design decisions (V-47) beyond these fixes. |
+| m7 | Fixed `c3c8e82` (Checkbox in the scope form). |
+| m8 | Deferred: guided setup layout at 390 needs its own pass. |
+| m9 | Fixed `11a043e`: an empty Collection shows a compact EmptyState. |
+| m10 | Fixed `29a831e`: AGENTS.md selectors, the §12.6 motion tokens in ui.md and DESIGN.md. |
+| m11 | Fixed `29a831e`: the catalog, icon-field and new-suggestion rules and ProviderDialog's `internet` prop are gone. |
+| m12 | Deferred: low impact; moving the check into a post-commit step touches install's error paths. |
+| m13 | No change needed: the palette lists its add actions only when the account is an unscoped admin or owner, which is the same condition as `manage`. |
+| Polish | Deferred: the "Since you last looked" gap, raw feed.css values, the toast at 390, the Containers filter wrap, the Data collection `dl`, the Integrations "Add a widget" link and `--font-mono`. The Link list icon square (M5's "also seen") is deferred too. |
+
+### Still open from a11y-check
+
+54 audits, 13 violations at 390. The 5 Top containers rows (as above), the
+7 Processes table header sort buttons (36 px buttons in 36 px header
+cells), and the editor's Section title input, which a neighbouring tool's
+tap area overlaps. These routes were not audited before, because the
+sweep fixture failed first.
+
+### Check results (`hobnail-fix:f719aab`)
+
+| Check | Result |
+|---|---|
+| `docker build` (cargo tests; web check, test, build, size) | pass |
+| web check, test, build, size (host) | pass; 209 tests; 493.9 of 495 KB gzip, first route 145.7 of 180 KB |
+| cargo test, clippy `-D warnings`, fmt `--check` | 626 passed; clean; clean |
+| app-check | pass, 74 checks |
+| board-check | pass, 180 checks |
+| settings-check | pass, all four profiles |
+| integrations-check (`--services`) | pass |
+| gallery-check (`--services`) | pass |
+| setup-check | pass at 390 and 1440, 35 checks each |
+| m3-check (`--m2-fixtures`) | pass, 264 checks, 28 screenshots |
+| a11y-check | runs; 54 audits, 13 violations (above) |
+| hit-target rule, 19 routes | 5 failures, Home's Top containers rows at 390 |
+| matrix/flows | updated, not run |
