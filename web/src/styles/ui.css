@@ -8,7 +8,7 @@
 .dot.off{background:none;box-shadow:inset 0 0 0 1.5px var(--off)}
 /* a warning that needs a look: a still halo, never a pulse */
 .dot.pulse{box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 30%,transparent)}
-.badge,.pill{display:inline-flex;align-items:center;gap:var(--s-1);min-height:22px;padding:0 var(--s-2);border-radius:var(--r-pill);border:1px solid transparent;font-size:var(--fs-xs);font-weight:500;line-height:1;white-space:nowrap}
+.badge,.pill,.status-pill{display:inline-flex;align-items:center;gap:var(--s-1);min-height:22px;padding:0 var(--s-2);border-radius:var(--r-pill);border:1px solid transparent;font-size:var(--fs-xs);font-weight:500;line-height:1;white-space:nowrap}
 .badge-outline,.pill{border-color:var(--border);color:var(--muted-foreground)}
 .badge-default{background:var(--primary);color:var(--primary-foreground)}
 .badge-secondary{background:var(--secondary);color:var(--foreground)}
@@ -329,6 +329,8 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .widget-rich pre{margin:0;padding:var(--s-2);background:var(--surface);white-space:pre-wrap}
 
 /* ---- status pill, tinted icon fallback (board tiles, catalogs) ---- */
+/* the base rule is shared with .badge above; a pill never shrinks in a row */
+.status-pill{flex:none}
 .status-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .status-ok{background:var(--success-bg);color:var(--success);border-color:color-mix(in srgb,var(--success) 22%,transparent)}
 .status-warn{background:var(--warning-bg);color:var(--warning);border-color:color-mix(in srgb,var(--warning) 22%,transparent)}

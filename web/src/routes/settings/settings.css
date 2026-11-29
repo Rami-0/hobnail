@@ -19,11 +19,13 @@
 }
 /* a section: heading and description 8 apart, then 16 to its content (V-10) */
 .settings-section{display:grid;gap:var(--gap-card);min-width:0}
-.settings-section>header{display:grid;gap:var(--gap-head)}
+/* a plain header only: a CardHeader or board-heading keeps its own flex row */
+.settings-section>header:not(.card-header,.board-heading){display:grid;gap:var(--gap-head)}
 .settings-section>header>div{display:grid;gap:var(--gap-head);min-width:0}
 .settings-list{display:grid;gap:var(--s-3)}
 .settings-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--s-3);padding:var(--pad-card);background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);overflow-wrap:anywhere}
-.settings-row>div{min-width:0;display:grid;gap:var(--s-1)}
+.settings-row>div{min-width:0}
+.settings-row>div:not(.settings-actions){display:grid;gap:var(--s-1)}
 .settings-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
 /* a section header with its action at the end (Boards, Integrations, Invitations) */
 .settings-section>header.board-heading,.settings-page .board-heading{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
