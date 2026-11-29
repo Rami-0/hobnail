@@ -1,19 +1,6 @@
-import { Badge, statusBadge } from "../../ui/Badge.tsx";
-import { PageHeader } from "../../ui/PageHeader.tsx";
 // Container detail routes share the time window and subscribe to live stats.
-import {
-  ActivityIcon,
-  BoxIcon,
-  CircleAlertIcon,
-  CpuIcon,
-  ExternalLinkIcon,
-  MemoryStickIcon,
-  PencilIcon,
-  RefreshCwIcon,
-  ScrollTextIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BoxIcon, CircleAlertIcon, ExternalLinkIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { NearCharts } from "./NearCharts.tsx";
 import type { ContainerDetail } from "../../api/gen/ContainerDetail.ts";
@@ -27,10 +14,14 @@ import { EmptyState } from "../../ui/Note.tsx";
 import { Sparkline } from "../../ui/Sparkline.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { TabNav } from "../../ui/TabNav.tsx";
+import { Button } from "../../ui/Button.tsx";
+import { toggleLayer, useLayersOff } from "../../ui/chartLayers.ts";
+import { play, type Entry } from "../../ui/motion.ts";
 import { ServiceIcon, StatusDot } from "../containers/parts.tsx";
 import { SPARK_POINTS } from "../containers/liveCells.ts";
 import { EditDialog } from "./EditDialog.tsx";
-import { eventLabel, historyHref, levelClass } from "./events.ts";
+import { Fold, Pairs } from "./bits.tsx";
+import { eventLabel, historyHref } from "./events.ts";
 import {
   apiQuery,
   historyNote,
@@ -193,144 +184,133 @@ export default function ContainerPage() {
   const book = detail.labels.filter(([k]) => isBookkeeping(k));
   const up = row.state === "running" && row.started_at ? duration(now - row.started_at) : null;
 
+  const zoomLink = zoomed ? <a className="btn sm ghost" href={loc.pathname + resetSearch(loc.query, range)} data-testid="reset-zoom">Reset zoom</a> : null;
+  // The range bar (the sketch's): presets as one segmented control, the
+  // chart layers as chips on the right (every chart on the page follows them).
+  const rangeBar = charts && <div className="cd-rangebar">
+    <TabNav variant="segmented" label="Range" current={zoomed ? "" : range} testId="range"
+      items={RANGES.map((r) => ({ id: r, label: r.replace(/(\d+)(\w)/, "$1 $2"), href: loc.pathname + rangeSearch(loc.query, r) }))} />
+    {zoomLink}
+    {loading && <output className="muted small">Loading…</output>}
+    <span className="grow" />
+    <LayerChips band={s.cpu_max !== null || s.mem_max !== null} />
+  </div>;
+  const notes = charts && <>
+    {zoomed && <p className="muted small cd-hnote">{localTime(s.from)} – {localTime(s.to)}</p>}
+    {note && !zoomed && (
+      <p className="muted small cd-hnote">
+        History for this container starts {duration(note.have)} ago.
+        {note.fit && <>{" "}<a href={loc.pathname + rangeSearch(loc.query, note.fit)}>Show {note.fit}</a></>}
+      </p>
+    )}
+  </>;
+
   return (
     <div className="page cd-page cd">
-      <PageHeader className="ctr-head" testId="ctr-head"
-        icon={<ServiceIcon name={row.icon} label={row.title} />}
-        title={<><StatusDot dot={row.dot} /> <span className="ctr-t">{row.title}</span></>}
-        description={<p className="mono">
-          {row.title !== row.name && <>{row.name} · </>}{row.image}
-          {row.stack !== row.name && <> · stack <a href={`/app/containers?stack=${encodeURIComponent(row.stack)}`}>{row.stack}</a></>}
-          {" · id "}<span title={detail.id}>{detail.id.slice(0, 12)}</span>
-        </p>}
-        actions={open || canEdit ? <>
-          {open && <a className="btn btn-link" href={open} target="_blank" rel="noopener noreferrer" data-testid="open">
+      <header className="cd-head" data-testid="ctr-head">
+        <ServiceIcon name={row.icon} label={row.title} size="lg" />
+        <div className="cd-title">
+          <h1><StatusDot dot={row.dot} /> <span className="ctr-t">{row.title}</span></h1>
+          <p className="cd-sub">
+            {row.title !== row.name && <>{row.name} · </>}<span className="mono">{row.image}</span>
+            {row.stack !== row.name && <> · <a href={`/app/containers?stack=${encodeURIComponent(row.stack)}`}>{row.stack}</a> stack</>}
+            {" · "}<span className="mono" title={detail.id}>{detail.id.slice(0, 12)}</span>
+          </p>
+        </div>
+        {(open || canEdit) && <div className="cd-acts">
+          {open && <a className="btn btn-outline" href={open} target="_blank" rel="noopener noreferrer" data-testid="open">
             <ExternalLinkIcon aria-hidden="true" /> Open
           </a>}
-          {canEdit && <a className="btn btn-ghost" href={editHref} data-testid="edit" title="Display name, group, icon, link">
+          {canEdit && <a className="btn btn-default" href={editHref} data-testid="edit" title="Display name, group, icon, link">
             <PencilIcon aria-hidden="true" /> Edit
           </a>}
-        </> : undefined}
-        tabs={<TabNav layout="container" label="Container sections" items={visibleTabs} current={tab} testId="ctr-tabs" />} />
+        </div>}
+      </header>
+      <TabNav variant="segmented" layout="container" label="Container sections" items={visibleTabs} current={tab} testId="ctr-tabs" />
       {dockerError && (
-        <output className="cd-why warn">
+        <output className="cd-note warn">
           <TriangleAlertIcon aria-hidden="true" />
           <span>Docker is not reachable ({dockerError}). Showing the last known state.</span>
         </output>
       )}
       {detail.why && <WhyNote why={detail.why} name={row.name} admin={canEdit} />}
 
-      <section className="strip facts" aria-label="Status" data-testid="tiles">
-        <div className="cell">
-          <div className="cell-h">
-            <span className="label">State</span>
-          </div>
-          <div className="big">
-            <Badge variant={statusBadge(stateDot)}>{stateWord}</Badge>
-          </div>
-          <div className="sub" title={row.started_at ? new Date(row.started_at * 1000).toLocaleString() : undefined}>{up ? `up ${up}` : row.state === "exited" ? "stopped" : row.state}</div>
+      <TabBody tab={tab}>
+      {tab === "overview" && <section className="facts" aria-label="Status" data-testid="tiles">
+        <div className="fact">
+          <span className="label">State</span>
+          <b>{stateWord}</b>
+          <small title={row.started_at ? new Date(row.started_at * 1000).toLocaleString() : undefined}>{up ? `up ${up}` : row.state === "exited" ? "stopped" : row.state}</small>
+          <span className="sr">{` (${stateDot === "ok" ? "fine" : stateDot === "off" ? "not running" : "needs attention"})`}</span>
         </div>
         <StatTile key={`cpu:${row.name}`} name={row.name} kind="cpu" seed={seedCpu} />
         <StatTile key={`mem:${row.name}`} name={row.name} kind="mem" seed={seedMem} />
-        <div className="cell">
-          <div className="cell-h">
-            <RefreshCwIcon aria-hidden="true" />
-            <span className="label">Restarts (1 h)</span>
-          </div>
-          <div className="big num">{row.restarts}</div>
-          <div className="sub">
+        <div className="fact">
+          <span className="label">Restarts (1 h)</span>
+          <b className="num">{row.restarts}</b>
+          <small>
             {detail.restarts_7d > 0
               ? `${detail.restarts_7d} ${detail.restarts_7d === 1 ? "start" : "starts"} in 7 days`
               : row.exit_code !== null
                 ? `last exit code ${row.exit_code}`
                 : "exits in the last hour"}
-          </div>
+          </small>
         </div>
         {health && (
-          <div className="cell">
-            <div className="cell-h">
-              <ActivityIcon aria-hidden="true" />
-              <span className="label">Health check</span>
-            </div>
-            <div className="big">
-              <Badge variant={statusBadge(row.dot)}>{health}</Badge>
-            </div>
-            <div className="sub">Docker health check</div>
+          <div className="fact">
+            <span className="label">Health check</span>
+            <b className={`tone-${row.dot}`}>{health}</b>
+            <small>Docker health check</small>
           </div>
         )}
-      </section>
+      </section>}
 
-      {charts && <section className="sec" aria-labelledby="cd-usage">
-        <div className="panel-h">
-          <h2 id="cd-usage">{tab === "metrics" ? "Metrics" : "Usage"}</h2>
-          <TabNav variant="segmented" label="Range" current={zoomed ? "" : range} testId="range"
-            items={RANGES.map((r) => ({ id: r, label: r, href: loc.pathname + rangeSearch(loc.query, r) }))} />
-          {zoomed && (
-            <a className="btn sm ghost" href={loc.pathname + resetSearch(loc.query, range)} data-testid="reset-zoom">
-              Reset zoom
-            </a>
-          )}
-          {loading && (
-            <output className="muted small">Loading…</output>
-          )}
-        </div>
-        {zoomed && (
-          <p className="muted small cd-hnote">
-            {localTime(s.from)} – {localTime(s.to)}
-          </p>
-        )}
-        {note && !zoomed && (
-          <p className="muted small cd-hnote">
-            History for this container starts {duration(note.have)} ago.
-            {note.fit && (
-              <>
-                {" "}
-                <a href={loc.pathname + rangeSearch(loc.query, note.fit)}>Show {note.fit}</a>
-              </>
-            )}
-          </p>
-        )}
-        {tab === "overview" && <NearCharts series={s} onZoom={onZoom} onMarker={onMarker} />}
+      {charts && <section className="sec cd-usage" aria-label={tab === "metrics" ? "Metrics" : "Usage"}>
+        {rangeBar}
+        {notes}
+        {tab === "overview" && <>
+          <NearCharts series={s} onZoom={onZoom} onMarker={onMarker} legend={false} />
+          <p className="muted small cd-hnote">Drag across a chart to zoom in.</p>
+        </>}
       </section>}
       {tab !== "overview" && <Suspense fallback={<p role="status">Loading tab…</p>}>
         <ExtraTab key={tab} tab={tab} detail={detail} admin={canEdit} scoped={!!bootstrap?.scoped} recording={!!bootstrap?.features.history} onZoom={onZoom} onMarker={onMarker} />
       </Suspense>}
       {tab === "overview" && <>
-
-      <div className="cols">
-        <section className="panel" aria-labelledby="cd-tl" data-testid="timeline">
-          <div className="panel-h">
-            <h2 id="cd-tl">Timeline</h2>
-            <a className="panel-a" href={visibleTabs.find((item) => item.id === "events")?.href}>
-              All events
-            </a>
-          </div>
-          {detail.events.length === 0 ? (
-            <p className="muted">No events recorded for this container yet.</p>
-          ) : (
-            <ul className="events">
-              {detail.events.map((e) => (
-                <li key={e.id} id={`ev-${e.id}`} className="ev" tabIndex={-1}>
-                  <span className="when"><RelativeTime at={e.at} /></span>
-                  <span className={`pill ${levelClass(e.level)}`}>{eventLabel(e.kind)}</span>
+      <section className="sec" aria-labelledby="cd-tl" data-testid="timeline">
+        <div className="sec-h">
+          <h2 id="cd-tl">Timeline</h2>
+          <a className="btn sm ghost" href={visibleTabs.find((item) => item.id === "events")?.href}>All events</a>
+        </div>
+        {detail.events.length === 0 ? (
+          <div className="card-list"><p className="line muted">No events recorded for this container yet.</p></div>
+        ) : (
+          <ul className="card-list events">
+            {detail.events.map((e) => (
+              <li key={e.id} id={`ev-${e.id}`} className="line ev" tabIndex={-1}>
+                <span className={`dot ${e.level === "error" ? "bad" : e.level === "warn" ? "warn" : "ok"}`} aria-hidden="true" />
+                <span className="grow ev-t">
+                  <span className="ev-k">{eventLabel(e.kind)}</span>
                   {e.message && <span className="muted detail">{e.message}</span>}
-                  {e.kind.startsWith("container.") && (
-                    <a className="ia logs" href={logsAt(row.name, e.at)} title="Logs at that moment" aria-label={`Logs of ${row.name} at that moment`}>
-                      <ScrollTextIcon aria-hidden="true" />
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section className="panel" aria-labelledby="cd-ports">
-          <div className="panel-h">
-            <h2 id="cd-ports">Ports and links</h2>
-          </div>
+                </span>
+                <span className="when"><RelativeTime at={e.at} /></span>
+                {e.kind.startsWith("container.") ? (
+                  <a className="btn sm ghost" href={logsAt(row.name, e.at)} title="Logs at that moment" aria-label={`Logs of ${row.name} at that moment`}>
+                    Logs
+                  </a>
+                ) : <span className="ev-pad" aria-hidden="true" />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <div className="cols">
+        <section className="sec" aria-labelledby="cd-ports">
+          <div className="sec-h"><h2 id="cd-ports">Ports and links</h2></div>
           {row.ports.length === 0 ? (
-            <p className="muted">No published ports.</p>
+            <div className="card-list"><p className="line muted">No published ports.</p></div>
           ) : (
+            <div className="card-list tw">
             <table className="tbl small cd-stack">
               <thead>
                 <tr>
@@ -364,71 +344,45 @@ export default function ContainerPage() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </section>
-      </div>
-      <div className="cols">
-        <section className="panel" aria-labelledby="cd-rules">
-          <div className="panel-h">
+        <section className="sec" aria-labelledby="cd-rules">
+          <div className="sec-h">
             <h2 id="cd-rules">Alert rules</h2>
-            {!bootstrap?.scoped && <a className="panel-a" href="/app/alerts">
-              All alerts
-            </a>}
+            {!bootstrap?.scoped && <a className="btn sm ghost" href="/app/alerts">All alerts</a>}
           </div>
           {detail.rules.length === 0 ? (
-            <p className="muted">No alert rule covers this container.</p>
+            <div className="card-list"><p className="line muted">No alert rule covers this container.</p></div>
           ) : (
-            <ul className="rows cd-rules">
+            <ul className="card-list cd-rules">
               {detail.rules.map((r) => (
-                <li key={r.name}>
+                <li key={r.name} className="line">
                   <span className={r.firing ? "dot bad" : "dot ok"} aria-hidden="true" />
                   <span className="sr">{r.firing ? "firing: " : "ok: "}</span>
-                  <span className="nm">{r.name}</span>
-                  <span className="why">{r.summary}</span>
+                  <span className="grow ev-t"><b className="nm">{r.name}</b><span className="muted why">{r.summary}</span></span>
                   <span className="when">{r.channels.length ? r.channels.join(", ") : "page only"}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
-        <section className="panel" aria-labelledby="cd-labels">
-          <div className="panel-h">
-            <h2 id="cd-labels">Labels</h2>
-          </div>
-          {detail.labels.length === 0 ? (
-            <p className="muted">No labels.</p>
-          ) : (
-            <>
-              {own.length > 0 && (
-                <dl className="kv">
-                  {own.map(([k, v]) => (
-                    <div key={k} className="kv-r">
-                      <dt className="mono">{k}</dt>
-                      <dd className="mono">{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              {book.length > 0 && (
-                <details className="cd-labels" open={own.length === 0 && book.length <= 3}>
-                  <summary>
-                    {book.length} Compose and image {book.length === 1 ? "label" : "labels"}
-                  </summary>
-                  <dl className="kv">
-                    {book.map(([k, v]) => (
-                      <div key={k} className="kv-r">
-                        <dt className="mono">{k}</dt>
-                        <dd className="mono">{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </details>
-              )}
-            </>
-          )}
-        </section>
       </div>
+      <section className="sec" aria-labelledby="cd-labels">
+        <div className="sec-h"><h2 id="cd-labels">Labels</h2></div>
+        {detail.labels.length === 0 ? (
+          <div className="card-list"><p className="line muted">No labels.</p></div>
+        ) : (
+          <div className="card-list">
+            {own.length > 0 && <Pairs rows={own} mono />}
+            {book.length > 0 && <Fold label={`${book.length} Compose and image ${book.length === 1 ? "label" : "labels"}`} startOpen={own.length === 0 && book.length <= 3} className="cd-labels">
+              <Pairs rows={book} mono />
+            </Fold>}
+          </div>
+        )}
+      </section>
       </>}
+      </TabBody>
       <EditDialog
         open={editOpen}
         name={row.name}
@@ -440,62 +394,70 @@ export default function ContainerPage() {
   );
 }
 
+/** The chart layers as chips (every chart on the page follows them; ui/chartLayers.ts). */
+function LayerChips({ band }: { band: boolean }) {
+  const off = useLayersOff();
+  return <div className="chips" role="group" aria-label="Chart layers">
+    <Button className="chip" aria-pressed={!off.includes("avg")} onClick={() => toggleLayer("avg")}><i className="lg-swatch avg" aria-hidden="true" />Average</Button>
+    {band && <Button className="chip" aria-pressed={!off.includes("max")} onClick={() => toggleLayer("max")}><i className="lg-swatch max" aria-hidden="true" />Max</Button>}
+  </div>;
+}
+
+/** A tab's body rises into place when the tab changes (not on the first load, not on live updates). */
+function TabBody({ tab, children }: { tab: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useRef(tab);
+  useLayoutEffect(() => {
+    if (shown.current === tab) return;
+    shown.current = tab;
+    if (ref.current) play(ref.current, RISE, false, "page");
+  }, [tab]);
+  return <div ref={ref} className="cd-body">{children}</div>;
+}
+const RISE: Entry = { frames: [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], ms: 380, easing: "out" };
+
 /**
  * "Why is this red?" (NAV-11): what is wrong, since when, a logs link at
  * that moment; signed in, the probe's first line and the last checks
- * (folded on a phone); signed out, a sign-in link and no probe output.
+ * (folded); signed out, no probe output.
  */
 function WhyNote({ why, name, admin }: { why: Why; name: string; admin: boolean }) {
-  const phone = typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches;
   return (
     // A status region of blocks (an <output> holds phrasing only).
     <div className={`cd-why ${why.severity}`} role={STATUS} data-testid="why">
-      <CircleAlertIcon aria-hidden="true" />
+      <span className={`dot ${why.severity}`} aria-hidden="true" />
       <div className="cd-why-b">
+        <h2>Why is this red?</h2>
         <p>
-          <strong>Why is this red? </strong>
           {why.title}
-          {why.since !== null && (
-            <>
-              {" since "}
-              <RelativeTime at={why.since} />
-            </>
-          )}
-          {why.probe ? (
-            <>
-              {": "}
-              <code className="probe">{why.probe}</code>
-            </>
-          ) : null}
-          {why.detail && <> · {why.detail}</>}{" "}
-          {<a className="cd-why-logs" href={logsAt(name, why.logs_at)}>
-            {why.logs_at !== null ? `Logs around ${localTime(why.logs_at)}` : "Logs"}
-          </a>}
+          {why.since !== null && <>{" since "}<RelativeTime at={why.since} /></>}
+          {why.detail && <> · {why.detail}</>}
         </p>
+        {why.probe && <code className="probe">probe: {why.probe}</code>}
         {admin && why.checks.length > 0 && (
-          <details className="cd-probes" open={!phone}>
-            <summary>Last {why.checks.length} checks</summary>
+          <Fold label={`Last ${why.checks.length} checks`} className="cd-probes">
             <ol className="cd-hlog">
               {why.checks.map((c) => (
                 <li key={`${c.at ?? "?"}|${c.exit_code}|${c.output.length}|${c.output.slice(0, 32)}`}>
-                  <div className="cd-hl-h">
-                    <span className={`pill ${c.exit_code === 0 ? "ok" : "bad"}`}>exit {c.exit_code}</span>
-                    {c.at !== null && <> {localTime(c.at)}</>}
-                  </div>
-                  {c.output.trim() === "" ? <p className="muted small">(no output)</p> : <pre className="cd-out">{c.output.trim()}</pre>}
+                  <span className={`pill ${c.exit_code === 0 ? "ok" : "bad"}`}>exit {c.exit_code}</span>
+                  {c.at !== null && <span className="muted"> {localTime(c.at)}</span>}
+                  {c.output.trim() === "" ? <span className="muted"> (no output)</span> : <pre className="cd-out">{c.output.trim()}</pre>}
                 </li>
               ))}
             </ol>
-          </details>
+          </Fold>
         )}
       </div>
+      <a className="btn sm btn-default cd-why-logs" href={logsAt(name, why.logs_at)}>
+        {why.logs_at !== null ? `Logs around ${localTime(why.logs_at)}` : "Logs"}
+      </a>
     </div>
   );
 }
 
 /**
- * The CPU or memory tile: the live number (the stats store, so a stats
- * tick re-renders this tile only) and a sparkline seeded with the newest
+ * The CPU or memory fact: the live number (the stats store, so a stats
+ * tick re-renders this cell only) and a sparkline seeded with the newest
  * history points, then the live readings.
  */
 function StatTile({ name, kind, seed }: { name: string; kind: "cpu" | "mem"; seed: number[] }) {
@@ -505,14 +467,11 @@ function StatTile({ name, kind, seed }: { name: string; kind: "cpu" | "mem"; see
   if (v !== null && v !== tail.last) setTail({ last: v, pts: [...tail.pts, v].slice(-SPARK_POINTS) });
   const values = useMemo(() => [...seed, ...tail.pts].slice(-SPARK_POINTS), [seed, tail.pts]);
   return (
-    <div className="cell">
-      <div className="cell-h">
-        {kind === "cpu" ? <CpuIcon aria-hidden="true" /> : <MemoryStickIcon aria-hidden="true" />}
-        <span className="label">{kind === "cpu" ? "CPU" : "Memory"}</span>
-      </div>
-      <div className="big num">{v === null ? "—" : kind === "cpu" ? pct(v) : bytes(v)}</div>
-      <div className="sub">{kind === "cpu" ? "of one core" : "resident"}</div>
-      <Sparkline values={values} label="" color={kind === "cpu" ? "--ch-cpu" : "--ch-mem"} className="tile-spark" />
+    <div className="fact">
+      <span className="label">{kind === "cpu" ? "CPU" : "Memory"}</span>
+      <b className="num">{v === null ? "—" : kind === "cpu" ? pct(v) : bytes(v)}</b>
+      <small>{kind === "cpu" ? "of one core" : "resident"}</small>
+      <Sparkline values={values} label="" color={kind === "cpu" ? "--ch-cpu" : "--ch-mem"} className="fact-spark" />
     </div>
   );
 }
