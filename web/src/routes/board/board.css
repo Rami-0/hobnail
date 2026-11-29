@@ -641,3 +641,8 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 @media (pointer:coarse),(max-width:700px){.tile-refresh.btn{width:var(--hit);height:var(--hit);margin-block:-10px}}
 .board-tile[data-feed] .feed{z-index:1}
 .board-tile[data-feed]>.widget-content>.sk-rows{padding-top:4px}
+/* Add picker, Widgets tab: group headings, a widget's values typed before
+   it is added, and the internet-access note (ui-normalize IA). */
+.picker-heading{margin:var(--s-2) 0 0;font-size:var(--fs-sm);font-weight:600;color:var(--muted-foreground)}
+.picker-inline,.picker-internet{display:grid;gap:var(--s-2)}
+.picker-internet .catalog-warn{margin:0;font-size:var(--fs-xs);color:var(--warning)}
