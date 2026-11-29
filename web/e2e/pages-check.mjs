@@ -102,8 +102,8 @@ try {
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
 
       await load(homePath, '[data-testid=board] [data-testid="hobnail-attention"] .hw-count');
-      await wait(exists('.hobnail-widget[data-view="host"] .sw-tiles'), "Home draws the host after the first sample", 30000);
-      await wait(exists('.hobnail-widget[data-view="containers"] .sw-rich-row'), "Home lists the busiest containers", 30000);
+      await wait(exists('[data-testid="hobnail-host"] .hw-cell'), "Home draws the host after the first sample", 30000);
+      await wait(exists('.hobnail-widget[data-view="containers"] .hw-rows > li'), "Home lists the busiest containers", 30000);
       await wait('document.querySelector("[data-testid=board]")?.textContent.includes("Browser check bookmark")', "bookmark renders");
       await wait('[...document.querySelectorAll("[data-testid=board-tile]")].some((t) => t.textContent.includes("Health check: ok"))', "widget renders a structured body");
       await tab.shot(path.join(out, `${label}-home.png`));

@@ -115,7 +115,14 @@ try {
       // A connection is made from a board's Add widget picker.
       await visit(`/app/boards/${fixture.board.id}`,'[data-testid="board-add-widget"]');
       assert.ok(await open('[data-testid="board-add-widget"]', `!!document.querySelector('[data-testid="picker-connect"]')`));
+      // open() closed the picker again: reopen it, then the connect form from a card.
+      await inp.click('[data-testid="board-add-widget"]');
+      assert.ok(await tab.until(`!!document.querySelector('[data-testid="picker-connect"]')`, 8000), 'the picker lists services to connect');
+      await sleep(600);
       assert.ok(await open('[data-testid="picker-connect"]', `!!document.querySelector('[data-testid="integration-form"]')`));
+      // Closing the connect form returns to the picker; closing that leaves the editor (and its draft).
+      await sleep(300); await inp.key('Escape');
+      assert.ok(await tab.until(`!document.querySelector('[data-testid="board-editor"]')`, 8000), 'the picker closes');
       await visit('/app/settings/users','[data-testid="invite-create"]');
       assert.ok(await open('[data-testid="invite-create"]', `!!document.querySelector('[role="dialog"][data-open]')`));
       await visit(`/app/boards/${fixture.board.id}`,'[data-testid="board-edit"]');
