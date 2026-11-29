@@ -63,7 +63,7 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | PUT | `/api/v1/providers/placement` | Admin | Change one board widget's options |
 | POST | `/api/v1/providers/refresh` | Viewer | Fetch one visible board widget now |
 | GET | `/api/v1/feed-media/<id>` | Viewer | A feed's icon or entry image, proxied by opaque id |
-| GET | `/api/v1/integrations` | Viewer | Integrations. |
+| GET | `/api/v1/integrations` | Viewer | Integrations (connections; widget-only providers' are left out). |
 | POST | `/api/v1/integrations` | Admin | Integration create. |
 | GET | `/api/v1/integrations/<id>` | Viewer | Integration. |
 | PUT | `/api/v1/integrations/<id>` | Admin | Integration update. |
@@ -203,10 +203,23 @@ Provider catalog and installation:
   ID lets the test reuse its saved credentials for the same origin. The
   response has `ok`, `class`, `message`, `latency_ms` and a `fingerprint` when a
   failed TLS handshake presented a leaf certificate. The response never
-  includes upstream data. The test does not write the draft or record saved
-  health evidence.
+  includes upstream data. The test does not write the draft. The account's
+  last test (a digest of the connection as tested, never its secrets, and
+  the verdict) is kept for ten minutes: when that exact connection is then
+  saved (`POST`/`PUT /integrations`, or an install), the verdict becomes the
+  saved integration's check.
+- `GET /api/v1/integrations` lists connections. Widget-only providers
+  (`widget_only` in the catalog: hobnail, clock, markdown_note, bookmarks
+  (the Link list), weather, feed) have internal connections that are not
+  listed; `GET /api/v1/integrations/<id>` still reads one.
 - `POST /api/v1/providers/install` accepts
-  `{integration, integration_id?, board_id?, widgets?, remove?}`. Each selected
+  `{integration?, integration_id?, board_id?, widgets?, remove?, section?, add?}`.
+  Without `integration`, `integration_id` names a saved connection whose
+  widgets are placed as it is (nothing is re-saved). For a widget-only
+  provider the server ignores `integration_id` and uses the provider's
+  internal connection, made the first time: for a feed, the one whose URL is
+  the selection's `url` option (one feed URL per request). A weather tile
+  needs `latitude` and `longitude`, a feed tile `url`, as widget options. Each selected
   widget is `{id, placement?, options}`. Use the widget descriptor ID for
   `id` and the widget's saved placement ID when editing it. A nonempty
   selection requires a board. Connection and board updates commit together.
@@ -227,7 +240,9 @@ Provider catalog and installation:
   and replaces the options of one widget placement saved on that board (the
   board editor's Customize panel). The options are validated like an
   install's; the board document and its version do not change. A placement
-  that is not saved on the board yet is refused. Scoped admins need the
+  that is not saved on the board yet is refused. A feed tile whose `url`
+  changes moves to the connection for that URL (made if needed; refused for
+  a scoped admin) and the old one is deleted once no tile uses it. Scoped admins need the
   board and the placement's integration. The response is `{id, options}`
   with the defaults filled in.
 - `POST /api/v1/providers/refresh` accepts `{board, placement}` and makes
@@ -344,14 +359,17 @@ landing page.
 - Dashboard settings accept `default_board`, `home_board`, `default_theme`, and
   `provider_internet`, in a PATCH. Null clears the corresponding setting. A
   cleared theme falls back to `[page].theme` in the configuration file.
-  `default_board` is the board `/app` opens; `home_board` is the board the
-  Home page shows. Both must be boards the caller can see, and both are
+  `home_board` is the Home board: what the Home page shows and what `/app`
+  opens; setting it sets `default_board` too (one setting in the client).
+  `default_board` alone is kept for older clients. Both must be boards the caller can see, and both are
   returned (and in the bootstrap) only when visible to the caller.
 - The Home board is created once per install at server start (setting
   `home_seeded`): Hobnail widgets (Host, Needs attention, Top containers,
   Stacks, Recent events, CPU and memory over 24 h) in the built-in `hobnail`
-  integration, then the `[[widgets]]` and `[[bookmarks]]` of the configuration
-  file. It is named Home, or Overview when a board is already named Home (that
+  integration, then the `[[widgets]]` of the configuration file. The
+  `[[bookmarks]]` are moved once (setting `bookmarks_migrated`, recorded only
+  when something was moved) onto the Home board, else the first board, as
+  Link list tiles in a "Bookmarks" section, one per group of at most 16. It is named Home, or Overview when a board is already named Home (that
   board is left as it is), and becomes the default board only when no default
   is set. Deleting it clears `home_board`; it is not created again.
 

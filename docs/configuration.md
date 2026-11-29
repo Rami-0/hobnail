@@ -77,7 +77,7 @@ icon = "builtin:globe"
 description = "Admin page"  # second line; default: the URL's host
 
 [system]                    # host tiles and vitals
-# enabled = false           # hide them (Settings › Widgets › System tiles)
+# enabled = false           # hide them (Settings › Data collection › Host metrics)
 # refresh = "3s"            # while someone is viewing
 # disks = [{ path = "/data", label = "/" }]   # paths as seen in the container; this is the default
 # net_iface = "eth0"        # default: the interface with the default route
