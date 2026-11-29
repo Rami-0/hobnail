@@ -32,7 +32,7 @@ configured it.
 | UI technology | React 19, TypeScript, Vite; UI SDK, Lucide and Recharts; hand-written CSS on §11 tokens. No Tailwind or WASM. | One embedded client and same-origin Rust API. |
 | Charts | Drawn in the browser from JSON series; Recharts for full charts, plain SVG for small graphics. | Lazy chart code. |
 | Icons | Lucide React, imported per icon. Opt-in dashboard-icons for service icons. | No icon font or CDN requirement. |
-| Fonts | Schibsted Grotesk (OFL 1.1) for the UI, vendored as one latin variable woff2 with its licence in `web/src/assets/fonts/` and served from the same origin; mono is the system stack. `tabular-nums` wherever numbers line up (tables, values, counts), not in running text. | The approved redesign's face (docs/design/redesign); works offline, no CDN, 46.8 KB once. |
+| Fonts | Schibsted Grotesk (OFL 1.1) for the UI, vendored as one latin variable woff2 with its licence in `web/src/assets/fonts/` and served from the same origin; mono is the system stack. `tabular-nums` only where digits line up in a column (table cells, `.num`, chart ticks, counts beside a list), not in pills, inputs, single values or running text. The vendored file's `tnum` feature covers the ten digits only (`tnum-digits.py`): its tabular period, comma, colon and percent read "1 . 7". | The approved redesign's face (docs/design/redesign); works offline, no CDN, 46.8 KB once. |
 | Database | SQLite via `rusqlite` (bundled), WAL mode, page cache capped at 2 MiB. | Range queries and rollups are exactly what it is good at. Costs about 1 MB of binary. |
 | Config editing | Lossless edits with `toml_edit` (keeps comments, order, unknown keys), validated with the existing `config::parse` before every write. | A form save must never destroy the user's hand-written comments. |
 | Auth | Application data requires named-account login; Owner/Admin/Viewer and optional board/integration scopes. | See section 6. |
@@ -1028,8 +1028,10 @@ Schibsted Grotesk (§1). Sizes on the 14 px root:
 Weights 400, 500 and 600, and 700 for page headings and the brand. Other
 headings use −0.01em tracking. Mono uses the same sizes. `--fs-micro`,
 `--fs-label` and `--fs-display` remain only as read-only aliases for an
-existing `custom.css`. Tabular figures only where numbers line up: the
-face's tabular set widens the period and comma.
+existing `custom.css`. Tabular figures only where digits line up in a
+column (td, `.num`, ticks, counts); the vendored face's `tnum` is digits
+only, so punctuation stays proportional even there. Numbers are in the UI
+font; mono is for identifiers (images, ids, ports, paths, commands).
 
 ### 12.5 Sidebar
 
@@ -1106,6 +1108,25 @@ memory map's blocks glide only when the ranking or the shares really change
 (a few megabytes of drift keep it still). The one loop on a board is the
 problem cell's pulse in the Home ribbon; the board shows no motion on a live
 update.
+
+Everything else (stage 4): a setup step slides in from the side, the
+progress line grows; sign-in fades in and shakes on an error; theme cards
+lift on hover and the colours spread from the card pressed; banners drop in
+once; the tour card rises with a spring and rings its target in copper
+(static, no breathing loop); History's day bars grow once; Host's core bars
+change height with the value (no entrance on a live update); skeletons
+shimmer (stopped by Off and reduced motion).
+
+Pages (stage 4) share one vocabulary, `web/src/styles/sheet.css`: a
+section is a heading (and its action) over a card of lines (`.card-list
+.line`, 44 px, a hairline between), label/value rows (`.kv`), a table in a
+card, a fold; a card with a head (`.card .ch`) holds a big number
+(`.big`, 40/700) and its meter. Settings pages are titled by the page with
+the sketch's one-line description; forms are field rows (label and hint on
+the left, the control on the right, 340 px) with the Save bar at the foot;
+collections, revisions, sessions and sign-ins are lines of a card. Range
+bars carry the chart layers as chips (Average, Max, and on History
+Yesterday); charts draw no toggles of their own.
 
 ### 12.7 Colour (the redesign's five themes)
 
