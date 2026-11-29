@@ -197,6 +197,8 @@ try {
       assert.ok(!await tab.ev(`!!document.querySelector('[data-testid="shortcuts"],[data-testid="palette"]')`));
       await inp.clear('[data-testid="filter"]');
       if (inp.touch) await inp.click('[data-testid="drawer-open"]');
+      // The stack tree is folded under Containers until opened (remembered).
+      if (await tab.ev(`document.querySelector('.tree-t')?.getAttribute('aria-expanded') === 'false'`)) await inp.click('.tree-t');
       await wait(`!!document.querySelector('#tree-filter')`, "tree filter is mounted");
       await inp.click('#tree-filter'); await inp.type('svc00');
       await inp.key('ArrowDown'); await wait(`document.activeElement?.matches('#tree li.ctr>a:first-child')`, "tree Down focuses its first result");

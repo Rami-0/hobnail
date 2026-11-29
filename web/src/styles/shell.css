@@ -64,7 +64,7 @@
 .nav-item[aria-current=page]{color:var(--text);font-weight:600}
 .nav-item[aria-current=page]>svg{color:var(--copper)}
 /* before the glide has measured (and without script layout) the item draws its own surface */
-.pane:has(>.glide:not([data-on="1"])) .nav-item[aria-current=page]{background:var(--card);box-shadow:var(--shadow-xs)}
+.pane:not([data-glide]) .nav-item[aria-current=page]{background:var(--card);box-shadow:var(--shadow-xs)}
 .nav-item:focus-visible{outline-offset:-2px}
 .nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .nav-item.board-nav{min-height:46px}

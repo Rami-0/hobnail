@@ -402,10 +402,12 @@ function useGlide(pane: RefObject<HTMLDivElement | null>) {
       const on = inner.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
       if (!on || !on.offsetParent) {
         g.dataset.on = "";
+        p.removeAttribute("data-glide");
         first = true;
         return;
       }
       at(on, g, first);
+      p.setAttribute("data-glide", "");
       first = false;
     };
     let hovering: HTMLElement | null = null;
@@ -426,17 +428,25 @@ function useGlide(pane: RefObject<HTMLDivElement | null>) {
       hovering = null;
     };
     place();
-    const ro = new ResizeObserver(() => {
-      place();
-      if (hovering) at(hovering, h, false);
-    });
+    // Measured once per frame, never from inside a live update's commit.
+    let frame = 0;
+    const later = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+        if (hovering) at(hovering, h, false);
+      });
+    };
+    const ro = new ResizeObserver(later);
     ro.observe(inner);
     ro.observe(p);
-    const mo = new MutationObserver(place);
+    const mo = new MutationObserver(later);
     mo.observe(inner, { attributes: true, attributeFilter: ["aria-current"], subtree: true, childList: true });
     p.addEventListener("pointerover", over);
     p.addEventListener("pointerleave", out);
     return () => {
+      cancelAnimationFrame(frame);
       ro.disconnect();
       mo.disconnect();
       p.removeEventListener("pointerover", over);

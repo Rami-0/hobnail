@@ -19,6 +19,7 @@ export function SegThumb() {
       const on = seg.querySelector<HTMLElement>(CHOSEN);
       if (!on || !on.offsetWidth) {
         t.dataset.at = "";
+        delete seg.dataset.thumb;
         first = true;
         return;
       }
@@ -28,6 +29,7 @@ export function SegThumb() {
       t.style.width = `${on.offsetWidth}px`;
       t.style.transform = `translate(${on.offsetLeft}px,${y}px)`;
       t.dataset.at = "1";
+      seg.dataset.thumb = "";
       if (first) {
         void t.offsetWidth;
         t.style.transition = "";
@@ -35,11 +37,19 @@ export function SegThumb() {
       }
     };
     place();
-    const mo = new MutationObserver(place);
+    // Changes are measured once per frame, when the browser lays out
+    // anyway: a live count changing in an item never forces a layout.
+    let frame = 0;
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); });
+    };
+    const mo = new MutationObserver(later);
     mo.observe(seg, { attributes: true, attributeFilter: ["aria-pressed", "aria-current"], subtree: true, childList: true, characterData: true });
-    const ro = new ResizeObserver(place);
+    const ro = new ResizeObserver(later);
     ro.observe(seg);
     return () => {
+      delete seg.dataset.thumb;
+      cancelAnimationFrame(frame);
       mo.disconnect();
       ro.disconnect();
     };

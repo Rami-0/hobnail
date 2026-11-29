@@ -76,7 +76,7 @@ if (TARGETS.includes("board")) {
   boardId = created.id;
   const document = (await fetch(`${base}/api/v1/boards/${boardId}`, { headers }).then(r => r.json())).document;
   document.sections = [{ title: "Services", position: 0, items: Array.from({ length: 40 }, (_, position) => ({
-    position, spans: { mobile: 1, tablet: 3, desktop: 3, rows: 1 }, payload: { kind: "link", title: `Service ${position + 1}`, url: `https://example.com/${position}` },
+    x: (position % 4) * 3, y: Math.floor(position / 4), w: 3, h: 1, payload: { kind: "link", title: `Service ${position + 1}`, url: `https://example.com/${position}` },
   })) }];
   const saved = await fetch(`${base}/api/v1/boards/${boardId}`, { method: "PUT", headers, body: JSON.stringify(document) });
   if (!saved.ok) throw new Error(`Board fixture: ${saved.status} ${await saved.text()}`);

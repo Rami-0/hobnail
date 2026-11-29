@@ -113,7 +113,7 @@ try {
         await wait("document.documentElement.scrollWidth <= innerWidth + 1", `${slug} fits the viewport`);
         await tab.shot(path.join(out, `${label}-${slug}.png`));
         if (slug === "config") {
-          await wait('document.querySelector("textarea").wrap === "soft"', "raw editor wraps");
+          await wait('document.querySelector("textarea.settings-code").wrap === "soft"', "raw editor wraps");
           await button(".settings-form", "Validate");
           await wait(text('[role="status"]', "Configuration is valid"), "raw validation works");
         }
@@ -227,6 +227,8 @@ try {
         await fill('input[name="search_url"]', "https://example.com/search?q={q}");
         const greeting = `Hello from ${label}`;
         await fill('input[name="greeting"]', greeting);
+        // The sidebar is the Settings menu (on a phone, in the drawer).
+        if (inp.touch) { await inp.click('[data-testid="drawer-open"]'); await wait(present('[data-testid="settings-tabs"]'), "the drawer shows the Settings menu"); await sleep(600); }
         await inp.click('[data-testid="settings-tabs"] a[href="/app/settings/history"]');
         await wait(present('[data-testid="settings-leave"]'), "dirty form guards tab navigation");
         await button('[data-testid="settings-leave"]', "Keep editing");

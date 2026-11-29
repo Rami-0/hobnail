@@ -177,7 +177,7 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
    transition both ways, eased in on the way out (the SDK keeps the content
    while [data-ending-style] runs). */
 .menu-body,.sdk-select-list,.tooltip{transform-origin:var(--transform-origin,50% 0);transition:opacity var(--m-2) var(--out),transform var(--m-3) var(--spring)}
-:is(.menu-body,.sdk-select-list):is([data-starting-style],[data-ending-style]){opacity:0;transform:scale(.7) translateY(-10px)}
+:is(.menu-body,.sdk-select-list):is([data-starting-style],[data-ending-style]){opacity:0;transform:scale(.88) translateY(-6px)}
 :is(.menu-body,.sdk-select-list,.tooltip)[data-ending-style]{transition-duration:var(--m-1);transition-timing-function:var(--in)}
 .tooltip:is([data-starting-style],[data-ending-style]){opacity:0;transform:translateY(4px) scale(.96)}
 .menu-body{position:absolute;top:calc(100% + var(--s-1));width:240px;z-index:var(--z-pop)}
@@ -218,7 +218,7 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 :is(.seg,.picker-tabs)>:is(a,button,.btn){position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--seg-item);min-width:var(--seg-item);padding:0 var(--s-3);flex:none;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);font:500 var(--fs-sm)/1 var(--font);white-space:nowrap;text-decoration:none;cursor:pointer}
 :is(.seg,.picker-tabs)>:is(a,button,.btn):hover{background:none;color:var(--foreground);text-decoration:none}
 :is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]),:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]):hover{background:var(--card);color:var(--foreground);box-shadow:var(--shadow-xs);font-weight:600}
-:is(.seg,.picker-tabs):has(>.seg-thumb:not([data-at=""]))>:is([aria-current],[aria-pressed=true],:has(:checked)){background:none;box-shadow:none}
+:is(.seg,.picker-tabs)[data-thumb]>:is([aria-current],[aria-pressed=true]){background:none;box-shadow:none}
 :is(.seg,.picker-tabs)>:is(a,button):focus-visible{outline-offset:-2px}
 .seg .n{color:var(--muted-foreground);font-size:var(--fs-xs)}
 .tab svg,:is(.seg,.picker-tabs) svg{width:16px;height:16px;flex:none}
@@ -303,7 +303,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
  :is(.seg,.picker-tabs)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-h)) / 2) 0;z-index:-1;border-radius:var(--r);background:var(--muted)}
  :is(.seg,.picker-tabs)>:is(a,button,.btn){height:var(--hit);min-width:var(--hit);background:none!important;box-shadow:none!important}
  :is(.seg,.picker-tabs)>:is(a,button)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-item)) / 2) 0;z-index:-1;border-radius:var(--r-sm)}
- :is(.seg,.picker-tabs):not(:has(>.seg-thumb:not([data-at=""])))>:is([aria-current],[aria-pressed=true])::before{background:var(--card);box-shadow:var(--shadow-xs)}
+ :is(.seg,.picker-tabs):not([data-thumb])>:is([aria-current],[aria-pressed=true])::before{background:var(--card);box-shadow:var(--shadow-xs)}
  :is(.seg,.picker-tabs)>.btn::after{display:none}
 }
 

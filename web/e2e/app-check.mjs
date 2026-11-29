@@ -257,6 +257,7 @@ async function runPass(size, scheme) {
     if (!(await step("onboarding signs in the owner", () => until(`!!document.querySelector('[data-testid="user"]')`, 10000)))) return summarise();
     await click('[data-testid="user"]');
     await until(`!!document.querySelector('button[data-testid="signout"]')`, 3000);
+    await until(`!document.querySelector('.menu-body')?.getAnimations().length`, 2000);
     await click('button[data-testid="signout"]');
   }
   if (!(await step("signed-out navigation opens the login form", () => until(`location.pathname === "/app/login" && !!document.querySelector('form[data-testid="login"] input[name="username"]')`)))) {
@@ -301,6 +302,8 @@ async function runPass(size, scheme) {
     // Phase 1: sign out sits in the account menu that [data-testid="user"] opens.
     if (!(await until(`!!document.querySelector('button[data-testid="signout"]') && document.querySelector('button[data-testid="signout"]').offsetParent !== null`, 300))) await click('[data-testid="user"]');
     if (!(await until(`!!document.querySelector('button[data-testid="signout"]')`, 3000))) return false;
+    // The menu grows from its button: aim once it has settled.
+    await until(`!document.querySelector('.menu-body')?.getAnimations().length`, 2000);
     await click('button[data-testid="signout"]'); return until(`!!document.querySelector('form[data-testid="login"]') && !document.querySelector('[data-testid="user"]')`); });
   const s2 = await session();
   check(s2.status === 200 && s2.body?.user === null && s2.body?.csrf === null, "GET /api/v1/session after sign-out: user null, csrf null", s2);
