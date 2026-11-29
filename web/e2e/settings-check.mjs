@@ -48,9 +48,8 @@ const board = ok(await call("/api/v1/boards", "POST", { name: `Settings scope ${
 
 const browser = await launch();
 const pages = [
-  ["general", "Page"], ["containers", "Hidden containers"], ["bookmarks", "Bookmarks"],
-  ["widgets", "Custom widgets"], ["notifications", "Alert rules"], ["appearance", "Custom CSS"],
-  ["history", "Database"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
+  ["general", "Page"], ["containers", "Hidden containers"], ["appearance", "Custom CSS"],
+  ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
   ["boards", "Boards"], ["integrations", "Integrations"], ["users", "Invitations"],
 ];
 const present = (selector) => `!!document.querySelector(${q(selector)})`;
@@ -149,40 +148,46 @@ try {
       await button(".settings-form", "Discard changes");
       await go("/app/account", present('[data-testid="account-password"]'));
       await tab.shot(path.join(out, `${label}-account.png`));
-      await go("/app/settings/bookmarks?add=bookmark", present(editor));
+      // The shared collection editor, on the config-file JSON widgets
+      // (Settings › Integrations, advanced); old Bookmarks links redirect.
+      await tab.send("Page.navigate", { url: new URL("/app/settings/bookmarks?add=bookmark", base).href });
+      await wait(`location.pathname === "/app/settings/config"`, "the old Bookmarks tab opens the config file");
+      await go("/app/settings/integrations?add=widget", present(editor));
       await inp.click(editor + ' button[type="submit"]');
       await wait(`document.querySelectorAll(${q(editor + " [aria-invalid=true]")}).length >= 2`, "all missing fields are reported together");
-      const name = `Bookmark ${run} ${label}`;
-      await fill(editor + ' input[name="name"]', name);
+      const name = `cw-${run}-${label}`;
+      await fill(editor + ' input[name="id"]', name);
       await inp.key("Escape");
       await wait(text(dialog, "Discard your changes?"), "escape guards input");
       await button(dialog, "Keep editing");
-      await fill(editor + ' input[name="url"]', "https://example.com/settings-check");
+      await fill(editor + ' input[name="url"]', "http://127.0.0.1:8081/fixture/session");
       await inp.click(editor + ' button[type="submit"]');
       await wait(`!${present(editor)} && ${text(".settings-row", name)}`, "save updates the collection");
-      const beforeDelete = ok(await call("/api/settings/bookmarks", "GET", undefined, owner), "read bookmark before deletion");
-      const neighbor = `Undo neighbor ${label}`;
-      ok(await call("/api/settings/bookmarks", "POST", {
-        base_hash: beforeDelete.hash, action: "add", item: { name: neighbor, url: "https://example.com/neighbor" },
-      }, owner), "put another bookmark after the one to delete");
-      await wait(text(".settings-row", neighbor), "trailing bookmark is visible");
+      const beforeDelete = ok(await call("/api/settings/widgets", "GET", undefined, owner), "read widget before deletion");
+      const neighbor = `undo-neighbor-${label}`;
+      ok(await call("/api/settings/widgets", "POST", {
+        base_hash: beforeDelete.hash, action: "add", item: { id: neighbor, type: "custom-api", url: "http://127.0.0.1:8081/fixture/session" },
+      }, owner), "put another widget after the one to delete");
+      await wait(text(".settings-row", neighbor), "trailing widget is visible");
       await inp.click(`button[aria-label=${q("Delete " + name)}]`);
       await button(dialog, "Delete");
       await wait(`!${text(".settings-row", name)}`, "delete updates the collection");
       await button("body", "Undo");
       await wait(`(() => {
-        const names = [...document.querySelectorAll('[data-testid="settings-bookmark-list"] h3')].map(e => e.textContent);
+        const names = [...document.querySelectorAll('[data-testid="settings-widget-list"] h3')].map(e => e.textContent);
         return names.indexOf(${q(name)}) >= 0 && names.indexOf(${q(name)}) + 1 === names.indexOf(${q(neighbor)});
-      })()`, "Undo restores the bookmark at its original position");
+      })()`, "Undo restores the widget at its original position");
       await inp.click(`button[aria-label=${q("Edit " + name)}]`);
-      await wait(present(editor), "bookmark edit opens");
-      await fill(editor + ' input[name="description"]', "Edited in the browser");
+      await wait(present(editor), "widget edit opens");
+      // Its title is its row's name: keep it, so the rows below still match.
+      await fill(editor + ' input[name="title"]', name);
       await inp.key("Enter", { modifiers: width===1440 ? 2 : 4 });
-      await wait(`!${present(editor)}`, "bookmark edit saves");
-      const marks = ok(await call("/api/settings/bookmarks", "GET", undefined, owner), "read bookmarks for ordering");
-      ok(await call("/api/settings/bookmarks", "POST", { base_hash: marks.hash, action: "add", item: { name: `Order target ${label}`, url: "https://example.com/order" } }, owner), "seed reorder target");
-      await go("/app/settings/bookmarks", text(".settings-row", `Order target ${label}`));
-      const order = () => tab.ev(`[...document.querySelectorAll('[data-testid="settings-bookmark-list"] .settings-row h3')].map(e=>e.textContent)`);
+      await wait(`!${present(editor)}`, "widget edit saves");
+      const marks = ok(await call("/api/settings/widgets", "GET", undefined, owner), "read widgets for ordering");
+      ok(await call("/api/settings/widgets", "POST", { base_hash: marks.hash, action: "add", item: { id: `order-target-${label}`, type: "custom-api", url: "http://127.0.0.1:8081/fixture/session" } }, owner), "seed reorder target");
+      await go("/app/settings/integrations", text(".settings-row", `order-target-${label}`));
+      await tab.ev(`document.querySelector('[data-testid="config-widgets"]').open = true`);
+      const order = () => tab.ev(`[...document.querySelectorAll('[data-testid="settings-widget-list"] .settings-row h3')].map(e=>e.textContent)`);
       const revisions = async () => ok(await call("/api/settings/revisions", "GET", undefined, owner), "read reorder revision history").revisions;
       const beforeOrder = await order();
       const beforeRevision = (await revisions())[0].id;
@@ -204,10 +209,11 @@ try {
       await wait(`!${present('[data-testid="collection-order-save"]')}`, "reorder save ends the editing session");
       assert.deepEqual(await order(), staged, "Save keeps the staged order");
       const after = await revisions();
-      assert.equal(after[0].note, "bookmarks: reordered");
+      assert.equal(after[0].note, "widgets: reordered");
       assert.equal(after[1].id, beforeRevision, "one Save creates exactly one revision");
       console.log(`ok ${label}: three arrow clicks and Cancel save no revisions, Save order creates one`);
-      await go("/app/settings/widgets?add=widget", present(editor));
+      await tab.send("Page.navigate", { url: new URL("/app/settings/widgets?add=widget", base).href });
+      await wait(`location.pathname === "/app/settings/integrations" && ${present(editor)}`, "the old Widgets tab opens Integrations with the editor");
       await inp.key("Escape");
       await go("/app/alerts?add=channel", present(editor));
       await wait(text(dialog, "Secret source"), "Alerts shares the channel editor");
@@ -286,7 +292,7 @@ try {
         await wait(text('[data-testid="edit-dialog"]', "Save"), "Settings reuses the override editor");
         await inp.key("Escape");
 
-        await go("/app/settings/widgets?add=widget", present(editor));
+        await go("/app/settings/integrations?add=widget", present(editor));
         const widget = `browser-widget-${width}`;
         await fill(editor + ' input[name="id"]', widget);
         await fill(editor + ' input[name="url"]', "http://127.0.0.1:8081/fixture/session");
@@ -308,7 +314,8 @@ try {
 
         const widgetsState = ok(await call("/api/settings/widgets", "GET", undefined, owner), "read widget order");
         ok(await call("/api/settings/widgets", "POST", { base_hash: widgetsState.hash, action: "add", item: { id: `browser-order-${width}`, type: "custom-api", url: "http://127.0.0.1:8081/fixture/session", fields: { owner: "owner_exists" }, template: "Order target" } }, owner), "seed widget order target");
-        await go("/app/settings/widgets", text('.settings-row', `browser-order-${width}`));
+        await go("/app/settings/integrations", text('.settings-row', `browser-order-${width}`));
+        await tab.ev(`document.querySelector('[data-testid="config-widgets"]').open = true`);
         await inp.click(`button[aria-label=${q(`Move browser-order-${width} up`)}]`);
         await wait(`[...document.querySelectorAll('[data-testid="settings-widget-list"] h3')].findIndex(e=>e.textContent===${q(`browser-order-${width}`)}) < [...document.querySelectorAll('[data-testid="settings-widget-list"] h3')].findIndex(e=>e.textContent===${q(widget)})`, "widget order is saved");
         // Config widgets show on boards (the Home board replaced Overview).
@@ -321,7 +328,9 @@ try {
         const channel = `browser-refused-${width}`;
         const addedChannel = ok(await call("/api/settings/channels", "POST", { base_hash: notifications.hash, action: "add", item: { name: channel, type: "webhook", url: "http://127.0.0.1:1/refused", timeout: "1s" } }, owner), "seed refused channel");
         ok(await call("/api/settings/alerts", "POST", { base_hash: addedChannel.hash, action: "add", item: { name: `browser-rule-${width}`, type: "http", url: "http://127.0.0.1:1/refused", enabled: false, channels: [channel] } }, owner), "seed channel reference");
-        await go("/app/settings/notifications", text('.settings-row', channel));
+        // Rules and channels live on Alerts; the old Settings tab redirects there.
+        await tab.send("Page.navigate", { url: new URL("/app/settings/notifications", base).href });
+        await wait(`location.pathname === "/app/alerts" && ${text('[data-testid="alerts-manage"] .settings-row', channel)}`, "Notifications redirects to Alerts, which manages channels");
         await tab.ev(`Array.from(document.querySelectorAll('[data-testid="settings-channel-list"] .settings-row')).find(row=>row.querySelector('h3')?.textContent===${q(channel)}).setAttribute('data-channel-check','')`);
         await button('[data-channel-check]', "Send test");
         await wait(text('[data-channel-check] [role="alert"]', "Connection refused"), "refused notification test is shown as an error");
@@ -337,7 +346,7 @@ try {
         await wait(text(".settings-form", "Previous version"), "CSS retains its previous version");
 
         await go("/app/settings/config", text("h2", "Revisions"));
-        await wait(text(".settings-row", "bookmarks"), "revisions are listed");
+        await wait(text(".settings-row", "widgets"), "revisions are listed");
         await button(".settings-row", "Diff");
         await wait(text(dialog, "removed"), "revision diff is shown");
         await inp.key("Escape");
@@ -356,13 +365,15 @@ try {
         await fill('#clear-history-phrase', "clear history");
         await button(dialog, "Clear history");
         await wait(`!${present(dialog)} && ${text('[data-testid="toast"]', "History cleared")}`, "typed phrase actually clears history");
-        await go("/app/settings/security", present('[data-testid="account-sessions"]'));
+        // Sessions are on Account only; Security keeps recent sign-ins.
+        await go("/app/settings/security", text("h2", "Recent sign-ins"));
+        assert.ok(!(await tab.ev(present('[data-testid="account-sessions"]'))), `${label}: no Sessions copy in Security`);
         await credentials("/api/login", { username: "admin", password });
-        await go("/app/settings/security", present('[data-testid="account-sessions"] .settings-row'));
+        await go("/app/account", present('[data-testid="account-sessions"] .settings-row'));
         const sessionsBefore = await tab.ev(`document.querySelectorAll('[data-testid="account-sessions"] .settings-row').length`);
         await button('[data-testid="account-sessions"]', "Sign out session");
         await button(dialog, "Sign out");
-        await wait(`document.querySelectorAll('[data-testid="account-sessions"] .settings-row').length===${sessionsBefore-1}`, "Security revokes one other session");
+        await wait(`document.querySelectorAll('[data-testid="account-sessions"] .settings-row').length===${sessionsBefore-1}`, "Account revokes one other session");
       }
 
       if (width === 1440 && scheme === "dark") {

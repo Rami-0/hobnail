@@ -1,5 +1,5 @@
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { BellIcon, BookmarkIcon, BoxIcon, HistoryIcon, LayoutGridIcon, LockIcon, PlugIcon, PlusIcon, SlidersHorizontalIcon, SunIcon, TerminalIcon, UsersIcon, ZapIcon } from "lucide-react";
+import { BoxIcon, HistoryIcon, LayoutGridIcon, LockIcon, PlugIcon, PlusIcon, SlidersHorizontalIcon, SunIcon, TerminalIcon, UsersIcon, ZapIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
 import { api } from "../../api/session.ts";
 import type { BoardSummary } from "../../api/gen/BoardSummary.ts";
@@ -10,11 +10,12 @@ import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { FeedAvatar } from "../../ui/FeedAvatar.tsx";
 import { StatusPill, type StatusTone } from "../../ui/StatusPill.tsx";
 import { brandColor } from "../../ui/brand.ts";
-import { DetectedCards, useDetected } from "../../integrations/Detected.tsx";
-import type { Prefill } from "../../integrations/detected.ts";
+import { useDetected } from "../../integrations/Detected.tsx";
+import { visibleDetected } from "../../integrations/detected.ts";
+import { homeHref } from "../../app/home.ts";
 import { local, rememberSettingsTab } from "../../app/prefs.ts";
 import { settingsTabs, type SettingsTab } from "../../app/settings-tabs.ts";
-import { useRoute } from "../../app/router.ts";
+import { navigate, useRoute } from "../../app/router.ts";
 import { fetchBootstrap, onConfigChange, useBootstrap } from "../../live/index.ts";
 import { tourHref } from "../../boards/tour.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
@@ -33,10 +34,8 @@ import Security from "./Security.tsx";
 import History from "./History.tsx";
 import Appearance from "./Appearance.tsx";
 import Containers from "./Containers.tsx";
-import Notifications from "./Notifications.tsx";
 import Widgets from "./Widgets.tsx";
 import General from "./General.tsx";
-import Bookmarks from "./Bookmarks.tsx";
 
 const ProviderDialog = lazy(() => import("./ProviderDialog.tsx"));
 
@@ -47,15 +46,11 @@ const panels = {
   history: History,
   appearance: Appearance,
   containers: Containers,
-  notifications: Notifications,
-  widgets: Widgets,
   general: General,
-  bookmarks: Bookmarks,
 };
 
 const tabIcons = {
-  general: SlidersHorizontalIcon, containers: BoxIcon, bookmarks: BookmarkIcon,
-  widgets: ZapIcon, notifications: BellIcon, appearance: SunIcon, history: HistoryIcon,
+  general: SlidersHorizontalIcon, containers: BoxIcon, appearance: SunIcon, history: HistoryIcon,
   config: TerminalIcon, security: LockIcon, boards: LayoutGridIcon, integrations: PlugIcon, users: UsersIcon,
 } satisfies Record<SettingsTab, typeof BoxIcon>;
 
@@ -97,6 +92,16 @@ function Boards({ admin, manage }: { admin: boolean; manage: boolean }) {
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // `?add=board` (the palette's New board): the create dialog.
+  const { search, setSearch } = useRoute();
+  const create = manage && search.get("add") === "board";
+  useEffect(() => {
+    if (!create) return;
+    setSearch({ add: null }, { replace: true });
+    // Opening the dialog answers the URL once.
+    // eslint-disable-next-line react/set-state-in-effect
+    setFields({}); setEditing("new");
+  }, [create, setSearch]);
   const load = useCallback(async () => {
     const [list, prefs] = await Promise.all([api.get<BoardSummary[]>("/api/v1/boards"), api.get<DashboardSettings>("/api/v1/settings")]);
     if (list.kind === "ok") setBoards(list.data); else setError(list.message);
@@ -117,25 +122,26 @@ function Boards({ admin, manage }: { admin: boolean; manage: boolean }) {
   return <section className="settings-section" data-testid="settings-boards"><header className="board-heading"><div><h2>Boards</h2><p className="muted">Choose what appears on each board. New boards start empty.</p></div>{manage && <Button variant="default" data-testid="board-create" onClick={() => { setFields({}); setEditing("new"); }}>Create board</Button>}</header>
     {error && <Note kind="bad">{error}</Note>}
     {manage && <div className="settings-pair">
-      <Select label="Home page" value={settings.home_board ?? ""} options={[{ value: "", label: "None" }, ...boards.map((board) => ({ value: board.id, label: board.name }))]} onChange={async (value) => {
+      <Select label="Home board" value={settings.home_board ?? ""} options={[{ value: "", label: "None" }, ...boards.map((board) => ({ value: board.id, label: board.name }))]} onChange={async (value) => {
         const result = await api.request<DashboardSettings>("PATCH", "/api/v1/settings", { body: { home_board: value || null } });
         if (result.kind === "ok") { setSettings(result.data); await fetchBootstrap(); } else setError(result.message);
       }} />
-      <Select label="Default board" value={settings.default_board ?? ""} options={[{ value: "", label: "Home" }, ...boards.map((board) => ({ value: board.id, label: board.name }))]} onChange={async (value) => {
-        const result = await api.request<DashboardSettings>("PATCH", "/api/v1/settings", { body: { default_board: value || null } });
-        if (result.kind === "ok") { setSettings(result.data); await fetchBootstrap(); } else setError(result.message);
-      }} />
+      <p className="muted">The sidebar's Home, and what Hobnail opens first.</p>
     </div>}
     {!boards.length && <EmptyState level={3} icon={<span>◇</span>} title="No boards yet">Create an empty board, then add the services and links you want.</EmptyState>}
     <div className="settings-list">{boards.map((board, index) => <div key={board.id} className="settings-row"><a href={`/app/boards/${board.id}`}>{board.name}</a>{admin && <div className="settings-actions">
       <Button variant="ghost" size="icon" aria-label={`Move ${board.name} up`} disabled={busy || index === 0} onClick={() => { void move(board, boards[index - 1]); }}>↑</Button>
       <Button variant="ghost" size="icon" aria-label={`Move ${board.name} down`} disabled={busy || index === boards.length - 1} onClick={() => { void move(board, boards[index + 1]); }}>↓</Button>
-      <Button variant="ghost" onClick={() => { setFields({}); setEditing(board); }}>Edit</Button>{manage && <Button variant="ghost" onClick={() => setDeleting(board)}>Delete</Button>}</div>}</div>)}</div>
-    <Dialog open={editing !== null} title={editing === "new" ? "Create board" : "Edit board"} onClose={() => setEditing(null)} testId="board-form" footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" form="board-form" variant="default" busy={busy}>Save</Button></>}>
+      <Button variant="ghost" onClick={() => { setFields({}); setEditing(board); }}>Rename</Button>{manage && <Button variant="ghost" onClick={() => setDeleting(board)}>Delete</Button>}</div>}</div>)}</div>
+    <Dialog open={editing !== null} title={editing === "new" ? "Create board" : "Rename board"} onClose={() => setEditing(null)} testId="board-form" footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" form="board-form" variant="default" busy={busy}>Save</Button></>}>
       {editing && <form id="board-form" onSubmit={async (e) => { e.preventDefault(); if (busy) return; const form = new FormData(e.currentTarget); setBusy(true); setFields({});
         const body = { name: String(form.get("name")), icon: String(form.get("icon")) || null, ...(editing === "new" ? {} : { version: editing.version, position: editing.position }) };
-        const result = await api.request(editing === "new" ? "POST" : "PATCH", `/api/v1/boards${editing === "new" ? "" : `/${editing.id}`}`, { body });
-        if (result.kind === "ok") { setEditing(null); await refresh(); } else { setFields({ [result.kind === "invalid" ? result.field ?? "form" : "form"]: result.message }); }
+        const result = await api.request<BoardSummary>(editing === "new" ? "POST" : "PATCH", `/api/v1/boards${editing === "new" ? "" : `/${editing.id}`}`, { body });
+        if (result.kind === "ok") {
+          setEditing(null); await refresh();
+          // A new board opens, empty, ready for its first widget.
+          if (editing === "new" && result.data.id) navigate(`/app/boards/${result.data.id}`);
+        } else { setFields({ [result.kind === "invalid" ? result.field ?? "form" : "form"]: result.message }); }
         setBusy(false);
       }}><Field id="board-name" label="Name" error={fields.name}><TextInput name="name" required maxLength={80} defaultValue={editing === "new" ? "" : editing.name} /></Field>
         <Field id="board-icon" label="Icon name" hint="Dashboard icon name. Icons appear only when remote icons are enabled." error={fields.icon}><TextInput name="icon" defaultValue={editing === "new" ? "" : editing.icon ?? ""} /></Field>{fields.form && <Note kind="bad">{fields.form}</Note>}
@@ -147,7 +153,6 @@ function Boards({ admin, manage }: { admin: boolean; manage: boolean }) {
     }}>Delete board</Button></>}><p>Delete “{deleting?.name}” and its layout? Services and integrations remain available.</p></Dialog>
   </section>;
 }
-type Editing = { item: IntegrationView | null; prefill?: Prefill; choose?: boolean };
 
 const checkTone = (item: IntegrationView): { tone: StatusTone; label: string } =>
   !item.enabled ? { tone: "off", label: "Disabled" }
@@ -156,15 +161,20 @@ const checkTone = (item: IntegrationView): { tone: StatusTone; label: string } =
         : item.check.last_good_at !== null ? { tone: "warn", label: "Stale" } : { tone: "bad", label: "Failing" };
 
 function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
+  const { search } = useRoute();
+  // The advanced section opens for a widget's ?add= / ?edit= link and stays
+  // open when its editor closes.
+  const linked = search.has("add") || search.has("edit");
+  const [advanced, setAdvanced] = useState(linked);
+  if (linked && !advanced) setAdvanced(true);
   const [items, setItems] = useState<IntegrationView[]>([]);
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editing, setEditing] = useState<IntegrationView | null>(null);
   const [deleting, setDeleting] = useState<IntegrationView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [internet, setInternet] = useState(false);
   const boot = useBootstrap();
-  const board = useRoute().search.get("board") ?? "";
   const [scan, setScan] = useState(0);
   const detection = useDetected(manage && !boot?.scoped, scan);
   const load = useCallback(async () => {
@@ -180,10 +190,13 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
   useEffect(() => { void load(); return onConfigChange(() => { void load(); }); }, [load]);
   const close = () => setEditing(null);
   const icons = !!boot?.remote_icons;
-  return <section className="settings-section" data-testid="settings-integrations"><header className="board-heading"><div><h2>Integrations</h2><p className="muted">API connections to the services you run: a URL and credentials, tested from Hobnail. Containers show their status without one.</p></div>{manage && <Button variant="default" data-testid="integration-create" icon={<PlugIcon aria-hidden="true" />} disabled={!providers.length} onClick={() => setEditing({ item: null })}>Add integration</Button>}</header>
+  // Connections are made where a widget needs one: a board's Add widget.
+  const addWidget = `${homeHref(boot)}?add=widget`;
+  const found = manage ? visibleDetected(detection.services ?? [], detection.dismissed, providers).length : 0;
+  return <section className="settings-section" data-testid="settings-integrations"><header className="board-heading"><div><h2>Integrations</h2><p className="muted">Connections to the services you run: a URL and credentials, tested from Hobnail. Edit, test or remove them here. A connection is made when you add a service's widget to a board.</p></div>{manage && <a className="btn btn-outline" data-testid="integration-add-widget" href={addWidget}><PlusIcon aria-hidden="true" />Add a widget</a>}</header>
     {error && <Note kind="bad">{error}</Note>}
-    {manage && <DetectedCards detection={detection} providers={providers} onConnect={(prefill) => setEditing({ item: null, prefill })} />}
-    {!items.length && <EmptyState level={3} icon={<PlugIcon aria-hidden="true" />} title="No integrations yet">Connect a service such as Pi-hole, Sonarr or Jellyfin to show live widgets on your boards.</EmptyState>}
+    {found > 0 && <Note kind="info" testId="integration-detected">{found === 1 ? "1 service" : `${found} services`} found on this host. <a href={addWidget}>Add their widgets from a board</a>; Hobnail connects them there.</Note>}
+    {!items.length && <EmptyState level={3} icon={<PlugIcon aria-hidden="true" />} title="No integrations yet">Add a widget for a service such as Pi-hole, Sonarr or Jellyfin to a board; its connection then appears here.</EmptyState>}
     <div className="integration-grid">{items.map((item) => {
       const provider = providers.find((entry) => entry.id === item.kind);
       const status = checkTone(item);
@@ -199,18 +212,17 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
         <div className="integration-meta"><IntegrationStatus integration={item} />
           {widgets !== undefined && <span className="integration-widgets"><LayoutGridIcon aria-hidden="true" />{widgets === 1 ? "1 widget" : `${widgets} widgets`} on boards</span>}</div>
         {admin && <footer className="settings-actions">
-          <Button size="sm" variant="ghost" disabled={!providers.length} onClick={() => setEditing({ item })}>Edit</Button>
+          <Button size="sm" variant="ghost" disabled={!providers.length} onClick={() => setEditing(item)}>Edit</Button>
           <Button size="sm" busy={busy === item.id} disabled={!item.enabled} data-testid="integration-test" icon={<ZapIcon aria-hidden="true" />} onClick={async () => {
             setBusy(item.id); const result = await api.post(`/api/v1/integrations/${item.id}/test`);
             if (result.kind === "ok") await load(); else setError(result.message); setBusy("");
           }}>Test</Button>
-          {provider && provider.widgets.length > 0 && <Button size="sm" data-testid="integration-add-widget" icon={<PlusIcon aria-hidden="true" />} disabled={!providers.length} onClick={() => setEditing({ item, choose: true })}>Add widget</Button>}
           {manage && <Button size="sm" variant="ghost" onClick={() => setDeleting(item)}>Remove</Button>}
         </footer>}
       </article>;
     })}</div>
     {editing && <Suspense fallback={<p>Opening integration catalog…</p>}>
-      <ProviderDialog providers={providers} item={editing.item} preferredBoard={board} prefill={editing.prefill} startChoosing={editing.choose} detect
+      <ProviderDialog providers={providers} item={editing}
         icons={icons} internet={internet} onClose={close} onSaved={() => { close(); setScan((n) => n + 1); void load(); }} />
     </Suspense>}
     {manage && <div className="settings-section">
@@ -225,6 +237,10 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
         <ul className="contacts-list">{providers.map((provider) => <li key={provider.id}><strong>{provider.name}</strong>{provider.public_internet && <span className="contacts-public">public API</span>}<span>{provider.contacts}</span></li>)}</ul>
       </details>
     </div>}
+    {manage && <details className="contacts-disclosure" data-testid="config-widgets" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
+      <summary>Advanced: custom JSON widgets from the config file</summary>
+      <Widgets />
+    </details>}
     <Dialog open={!!deleting} title="Remove integration?" onClose={() => setDeleting(null)} footer={<><Button onClick={() => setDeleting(null)}>Keep integration</Button><Button variant="destructive" busy={busy === "delete"} onClick={async () => {
       if (!deleting) return; setBusy("delete"); const result = await api.request("DELETE", `/api/v1/integrations/${deleting.id}`);
       if (result.kind === "ok") { setDeleting(null); setScan((n) => n + 1); await load(); } else setError(result.message); setBusy("");

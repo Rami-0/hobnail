@@ -57,26 +57,48 @@ never silently overwrites another edit: reload or rebase and review. In-session
 conflicts use a three-way merge. A stale recovered draft has no historical base,
 so it preserves server additions and may need old removals applied again.
 
-Settings → Boards chooses the **Home page** board (what the sidebar's Home
-entry shows) and the **default board** (what `/app` opens); without a usable
-default, `/app` opens Home. A deleted board clears either reference. The Owner
+Settings → Boards creates (and then opens), renames, orders and deletes
+boards, and chooses the **Home board**: what the sidebar's Home entry shows
+and what `/app` opens (one setting; an older separate default board is only
+a fallback). A deleted board clears the reference. The editor's Style panel
+sets only how a board looks; its name and icon are set in Settings → Boards. The Owner
 can grant access to individual boards and integrations. Viewers read; Admin and
 Owner edit. Scoped Admins edit granted documents but cannot create or delete
 boards or integrations. Scoped containers are the union of container targets
 on granted boards; host-wide pages are unavailable. Suggestions require Admin
 and obey visibility. See [login.md](login.md) and [api.md](../api.md).
 
+## Adding widgets
+
+Every tile is added from one picker: **Add widget** on a board's read page
+(it opens the picker over the board, saves the one addition and closes),
+or **Edit board → Add** and a section's **Add item** (the addition joins the
+edit). Tiles go into the section the picker was opened for (from the read
+page, the first; a board without sections gets one); nothing makes a new
+"Widgets" section. The palette's **Add widget** and **Add link** open it on
+the current board, else on Home. Tabs:
+
+| Tab | Holds |
+|---|---|
+| **Widgets** | **This host** (Hobnail's widgets, below), **Utilities** (Clock, Markdown note, Link list, Weather, RSS / Atom), **Your services** (the widgets of saved connections, one click each), **Connect a service** (detected services first, then the catalog; the connect form opens here, see [integrations.md](integrations.md)) |
+| **Apps** | web apps detected on this host, as branded link tiles |
+| **Containers** | container status tiles |
+| **Links** | a single link tile; config-file bookmarks as suggestions |
+
+A widget that needs a value first (a weather tile's location, a feed's URL,
+a note's text, a list's links) asks for it inside its card and adds with
+**Add to board**; everything else adds in one click. Weather and a feed say
+so when they need provider internet access and it is off, with the switch.
+A widget's options are changed only in its tile's **Customize** panel.
+
 ## Hobnail widgets
 
-The board **Add** picker opens on **Hobnail widgets**: live widgets drawn
-in the browser from data Hobnail already collects, so they need no
-service, credential or extra server memory. They belong to the built-in
-`hobnail` integration, created the first time one is added. The gallery
-draws each one live from this host (inert, with its default options), not
-an example. **Add** puts it on the board at once; a widget with options
-opens its **Customize** panel. An admin also has an **Add widget** button on
-the board's read page: it opens the editor with this tab, adding to the
-first section (a board without sections gets one).
+Live widgets drawn in the browser from data Hobnail already collects, so
+they need no service, credential or extra server memory. They belong to the
+built-in `hobnail` integration, created the first time one is added and
+never listed under Settings → Integrations. The picker draws each one live
+from this host (inert, with its default options), not an example. **Add**
+puts it on the board at once.
 
 | Widget | Shows | Data |
 |---|---|---|
@@ -209,7 +231,8 @@ created once when the server starts (new and upgraded installs alike):
 | Now | Since you last looked (4x4), Needs attention (8x4) |
 | This host | Host overview (7x3), Memory by container (5x7), Stack health, last 24 h (7x4), Host charts, last hour (12x4) |
 | Containers | Top 5 containers by CPU (4x4), Stacks (4x4), Recent events (4x4) |
-| Widgets, Bookmarks | the config file's `[[widgets]]` and `[[bookmarks]]`, when there are any |
+| Widgets | the config file's `[[widgets]]`, when there are any |
+| Bookmarks | the config file's `[[bookmarks]]` as Link list tiles, one per group (moved once, also onto an existing Home board) |
 
 On a phone each section reads left to right, top to bottom: what changed
 and what needs attention first, then the host and its last day, then the
@@ -221,12 +244,11 @@ thing to look at first.
 
 - A board already named Home (made by an older guided setup) is left as it
   is; the new board is then named Overview.
-- It becomes the default board only when none is set. An install whose
-  default is another board keeps it: `/app` opens that board and the Home
-  entry opens the Home board.
+- `/app` opens it (the Home board setting; an older default board is used
+  only when there is no Home board).
 - It is an ordinary board afterwards: edit, restyle, rename, share with a
-  scoped account or delete it. Deleting it clears the Home page setting and
-  it is not created again; choose another board as Home page in
+  scoped account or delete it. Deleting it clears the Home board setting and
+  it is not created again; choose another board as Home board in
   Settings → Boards. A scoped account sees the Home entry only when the
   board is granted to it.
 - `/app/overview` opens it.

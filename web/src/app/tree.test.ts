@@ -88,7 +88,9 @@ test("prefs: storage keys and formats", () => {
   writeTreeQuery(s, "we");
   assert.equal(s.m.get("rh-tree-q"), "we");
   assert.equal(readTreeQuery(s), "we");
-  assert.equal(settingsHref(kv({ "rh-set-tab": "widgets" })), "/settings/widgets");
+  assert.equal(settingsHref(kv({ "rh-set-tab": "integrations" })), "/settings/integrations");
+  // A remembered tab that was removed falls back to General.
+  assert.equal(settingsHref(kv({ "rh-set-tab": "widgets" })), "/settings");
   assert.equal(settingsHref(kv({ "rh-set-tab": "../x" })), "/settings");
   assert.equal(settingsHref(null), "/settings");
   const broken: KV = {

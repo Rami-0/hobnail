@@ -14,6 +14,7 @@ pub const GITEA: Provider = Provider {
     description: "Show accessible repositories, open issues and pull requests, and Actions status.",
     docs: "https://docs.gitea.com/api/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Gitea or Forgejo server.",
     fields: &[
         SERVICE_URL,

@@ -11,7 +11,7 @@ import { Home } from "../routes/Home.tsx";
 import { NotFound } from "../routes/NotFound.tsx";
 import { Banner } from "../ui/Note.tsx";
 import { SignInPrompt } from "../ui/SignInPrompt.tsx";
-import { matchRoute } from "./paths.ts";
+import { matchRoute, movedSettings } from "./paths.ts";
 import { navigate, useRoute, type Route } from "./router.ts";
 import { routePages } from "./route-pages.ts";
 import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
@@ -86,9 +86,11 @@ export function App() {
   const authPage = route.name === "login" || route.name === "invite";
   const owner = s.session?.user?.role === "owner";
   const setupPage = route.name === "setup";
+  // An old Settings tab (Bookmarks, Widgets, Notifications) opens its new home.
+  const moved = route.name === "not_found" ? movedSettings(pathname, query) : null;
   const redirect = owner && s.session?.setup_pending && route.name === "home" ? "/app/setup"
     : s.session && !s.session.user && !authPage && route.name !== "settings"
-      ? `/app/login?next=${encodeURIComponent(pathname + query + hash)}` : null;
+      ? `/app/login?next=${encodeURIComponent(pathname + query + hash)}` : moved;
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [redirect]);

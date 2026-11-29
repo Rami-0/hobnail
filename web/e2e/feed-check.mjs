@@ -60,19 +60,18 @@ try {
   await tab.send("Runtime.addBinding", { name: "__hbCsp" });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: CSP_LISTENER });
   for (const b of await api("GET", "/boards")) if (b.name === "Feeds") await api("DELETE", `/boards/${b.id}`);
-  for (const i of await api("GET", "/integrations")) if (i.kind === "feed") await api("DELETE", `/integrations/${i.id}`);
+  // Feeds are widgets: their connections are not listed, and go with their boards' tiles.
   await api("PATCH", "/settings", { provider_internet: !!process.env.LIVE });
   boardId = (await api("POST", "/boards", { name: "Feeds" })).id;
   let doc = (await api("GET", `/boards/${boardId}`)).document;
   doc.sections = SHEET.map(([title]) => ({ title, position: 0, collapsed: false, items: [] }));
   await api("PUT", `/boards/${boardId}`, doc);
   for (const [s, [, url, sizes]] of SHEET.entries()) {
-    // Unnamed: each goes by its feed's own title, or its host.
-    const integration = { kind: "feed", name: "RSS / Atom", base_url: url, enabled: true, options: {}, credentials: {} };
-    let id;
+    // Unnamed: each goes by its feed's own title, or its host. The URL is
+    // the tile's option; tiles of one URL share its connection.
+    const integration = { kind: "feed", name: "RSS / Atom", base_url: "", enabled: true, options: {}, credentials: {} };
     for (let n = 0; n < sizes.length; n++) {
-      const saved = await api("POST", "/providers/install", { integration, integration_id: id, board_id: boardId, section: s, add: true, widgets: [{ id: "items", options: { summaries: true } }] });
-      id = saved.id;
+      await api("POST", "/providers/install", { integration, board_id: boardId, section: s, add: true, widgets: [{ id: "items", options: { summaries: true, url } }] });
     }
   }
   doc = (await api("GET", `/boards/${boardId}`)).document;

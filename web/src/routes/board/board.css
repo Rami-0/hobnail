@@ -617,3 +617,8 @@ body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-
 .tile-refresh[data-busy] svg{animation:spin .8s linear infinite}
 .board-tile[data-feed] .feed{z-index:1}
 .board-tile[data-feed]>.widget-content>.sk-rows{padding-top:var(--s-1)}
+/* Add picker, Widgets tab: group headings, a widget's values typed before
+   it is added, and the internet-access note (ui-normalize IA). */
+.picker-heading{margin:var(--s-2) 0 0;font-size:var(--fs-sm);font-weight:600;color:var(--muted-foreground)}
+.picker-inline,.picker-internet{display:grid;gap:var(--s-2)}
+.picker-internet .catalog-warn{margin:0;font-size:var(--fs-xs);color:var(--warning)}

@@ -2,14 +2,16 @@
 
 - **custom-api:** fetch JSON from any URL, pick fields with paths, show them
   with a template or rows, optional status dot. Add and edit them in
-  Settings → Widgets: a dialog with Request, Fields and Display tabs and a
+  Settings → Integrations, under **Custom JSON widgets from the config
+  file** (advanced; old `/app/settings/widgets` links redirect there): a dialog with Request, Fields and Display tabs and a
   **Fetch now** preview before saving, which shows the tile as it would
   appear and what each field's path found. The dialog offers GET and POST;
   another method set in the file is kept. Renaming a widget that rules
   watch asks first and then changes those rules to the new id; a widget a
   rule watches cannot be deleted until the rule is changed. Header values and
   a request body set in the file are kept on save and never shown, only the
-  header names. "System tiles" is one switch that saves when switched.
+  header names. Host metrics (`[system] enabled`, formerly "System tiles")
+  is a switch under Settings → Data collection.
 - Server behaviour (`/api/settings/widgets`): renaming a widget's id changes
   `widget = "<old id>"` to the new id in every rule that watches it, in the
   same revision (before, the rename was refused by the validator's `unknown
@@ -77,7 +79,7 @@ procs = "procs"
 
 `command` widgets are defined **only in the file on the host**; the app shows
 them read-only and refuses any save that adds, changes or enables one. Add
-`custom-api` widgets in Settings → Widgets (with a **Fetch now** preview) or in
+`custom-api` widgets in Settings → Integrations (with a **Fetch now** preview) or in
 the file. Secret headers (`headers_env`, `headers_file`) are file-only too:
 they are bound to their URL.
 
@@ -169,7 +171,7 @@ credentials, URL or pin change, its widgets keep the old data marked stale with
 fetch's result (success or failure) replaces it, so data from the old origin is
 never kept as last good. The preview returns no raw upstream response.
 
-Provider widgets (one per provider metric, placed from Settings → Integrations
-or the guided setup) and the RSS / Atom feed widget are built; see
+Provider widgets (one per provider metric, added from a board's **Add widget**
+picker or the guided setup) and the RSS / Atom feed widget are built; see
 [integrations.md](integrations.md). Embed and extension widget types are not
 built and are out of scope for this release.

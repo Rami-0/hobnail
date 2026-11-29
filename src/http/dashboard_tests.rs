@@ -3558,8 +3558,8 @@ async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
             "POST",
             "/api/v1/providers/install",
             json!({
-                "integration": {"name":"RSS / Atom","kind":"feed","enabled":true,"base_url":format!("{base}/feed.xml")},
-                "board_id": board, "widgets":[{"id":"items"}]
+                "integration": {"name":"RSS / Atom","kind":"feed","enabled":true,"base_url":""},
+                "board_id": board, "widgets":[{"id":"items","options":{"url":format!("{base}/feed.xml")}}]
             }),
             201,
         )
@@ -3594,11 +3594,22 @@ async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
     let svg = body["items"][1]["image"].as_str().unwrap().to_owned();
     // The name it goes by: the feed's own title.
     assert_eq!(widget["title"], "Fixture Feed");
+    // A feed is a widget: its connection is not listed, but it still reads
+    // as the feed.
     let listed = owner
         .json("GET", "/api/v1/integrations", Value::Null, 200)
         .await;
-    assert_eq!(listed[0]["display_name"], "Fixture Feed");
-    assert_eq!(listed[0]["feed_icon"].as_str(), Some(icon.as_str()));
+    assert_eq!(listed, json!([]));
+    let connection = owner
+        .json(
+            "GET",
+            &format!("/api/v1/integrations/{id}"),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(connection["display_name"], "Fixture Feed");
+    assert_eq!(connection["feed_icon"].as_str(), Some(icon.as_str()));
 
     let get = |cookie: String, path: String| {
         let addr = owner.addr;
@@ -3700,10 +3711,15 @@ async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
             200,
         )
         .await;
-    let listed = owner
-        .json("GET", "/api/v1/integrations", Value::Null, 200)
+    let connection = owner
+        .json(
+            "GET",
+            &format!("/api/v1/integrations/{id}"),
+            Value::Null,
+            200,
+        )
         .await;
-    assert_eq!(listed[0]["display_name"], Value::Null);
+    assert_eq!(connection["display_name"], Value::Null);
     owner.json("GET", &path, Value::Null, 200).await;
     let (status, _, _) = raw_req(
         owner.addr,
@@ -3721,4 +3737,310 @@ async fn feed_media_serves_only_mapped_ids_to_viewers_of_the_feed() {
     let (status, _, _) = get(owner.cookie.clone(), format!("/api/v1/feed-media/{image}")).await;
     assert_eq!(status, 404);
     run.abort();
+}
+
+#[tokio::test]
+async fn widget_only_tiles_carry_their_options_and_hide_their_connection() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st).await).await;
+    let board = owner.board("Home").await;
+    let path = format!("/api/v1/boards/{board}");
+    let mut doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    doc["sections"] = json!([{"title":"Outside","position":0,"collapsed":false,"items":[]}]);
+    owner.json("PUT", &path, doc, 200).await;
+    let install = |kind: &str, widget: &str, options: Value| {
+        json!({"integration":{"name":kind,"kind":kind,"base_url":"","enabled":true},
+               "board_id":board,"section":0,"add":true,"widgets":[{"id":widget,"options":options}]})
+    };
+    // Weather: the location is the tile's; every tile shares one connection.
+    let here = json!({"latitude":"38.7","longitude":"-9.1"});
+    let first = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            install("weather", "forecast", here.clone()),
+            201,
+        )
+        .await;
+    let second = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            install(
+                "weather",
+                "forecast",
+                json!({"latitude":"52.5","longitude":"13.4"}),
+            ),
+            201,
+        )
+        .await;
+    assert_eq!(first["id"], second["id"], "reused, never a duplicate");
+    owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            install("weather", "forecast", json!({})),
+            400,
+        )
+        .await;
+    // Feeds: one connection per address, following the tile's URL.
+    let feed = |url: &str| install("feed", "items", json!({"url":url}));
+    let a = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            feed("https://a.example.test/feed.xml"),
+            201,
+        )
+        .await;
+    let b = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            feed("https://b.example.test/feed.xml"),
+            201,
+        )
+        .await;
+    let again = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            feed("https://a.example.test/feed.xml"),
+            201,
+        )
+        .await;
+    assert_ne!(a["id"], b["id"]);
+    assert_eq!(a["id"], again["id"]);
+    let doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    let sections = doc["sections"].as_array().unwrap();
+    assert_eq!(sections.len(), 1, "tiles land in the picker's section");
+    assert_eq!(sections[0]["items"].as_array().unwrap().len(), 5);
+    let placement = |i: usize| {
+        sections[0]["items"][i]["payload"]["widget_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let saved = owner
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/providers/placement?board={board}&placement={}",
+                placement(0)
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(saved["options"]["latitude"], "38.7");
+    // Moving the B tile to A's address leaves B's connection unused: gone.
+    owner
+        .json(
+            "PUT",
+            "/api/v1/providers/placement",
+            json!({"board":board,"placement":placement(3),"options":{"url":"https://a.example.test/feed.xml"}}),
+            200,
+        )
+        .await;
+    let moved = owner
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/providers/placement?board={board}&placement={}",
+                placement(3)
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(moved["integration"], a["id"]);
+    owner
+        .json(
+            "GET",
+            &format!("/api/v1/integrations/{}", b["id"].as_str().unwrap()),
+            Value::Null,
+            404,
+        )
+        .await;
+    // Another tile of a saved connection, placed as it is.
+    let pihole = owner
+        .json(
+            "POST",
+            "/api/v1/integrations",
+            json!({"name":"Pi-hole","kind":"pihole","base_url":"http://pihole.example.test","enabled":true,
+                   "credentials":{"password":"example"}}),
+            201,
+        )
+        .await;
+    let placed = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({"integration_id":pihole["id"],"board_id":board,"section":0,"add":true,
+                   "widgets":[{"id":"dns","options":{}}]}),
+            201,
+        )
+        .await;
+    assert_eq!(placed["id"], pihole["id"]);
+    assert_eq!(placed["admin"]["base_url"], "http://pihole.example.test");
+    owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({"board_id":board,"widgets":[{"id":"dns","options":{}}]}),
+            400,
+        )
+        .await;
+    let listed = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    assert_eq!(
+        listed.as_array().unwrap().len(),
+        1,
+        "only Pi-hole is a connection"
+    );
+    assert_eq!(listed[0]["kind"], "pihole");
+}
+
+#[tokio::test]
+async fn a_saved_connection_keeps_the_dialog_test_it_passed() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st).await).await;
+    let input = json!({"name":"Clock","kind":"clock","base_url":"","enabled":true});
+    let verdict = owner
+        .json(
+            "POST",
+            "/api/v1/providers/test",
+            json!({"integration":input}),
+            200,
+        )
+        .await;
+    assert_eq!(verdict["ok"], true);
+    let saved = owner
+        .json("POST", "/api/v1/integrations", input.clone(), 201)
+        .await;
+    assert_eq!(saved["check"]["verdict"]["ok"], true, "not \"Not tested\"");
+    // A different connection than the one tested starts untested.
+    owner
+        .json(
+            "POST",
+            "/api/v1/providers/test",
+            json!({"integration":input}),
+            200,
+        )
+        .await;
+    let other = owner
+        .json(
+            "POST",
+            "/api/v1/integrations",
+            json!({"name":"Clock","kind":"clock","base_url":"","enabled":false}),
+            201,
+        )
+        .await;
+    assert_eq!(other["check"], Value::Null);
+}
+
+#[tokio::test]
+async fn config_bookmarks_move_onto_the_home_board_once_as_link_lists() {
+    let toml = r#"
+[[bookmarks]]
+name = "Wiki"
+url = "https://wiki.example.test/"
+group = "Docs"
+icon = "bookstack"
+[[bookmarks]]
+name = "Router"
+url = "http://router.example.test/"
+[[bookmarks]]
+name = "Bad | name"
+url = "https://bad.example.test/"
+[[bookmarks]]
+name = "Manual"
+url = "https://manual.example.test/"
+group = "Docs"
+"#;
+    let st = crate::testutil::state_with(Vec::new(), toml);
+    crate::auth::set_password_for_tests(&st.db, PW);
+    crate::api::home::seed(&st);
+    crate::api::home::seed(&st);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let home = owner
+        .json("GET", "/api/v1/bootstrap", Value::Null, 200)
+        .await["home_board"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let view = owner
+        .json("GET", &format!("/api/v1/boards/{home}"), Value::Null, 200)
+        .await;
+    let sections = view["document"]["sections"].as_array().unwrap();
+    let bookmarks: Vec<_> = sections
+        .iter()
+        .filter(|s| s["title"] == "Bookmarks")
+        .collect();
+    assert_eq!(bookmarks.len(), 1, "moved once");
+    let items = bookmarks[0]["items"].as_array().unwrap();
+    let titles: Vec<_> = items
+        .iter()
+        .map(|i| i["payload"]["title"].clone())
+        .collect();
+    assert_eq!(titles, [json!("Docs"), json!("Bookmarks")]);
+    let resolved = |id: &Value| {
+        view["resolved"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| &r["id"] == id)
+            .unwrap()["widget"]
+            .clone()
+    };
+    let docs = resolved(&items[0]["id"]);
+    let links: Vec<_> = docs["structured"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["title"].clone(), i["link"].clone(), i["icon"].clone()))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            (
+                json!("Wiki"),
+                json!("https://wiki.example.test/"),
+                json!("bookstack")
+            ),
+            (
+                json!("Manual"),
+                json!("https://manual.example.test/"),
+                Value::Null
+            ),
+        ]
+    );
+    assert_eq!(
+        resolved(&items[1]["id"])["structured"]["items"][0]["title"],
+        "Router"
+    );
+    // Removing the tiles does not bring them back on the next start.
+    let mut doc = view["document"].clone();
+    doc["sections"] = json!(doc["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["title"] != "Bookmarks")
+        .cloned()
+        .collect::<Vec<_>>());
+    owner
+        .json("PUT", &format!("/api/v1/boards/{home}"), doc, 200)
+        .await;
+    crate::api::home::seed(&st);
+    let after = owner
+        .json("GET", &format!("/api/v1/boards/{home}"), Value::Null, 200)
+        .await;
+    assert!(after["document"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["title"] != "Bookmarks"));
 }

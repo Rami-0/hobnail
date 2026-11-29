@@ -38,7 +38,10 @@ struct Draft {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Install {
-    integration: IntegrationInput,
+    /// The connection to save. Omitted with `integration_id`: place tiles
+    /// of that saved connection as it is (the picker's "Your services").
+    #[serde(default)]
+    integration: Option<IntegrationInput>,
     integration_id: Option<String>,
     board_id: Option<String>,
     #[serde(default)]
@@ -164,6 +167,8 @@ pub(super) async fn route(
     if handler == Handler::ProviderTest {
         let input: Draft = super::read_json(req, 16384).await?;
         check_integration(user, input.integration_id.as_deref())?;
+        let digest =
+            integrations::draft_digest(&input.integration, input.integration_id.as_deref());
         let (provider, target) = state.db.dashboard(|conn| {
             integrations::draft_target(
                 state,
@@ -173,16 +178,35 @@ pub(super) async fn route(
             )
         })?;
         integrations::limit_test(state, user.id)?;
-        return Ok(super::json(
-            StatusCode::OK,
-            &integrations::test_connection(state, Some(provider), target).await,
-        ));
+        let verdict = integrations::test_connection(state, Some(provider), target).await;
+        integrations::note_draft_check(state, user.id, digest, &verdict);
+        return Ok(super::json(StatusCode::OK, &verdict));
     }
     let input: Install = super::read_json(req, 32768).await?;
-    check_integration(user, input.integration_id.as_deref())?;
+    let kind = match (&input.integration, &input.integration_id) {
+        (Some(integration), _) => integration.kind.clone(),
+        (None, Some(id)) => {
+            check_integration(user, Some(id))?;
+            state
+                .db
+                .dashboard(|conn| integrations::get(conn, id, true))?
+                .kind
+        }
+        (None, None) => {
+            return Err(ApiError::bad_request(
+                "Choose a connection.",
+                Some("integration"),
+            ))
+        }
+    };
+    let widget_only = integrations::provider(&kind)?.widget_only;
+    if !widget_only {
+        // A widget-only provider's connection is found below, then checked.
+        check_integration(user, input.integration_id.as_deref())?;
+    }
     let (integration, board) = state
         .db
-        .dashboard(|conn| install(state, conn, input, user))?;
+        .dashboard(|conn| install(state, conn, &kind, input, user))?;
     if let Some((id, version)) = board {
         boards::publish(state, &id, version);
     }
@@ -194,10 +218,11 @@ pub(super) async fn route(
 fn install(
     state: &AppState,
     conn: &Connection,
+    kind: &str,
     input: Install,
     user: &Principal,
 ) -> Result<(IntegrationView, Option<(String, u32)>), ApiError> {
-    let provider = integrations::provider(&input.integration.kind)?;
+    let provider = integrations::provider(kind)?;
     let placing = !input.widgets.is_empty() || !input.remove.is_empty();
     if input.widgets.len() > 512 || input.remove.len() > 512 || placing && input.board_id.is_none()
     {
@@ -231,12 +256,50 @@ fn install(
         })?;
         options.push((widget.id, selection.placement, selection.options));
     }
-    let changed = if let Some(id) = &input.integration_id {
-        integrations::connection_changed(conn, id, &input.integration)?
+    let (integration, changed) = if provider.widget_only {
+        // Nothing to connect: the tile uses the provider's internal
+        // connection (a feed's, for its URL), made the first time.
+        let url = options
+            .iter()
+            .find_map(|(_, _, values)| values.get(providers::URL_OPTION))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if options.iter().any(|(_, _, values)| {
+            values
+                .get(providers::URL_OPTION)
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|other| other != url)
+        }) {
+            return Err(ApiError::bad_request(
+                "Add one feed at a time.",
+                Some("widgets"),
+            ));
+        }
+        let local = local_connection(conn, provider, &url)?;
+        check_integration(user, Some(&local.id))?;
+        (local, false)
+    } else if let (None, Some(id)) = (&input.integration, &input.integration_id) {
+        let saved = integrations::get(conn, id, true)?;
+        if saved.kind != kind {
+            return Err(ApiError::not_found());
+        }
+        (saved, false)
     } else {
-        false
+        let integration = input.integration.expect("a connection to save");
+        let changed = if let Some(id) = &input.integration_id {
+            integrations::connection_changed(conn, id, &integration)?
+        } else {
+            false
+        };
+        let digest = integrations::draft_digest(&integration, input.integration_id.as_deref());
+        let saved = integrations::save(conn, input.integration_id.as_deref(), integration)?;
+        if changed {
+            state.integration_checks.lock().unwrap().remove(&saved.id);
+        }
+        integrations::adopt_draft_check(state, user.id, &digest, &saved.id);
+        (saved, changed)
     };
-    let integration = integrations::save(conn, input.integration_id.as_deref(), input.integration)?;
     if let Some(index) = options.iter().position(|(widget, _, values)| {
         providers::requires_paths(provider.id, widget, integration.has_secret, values)
     }) {
@@ -369,13 +432,98 @@ fn install(
     };
     if changed {
         invalidate(state, Some(&integration.id));
-        state
-            .integration_checks
-            .lock()
-            .unwrap()
-            .remove(&integration.id);
     }
     Ok((integration, board))
+}
+
+/// The internal connection a widget-only provider's tiles hang off: for a
+/// provider whose tiles name an address (a feed), the one reading `url`;
+/// otherwise the oldest of its kind, an enabled one first. Made when there
+/// is none. It is never listed under Settings › Integrations, so several
+/// weather connections saved before the location moved onto the tile keep
+/// their tiles working and the next tile reuses the first.
+pub(super) fn local_connection(
+    conn: &Connection,
+    provider: &'static providers::Provider,
+    url: &str,
+) -> Result<IntegrationView, ApiError> {
+    let by_url = provider.url_per_tile();
+    if by_url && url.is_empty() {
+        return Err(ApiError::bad_request(
+            "Enter the feed's URL.",
+            Some(providers::URL_OPTION),
+        ));
+    }
+    let existing = conn
+        .query_row(
+            "SELECT id FROM integrations WHERE kind=?1
+             AND (?2 = '' OR json_extract(config,'$.base_url')=?2)
+             ORDER BY coalesce(json_extract(config,'$.enabled'),1) DESC, rowid LIMIT 1",
+            (provider.id, if by_url { url } else { "" }),
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    if let Some(id) = existing {
+        return integrations::get(conn, &id, true);
+    }
+    integrations::save(
+        conn,
+        None,
+        IntegrationInput {
+            name: provider.name.into(),
+            kind: provider.id.into(),
+            base_url: if by_url { url } else { provider.default_url() }.into(),
+            icon: None,
+            enabled: true,
+            secret: None,
+            clear_secret: false,
+            credentials: Default::default(),
+            fingerprint: None,
+            options: Values::new(),
+        },
+    )
+}
+
+/// A feed tile's URL changed: move the placement to the connection that
+/// reads the new URL, and drop the old connection once no tile uses it.
+/// Returns the connection it left.
+fn rehome(
+    conn: &Connection,
+    user: &Principal,
+    provider: &'static providers::Provider,
+    placement: &str,
+    current: &str,
+    options: &Values,
+) -> Result<Option<String>, ApiError> {
+    let Some(url) = options
+        .get(providers::URL_OPTION)
+        .and_then(serde_json::Value::as_str)
+        .filter(|_| provider.url_per_tile())
+    else {
+        return Ok(None);
+    };
+    let reads = integrations::get(conn, current, true)?.base_url() == Some(url);
+    if reads {
+        return Ok(None);
+    }
+    // Another address means another connection: one a scoped account may
+    // neither see nor create. Checked before anything is written.
+    check_integration(user, None)?;
+    let target = local_connection(conn, provider, url)?;
+    check_integration(user, Some(&target.id))?;
+    if target.id == current {
+        return Ok(None);
+    }
+    conn.execute(
+        "UPDATE provider_widgets SET integration_id=?2 WHERE id=?1",
+        (placement, &target.id),
+    )?;
+    conn.execute(
+        "DELETE FROM integrations WHERE id=?1 AND kind=?2
+         AND NOT EXISTS (SELECT 1 FROM provider_widgets WHERE integration_id=?1)",
+        (current, provider.id),
+    )?;
+    Ok(Some(current.into()))
 }
 
 fn options_to_json(options: &Values) -> String {
@@ -700,15 +848,26 @@ async fn placement(
         return Ok(super::json(StatusCode::OK, &placement));
     }
     let mut input: PlacementUpdate = super::read_json(req, 16384).await?;
-    state.db.dashboard(|conn| {
-        let (_, spec) = saved_placement(conn, user, &input.board, &input.placement)?;
+    let left = state.db.dashboard(|conn| {
+        let (saved, spec) = saved_placement(conn, user, &input.board, &input.placement)?;
         validate_options(spec, &mut input.options)?;
         conn.execute(
             "UPDATE provider_widgets SET options=?2 WHERE id=?1",
             (&input.placement, options_to_json(&input.options)),
         )?;
-        Ok::<_, ApiError>(())
+        let provider = integrations::provider(&saved.provider)?;
+        rehome(
+            conn,
+            user,
+            provider,
+            &input.placement,
+            &saved.integration,
+            &input.options,
+        )
     })?;
+    if let Some(old) = left {
+        forget(state, &old);
+    }
     placements_changed(state);
     state.changed(&format!("w-{}", input.placement));
     Ok(super::json(

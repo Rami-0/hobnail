@@ -61,7 +61,7 @@ OS, the ◐ button overrides it per browser.
   container, the Host page, the widget, the URL), name the rule and show a
   clock time ("since …" in one right-aligned column); rows about a container
   have their logs at that moment. For Admin/Owner, channels and rules are the
-  Notifications tab's own lists and dialogs ("Add channel", "Add rule",
+  shared settings lists and dialogs (their only home) ("Add channel", "Add rule",
   "Send test", the rule switches, edit, delete) and a firing rule's name
   opens its dialog; Viewers see the read-only tables.
 - **A config change elsewhere** refetches affected data without reloading.
@@ -207,11 +207,13 @@ no card grid); `layout = "list"` makes the flat table the default view.
 - **Board tour:** a short, skippable tour of the controls the account can use,
   offered on the first board; Replay board tour in Settings or Keyboard
   shortcuts runs it again ([boards.md](boards.md#first-board-and-tour)).
-- **Integration catalog:** Settings → Integrations → Add integration lists
-  every provider; a new integration's form links to the provider's
-  documentation (new tab). One schema-driven form per provider, a
-  connection test, optional certificate pin confirmation, and "Choose
-  widgets" to place its widgets on a board ([integrations.md](integrations.md)).
+- **Integration catalog:** a board's **Add widget** picker, under Connect a
+  service, lists every provider with a connection (detected ones first); a
+  new integration's form links to the provider's documentation (new tab).
+  One schema-driven form per provider, a connection test, optional
+  certificate pin confirmation, then its widgets, added to the picker's
+  section. Settings → Integrations edits, tests and removes connections
+  ([integrations.md](integrations.md)).
 
 ## Sizes, engines and touch targets
 

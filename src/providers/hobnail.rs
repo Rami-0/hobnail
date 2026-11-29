@@ -70,6 +70,7 @@ pub(super) const HOBNAIL: Provider = Provider {
     description: "Live widgets from what Hobnail already watches: host vitals, containers, stacks, events, logs and history.",
     docs: "https://github.com/Rami-0/hobnail/blob/main/docs/features/boards.md#hobnail-widgets",
     public_internet: false,
+    widget_only: true,
     contacts: "None. Drawn from Hobnail's own host, container, history and log data.",
     fields: &[ENABLED],
     test: super::local_test,

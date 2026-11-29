@@ -11,6 +11,26 @@ import { endpoint, FailureNote, saved, useSettings, type Control, type Failure, 
 
 const fields: Control[] = [{ key: "sample_interval", format: "duration", label: "Sample interval", placeholder: "15s", hint: "5 seconds to 5 minutes. For example, 30s." }];
 
+/** What Hobnail collects: host metrics (`[system] enabled`: top-bar vitals,
+ * Host widgets) and the history recording. */
+function HostMetrics() {
+  const { data, failure, load } = useSettings<{ hash: string; system: { enabled: boolean } }>("widgets");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Failure>();
+  return <section className="settings-section"><h2>Host metrics</h2>
+    <FailureNote failure={failure} retry={() => { void load(); }} />
+    {data && <Switch label="Collect host metrics (CPU, memory, disks, network)" checked={data.system.enabled} busy={busy} onChange={async (enabled) => {
+      setBusy(true);
+      const result = await api.post<Save>(endpoint("system"), { base_hash: data.hash, enabled });
+      if (result.kind === "ok") { setProblem(undefined); saved(result.data); await load(); }
+      else setProblem(result);
+      setBusy(false);
+    }} />}
+    <p className="muted">Off hides the top-bar vitals and Hobnail's host widgets.</p>
+    <FailureNote failure={problem} />
+  </section>;
+}
+
 export default function HistorySettings() {
   const { data, load, failure } = useSettings<{ hash: string; history: Values | null; db: {
     enabled: boolean; size_bytes: number; sys_rows: number; ctr_rows: number; event_rows: number; revisions: number; oldest_ts: number | null;
@@ -21,7 +41,9 @@ export default function HistorySettings() {
   const [problem, setProblem] = useState<Failure>();
   return <>
     <FailureNote failure={failure} retry={() => { void load(); }} />
+    <HostMetrics />
     {data && <>
+      <h2>History</h2>
       <Switch label="Record host and container samples" checked={data.history?.enabled !== false} busy={busy}
         onChange={async (enabled) => {
           setBusy(true);

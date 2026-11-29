@@ -262,7 +262,7 @@ try {
     // select popover (Settings → Appearance or any Select)
     try {
       const trig = "main .select-trigger";
-      for (const route of ["/app/settings/appearance", "/app/settings/history", "/app/settings/users", "/app/history", "/app/settings/notifications"]) {
+      for (const route of ["/app/settings/appearance", "/app/settings/history", "/app/settings/users", "/app/history", "/app/alerts"]) {
         await tab.send("Page.navigate", { url: new URL(route, base).href });
         if (!(await tab.until(`!!document.querySelector(${q(trig)})`, 5000))) continue;
         await inp.click(trig); if (await tab.until('!!document.querySelector(".sdk-select-list")', 4000)) { await shot("select-open"); notes.push(`${label}: select from ${route}`); } await inp.key("Escape"); break;

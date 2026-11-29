@@ -12,6 +12,7 @@ pub(super) const REACHABILITY: Provider = Provider {
     description: "Check an endpoint with TCP, HTTP or DNS. TCP connect replaces ICMP ping.",
     docs: "https://www.rfc-editor.org/rfc/rfc9293.html",
     public_internet: false,
+    widget_only: false,
     contacts: "The configured hostname and port, or the system resolver for DNS. Public destinations require internet access.",
     fields: &[
         Field {

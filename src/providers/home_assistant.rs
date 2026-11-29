@@ -24,6 +24,7 @@ pub const HOME_ASSISTANT: Provider = Provider {
     description: "Show selected entity states, sensor readings and on/off counts.",
     docs: "https://contributors.home-assistant.io/core/internals/rest-api/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Home Assistant server.",
     fields: &[
         SERVICE_URL,

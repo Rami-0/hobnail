@@ -119,7 +119,7 @@ function logsTarget(current: string | null): string | null {
   return name ? logsHref(name) : null;
 }
 
-export function Shell({ title, children }: { title: string; children: ReactNode }) {
+export function Shell({ title: routeTitle, children }: { title: string; children: ReactNode }) {
   const loc = useRoute();
   const session = useSession();
   useEffect(() => {
@@ -130,6 +130,8 @@ export function Shell({ title, children }: { title: string; children: ReactNode 
     return () => sheet.remove();
   }, []);
   const b = useBootstrap();
+  // A board's title is its name ("Home"), not "Board".
+  const title = loc.route.name === "board" ? b?.boards.find((board) => loc.route.name === "board" && board.id === loc.route.id)?.name ?? routeTitle : routeTitle;
   const ctrs = useContainers();
   const hidden = useHiddenProblems();
   const newBuild = useNewBuild();

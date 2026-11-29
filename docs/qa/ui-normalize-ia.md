@@ -346,3 +346,115 @@ first-tile path.
 - `/app/setup` after setup is finished, and the setup "Select → Configure connections" steps with real selections (all steps were skipped).
 - Visual spacing (the other audit's scope).
 - Screenshots and `ia.json` are in the session scratchpad (`audit-ia/`), which is not durable. Re-run the script to regenerate them.
+
+---
+
+## Outcome (branch `ui-normalize-ia`)
+
+The owner chose **widget-first** (section 5, question 1) and answered the
+other open questions as listed in the brief. What changed:
+
+**Server.**
+- Hobnail, Clock, Markdown note, Link list (the Bookmarks provider, renamed),
+  Weather and RSS / Atom are `widget_only` providers. Their connections are
+  internal: `GET /api/v1/integrations` leaves them out, and an install finds
+  or makes the provider's connection itself (a feed's per URL). Nobody can
+  Test or Remove Hobnail any more (IA-10).
+- A weather tile's latitude and longitude and a feed tile's URL are widget
+  options. Migration 17 copies them from each connection onto every tile;
+  duplicate "Weather (Open-Meteo)" connections keep their tiles, new tiles
+  reuse the first. Changing a feed tile's URL moves it to that URL's
+  connection and drops an unused one (refused for scoped admins).
+- Config `[[bookmarks]]` move once onto the Home board as Link list tiles,
+  one per group (`bookmarks_migrated`); the config is still read (palette
+  search, Links suggestions).
+- Setting `home_board` also sets `default_board`: one **Home board**.
+- A connection saved exactly as last tested keeps that test as its check:
+  no "Not tested" after a passing test (IA-32).
+- `POST /providers/install` takes `integration_id` alone to place another
+  tile of a saved connection without re-saving it. Install from the picker
+  always passes the picker's section (IA-31: no new "Widgets" sections).
+
+**Client.**
+- One **Add widget** picker. Tabs: Widgets (This host · Utilities · Your
+  services · Connect a service, detected first), Apps, Containers, Links. A
+  widget that needs a value asks for it in its card; weather and feeds say
+  when provider internet access is off and offer the switch in place. From
+  the read page the picker opens over the board, saves the one addition and
+  closes (no editor Save). Picking a service runs the connect form
+  (Connect → Choose widgets → Add to board) into the picker's section.
+- Removed: the board header's Add integration, the empty board's Connect an
+  integration, the picker's Integrations tab, the Hobnail-widgets
+  Bookmarks/Note cards that opened integration dialogs, detected cards in
+  Settings (now one line linking to the picker), Settings' Add integration,
+  the card's Add widget and the dialog's Choose widgets from Settings, the
+  palette's Add bookmark and its Add widget that opened the config-file form.
+- Settings: 12 → 9 tabs. Bookmarks, Widgets and Notifications are gone and
+  redirect (Notifications → `/app/alerts`, Widgets → Integrations, Bookmarks
+  → Config file, queries kept where they still mean something). History and
+  data is **Data collection** with the **Host metrics** switch (was Widgets ›
+  Host vitals). The config-file JSON widgets are an advanced section of
+  Integrations. Boards has one Home board select, Rename instead of Edit,
+  and opens a new board after Create. Security keeps recent sign-ins only.
+  The editor's Style panel no longer renames the board.
+- Alerts is the only home of rules and channels; for admins it now carries
+  the full lists (enable, reorder, delete, send a test), which before were
+  only on the removed Settings tab.
+- Palette: Home once (the Home board), Add widget and Add link open the
+  picker on the current board (else Home), New board opens Settings › Boards'
+  create dialog, Add channel / Add alert rule open the Alerts dialogs.
+- A board's top-bar title is its name ("Home", not "Board").
+
+**Measured again** with `web/e2e/ui-audit-ia.mjs` (updated to the new
+paths) against `hobnail-ia:f5a4586`, and again on `hobnail-ia:a6f5337` with
+the same counts, on a throwaway fixture
+(`FEED_FIXTURES=1`, port 3444), 1440 px, from the Home board. The run had no
+CSP violations, console errors, exceptions or failed requests.
+
+| Task | Before (clicks + fields) | After | After, path |
+|---|---|---|---|
+| Weather tile on Home, internet access off (first time) | ≈13 + 6, two dead ends | **4 + 2** | Add widget → the card's internet switch → Add → latitude, longitude → Add to board |
+| Weather tile, internet on | 5 + 3 | **3 + 2** | Add widget → Add → two fields → Add to board |
+| Feed tile | (Add integration route, 5 + 2) | **3 + 1** | Add widget → Add → URL → Add to board |
+| Connect a new service and show it | 5 / 9 / 7 (+ fields) | **5 + 2** | Add widget → Sonarr → URL, key → Test → Next → Add to board |
+| Another tile from an existing connection | 3 (Settings) or 9 | **2** | Add widget → the widget's Add |
+| Edit a widget's options | 4 (or 5) | 4 | Edit board → Customize → change → Cancel/Save; one UI |
+| Open a container's logs | 1 / 2 | 1 / 2 | unchanged |
+| See why unhealthy | 1 | 1 | unchanged |
+| Add a link tile to Home | 5 + 2 | **3 + 2** | Add widget → Links → title, URL → Add link |
+| Add a bookmark (config) | 3 + 3, never on a board | — | removed; a Link list is **3 + 1** (Add widget → Add → lines → Add to board) |
+| Add a channel / a rule (dialog open) | 2 / 2 | 2 / 2 | Alerts → Add channel / Add rule; palette Add alert rule: 1 + Enter (was → Settings copy) |
+| Change the theme / default theme | 1–4 / 4 | 1 / 2 | unchanged paths (counts from the walk) |
+| Change the password | 3 + 3 | 2 to the form | Avatar → Account |
+| Create a board | 4 + 1, stays on Settings | **4 + 1**, opens the new board | Settings → Boards → Create → name → Save |
+| Old deep links | not found | redirect | `/app/settings/notifications?add=rule` → `/app/alerts?add=rule`, `/widgets?add=widget` → Integrations, `/bookmarks` → Config file |
+
+Settings tabs after: General · Containers and groups · Appearance · Data
+collection · Config file · Security · Boards · Integrations · Users. Picker
+tabs: Widgets · Apps · Containers · Links. Settings › Integrations after the
+walk listed one card (Sonarr, "Connected", actions Edit · Test · Remove):
+no Hobnail, Weather or feed card, none "Not tested".
+
+**Browser checks on `hobnail-ia:a6f5337` / `2d94b0b`, throwaway port 3395.**
+app-check, board-check (170 checks, 0 failures), setup-check and
+integrations-check pass. settings-check still fails: the revision-list text
+expected "bookmarks" (fixed in the script afterwards, not re-run) and, in
+the 1440-light profile, "Save keeps the staged order" on the config-file
+widgets list, which the earlier dark profile also edits; not investigated.
+ui-audit-ia's "second weather tile" row reads `false` because its tile
+count check races the save; the tile is added (Now went from 3 to 4 tiles).
+setup-check's four-tile count and integrations-check's widget count and
+host selector were stale before this branch and were corrected.
+
+**Not done or open.**
+- Guided setup keeps its own Select/Configure steps (it uses the same
+  `SchemaForm` fields and now leaves widget-only providers out of its
+  integration list); it does not open the picker's connect dialog.
+- gallery-check, m3-check and matrix/flows still drive Settings' removed
+  Add integration and were not updated or run.
+- The sidebar order is unchanged (owner decision). The visual work is on
+  `ui-normalize`; this branch adds only three local picker rules in
+  `board.css`.
+- Scoped accounts: widget-only connections still need a grant like any
+  integration to show their tiles (unchanged behaviour); the picker's
+  utilities are hidden from scoped admins.

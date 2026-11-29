@@ -51,3 +51,15 @@ export function paletteIndex(key: string, current: number, count: number): numbe
     case "PageUp": return Math.max(0, current - 8);
   }
 }
+
+/** The palette's add actions. Each opens the one place that does it: the
+ * board's Add picker (on `board`, the current board or Home), Settings ›
+ * Boards' create dialog, the Alerts page's dialogs. */
+export function addActions(board: string | null): { name: string; href: string }[] {
+  return [
+    ...(board ? [{ name: "Add widget", href: `${board}?add=widget` }, { name: "Add link", href: `${board}?add=link` }] : []),
+    { name: "New board", href: "/app/settings/boards?add=board" },
+    { name: "Add channel", href: "/app/alerts?add=channel" },
+    { name: "Add alert rule", href: "/app/alerts?add=rule" },
+  ];
+}

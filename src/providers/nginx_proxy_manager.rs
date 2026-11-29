@@ -15,6 +15,7 @@ pub const NGINX_PROXY_MANAGER: Provider = Provider {
     docs:
         "https://github.com/NginxProxyManager/nginx-proxy-manager/tree/v2.12.3/backend/schema/paths",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Nginx Proxy Manager admin UI.",
     fields: &[
         SERVICE_URL,

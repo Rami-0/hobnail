@@ -13,7 +13,6 @@ import { LinkUrl } from "../../boards/LinkUrl.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Select } from "../../ui/Select.tsx";
-import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { ACCENT_NAMES, ACCENTS, BACKGROUNDS, DENSITIES, SURFACES } from "./look.ts";
 import { WidgetOptions } from "./WidgetOptions.tsx";
@@ -70,20 +69,16 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   </div>;
 }
 
-export function BoardPanel({ doc, fallbackName, icons, change, onClose }: { doc: BoardDocument; fallbackName: string; icons: boolean; change: Change; onClose: () => void }) {
+/** How the board looks. Its name and icon are set in Settings › Boards. */
+export function BoardPanel({ doc, change, onClose }: { doc: BoardDocument; change: Change; onClose: () => void }) {
   const appearance = doc.appearance ?? DEFAULT_APPEARANCE;
-  const name = doc.name ?? fallbackName;
   const set = (patch: Partial<typeof appearance>, message: string) => {
     const next = { ...appearance, ...patch };
     if (!next.accent) delete next.accent;
     change({ type: "board", appearance: next }, message);
   };
   return <Side title="Board style" testId="board-panel" onClose={onClose}>
-    <Field id="board-name" label="Name"><TextInput value={name} required maxLength={80} onChange={(e) => change({ type: "board", name: e.target.value, icon: doc.icon ?? null }, "Board renamed", "board-name")} /></Field>
-    <Field id="board-icon" label="Icon" hint="A dashboard-icons name, e.g. homarr">
-      <div className="icon-field"><ServiceIcon className="board-avatar" tint name={doc.icon} title={name} enabled={icons} />
-        <TextInput value={doc.icon ?? ""} maxLength={96} onChange={(e) => change({ type: "board", name, icon: e.target.value || null }, "Board icon updated", "board-icon")} /></div>
-    </Field>
+    <p className="inspector-hint">Rename the board or change its icon in <a href="/app/settings/boards">Settings › Boards</a>.</p>
     <div className="inspector-group" role="group" aria-label="Background"><span className="inspector-label">Background</span>
       <div className="bg-swatches">{BACKGROUNDS.map((bg) => <Button key={bg.value} variant="ghost" className="bg-swatch" data-bg={bg.value} aria-pressed={appearance.background === bg.value}
         onClick={() => set({ background: bg.value }, `Background: ${bg.label}`)}><span className="bg-swatch-preview" aria-hidden="true" />{bg.label}</Button>)}</div>

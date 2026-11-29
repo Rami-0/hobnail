@@ -161,7 +161,7 @@ try {
     await require("name and section survived reload", `${el(selected + ' input[id$="-name"]')}?.value === "Selected service" && ${el(selected + ' input[id$="-group"]')}?.value === "Home tools"`);
     await click(".setup-fields .acts button:first-child");
     await click('button[aria-label="Add an integration"]');
-    await require("endpoint-free widgets are omitted from setup", `!!${el('[role="option"][data-value="http"]')} && !document.querySelector('[data-value="clock"], [data-value="bookmarks"], [data-value="markdown_note"]')`);
+    await require("endpoint-free widgets are omitted from setup", `!!${el('[role="option"][data-value="http"]')} && !document.querySelector('[data-value="clock"], [data-value="bookmarks"], [data-value="markdown_note"], [data-value="weather"], [data-value="feed"]')`);
     await click('[role="option"][data-value="http"]');
     await addProvider("pihole");
     await require("both provider choices are selected", `[...document.querySelectorAll(${q(selected)})].slice(-2).every((item, i) => item.querySelector('input[id$="-name"]').value === ["Generic HTTP", "Pi-hole"][i]) && document.querySelectorAll(${q(selected)}).length === 4`);
@@ -248,7 +248,7 @@ try {
     await click(attr("board-empty-discover"));
     await require("normal board picker opens from Discover", `!!${el(attr("board-picker") + "[data-open]")}`);
   } else {
-    await require("board contains the four chosen items", `document.querySelectorAll(${q(attr("board-tile"))}).length === 4 && ["Selected service", "Home tools", "New link", "Generic HTTP", "Pi-hole"].every(text => document.body.textContent.includes(text))`);
+    await require("the Home board contains the four chosen items", `document.querySelectorAll(${q(attr("board-tile"))}).length >= 4 && ["Selected service", "Home tools", "New link", "Generic HTTP", "Pi-hole"].every(text => document.body.textContent.includes(text))`);
   }
   await shot("board");
   for (const kind of ["csp", "console", "exceptions", "failed"]) {

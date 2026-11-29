@@ -103,18 +103,19 @@ try {
         }
       }
       for (const [route, selector] of [
-        ['/app/settings/bookmarks?add=bookmark','[data-testid="settings-edit"]'],
         ['/app/settings/containers?add=group','[data-testid="settings-edit"]'],
         ['/app/settings/containers?add=pattern','[data-testid="settings-edit"]'],
         ['/app/settings/containers?edit=override:svc001','[data-testid="edit-dialog"]'],
-        ['/app/settings/widgets?add=widget','[data-testid="settings-edit"]'],
-        ['/app/settings/notifications?add=channel','[data-testid="settings-edit"]'],
-        ['/app/settings/notifications?add=rule','[data-testid="settings-edit"]'],
+        ['/app/settings/integrations?add=widget','[data-testid="settings-edit"]'],
+        ['/app/alerts?add=channel','[data-testid="settings-edit"]'],
+        ['/app/alerts?add=rule','[data-testid="settings-edit"]'],
       ]) await visit(route,selector);
       await visit('/app/settings/boards','[data-testid="board-create"]');
       assert.ok(await open('[data-testid="board-create"]', `!!document.querySelector('[data-testid="board-form"]')`));
-      await visit('/app/settings/integrations','[data-testid="integration-create"]');
-      assert.ok(await open('[data-testid="integration-create"]', `!!document.querySelector('[data-testid="integration-form"]')`));
+      // A connection is made from a board's Add widget picker.
+      await visit(`/app/boards/${fixture.board.id}`,'[data-testid="board-add-widget"]');
+      assert.ok(await open('[data-testid="board-add-widget"]', `!!document.querySelector('[data-testid="picker-connect"]')`));
+      assert.ok(await open('[data-testid="picker-connect"]', `!!document.querySelector('[data-testid="integration-form"]')`));
       await visit('/app/settings/users','[data-testid="invite-create"]');
       assert.ok(await open('[data-testid="invite-create"]', `!!document.querySelector('[role="dialog"][data-open]')`));
       await visit(`/app/boards/${fixture.board.id}`,'[data-testid="board-edit"]');

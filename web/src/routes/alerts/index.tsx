@@ -31,9 +31,7 @@ export default function Alerts() {
   const names = new Set(containers?.groups.flatMap((g) => g.containers.map((c) => c.name)));
   if (boot?.scoped) return <p className="page">Alerts are unavailable with board-scoped access.</p>;
   return <div className="page" data-testid="alerts">
-    <PageHeader title="Alerts" description="Monitor active incidents and manage notification rules."
-      actions={admin && <Button variant="default" onClick={() => setSearch({ add: "rule", edit: null })}>Add rule</Button>} />
-    {admin && (search.has("add") || search.has("edit")) && <Suspense fallback={<p role="status">Loading editor…</p>}><Notifications editorOnly /></Suspense>}
+    <PageHeader title="Alerts" description="Monitor active incidents and manage notification rules." />
     {error && <p role="alert">{error}</p>}
     {!data ? !error && <p role="status">Loading alerts…</p> : <>
       <section className={data.firing.length ? "alerts bad" : "alerts"} aria-label="Firing now">
@@ -52,24 +50,26 @@ export default function Alerts() {
           {!incident.notified && <span className="muted"> · Notification pending or suppressed</span>}
         </li>)}</ul> : boot?.docker_error && <p>Container rules cannot run while Docker is unreachable.</p>}
       </section>
+      {/* The one home of rules and channels: administrators manage them here
+          (add, edit, enable, reorder, delete, send a test); others read them. */}
+      {admin ? <Suspense fallback={<p role="status">Loading rules and channels…</p>}><div className="panel history-block" data-testid="alerts-manage"><Notifications /></div></Suspense> : <>
       <section className="panel history-block">
         <div className="panel-h"><h2>Rules</h2></div>
         {data.rules.length ? <ul className="history-events">{data.rules.map((rule) => <li key={rule.name}>
           <strong>{rule.name}</strong> · {rule.kind} · {rule.summary}{!!rule.channels.length && <> · {rule.channels.join(", ")}</>}
-          {admin && <Button variant="ghost" size="sm" aria-label={`Edit ${rule.name}`} onClick={() => setSearch({ add: null, edit: `rule:${rule.name}` })}>Edit</Button>}
         </li>)}</ul> : <EmptyState compact level={3} icon={<BellOffIcon aria-hidden="true" />} title="No alert rules configured" />}
       </section>
       <section className="panel history-block">
         <CardHeader title="Notification channels"
-          action={admin && <Button variant="outline" onClick={() => setSearch({ add: "channel", edit: null })}>Add channel</Button>} />
+/>
         {data.channels.length ? <ul className="history-events">{data.channels.map((channel) => <li key={channel.name}>
           <strong>{channel.name}</strong> · {channel.kind} · {channel.status}
           {channel.last_success !== null && <> · Last sent <RelativeTime at={channel.last_success} /></>}
           {channel.last_failure !== null && <> · Last failure <RelativeTime at={channel.last_failure} /></>}
           {channel.pending > 0 && <> · {channel.pending} pending</>}
-          {admin && <Button variant="ghost" size="sm" aria-label={`Edit ${channel.name}`} onClick={() => setSearch({ add: null, edit: `channel:${channel.name}` })}>Edit</Button>}
         </li>)}</ul> : <EmptyState compact level={3} icon={<SendIcon aria-hidden="true" />} title="No channels configured" />}
       </section>
+      </>}
       <section className="panel history-block">
         <div className="panel-h"><h2>Alert log</h2></div>
         <div className="history-controls seg" role="group" aria-label="Alert log period">

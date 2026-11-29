@@ -19,6 +19,7 @@ pub const TAILSCALE: Provider = Provider {
     description: "Show tailnet devices, last seen times and upcoming device key expirations.",
     docs: "https://tailscale.com/docs/reference/tailscale-api",
     public_internet: true,
+    widget_only: false,
     contacts: "Tailscale's public API at https://api.tailscale.com (the configured API URL).",
     fields: &[
         Field {

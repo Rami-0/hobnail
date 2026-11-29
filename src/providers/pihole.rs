@@ -13,6 +13,7 @@ pub const PI_HOLE: Provider = Provider {
     description: "Show DNS query counts, blocking status, and top domains and clients.",
     docs: "https://docs.pi-hole.net/api/auth/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Pi-hole service. Public addresses require internet access.",
     fields: &[
         Field {
