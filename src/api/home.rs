@@ -205,7 +205,7 @@ pub(super) fn migrate_bookmarks_in(
     if doc.sections.len() >= 32 {
         return Ok(0);
     }
-    let integration = super::provider_widgets::local_connection(conn, provider, "")?.id;
+    let integration = super::provider_widgets::local_connection(conn, provider, "", true)?.id;
     let mut section = BoardSection::new("Bookmarks", doc.sections.len() as u32);
     let (w, h) = widget
         .default_size

@@ -4346,7 +4346,34 @@ async fn a_board_grant_covers_widget_only_tiles_but_not_real_connections() {
     let mut unplaced = clock(&board);
     unplaced.as_object_mut().unwrap().remove("board_id");
     unplaced["widgets"] = json!([]);
+    admin.json("POST", install, unplaced.clone(), 403).await;
+    // Naming a board it was not granted, without placing, is refused too.
+    unplaced["board_id"] = json!(other);
     admin.json("POST", install, unplaced, 403).await;
+    // The board's grant covers using a connection, not making one: a new
+    // feed address (for the server to fetch) is the owner's call.
+    let feed = |url: &str| {
+        json!({
+            "integration":{"name":"RSS / Atom","kind":"feed","enabled":true,"base_url":""},
+            "board_id":board,"add":true,"widgets":[{"id":"items","options":{"url":url}}]
+        })
+    };
+    admin
+        .json("POST", install, feed("http://127.0.0.1:9/private.xml"), 403)
+        .await;
+    // Nor does it cover turning back on a connection the owner turned off.
+    state
+        .db
+        .dashboard(|c| {
+            c.execute(
+                "UPDATE integrations SET config=json_set(config,'$.enabled',json('false')) WHERE kind='clock'",
+                [],
+            )
+        })
+        .unwrap();
+    admin.json("POST", install, clock(&board), 403).await;
+    owner.json("POST", install, clock(&board), 201).await;
+    admin.json("POST", install, clock(&board), 201).await;
     admin
         .json(
             "POST",

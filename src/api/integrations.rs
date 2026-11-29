@@ -63,7 +63,7 @@ pub struct IntegrationView {
     pub(super) kind: String,
     origin: String,
     pub(super) has_secret: bool,
-    enabled: bool,
+    pub(super) enabled: bool,
     check: Option<IntegrationCheck>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

@@ -224,7 +224,6 @@ fn install(
 ) -> Result<(IntegrationView, Option<(String, u32)>), ApiError> {
     let provider = integrations::provider(kind)?;
     let placing = !input.widgets.is_empty() || !input.remove.is_empty();
-    let on_board = input.board_id.is_some();
     if input.widgets.len() > 512 || input.remove.len() > 512 || placing && input.board_id.is_none()
     {
         return Err(ApiError::bad_request(
@@ -277,12 +276,18 @@ fn install(
                 Some("widgets"),
             ));
         }
-        // A scoped account adds one only onto a board it was granted
-        // (checked above); the board's grant covers the connection.
-        if user.is_scoped() && !on_board {
+        // A scoped account adds one only onto a board it was granted; the
+        // board's grant covers the connection, but not making or turning on
+        // one (a feed names an address the server will fetch).
+        if user.is_scoped()
+            && !input
+                .board_id
+                .as_ref()
+                .is_some_and(|id| user.can_see_board(id))
+        {
             return Err(forbidden());
         }
-        let local = local_connection(conn, provider, &url)?;
+        let local = local_connection(conn, provider, &url, !user.is_scoped())?;
         (local, false)
     } else if let (None, Some(id)) = (&input.integration, &input.integration_id) {
         let saved = integrations::get(conn, id, true)?;
@@ -447,10 +452,15 @@ fn install(
 /// is none. It is never listed under Settings › Integrations, so several
 /// weather connections saved before the location moved onto the tile keep
 /// their tiles working and the next tile reuses the first.
+///
+/// `may_change` is for unscoped accounts only: making a connection (a new
+/// address for the server to fetch) or turning a disabled one back on is
+/// shared state. Without it, only an existing, enabled connection is used.
 pub(super) fn local_connection(
     conn: &Connection,
     provider: &'static providers::Provider,
     url: &str,
+    may_change: bool,
 ) -> Result<IntegrationView, ApiError> {
     let by_url = provider.url_per_tile();
     if by_url && url.is_empty() {
@@ -468,6 +478,14 @@ pub(super) fn local_connection(
             |row| row.get::<_, String>(0),
         )
         .optional()?;
+    if !may_change {
+        let id = existing.ok_or_else(forbidden)?;
+        let saved = integrations::get(conn, &id, true)?;
+        if !saved.enabled {
+            return Err(forbidden());
+        }
+        return Ok(saved);
+    }
     if let Some(id) = existing {
         // Settings no longer lists widget-only connections, so a disabled
         // one could not be turned back on: the tile being added uses it, on.
@@ -505,6 +523,7 @@ fn rehome(
     placement: &str,
     current: &str,
     options: &Values,
+    may_change: bool,
 ) -> Result<Option<String>, ApiError> {
     let Some(url) = options
         .get(providers::URL_OPTION)
@@ -519,7 +538,7 @@ fn rehome(
     }
     // Another address means another connection, of a widget-only provider:
     // the board's grant covers it (the caller checked the board).
-    let target = local_connection(conn, provider, url)?;
+    let target = local_connection(conn, provider, url, may_change)?;
     if target.id == current {
         return Ok(None);
     }
@@ -872,6 +891,7 @@ async fn placement(
             &input.placement,
             &saved.integration,
             &input.options,
+            !user.is_scoped(),
         )
     })?;
     if let Some(old) = left {
