@@ -4044,3 +4044,160 @@ group = "Docs"
         .iter()
         .all(|s| s["title"] != "Bookmarks"));
 }
+
+#[tokio::test]
+async fn upgrading_an_old_seed_keeps_its_bookmark_links_and_moves_only_new_ones() {
+    let toml = r#"
+[[bookmarks]]
+name = "Wiki"
+url = "https://wiki.example.test/"
+group = "Docs"
+[[bookmarks]]
+name = "Router"
+url = "http://router.example.test/"
+[[bookmarks]]
+name = "Added later"
+url = "https://later.example.test/"
+"#;
+    let st = crate::testutil::state_with(Vec::new(), toml);
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let flag = |set: bool| {
+        st.db
+            .dashboard(|c| -> rusqlite::Result<()> {
+                if set {
+                    c.execute(
+                        "INSERT INTO settings (key,value) VALUES ('bookmarks_migrated','true')",
+                        [],
+                    )?;
+                } else {
+                    c.execute("DELETE FROM settings WHERE key='bookmarks_migrated'", [])?;
+                }
+                Ok(())
+            })
+            .unwrap();
+    };
+    // The old seed: Home with the first two bookmarks as link tiles in a
+    // "Bookmarks" section, and no record of the move.
+    flag(true);
+    crate::api::home::seed(&st);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let home = owner
+        .json("GET", "/api/v1/bootstrap", Value::Null, 200)
+        .await["home_board"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/api/v1/boards/{home}");
+    let mut doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    doc["sections"].as_array_mut().unwrap().push(json!({
+        "title": "Bookmarks", "position": 9, "collapsed": false, "items": [
+            {"x":0,"y":0,"w":3,"h":1,"payload":{"kind":"link","title":"Wiki","url":"https://wiki.example.test/"}},
+            {"x":3,"y":0,"w":3,"h":1,"payload":{"kind":"link","title":"Router","url":"http://router.example.test/"}}
+        ]
+    }));
+    owner.json("PUT", &path, doc, 200).await;
+    flag(false);
+    // The upgrade: the next start runs the migration, twice to be sure.
+    crate::api::home::seed(&st);
+    crate::api::home::seed(&st);
+    let view = owner.json("GET", &path, Value::Null, 200).await;
+    let sections = view["document"]["sections"].as_array().unwrap();
+    let bookmarks: Vec<_> = sections
+        .iter()
+        .filter(|s| s["title"] == "Bookmarks")
+        .collect();
+    assert_eq!(
+        bookmarks.len(),
+        2,
+        "the old section and one for the new bookmark"
+    );
+    let kinds = |s: &Value| -> Vec<Value> {
+        s["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["payload"]["kind"].clone())
+            .collect()
+    };
+    let old = bookmarks.iter().find(|s| kinds(s)[0] == "link").unwrap();
+    assert_eq!(
+        kinds(old),
+        [json!("link"), json!("link")],
+        "old links untouched"
+    );
+    let new = bookmarks.iter().find(|s| kinds(s)[0] == "widget").unwrap();
+    let moved = new["items"].as_array().unwrap();
+    assert_eq!(moved.len(), 1, "only the bookmark not yet on the board");
+    let widget = view["resolved"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == moved[0]["id"])
+        .unwrap()["widget"]
+        .clone();
+    let links: Vec<_> = widget["structured"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["link"].clone())
+        .collect();
+    assert_eq!(links, [json!("https://later.example.test/")]);
+
+    // When every bookmark is already a link tile nothing is added, and the
+    // move is recorded so a later removal of the tiles is not undone.
+    let st = crate::testutil::state_with(
+        Vec::new(),
+        "[[bookmarks]]\nname = \"Wiki\"\nurl = \"https://wiki.example.test/\"\n",
+    );
+    crate::auth::set_password_for_tests(&st.db, PW);
+    st.db
+        .dashboard(|c| -> rusqlite::Result<()> {
+            c.execute(
+                "INSERT INTO settings (key,value) VALUES ('bookmarks_migrated','true')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    crate::api::home::seed(&st);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let home = owner
+        .json("GET", "/api/v1/bootstrap", Value::Null, 200)
+        .await["home_board"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/api/v1/boards/{home}");
+    let mut doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    doc["sections"].as_array_mut().unwrap().push(json!({
+        "title": "Bookmarks", "position": 9, "collapsed": false, "items": [
+            {"x":0,"y":0,"w":3,"h":1,"payload":{"kind":"link","title":"Wiki","url":"https://wiki.example.test/"}}
+        ]
+    }));
+    owner.json("PUT", &path, doc, 200).await;
+    st.db
+        .dashboard(|c| c.execute("DELETE FROM settings WHERE key='bookmarks_migrated'", []))
+        .unwrap();
+    crate::api::home::seed(&st);
+    let recorded: bool = st
+        .db
+        .dashboard(|c| {
+            c.query_row(
+                "SELECT EXISTS (SELECT 1 FROM settings WHERE key='bookmarks_migrated')",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert!(recorded, "the move is recorded");
+    let sections = owner.json("GET", &path, Value::Null, 200).await["document"]["sections"].clone();
+    assert_eq!(
+        sections
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["title"] == "Bookmarks")
+            .count(),
+        1
+    );
+}

@@ -101,8 +101,10 @@ const LINK_LIST: (&str, &str) = ("bookmarks", "links");
 /// Put the `[[bookmarks]]` of config.toml on the Home board (else the first
 /// board) as Link list tiles, one per bookmark group in a "Bookmarks"
 /// section, once. Bookmarks that a Link list cannot show (unsafe URLs,
-/// names with `|`) are left out. Nothing is recorded while the config has
-/// no bookmarks or there is no board, so a later config is moved once too.
+/// names with `|`) are left out, and so are bookmarks whose URL is already
+/// a link tile on that board (an install seeded before this migration).
+/// Nothing is recorded while the config has no bookmarks or there is no
+/// board, so a later config is moved once too.
 /// Returns the number of tiles added. The config file is not changed.
 pub(super) fn migrate_bookmarks_in(
     conn: &Connection,
@@ -148,9 +150,35 @@ pub(super) fn migrate_bookmarks_in(
             && (widget.validate)(&one).is_ok();
         fits.then_some(text)
     };
+    let board = board(conn, |_| true)?.or(conn
+        .query_row(
+            "SELECT id FROM boards ORDER BY position, rowid LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?);
+    let Some(board) = board else {
+        return Ok(0);
+    };
+    let summary = boards::get(conn, &board)?;
+    let mut doc = boards::document(conn, &summary)?;
+    // An install from before this migration has its bookmarks on Home
+    // already, as link tiles (the old seed): those stay as they are.
+    let on_board: Vec<String> = doc
+        .sections
+        .iter()
+        .flat_map(|s| &s.items)
+        .filter_map(|item| match &item.payload {
+            BoardPayload::Link { url, .. } => Some(url.trim().to_owned()),
+            _ => None,
+        })
+        .collect();
     // Groups in first-seen order, each split into tiles of at most 16.
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for bookmark in config.bookmarks.iter().take(256) {
+        if on_board.iter().any(|url| url == bookmark.url.trim()) {
+            continue;
+        }
         let Some(text) = line(bookmark) else { continue };
         let group = bookmark
             .group
@@ -164,18 +192,16 @@ pub(super) fn migrate_bookmarks_in(
             None => groups.push((group.to_owned(), vec![text])),
         }
     }
-    let board = board(conn, |_| true)?.or(conn
-        .query_row(
-            "SELECT id FROM boards ORDER BY position, rowid LIMIT 1",
-            [],
-            |r| r.get(0),
+    let done = |conn: &Connection| {
+        conn.execute(
+            "INSERT INTO settings (key,value) VALUES (?1,'true')",
+            [BOOKMARKS_MOVED],
         )
-        .optional()?);
-    let Some(board) = board.filter(|_| !groups.is_empty()) else {
-        return Ok(0);
     };
-    let summary = boards::get(conn, &board)?;
-    let mut doc = boards::document(conn, &summary)?;
+    if groups.is_empty() {
+        done(conn)?;
+        return Ok(0);
+    }
     if doc.sections.len() >= 32 {
         return Ok(0);
     }
@@ -215,10 +241,7 @@ pub(super) fn migrate_bookmarks_in(
     let tiles = section.items.len();
     doc.sections.push(section);
     boards::store(conn, &board, doc, now)?;
-    conn.execute(
-        "INSERT INTO settings (key,value) VALUES (?1,'true')",
-        [BOOKMARKS_MOVED],
-    )?;
+    done(conn)?;
     Ok(tiles)
 }
 
