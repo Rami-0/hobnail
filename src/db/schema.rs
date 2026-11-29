@@ -335,7 +335,24 @@ UPDATE provider_widgets SET options=json_set(options,
   WHERE json_extract(options,'$.url') IS NULL AND EXISTS (
     SELECT 1 FROM integrations i WHERE i.id=provider_widgets.integration_id AND i.kind='feed'
       AND json_type(i.config,'$.base_url')='text');
+-- Widget-only connections are no longer listed in Settings, so nothing
+-- could turn a disabled one back on: they are all enabled. The kinds are
+-- the providers with `widget_only` (checked by a test).
+UPDATE integrations SET config=json_set(config,'$.enabled',json('true'))
+  WHERE kind IN ('weather','feed','clock','markdown_note','bookmarks','hobnail')
+    AND coalesce(json_extract(config,'$.enabled'),1) != 1;
 ",
+];
+
+/// The kinds migration 17 enables: every widget-only provider.
+#[cfg(test)]
+const WIDGET_ONLY_KINDS: &[&str] = &[
+    "weather",
+    "feed",
+    "clock",
+    "markdown_note",
+    "bookmarks",
+    "hobnail",
 ];
 
 /// The migration that moves widget-only providers' per-tile values from the
@@ -700,9 +717,9 @@ mod tests {
             INSERT INTO boards(id,name,icon,created,updated,sections) VALUES ('board','Home',NULL,1,1,'[]');
             INSERT INTO integrations(id,name,kind,origin,config) VALUES
               ('w1','Weather (Open-Meteo)','weather','https://api.open-meteo.com','{"base_url":"https://api.open-meteo.com","icon":null,"enabled":true,"fingerprint":null,"options":{"latitude":"38.7","longitude":"-9.1"}}'),
-              ('w2','Weather (Open-Meteo)','weather','https://api.open-meteo.com','{"base_url":"https://api.open-meteo.com","icon":null,"enabled":true,"fingerprint":null,"options":{"latitude":"52.5","longitude":"13.4"}}'),
+              ('w2','Weather (Open-Meteo)','weather','https://api.open-meteo.com','{"base_url":"https://api.open-meteo.com","icon":null,"enabled":false,"fingerprint":null,"options":{"latitude":"52.5","longitude":"13.4"}}'),
               ('f1','RSS / Atom','feed','https://news.example.test','{"base_url":"https://news.example.test/feed.xml","icon":null,"enabled":true,"fingerprint":null,"options":{}}'),
-              ('p1','Pi-hole','pihole','http://pihole.example.test','{"base_url":"http://pihole.example.test","icon":null,"enabled":true,"fingerprint":null,"options":{"latitude":"1"}}');
+              ('p1','Pi-hole','pihole','http://pihole.example.test','{"base_url":"http://pihole.example.test","icon":null,"enabled":false,"fingerprint":null,"options":{"latitude":"1"}}');
             INSERT INTO provider_widgets(id,integration_id,board_id,widget,options) VALUES
               ('provider:a','w1','board','forecast','{"units":"°C"}'),
               ('provider:b','w2','board','forecast','{}'),
@@ -757,6 +774,24 @@ mod tests {
         };
         assert_eq!(config("w1")["options"], json!({}));
         assert_eq!(config("p1")["options"], json!({"latitude":"1"}));
+        // A disabled widget-only connection is enabled; others keep theirs.
+        assert_eq!(config("w2")["enabled"], json!(true));
+        assert_eq!(config("p1")["enabled"], json!(false));
+        let mut kinds: Vec<_> = crate::providers::REGISTRY
+            .iter()
+            .filter(|p| p.widget_only)
+            .map(|p| p.id)
+            .collect();
+        kinds.sort_unstable();
+        let mut listed = WIDGET_ONLY_KINDS.to_vec();
+        listed.sort_unstable();
+        assert_eq!(kinds, listed, "migration 17 names every widget-only kind");
+        for kind in WIDGET_ONLY_KINDS {
+            assert!(
+                MIGRATIONS[TILE_OPTIONS].contains(&format!("'{kind}'")),
+                "{kind} in migration 17"
+            );
+        }
         // At the latest version, migrating again does nothing.
         assert_eq!(version(&conn).unwrap(), MIGRATIONS.len());
     }

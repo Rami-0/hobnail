@@ -4201,3 +4201,48 @@ url = "https://later.example.test/"
         1
     );
 }
+
+#[tokio::test]
+async fn a_new_tile_turns_its_disabled_widget_only_connection_back_on() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let board = owner.board("Clocks").await;
+    // A clock connection saved disabled (before widget-only connections left
+    // Settings, where it could be switched back on).
+    let saved = owner
+        .json(
+            "POST",
+            "/api/v1/integrations",
+            json!({"name":"Clock","kind":"clock","base_url":"","enabled":false}),
+            201,
+        )
+        .await;
+    let installed = owner
+        .json(
+            "POST",
+            "/api/v1/providers/install",
+            json!({
+                "integration":{"name":"Clock","kind":"clock","base_url":"","enabled":true,"options":{},"credentials":{}},
+                "board_id":board,"add":true,"widgets":[{"id":"clock","options":{}}]
+            }),
+            201,
+        )
+        .await;
+    assert_eq!(
+        installed["id"], saved["id"],
+        "the tile reuses the connection"
+    );
+    let enabled: bool = st
+        .db
+        .dashboard(|c| {
+            c.query_row(
+                "SELECT json_extract(config,'$.enabled') FROM integrations WHERE id=?1",
+                [saved["id"].as_str().unwrap()],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert!(enabled, "the connection is on again");
+    assert_eq!(installed["enabled"], true);
+}

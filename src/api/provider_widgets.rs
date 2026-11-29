@@ -464,6 +464,13 @@ pub(super) fn local_connection(
         )
         .optional()?;
     if let Some(id) = existing {
+        // Settings no longer lists widget-only connections, so a disabled
+        // one could not be turned back on: the tile being added uses it, on.
+        conn.execute(
+            "UPDATE integrations SET config=json_set(config,'$.enabled',json('true'))
+             WHERE id=?1 AND coalesce(json_extract(config,'$.enabled'),1) != 1",
+            [&id],
+        )?;
         return integrations::get(conn, &id, true);
     }
     integrations::save(
