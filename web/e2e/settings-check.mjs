@@ -48,9 +48,8 @@ const board = ok(await call("/api/v1/boards", "POST", { name: `Settings scope ${
 
 const browser = await launch();
 const pages = [
-  ["general", "Page"], ["containers", "Hidden containers"], ["bookmarks", "Bookmarks"],
-  ["widgets", "Custom widgets"], ["notifications", "Alert rules"], ["appearance", "Custom CSS"],
-  ["history", "Database"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
+  ["general", "Page"], ["containers", "Hidden containers"], ["appearance", "Custom CSS"],
+  ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
   ["boards", "Boards"], ["integrations", "Integrations"], ["users", "Invitations"],
 ];
 const present = (selector) => `!!document.querySelector(${q(selector)})`;

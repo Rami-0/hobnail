@@ -224,7 +224,8 @@ try {
   await openRow("M2 HTTP connection"); await wait(visible("integration-form"));
   await fill('#integration-form input[name="base_url"]', "http://127.0.0.1:1/updated");
   await inp.click('button[form="integration-form"][type="submit"]'); await wait(`!${visible("integration-form")}`, "same-origin integration update saves without reentering the credential");
-  check(await tab.ev(`![...document.querySelectorAll('[data-testid="integration-row"]')].find((row) => row.textContent.includes("M2 HTTP connection"))?.querySelector('[data-testid="integration-verdict"]')`), "changing integration configuration invalidates the old test verdict");
+  // The list reloads after the dialog closes: wait for it.
+  check(await tab.until(`![...document.querySelectorAll('[data-testid="integration-row"]')].find((row) => row.textContent.includes("M2 HTTP connection"))?.querySelector('[data-testid="integration-verdict"]')`, 5000), "changing integration configuration invalidates the old test verdict");
   check((await api("GET", `/integrations/${integrationId}`)).data.has_secret, "same-origin update retains the saved credential");
   hiddenBoardId = (await api("POST", "/boards", { name: "Outside Viewer scope" })).data.id;
   const invite = await api("POST", "/invites", { role: "viewer", scopes: { boards: [boardId], integrations: [] } }); check(invite.status === 201, "create scoped Viewer invite");

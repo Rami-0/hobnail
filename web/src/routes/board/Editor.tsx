@@ -96,6 +96,9 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
 }) {
   const [base, setBase] = useState(() => initial.version === view.document.version ? view.document : recoveryBase(initial, view.document));
   const [history, setHistory] = useState<History>({ past: [], doc: initial, future: [] });
+  /** The base as of now, for async steps that set it and read it in one go. */
+  const baseNow = useRef(base);
+  useEffect(() => { baseNow.current = base; }, [base]);
   const doc = history.doc;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -373,7 +376,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
     if (operation.current) return null; operation.current = true; setBusy(true); await settle();
     const result = await api.get<BoardView>(path);
     if (result.kind !== "ok") { setError(result.message); operation.current = false; setBusy(false); return null; }
-    const next = rebase(base, latest.current, result.data.document); setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
+    const next = rebase(baseNow.current, latest.current, result.data.document); baseNow.current = result.data.document; setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
     return next;
   };
   /** Redraw the tiles from the server after a widget's options changed. */
@@ -453,7 +456,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
     operation.current = false;
     if (result.kind !== "ok") { setError(result.message); return false; }
     const saved = result.data.document;
-    latest.current = saved;
+    latest.current = saved; baseNow.current = saved;
     setBase(saved); setHistory({ past: [], doc: saved, future: [] }); onRebase(saved.version); onView(result.data);
     return true;
   };
