@@ -95,7 +95,7 @@
 .row.stopped .nm{color:var(--text-2)}
 
 /* stack rows */
-.grp-h>*{height:36px;padding-block:0;background:color-mix(in srgb,var(--foreground) 3%,var(--card));border-top:1px solid var(--line);text-transform:none;letter-spacing:0;position:static}
+.ctbl .grp-h>*{height:36px;padding-block:0;border-bottom:0;background:color-mix(in srgb,var(--foreground) 3%,var(--card));border-top:1px solid var(--line);text-transform:none;letter-spacing:0;position:static}
 .ctbl thead+tbody .grp-h>*{border-top:0}
 .grp-h th{padding-left:10px!important;overflow:visible}
 .grp-t{display:inline-flex;align-items:center;gap:var(--s-2);height:var(--ctl-h-sm);max-width:100%;justify-content:flex-start;padding:0 var(--s-2);border:0;border-radius:var(--r-sm);background:none;cursor:pointer;color:var(--text);font-size:var(--fs-body);font-weight:600;text-align:left}
@@ -110,7 +110,10 @@
 tbody.none td{padding:0}
 /* rows still to come (index.tsx Waiting): their height, so nothing moves when they arrive */
 .ctbl tr.row-wait td{height:calc(var(--n) * var(--row));padding:0;border:0}
-@container (width<1200px){.ctbl .c-ports{display:none}}
+/* Ports go only when the name would get too narrow: at 1440 px with the
+   sidebar open the page is ~1120 px and keeps them (the sketch's). */
+@container (width<1060px){.ctbl .c-ports{display:none}}
+@container (width<1160px){.ctbl:not(.grouped) .c-ports{display:none}}
 @container (width<980px){.ctbl .c-hist{display:none}.ctbl .c-num .cell-spark{display:none}.ctbl .c-num{width:84px}}
 
 /* ---- phones: each row a card-like block (name and state, the image, then CPU, memory and uptime) ---- */
@@ -132,7 +135,7 @@ tbody.none td{padding:0}
  .ctbl tr.row td.c-up{grid-area:up;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .ctbl tr.row td.c-act{grid-area:act}
  .ctbl tr.row :is(td.c-stack,td.c-hist,td.c-ports,td.c-image){display:none}
- .ctbl tr.row :is(.c-num,.c-up){font:var(--fs-xs) var(--mono);color:var(--text-2);text-align:left}
+ .ctbl tr.row :is(.c-num,.c-up){font-size:var(--fs-xs);color:var(--text-2);text-align:left}
  .ctbl tr.row .c-num .num{width:auto;height:auto;contain:none;font-weight:400;text-align:left}
  .ctbl tr.row .c-num .cell-spark{display:none}
  .ctbl tr.row td.c-cpu .num:not(.muted)::after{content:" CPU"}

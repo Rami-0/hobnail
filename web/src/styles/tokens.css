@@ -123,10 +123,12 @@
 *,*::before,*::after{box-sizing:border-box}
 html{font-size:87.5%;background:var(--canvas);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--canvas);color:var(--text);font:var(--fs-body)/var(--lh) var(--font);-webkit-font-smoothing:antialiased}
-/* Numbers line up (tabular figures) where numbers are: Schibsted Grotesk's
-   tabular set also widens the period and comma, so running text keeps the
-   proportional ones. */
-:where(td,th,.num,.tick,.mono,kbd,code,input,.badge,.pill,.status-pill,.cnt,.tree-cnt,.legend,.sw-stat,.sw-tile-value){font-variant-numeric:tabular-nums}
+/* Tabular figures only where digits must line up in a column (table cells,
+   .num, chart ticks, counts beside a list). The vendored font's tnum feature
+   covers digits only (assets/fonts/tnum-digits.py): its tabular period,
+   comma, colon and percent were wide enough to read "1 . 7". Running values
+   (pills, facts, headlines, inputs) keep proportional figures. */
+:where(td,.num,.tick,.cnt,.tree-cnt){font-variant-numeric:tabular-nums}
 h1,h2,h3{margin:0;font-weight:600;line-height:var(--lh-tight);letter-spacing:-.01em}
 h1{font-size:var(--fs-h1);font-weight:700;letter-spacing:-.025em}
 h2,h3{font-size:var(--fs-title)}
