@@ -162,6 +162,11 @@ const checkTone = (item: IntegrationView): { tone: StatusTone; label: string } =
 
 function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
   const { search } = useRoute();
+  // The advanced section opens for a widget's ?add= / ?edit= link and stays
+  // open when its editor closes.
+  const linked = search.has("add") || search.has("edit");
+  const [advanced, setAdvanced] = useState(linked);
+  if (linked && !advanced) setAdvanced(true);
   const [items, setItems] = useState<IntegrationView[]>([]);
   const [editing, setEditing] = useState<IntegrationView | null>(null);
   const [deleting, setDeleting] = useState<IntegrationView | null>(null);
@@ -232,7 +237,7 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
         <ul className="contacts-list">{providers.map((provider) => <li key={provider.id}><strong>{provider.name}</strong>{provider.public_internet && <span className="contacts-public">public API</span>}<span>{provider.contacts}</span></li>)}</ul>
       </details>
     </div>}
-    {manage && <details className="contacts-disclosure" data-testid="config-widgets" open={search.has("add") || search.has("edit")}>
+    {manage && <details className="contacts-disclosure" data-testid="config-widgets" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
       <summary>Advanced: custom JSON widgets from the config file</summary>
       <Widgets />
     </details>}

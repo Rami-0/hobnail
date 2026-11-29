@@ -123,7 +123,7 @@ try {
         await wait(`!document.querySelector('[data-testid="board-picker"][data-open]')`, "picker closes after Add");
         await wait(`document.querySelectorAll('[data-canvas="0"] .canvas-item').length > 0 && document.querySelectorAll('[data-canvas]').length === ${sections}`, "added to the first section, no new section");
         await inp.click('[data-testid="board-cancel"]');
-        await wait(`!!document.querySelector('.hobnail-widget[data-view="host"] .sw-tiles')`, "host overview draws live tiles", 30000);
+        await wait(`!!document.querySelector('.hobnail-widget[data-view="host"] [data-testid="hobnail-host"] .hw-cell')`, "host overview draws live tiles", 30000);
         await shot("board-hobnail-host");
         await inp.click('[data-testid="board-edit"]');
         await wait('!!document.querySelector(\'[data-testid="board-editor"]\')', "editor again");

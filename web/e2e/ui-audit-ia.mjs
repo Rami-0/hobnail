@@ -237,9 +237,8 @@ await run("Weather: Add widget (internet access on)", "Home board", async () => 
   await openPicker();
   const before = (await homeTiles()).length;
   await addWidget("weather:forecast", { latitude: "52.52", longitude: "13.41" }, "Weather");
-  await landed(/./);
   // The new tile may still be waiting for its first forecast: count tiles.
-  J.ok = (await homeTiles()).length === before + 1;
+  J.ok = await tab.until(`!!document.querySelector('[data-testid="board"]') && document.querySelectorAll('[data-testid="board"] .canvas-item').length === ${before + 1}`, 20000);
   const b = (await call("/api/v1/bootstrap", "GET", undefined, owner)).data;
   const view = (await call(`/api/v1/boards/${b.home_board}`, "GET", undefined, owner)).data;
   report.facts.homeSectionsAfterWeather = view.document.sections.map((x) => `${x.title} (${x.items.length})`);
