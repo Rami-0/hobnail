@@ -435,3 +435,98 @@ the per-file duplicates can go.
 - **Not opened:** the integration setup dialog, the shortcuts sheet at 390, the widget gallery, board tiles beyond the seeded Home board, feed and weather widgets, invite acceptance, not-found, the "new version" and Docker banners, the stopped-live pill, the Collection delete-undo toast, and the destructive confirm dialogs.
 - **Side effect on the fixture:** the trial run's toast step replaced the General → Title value with "x" on the first throwaway fixture. That fixture was discarded, and the final run started on a fresh one. In the final run the step typed one character, saved and saved again. The title was back to "homelab" when checked after the run.
 - **Overlap with the information-architecture audit:** the information architecture itself (what lives where, navigation paths) is left to the other auditor. V-1 and V-13 touch it only in their visual aspect.
+
+---
+
+## 6. Outcome
+
+The approved scale (§4, now `docs/DESIGN.md` §12) is in `web/src/styles/tokens.css`
+and the CSS uses it. Commits on `ui-normalize`: `edc40ee` tokens, primitives and
+the motion cut; `fb38784` shell; `161ecec` pages; `ecb0a6a` dead CSS;
+`fbea98f` touch and rhythm gaps found by the after-audit. After shots and
+`measure.json` (image `hobnail-vis:fbea98f`, same script, same matrix) are in
+`…/scratchpad/audit-visual/after/`.
+
+### 6.1 Measured, before → after (all pages, both schemes)
+
+| Property | Before | After |
+|---|---|---|
+| `.btn` heights at 1440 | 24, 28, 30, 32, 36, 40, 52, 62 (8) | 28 (tree toggles), 30 (seg items), 32, 36, 40, 64 (board background tiles) |
+| `.btn` heights at 390 | 44 (693 of 695), 48, 52 | 32, 36, 40 visible; 44 only as a box for seg items and stacked rows; 48 bottom bar |
+| inputs at 390 | 44 | 40 visible in a 44 target |
+| seg items | 32 (four implementations) | 30 in a 36 track (one) |
+| tabs | 32, 36, 40 | 36 underline, 32 Settings nav rows |
+| font sizes | 17 (10 … 30.8) | 12, 13, 14, 16, 20, 24 plus two UA-derived (11.4 in a badge, 12.6 in `code`) |
+| size/weight pairs | 37, weights 400–700 incl. 550/650 | 15, weights 400/500/600 |
+| radii | 2, 3, 4, 6, 8, 12, 999, 50 % | 4, 6, 8, 12, 999, 50 % |
+| page section gap | 12, 16, 24, 32 | 24 (12 only card header → content on sign-in) |
+| animations on screen | `tick-in` (120 nodes), `panel-in` | `panel-in` (200 ms) |
+| gzip total / first-route CSS | 494 261 B / 15 105 B | 493 862 B / 14 820 B |
+
+### 6.2 Findings
+
+| ID | Outcome |
+|---|---|
+| V-1 | fixed `fb38784`: the top bar no longer shows the page title; container pages keep the breadcrumb. |
+| V-2 | fixed `fb38784`: one 8 px gutter, labels at x = 16. |
+| V-3 | fixed `fb38784`: nav 32, tree 28, 13 px tree type. |
+| V-4 | fixed `fb38784`: hover is the lighter `--tint`, active `--accent`. No inset indicator added. |
+| V-5 | fixed `fb38784`: 48 px rail, centred 32 px items, no pressed state on the toggle. |
+| V-6 | fixed `fb38784`: rail labels use the Tooltip's look (still a CSS label, not the wrapper). |
+| V-7 | fixed `fb38784`. |
+| V-8 | fixed `fb38784`: 12 px labels. |
+| V-9 | fixed `fb38784`, `161ecec`: 24 px on every page. |
+| V-10 | fixed `161ecec`. |
+| V-11 | partly `161ecec`: card, rhythm, stacked label, no ring on the script-focused heading (`edc40ee`). Deferred: the `Steps` component and shell/logo, which change the setup markup and flow. |
+| V-12 | fixed `edc40ee`: H1 24/600. |
+| V-13 | partly `fb38784`: every page header has the same height. Deferred: moving "Replay board tour" into Settings → Boards (a Settings flow change, on `ui-normalize-ia`). |
+| V-14 | fixed `161ecec`. |
+| V-15 | fixed `161ecec`: a single-form card is as wide as its form. |
+| V-16 | fixed `161ecec`. |
+| V-17 | partly `161ecec`: picker Add buttons are outline; during the tour Edit board is drawn outline. Deferred: Settings → Containers "Add pattern"/"Add group" (Settings markup, other branch). |
+| V-18 | fixed `edc40ee`, `161ecec`. Left: the board background swatches (64 px preview tiles, not buttons in the scale's sense) and the 28 px tree toggles the sidebar spec asks for. |
+| V-19 | fixed `edc40ee`. |
+| V-20 | fixed `161ecec` (logs picker, Settings → Containers; the browser checks now look for `role=checkbox`). |
+| V-21 | fixed `161ecec`. |
+| V-22 | fixed `edc40ee`, `161ecec`; Alerts' period is no longer full width. |
+| V-23 | fixed `edc40ee`. |
+| V-24 | fixed `edc40ee`: `.icon-btn` and `.ia` are aliases of the 32 px ghost icon button. |
+| V-25 | partly `edc40ee`, `161ecec`: 8 px in a group, 16 between groups. Deferred: icon chevrons instead of "‹ Earlier"/"Later ›" (markup). |
+| V-26 | fixed `161ecec` (all ghost sm, Remove last in danger colour). |
+| V-27 | partly `edc40ee`: labels above, inline only in toolbars. The Inspector's size steppers keep their row. |
+| V-28 | fixed `edc40ee`: disabled is opacity .5 on the normal style. |
+| V-29 | fixed `161ecec`. |
+| V-30 | fixed `161ecec`. |
+| V-31 | fixed `161ecec`. |
+| V-32 | fixed `161ecec`. |
+| V-33 | fixed `edc40ee`. |
+| V-34 | partly `161ecec`: Alerts. Deferred: Settings collections and Users (other branch) and the container timeline sentence. |
+| V-35 | fixed `161ecec`. |
+| V-36 | fixed `161ecec`. |
+| V-37 | fixed `161ecec`. |
+| V-38 | fixed `edc40ee` (SDK backdrop, `--scrim`, 200 ms). |
+| V-39 | partly `161ecec`: Next is the only filled action. Deferred: re-anchoring the popover (Tour.tsx positioning). The tour still covers the Home header, which is also why `/app/overview` keeps the same hit-target failures as before (37 before, 38 after: the same tour-covered links). |
+| V-40 | fixed `edc40ee`: no palette title row, input on top; dialog titles 16/600 (18 is not on the scale). |
+| V-41 | fixed `fb38784`. |
+| V-42 | fixed `fb38784`. |
+| V-43 | fixed `edc40ee`. |
+| V-44 | fixed `161ecec`. |
+| V-45 | partly `161ecec`, `fbea98f`: the two add actions are 36 px icons on phones. Deferred: an overflow menu (a flow change). |
+| V-46 | fixed `edc40ee`, `161ecec`: edge fade on phone tabs and the Settings nav. |
+| V-47 | partly `fb38784`: `main` keeps the bar's height plus 24 px below content. Deferred: the logs header markup (eyebrow, icons). |
+| V-48 | fixed `edc40ee`. |
+| V-49 | fixed `fb38784`. |
+| V-50 | fixed `edc40ee`: inputs show the ring colour plus a 3 px soft ring, no outline. |
+| V-51 | deferred: no text failed contrast; changing `--success` is a colour decision outside this pass. |
+
+### 6.3 Checks
+
+`scripts/web.sh run check`, `run test` (202 pass), `run build`, `run size`
+(all budgets met) before every commit. `a11y-check.mjs` could not run: its
+sweep fixture's board `PUT` is rejected with 400 (`invalid JSON body`)
+before any page loads, on this image and independently of this pass. The
+same target rule (`hit-targets.mjs` `MEASURE`, 44 px at 390 with touch,
+24 px at 1440) was run on 15 routes against `hobnail-vis:fbea98f` and the
+pre-pass image: every route passes at both widths except `/app/overview`,
+whose failures are the links under the board tour popover, unchanged from
+before.
