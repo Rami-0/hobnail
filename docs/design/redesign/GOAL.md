@@ -88,9 +88,9 @@ deploy to port 3300 with the data backed up first.
 - [x] Add widget tray with previews; Customize and Board style panels
 
 ### 3. Containers and logs
-- [ ] Container list, including phone rows
-- [ ] Container page and all its tabs
-- [ ] Logs: single, side by side, stack; all existing controls
+- [x] Container list, including phone rows
+- [x] Container page and all its tabs
+- [x] Logs: single, side by side, stack; all existing controls
 
 ### 4. Everything else
 - [ ] Host, History, Alerts
@@ -225,3 +225,68 @@ Left: the deploy to port 3300 (not done, by instruction); Home's phone
 live-update cost and INP above; the Add widget tray's first frame on a
 throttled phone (the editor mounts under it, ~500 ms main-thread work, as
 before the redesign); the dialog first frame and phone LCP noted at stage 1.
+
+### Stage 3, Containers and logs (2026-11-29): built and checked, not deployed
+
+Shipped: the container list as the sketch's card table (service plates
+with initials or the served icon, a two-line name with the image, state
+pills, the 24 h strip, CPU and memory with their sparklines, ports, Logs
+and Open), state chips with counts, Stacks / Flat in the header, the stack
+filter and Sort beside the search, stack rows with their strip and Stack
+logs (compose projects), the count under the table; on a phone each row
+shows name and state, the image, then CPU, memory and uptime with its
+actions, no sideways scroll. The container page: plate, dot and name, the
+sub line, Open and Edit; the tabs as one segmented control; "Why is this
+red?" as the sketch's panel (title, since, detail, probe line, the last
+checks in a fold, Logs around the moment) on every tab, as before; the
+facts strip; the range bar (presets, Reset zoom, the chart layers as
+chips); timeline, ports, alert rules and labels as cards of lines;
+Metrics with its limits as facts, the charts and log levels; Inspect in
+sections (image and process, runtime, network addresses, health-check
+schedule, mounts, environment masked until Reveal); Processes with
+sortable heads (44 px on touch); Events with chips, Older and Newest; a
+tab's body rises in when the tab changes. Charts (container, Host,
+History, the Home host tile): a card, the line over a soft fill, quiet
+grid, event dots on the plot's floor, a copper brush while dragging; the
+layers live in `ui/chartLayers.ts`. Logs: on the viewer (`?c=`, stack
+logs) the containers list sits beside the panes and a tick adds or
+removes a pane (panes glide, a new one comes in from the side, a closed
+one fades and leaves); one toolbar (search with .* and Aa and its error,
+Show, Range and the custom range, Wrap and Time switches, Pause, Download,
+level chips with retained counts); panes with plate, Stack link, state,
+match n/m with older/newer, Load older lines, Close, the stopped / error
+/ not found / no access notes, line actions, level totals; two by two
+for three or four panes on wide screens; "Jump to latest" rises and
+sinks; JSON drops open and lifts away; the errors and warnings bars
+unfold on a container's logs, with Side by side under them; under 760 px
+the list and filters fold behind one button. A Logs crumb in the top bar
+on the viewer. `web/e2e/logs-motion-check.mjs` samples every new motion
+frame by frame in real time, and that Off and reduced motion land at
+once; `web/e2e/stage3-shots.mjs` takes the screenshots.
+
+Differs from the sketch, and why:
+- Rows and names link to the container page (no peek from the list, one
+  path); the image is a line under the name, not a column.
+- No Yesterday chip on the container page: the container API has no
+  yesterday series (History keeps it). Charts keep their axes and ticks
+  (real scale and time); the sketch's "6 h ago … now" is the axis.
+- Ports, the 24 h strip and the stack column are not on phone rows (the
+  container page has them); Open and Logs stay.
+- The logs picker page (`/app/logs` with nothing chosen) stays: tick up to
+  four, Side by side, or open one; the sketch always has a selection. A
+  single pane has no Close (the crumb goes back to the picker).
+- Line actions float at the pane's corner rather than on the line (rows
+  belong to pane.ts and are recycled while scrolling); Download is a direct
+  link with its note in the tooltip, not a dialog. Wrap stays on by default
+  (the stored preference).
+- The search box keeps showing on phones; the list and the other filters
+  fold behind "Containers and filters".
+
+Checks (image `hobnail-redesign:fee0fae`, fake instance, 150 containers):
+logs-check (both widths, dark and light; four-pane burst 51-56 ms and
+single burst 59-61 ms on the throttled phone, 67 / 55 ms on the stage 2
+image), logs-motion-check (new, 18 steps), a11y-check 0 violations (the 7
+Processes findings and every new one fixed), app-check, pages-check,
+board-check, board-motion-check, shell-check, csp-check and chunk-check
+pass. feed-check: the 2 pre-existing Settings integration card failures.
+The stage 2 image failed logs-check at the end (no Logs crumb link). PERF

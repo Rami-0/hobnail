@@ -19,12 +19,13 @@ export function ContainerContext({ name, query }: { name: string; query: string 
       <ServiceIcon name={row?.icon ?? null} label={row?.title ?? name} size="lg" />
       <div className="cd-title">
         <h1>{row && <StatusDot dot={row.dot} />} <span className="ctr-t">{row?.title ?? name}</span></h1>
-        <p className="cd-sub">{row?.title !== name && `${name} · `}<span className="mono">{row?.image}</span>{row && ` · ${row.label}`}</p>
+        <p className="cd-sub">{row ? <>{row.title !== name && `${name} · `}<span className="mono">{row.image}</span>{` · ${row.label}`}</> : name}</p>
       </div>
-      {(open || admin) && <div className="cd-acts">
+      {/* Always there (empty until the live row says whether there is a link): nothing below moves when it fills. */}
+      <div className="cd-acts">
         {open && <a className="btn btn-outline" href={open} target="_blank" rel="noopener noreferrer"><ExternalLinkIcon aria-hidden="true" /> Open</a>}
         {admin && <a className="btn btn-default" href={`${root}?edit=override`}><PencilIcon aria-hidden="true" /> Edit</a>}
-      </div>}
+      </div>
     </header>
     <TabNav variant="segmented" layout="container" label="Container sections" items={tabs(name, query).filter((tab) => tab.id !== "processes" || admin)} current="logs" testId="ctr-tabs" />
     {live.data?.docker_error && <p className="banner warn" role="alert">Docker is unreachable. Logs cannot be read right now. {live.data.docker_error}</p>}

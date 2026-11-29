@@ -135,6 +135,7 @@
 
 /* the container logs' header */
 .log-container-context{display:grid;gap:var(--s-4);min-width:0}
+.log-container-head .cd-acts{min-height:var(--ctl-h)}
 
 ::highlight(rh-log-search){background:var(--warn);color:var(--sheet)}
 

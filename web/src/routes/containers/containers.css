@@ -124,9 +124,8 @@ tbody.none td{padding:0}
  .ctbl thead tr{display:flex}
  .ctbl thead th{position:static;display:none;height:auto;border:0}
  .ctbl thead th.c-name{display:block;flex:1;padding:6px 14px!important;border-radius:var(--r-lg) var(--r-lg) 0 0}
- .ctbl{display:flex;flex-direction:column}
- .ctbl caption{display:block;order:9;padding:var(--s-3) 14px}
- .ctbl tr.row{display:grid;grid-template-columns:auto auto minmax(0,max-content) minmax(0,1fr) auto;grid-template-areas:"name name name name state" "cpu mem up . act";align-items:center;column-gap:var(--s-2);padding:10px 16px 8px 14px;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 74px}
+ .ctbl caption{display:block;padding:var(--s-3) 14px 0}
+ .ctbl tr.row{display:grid;grid-template-columns:auto auto minmax(0,max-content) minmax(0,1fr) auto;grid-template-areas:"name name name name state" "cpu mem up . act";align-items:center;column-gap:var(--s-2);padding:10px 16px 8px 14px;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 82px}
  .ctbl tr.row td{display:block;height:auto;padding:0!important;border:0;width:auto;max-width:none;background:none!important}
  .ctbl tr.row td.c-name{grid-area:name;min-width:0;overflow:visible}
  .ctbl tr.row .nm{position:relative;z-index:1;margin-block:-10px}
@@ -151,7 +150,7 @@ tbody.none td{padding:0}
  .ctbl tr.grp-h>th.c-name{flex:1;min-width:0}
  .ctbl tbody.none tr,.ctbl tbody.none td{display:block}
  .ctbl tr.row-wait,.ctbl tr.row-wait td{display:block}
- .ctbl tr.row-wait{height:calc(var(--n) * 74px)}.ctbl tr.row-wait td{display:none}
+ .ctbl tr.row-wait{height:calc(var(--n) * 82px)}.ctbl tr.row-wait td{display:none}
  .ctbl .ra{opacity:1}
 }
 @media (pointer:coarse),(max-width:640px){.grp-t{height:var(--hit)}}
