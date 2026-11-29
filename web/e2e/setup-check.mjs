@@ -1,7 +1,7 @@
 // Guided onboarding on a fresh fake instance started with --m2-fixtures.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { CSP_LISTENER, input, launch, q, recorder, rejectLiveUrl } from "./cdp.mjs";
+import { CSP_LISTENER, input, launch, q, recorder, rejectLiveUrl, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2]);
 rejectLiveUrl(base.href);
@@ -71,7 +71,18 @@ async function nav(action) {
 }
 async function fill(selector, value) {
   await click(selector);
-  await user.key("a", { modifiers: 2 });
+  // On a phone a tap's last events arrive after the touch calls return and
+  // put the caret back where the finger was, undoing a select-all pressed
+  // too soon (seen at 390 px on the Section field, review M8). Let the tap
+  // finish, then select all and check it held before deleting.
+  assert.ok(await tab.until(`document.activeElement === ${el(selector)}`, 3000), `Focus reached ${selector}`);
+  const all = `(() => { const e = ${el(selector)}; return e.selectionStart === 0 && e.selectionEnd === e.value.length; })()`;
+  for (let tries = 0; tries < 5; tries++) {
+    if (user.touch) await sleep(400);
+    await user.key("a", { modifiers: 2 });
+    await tab.ev("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+    if (await tab.ev(all)) break;
+  }
   await user.key("Backspace");
   const response = await tab.send("Input.insertText", { text: value });
   assert.ok(!response.error, `Could not enter value in ${selector}`);
