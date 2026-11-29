@@ -147,6 +147,7 @@ tbody.none td{padding:0}
  .ctbl tr.grp-h{display:flex;align-items:center}
  .ctbl tr.grp-h>*{display:none;height:auto;border-top:1px solid var(--line)}
  .ctbl tr.grp-h>:is(th.c-name,td.c-act){display:block;padding:2px 10px}
+ .ctbl tr.grp-h>td.c-act{padding-block:6px}
  .ctbl tr.grp-h>th.c-name{flex:1;min-width:0}
  .ctbl tbody.none tr,.ctbl tbody.none td{display:block}
  .ctbl tr.row-wait,.ctbl tr.row-wait td{display:block}
