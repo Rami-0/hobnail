@@ -169,7 +169,9 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
   }
 
   const step = choosing ? 1 : 0;
-  const next = !item && !!board && !!verdict?.ok;
+  // Next after a test, passing or not: a service that is down still gets
+  // its tiles (they show its state), as setup allows.
+  const next = !item && !!board && !!verdict;
   const shown = provider ? visibleFields(provider.fields, config) : [];
   const schema = provider && hasEndpoint(provider.fields) ? [...shown, pinField] : shown;
   const formProps = { values: config, errors, onChange: change, bound, cleared, onClear: item ? (key: string) => {

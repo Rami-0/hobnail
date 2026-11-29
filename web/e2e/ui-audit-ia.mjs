@@ -1,4 +1,5 @@
-// Information-architecture audit (docs/qa/ui-normalize-ia.md): walks the
+// Information-architecture audit (docs/qa/ui-normalize-ia.md, "Outcome"
+// for the counts after the widget-first change): walks the
 // real paths to each function from the Home board, counts the clicks each
 // path takes, and screenshots what the user sees on the way. It does not
 // assert a design; it records what happens (OUT/ia.json, OUT/IA-*.png).
@@ -159,7 +160,7 @@ await shot("home");
 await go("/app/settings");
 report.facts.settingsTabs = await text('[data-testid="settings-tabs"] a');
 await shot("settings-general");
-for (const t of ["widgets", "bookmarks", "integrations", "boards", "appearance", "security", "notifications"]) {
+for (const t of ["integrations", "boards", "history", "appearance", "security"]) {
   await go(`/app/settings/${t}`);
   await sleep(500);
   await shot(`settings-${t}`);
@@ -178,159 +179,130 @@ report.facts.paletteEmpty = await text('[data-testid="palette"] [role="option"]'
 await shot("palette");
 await inp.key("Escape");
 
-// ---- 1. "I want a weather tile" by every route ----
-await run("Weather: board 'Add widget' button, search 'weather'", "Home board", async () => {
+// ---- 1. widgets, one path: the board's Add widget picker ----
+const picker = '[data-testid="board-picker"][data-open]';
+async function openPicker() {
   await home();
   await click('[data-testid="board-add-widget"]', "Add widget (board header)");
-  await wait(`!!document.querySelector('[data-testid="board-picker"][data-open]')`);
-  await wait(`!!document.querySelector('[data-testid="hobnail-widgets"]')`);
+  await wait(`!!document.querySelector('${picker}')`);
+  await wait(`!!document.querySelector('[data-testid="hobnail-widgets"]') && !!document.querySelector('[data-testid="utility-widgets"]')`, 15000);
+}
+/** A widget card's Add; then its inline values and "Add to board". */
+async function addWidget(widget, values = {}, what = widget) {
+  const card = `[data-testid="widget-add"][data-widget="${widget}"]`;
+  await wait(`!!document.querySelector('${card}')`);
+  await tab.ev(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+  await click(card, `Add (${what})`);
+  if (!Object.keys(values).length) return;
+  await wait(`!!document.querySelector('[data-testid="widget-inputs"]')`);
+  for (const [name, value] of Object.entries(values)) {
+    const sel = `[data-testid="widget-inputs"] :is(input, textarea)[name="${name}"]`;
+    if (Array.isArray(value)) {
+      await inp.click(sel);
+      await inp.type(value.join("\n"));
+      J.fields++; note(`type ${name} = ${value.length} lines`);
+    } else await fill(sel, value, name);
+  }
+  await shot(`picker-inputs-${widget.replace(/\W+/g, "-")}`);
+  await click(card, `Add to board (${what})`);
+}
+/** Back on the read page with a tile matching `pattern`. */
+async function landed(pattern) {
+  await wait(`!!document.querySelector('[data-testid="board"]')`, 20000);
+  await sleep(1200);
+  const tiles = await homeTiles();
+  return tiles.some((t) => pattern.test(t));
+}
+
+await run("Weather: Add widget (internet access off)", "Home board", async () => {
+  await openPicker();
   report.facts.pickerTabs = await text('[data-testid="board-picker"] .picker-tabs button');
-  report.facts.pickerWidgetsTab = await text('[data-testid="board-picker"] :is([data-testid="hobnail-widgets"] .widget-preview-name, [data-testid="hobnail-widgets"] strong, [data-testid="picker-widget-provider"] strong)');
+  report.facts.pickerHeadings = await text('[data-testid="board-picker"] .picker-heading');
+  report.facts.pickerUtilities = await text('[data-testid="utility-widgets"] .widget-preview :is(h3, strong, .widget-preview-name)');
   await shot("picker-widgets");
-  await fill("#suggestion-search", "weather", "search");
-  await sleep(400);
-  const counts = await text('[data-testid="board-picker"] .picker-tabs button');
-  const widgetHits = await text('[data-testid="board-picker"] :is([data-testid="hobnail-widgets"] > *, [data-testid="picker-widget-provider"])');
-  const empty = await text('[data-testid="board-picker"] .picker-empty');
-  note(`tabs after search: ${counts.join(" | ")}; widget hits: ${widgetHits.length}; empty: ${empty.join(" ")}`);
-  await shot("picker-widgets-weather");
-  await click('[data-testid="picker-tab-integrations"]', "Integrations tab");
-  report.facts.pickerIntegrationsWeather = await text('[data-testid="board-picker"] [data-testid="picker-list"] .suggestion strong');
-  await shot("picker-integrations-weather");
-  J.outcome = widgetHits.length ? "weather offered on Hobnail widgets" : "Hobnail widgets tab has no weather; only Integrations > Connect a service leads on";
-  J.ok = widgetHits.length > 0;
-  await inp.key("Escape");
+  const warn = await text('[data-testid="picker-internet"] .catalog-warn');
+  note(`internet note: ${warn.join(" / ")}`);
+  report.facts.internetNote = warn;
+  await tab.ev(`(() => { const c = document.querySelector('[data-widget="weather:forecast"]').closest(".widget-preview"); c.scrollIntoView({ block: "center" }); c.querySelector('[data-testid="picker-internet"] label').setAttribute("data-ia2", "w"); })()`);
+  await shot("picker-weather-offline");
+  await click('[data-ia2="w"]', "Allow provider internet access (in the card)");
+  await wait(`!document.querySelector('[data-widget="weather:forecast"]').closest(".widget-preview").querySelector('[data-testid="picker-internet"]')`);
+  await addWidget("weather:forecast", { latitude: "38.72", longitude: "-9.14" }, "Weather");
+  J.ok = await landed(/Weather|°|Lisbon/);
+  await shot("home-weather");
+  J.outcome = J.ok ? "weather tile on Home, saved; no editor Save" : "no weather tile";
 });
 
-async function weatherConnect(where) {
-  // The catalog step of the integration dialog.
-  await wait(`!!document.querySelector('${dialog} .catalog-grid')`);
-  const internetWarn = await text(`${dialog} .catalog-card .catalog-warn`);
-  note(`catalog cards warn about internet: ${internetWarn.length}`);
-  await fill("#provider-search", "weather", "catalog search");
-  await sleep(300);
-  await clickText("Weather (Open-Meteo)", `${dialog} .catalog-grid`, "Weather card");
-  await wait(`!!document.querySelector('${dialog} input[name="latitude"]')`);
-  await fill(`${dialog} input[name="latitude"]`, "38.72", "latitude");
-  await fill(`${dialog} input[name="longitude"]`, "-9.14", "longitude");
-  await shot(`weather-connect-${where}`);
-  await clickText("Test connection", `${dialog} .dlg-ft`);
-  await wait(`!!document.querySelector('[data-testid="provider-draft-verdict"]') || !!document.querySelector('${dialog} .note.bad, ${dialog} [class*="bad"]')`, 20000);
+await run("Weather: Add widget (internet access on)", "Home board", async () => {
+  await openPicker();
+  await addWidget("weather:forecast", { latitude: "52.52", longitude: "13.41" }, "Weather");
+  J.ok = await landed(/Berlin|°/);
+  const b = (await call("/api/v1/bootstrap", "GET", undefined, owner)).data;
+  const view = (await call(`/api/v1/boards/${b.home_board}`, "GET", undefined, owner)).data;
+  report.facts.homeSectionsAfterWeather = view.document.sections.map((x) => `${x.title} (${x.items.length})`);
+  J.outcome = `tile added to "${view.document.sections[0]?.title}"; sections: ${report.facts.homeSectionsAfterWeather.join(", ")}`;
+});
+
+await run("Feed: Add widget > RSS / Atom", "Home board", async () => {
+  await openPicker();
+  await addWidget("feed:items", { url: "http://127.0.0.1:8082/feeds/news.xml" }, "Feed items");
+  J.ok = await landed(/Example News|headline|Feed/);
+  await shot("home-feed");
+  J.outcome = J.ok ? "feed tile on Home" : "no feed tile";
+});
+
+await run("Connect a new service (Sonarr) and show it", "Home board", async () => {
+  await openPicker();
+  await shot("picker-connect");
+  await tab.ev(`document.querySelector('[data-testid="picker-connect"][data-provider="sonarr"]').scrollIntoView({ block: "center" })`);
+  await click('[data-testid="picker-connect"][data-provider="sonarr"]', "Sonarr (Connect a service)");
+  await wait(`!!document.querySelector('[data-testid="integration-form"][data-open] input[name="base_url"]')`);
+  await fill(`${dialog} input[name="base_url"]`, "http://127.0.0.1:8082/sonarr", "URL");
+  await fill(`${dialog} input[type="password"]`, "example-key", "API key");
+  await click('[data-testid="provider-draft-test"]', "Test connection");
+  await wait(`!!document.querySelector('[data-testid="provider-draft-verdict"]')`, 20000);
   const verdict = await text('[data-testid="provider-draft-verdict"]');
   note(`verdict: ${verdict.join(" ")}`);
-  await shot(`weather-tested-${where}`);
-  const buttons = await text(`${dialog} .dlg-ft button`);
-  note(`footer: ${buttons.join(" | ")}`);
-  return { verdict: verdict.join(" "), buttons };
-}
-async function chooseAndSave(where, boardName) {
-  await clickText("Choose widgets", `${dialog} .dlg-ft`);
-  await wait(`!!document.querySelector('[data-testid="widget-gallery"]') || !!document.querySelector('${dialog} .sel')`);
-  const board = await tab.ev(`document.querySelector('${dialog} .sel')?.textContent.trim()`);
-  note(`board select shows: ${board}`);
-  if (boardName && !String(board).includes(boardName)) {
-    await click(`${dialog} .sel button, ${dialog} .sel [role="combobox"]`, "Board select");
-    await clickText(boardName, '[role="listbox"]', `board ${boardName}`);
-  }
+  await shot("connect-sonarr-tested");
+  await wait(`document.querySelector('[data-testid="provider-next"]')?.matches(":not(:disabled)")`, 5000);
+  await click('[data-testid="provider-next"]', "Next");
   await wait(`!!document.querySelector('[data-testid="widget-gallery"]')`);
-  await shot(`weather-choose-${where}`);
-  await clickText("Save widgets to board", `${dialog} .dlg-ft`);
-  await wait(`!document.querySelector('[data-testid="integration-form"][data-open]')`, 15000);
-}
-
-await run("Weather: board header 'Add integration' (internet access off)", "Home board", async () => {
-  await home();
-  await click('[data-testid="board-add-integration"]', "Add integration (board header)");
-  const r = await weatherConnect("header-offline");
-  J.outcome = `test: ${r.verdict}; footer: ${r.buttons.join(" | ")}`;
-  J.ok = r.buttons.includes("Choose widgets");
-  await inp.key("Escape");
+  await shot("connect-sonarr-widgets");
+  await click('[data-testid="provider-add"]', "Add to board");
+  J.ok = await landed(/Sonarr|queue|Queue/);
+  J.outcome = `${verdict.join(" ").slice(0, 60)}; ${J.ok ? "tile on Home" : "no tile"}`;
 });
 
-await run("Turn on provider internet access", "Home board", async () => {
-  await home();
-  await settingsTab("Integrations");
-  await clickText("Allow provider internet access", '[data-testid="settings-integrations"]', "internet switch");
-  await sleep(800);
-  J.outcome = (await text('[data-testid="settings-integrations"] .settings-section p')).join(" ");
+await run("Another tile from an existing connection (Your services)", "Home board", async () => {
+  await openPicker();
+  await wait(`!!document.querySelector('[data-testid="service-widgets"]')`);
+  report.facts.yourServices = await text('[data-testid="service-widgets"] [data-testid="widget-add"]');
+  const widget = await tab.ev(`[...document.querySelectorAll('[data-testid="service-widgets"] [data-testid="widget-add"]')].map((b) => b.dataset.widget).find((w) => w !== "sonarr:queue") ?? null`);
+  if (!widget) throw new Error("no second Sonarr widget");
+  await addWidget(widget, {}, widget);
+  J.ok = await landed(/Sonarr/);
+  J.outcome = `added ${widget}`;
 });
 
-await run("Weather: board header 'Add integration'", "Home board", async () => {
-  await home();
-  await click('[data-testid="board-add-integration"]', "Add integration (board header)");
-  const r = await weatherConnect("header");
-  if (!r.buttons.includes("Choose widgets")) throw new Error(`no Choose widgets: ${r.verdict}`);
-  await chooseAndSave("header");
-  await sleep(800);
-  const tiles = await homeTiles();
-  J.outcome = tiles.some((t) => /Weather|°/.test(t)) ? "weather tile on Home, board saved directly (no editor Save)" : `no weather tile on Home: ${tiles.length} tiles`;
-  J.ok = tiles.some((t) => /Weather|°/.test(t));
-  await shot("home-weather-header");
-});
-
-await run("Weather: Edit board > Add > Integrations > Connect a service", "Home board", async () => {
-  await home();
-  await click('[data-testid="board-edit"]', "Edit board");
-  await wait(`!!document.querySelector('[data-testid="board-add-tile"]')`);
-  await click('[data-testid="board-add-tile"]', "Add (editor bar)");
-  await wait(`!!document.querySelector('[data-testid="board-picker"][data-open]')`);
-  await click('[data-testid="picker-tab-integrations"]', "Integrations tab");
-  await wait(`document.querySelector('[data-testid="picker-connect"]')?.matches(":not(:disabled)")`);
-  report.facts.pickerIntegrationsConnected = await text('[data-testid="board-picker"] [data-testid="board-suggestion"] strong');
-  await shot("picker-integrations-after-one");
-  await click('[data-testid="picker-connect"]', "Connect a service");
-  const r = await weatherConnect("editor");
-  if (!r.buttons.includes("Choose widgets")) throw new Error(`no Choose widgets: ${r.verdict}`);
-  await chooseAndSave("editor");
-  await wait(`!!document.querySelector('[data-testid="board-save"]')`);
-  const announce = await tab.ev(`document.querySelector(".board-editing output.sr")?.textContent ?? ""`);
-  note(`editor says: ${announce}`);
-  await shot("editor-after-connect");
-  await click('[data-testid="board-save"]', "Save (editor)");
-  await wait(`!!document.querySelector('[data-testid="board"]')`);
-  const tiles = await homeTiles();
-  J.outcome = `editor announced "${announce}"; weather tiles on Home: ${tiles.filter((t) => /Weather|°/.test(t)).length}`;
-});
-
-await run("Weather: the integration's existing tile, or 'Add widget' on its Settings card", "Home board", async () => {
+await run("Settings > Integrations after connecting", "Home board", async () => {
   await home();
   await settingsTab("Integrations");
   await wait(`!!document.querySelector('[data-testid="integration-row"]')`);
   report.facts.integrationCards = await text('[data-testid="integration-row"] header');
+  report.facts.integrationActions = await text('[data-testid="integration-row"] footer button');
   await shot("settings-integrations-cards");
-  const id = await tab.ev(`(() => { const c = [...document.querySelectorAll('[data-testid="integration-row"]')].find((c) => c.textContent.includes("Open-Meteo")); if (!c) return false; c.querySelector('[data-testid="integration-add-widget"]').setAttribute("data-ia2", "1"); return true; })()`);
-  if (!id) throw new Error("no weather card");
-  await click('[data-ia2="1"]', "Add widget (on the weather card)");
-  await wait(`!!document.querySelector('[data-testid="widget-gallery"]') || !!document.querySelector('${dialog} .sel')`);
-  await sleep(800);
-  report.facts.addWidgetDialogTitle = await tab.ev(`document.querySelector('${dialog} h2')?.textContent`);
-  report.facts.addWidgetDialogBoard = await tab.ev(`document.querySelector('${dialog} .sel')?.textContent.trim()`);
-  report.facts.addWidgetDialogSwitches = await text(`${dialog} .widget-choice label`);
-  await shot("settings-card-add-widget");
-  J.outcome = `dialog "${report.facts.addWidgetDialogTitle}", board preselected: ${report.facts.addWidgetDialogBoard}; switches: ${report.facts.addWidgetDialogSwitches.join(", ")}`;
-  await inp.key("Escape");
-});
-
-await run("Weather: Settings > Integrations > Add integration", "Home board", async () => {
-  await home();
-  await settingsTab("Integrations");
-  await click('[data-testid="integration-create"]', "Add integration");
-  const r = await weatherConnect("settings");
-  if (!r.buttons.includes("Choose widgets")) throw new Error(`no Choose widgets: ${r.verdict}`);
-  await chooseAndSave("settings");
-  await home();
-  const tiles = await homeTiles();
-  J.outcome = `weather tiles on Home now: ${tiles.filter((t) => /Weather|°|Lisbon/.test(t)).length}`;
+  J.outcome = `cards: ${report.facts.integrationCards.join(" / ")}; actions: ${[...new Set(report.facts.integrationActions)].join(", ")}`;
+  J.ok = !report.facts.integrationCards.some((c) => /Weather|RSS|Hobnail|Not tested/.test(c));
 });
 
 await run("Palette 'Add widget'", "Home board", async () => {
   await home();
   report.facts.paletteAddWidget = await palette("Add widget");
-  await wait(`location.pathname.startsWith("/app/settings/widgets")`);
-  await sleep(800);
-  J.outcome = `lands on ${await tab.ev("location.pathname + location.search")}; dialog: ${await tab.ev(`document.querySelector('${dialog} h2')?.textContent ?? "none"`)}`;
+  await wait(`!!document.querySelector('${picker}')`, 15000);
+  J.outcome = `opens the picker on ${await tab.ev("location.pathname")}`;
   await shot("palette-add-widget");
   await inp.key("Escape");
+  await wait(`!!document.querySelector('[data-testid="board"]')`);
 });
 
 // ---- 2. edit a widget's options ----
@@ -390,48 +362,23 @@ await run("See why a container is unhealthy (Needs attention)", "Home board", as
   J.outcome = `${await tab.ev("location.pathname")}: ${why.join(" ").slice(0, 160) || "no why box"}`;
 });
 
-// ---- 4. bookmarks ----
-await run("Add a bookmark (palette 'Add bookmark' > Settings)", "Home board", async () => {
-  await home();
-  await palette("Add bookmark");
-  await wait(`!!document.querySelector('${dialog} input[name="name"]')`);
-  await fill(`${dialog} input[name="name"]`, "Router", "name");
-  await fill(`${dialog} input[name="url"]`, "http://192.168.1.1", "url");
-  await shot("bookmark-dialog");
-  await clickText("Save", `${dialog} .dlg-ft`);
-  await sleep(1200);
-  await home();
-  const tiles = await homeTiles();
-  J.outcome = `saved to config [[bookmarks]]; on Home: ${tiles.some((t) => t.includes("Router")) ? "yes" : "no"}`;
-});
-await run("Add a bookmark (board link tile)", "Home board", async () => {
-  await home();
-  await click('[data-testid="board-edit"]', "Edit board");
-  await wait(`!!document.querySelector('[data-testid="board-add-tile"]')`);
-  await click('[data-testid="board-add-tile"]', "Add (editor bar)");
-  await wait(`!!document.querySelector('[data-testid="picker-tab-links"]')`);
+// ---- 4. links ----
+await run("Add a link tile (Add widget > Links)", "Home board", async () => {
+  await openPicker();
   await click('[data-testid="picker-tab-links"]', "Links tab");
-  report.facts.linksTab = await text('[data-testid="board-picker"] .suggestion strong');
+  await wait(`!!document.querySelector('#link-title')`);
   await shot("picker-links");
   await fill("#link-title", "Wiki", "title");
-  await fill("#link-url", "http://wiki.lan", "url");
+  await fill("#link-url", "http://wiki.example.test", "url");
   await clickText("Add link", '[data-testid="board-link-form"]');
-  await click('[data-testid="board-save"]', "Save (editor)");
-  await wait(`!!document.querySelector('[data-testid="board"]')`);
-  J.outcome = (await homeTiles()).some((t) => t.includes("Wiki")) ? "link tile on Home" : "no tile";
+  J.ok = await landed(/Wiki/);
+  J.outcome = J.ok ? "link tile on Home, saved" : "no tile";
 });
-await run("Add a bookmark (Hobnail widgets > Bookmarks group)", "Home board", async () => {
-  await home();
-  await click('[data-testid="board-add-widget"]', "Add widget (board header)");
-  await wait(`!!document.querySelector('[data-testid="picker-widget-provider"]')`);
-  report.facts.localProviders = await text('[data-testid="picker-widget-provider"] strong');
-  await clickText("Bookmarks", '[data-testid="board-picker"] [data-testid="picker-list"]', "Bookmarks card");
-  await wait(`!!document.querySelector('[data-testid="integration-form"][data-open]')`);
-  await sleep(500);
-  report.facts.bookmarksDialog = { title: await tab.ev(`document.querySelector('${dialog} h2')?.textContent`), steps: await text(`${dialog} .steps li, ${dialog} [class*="steps"] li`), footer: await text(`${dialog} .dlg-ft button`) };
-  await shot("bookmarks-provider-dialog");
-  J.outcome = `opens "${report.facts.bookmarksDialog.title}" with steps ${report.facts.bookmarksDialog.steps.join(" > ")}; footer ${report.facts.bookmarksDialog.footer.join(" | ")}`;
-  await inp.key("Escape");
+await run("Add a Link list (Add widget > Link list)", "Home board", async () => {
+  await openPicker();
+  await addWidget("bookmarks:links", { links: ["Router | http://router.example.test", "Docs | https://docs.example.test"] }, "Link list");
+  J.ok = await landed(/Router/);
+  J.outcome = J.ok ? "Link list tile on Home" : "no tile";
 });
 
 // ---- 5. alerts and channels ----
@@ -457,13 +404,24 @@ await run("Add an alert rule (Alerts page)", "Home board", async () => {
   J.outcome = `dialog at ${report.facts.ruleDialog.url}`;
   await inp.key("Escape");
 });
-await run("Add an alert rule (Settings > Notifications)", "Home board", async () => {
+await run("Palette 'Add alert rule'", "Home board", async () => {
   await home();
-  await settingsTab("Notifications");
-  await sleep(600);
-  report.facts.notificationsTab = await text('main :is(h2, button)');
-  await shot("settings-notifications");
-  J.outcome = report.facts.notificationsTab.join(" | ");
+  await palette("Add alert rule");
+  await wait(`location.pathname === "/app/alerts" && !!document.querySelector('${dialog}')`, 15000);
+  J.outcome = `opens ${await tab.ev("location.pathname + location.search")}`;
+  await inp.key("Escape");
+});
+await run("Old Settings links redirect", "a bookmark", async () => {
+  const seen = [];
+  for (const route of ["/app/settings/notifications?add=rule", "/app/settings/widgets?add=widget", "/app/settings/bookmarks"]) {
+    await go(route);
+    await sleep(600);
+    seen.push(`${route} -> ${await tab.ev("location.pathname + location.search")}`);
+  }
+  report.facts.redirects = seen;
+  J.outcome = seen.join("; ");
+  J.ok = seen.every((x) => !/-> \/app\/settings\/(notifications|widgets|bookmarks)/.test(x));
+  await inp.key("Escape");
 });
 
 // ---- 6. theme, account, boards ----
@@ -504,10 +462,9 @@ await run("Create a board", "Home board", async () => {
   await click('[data-testid="board-create"]', "Create board");
   await fill('[data-testid="board-form"] input[name="name"]', "Media", "name");
   await clickText("Save", '[data-testid="board-form"] .dlg-ft');
-  await sleep(800);
-  await shot("settings-boards");
-  const side = await text('[data-testid="sidebar"] .nav-item');
-  J.outcome = `stays on Settings > Boards; sidebar now: ${side.join(", ")}`;
+  await wait(`!!document.querySelector('[data-testid="board-empty"]')`, 15000);
+  await shot("new-board");
+  J.outcome = `opens the new board: ${await tab.ev("document.querySelector('.page-header h1, h1')?.textContent")}`;
 });
 await run("Switch board (sidebar)", "Home board", async () => {
   await home();
