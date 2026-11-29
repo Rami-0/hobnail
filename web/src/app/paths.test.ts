@@ -6,6 +6,7 @@ import {
   containerHref,
   interceptedPath,
   matchRoute,
+  movedSettings,
   nextSearch,
   routeParams,
   safeNext,
@@ -166,4 +167,14 @@ test("logs routes decode container and stack names", () => {
   assert.deepEqual(matchRoute("/app/containers/web/logs"), { name: "container_logs", ctr: "web" });
   assert.deepEqual(matchRoute("/app/stacks/shop/logs"), { name: "stack_logs", stack: "shop" });
   assert.equal(matchRoute("/app/containers/a%2Fb/logs").name, "not_found");
+});
+
+test("removed Settings tabs redirect to where their contents live", () => {
+  assert.equal(movedSettings("/app/settings/notifications", "?add=rule"), "/app/alerts?add=rule");
+  assert.equal(movedSettings("/app/settings/notifications/", "?edit=channel:ops"), "/app/alerts?edit=channel:ops");
+  assert.equal(movedSettings("/app/settings/widgets", "?add=widget"), "/app/settings/integrations?add=widget");
+  assert.equal(movedSettings("/app/settings/bookmarks", "?add=bookmark"), "/app/settings/config");
+  assert.equal(movedSettings("/app/settings/general", ""), null);
+  assert.equal(movedSettings("/app/settings/constructor", ""), null);
+  assert.deepEqual(matchRoute("/app/settings/bookmarks"), { name: "not_found", path: "/app/settings/bookmarks" });
 });

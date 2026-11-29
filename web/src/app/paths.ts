@@ -1,4 +1,4 @@
-import { isSettingsTab, type SettingsTab } from "./settings-tabs.ts";
+import { isSettingsTab, MOVED_TABS, type SettingsTab } from "./settings-tabs.ts";
 
 // Pure path logic of the client router: no DOM, no React, so Node's test
 // runner can load it (paths.test.ts). router.ts wires it to the History API.
@@ -96,6 +96,17 @@ export function matchRoute(pathname: string): Route {
     if (ctr !== "" && !ctr.includes("/") && !/[\u0000-\u001f\u007f]/.test(ctr)) return { name: "container", ctr };
   }
   return { name: "not_found", path: pathname };
+}
+
+/** Where an old Settings tab link goes now (`/app/settings/notifications?add=rule`
+ * → `/app/alerts?add=rule`), or null. The query is kept where the new home
+ * reads the same one (alerts, the config-file widgets). */
+export function movedSettings(pathname: string, query: string): string | null {
+  const p = stripBase(pathname)?.replace(/\/+$/, "") ?? "";
+  const tab = p.startsWith("/settings/") ? p.slice(10) : "";
+  const to = Object.hasOwn(MOVED_TABS, tab) ? MOVED_TABS[tab] : undefined;
+  if (!to) return null;
+  return tab === "bookmarks" ? to : to + query;
 }
 
 /** The client path of a container's page (`/app/containers/<name>`). */

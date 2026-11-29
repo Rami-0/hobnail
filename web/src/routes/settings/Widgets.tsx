@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { api } from "../../api/session.ts";
 import { Note } from "../../ui/Note.tsx";
-import { Switch } from "../../ui/Switch.tsx";
 import { Collection, type Entry } from "./Collection.tsx";
 import type { Values } from "./forms.ts";
-import { endpoint, FailureNote, saved, useSettings, type Control, type Failure, type Save } from "./shared.tsx";
+import { endpoint, FailureNote, useSettings, type Control } from "./shared.tsx";
 
 type WidgetsData = { hash: string; widgets: Entry[]; system: { enabled: boolean } };
 const bound = (item: Values) => [item.headers_env, item.headers_file].some((map) =>
@@ -50,11 +48,11 @@ function widgetRow(entry: Entry) {
   </>;
 }
 
+/** Config-file JSON widgets (`[[widgets]]`, custom-api and command), shown
+ * under Settings › Integrations as an advanced section. */
 export default function Widgets({ editorOnly }: { editorOnly?: boolean }) {
   const { data, failure, load } = useSettings<WidgetsData>("widgets");
   const { data: notifications } = useSettings<{ rules: Entry[] }>("notifications");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Failure>();
   const entries = (value: WidgetsData) => value.widgets.map((entry) => {
     const { status } = entry.item;
     const state = status && typeof status === "object" ? status as Values : {};
@@ -64,16 +62,7 @@ export default function Widgets({ editorOnly }: { editorOnly?: boolean }) {
   return <>
     <FailureNote failure={failure} retry={() => { void load(); }} />
     {data && <>
-      {!editorOnly && <section className="settings-section"><h2>Built-in widgets</h2>
-        <Switch label="Host vitals" checked={data.system.enabled} busy={busy} onChange={async (enabled) => {
-          setBusy(true);
-          const result = await api.post<Save>(endpoint("system"), { base_hash: data.hash, enabled });
-          if (result.kind === "ok") { setProblem(undefined); saved(result.data); await load(); }
-          else setProblem(result);
-          setBusy(false);
-        }} /><FailureNote failure={problem} />
-      </section>}
-      <Collection kind="widget" title="Custom widgets" path="widgets" fields={fields} hash={data.hash}
+      <Collection kind="widget" title="Custom JSON widgets" path="widgets" fields={fields} hash={data.hash}
         entries={entries(data)} reorder editorOnly={editorOnly} row={widgetRow} renameKey="id"
         renameRules={(id) => notifications?.rules.filter((rule) => rule.item.widget === id).map((rule) => String(rule.id)) ?? []}
         body={body} create={(input) => body(input, input)}

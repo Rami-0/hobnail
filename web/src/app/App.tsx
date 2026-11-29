@@ -11,11 +11,12 @@ import { Home } from "../routes/Home.tsx";
 import { NotFound } from "../routes/NotFound.tsx";
 import { Banner } from "../ui/Note.tsx";
 import { SignInPrompt } from "../ui/SignInPrompt.tsx";
-import { matchRoute } from "./paths.ts";
+import { matchRoute, movedSettings } from "./paths.ts";
 import { navigate, useRoute, type Route } from "./router.ts";
 import { routePages } from "./route-pages.ts";
 import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
 import { Shell } from "./Shell.tsx";
+import { useBootstrap } from "../live/index.ts";
 
 // Start the direct-entry route while the session request is in flight.
 const opened = matchRoute(window.location.pathname).name;
@@ -82,13 +83,18 @@ function Loading() {
 
 export function App() {
   const { route, pathname, query, hash } = useRoute();
+  const boot = useBootstrap();
+  // A board's top-bar title is its name ("Home"), not "Board".
+  const title = route.name === "board" ? boot?.boards.find((board) => board.id === route.id)?.name ?? titleOf(route) : titleOf(route);
   const s = useSession();
   const authPage = route.name === "login" || route.name === "invite";
   const owner = s.session?.user?.role === "owner";
   const setupPage = route.name === "setup";
+  // An old Settings tab (Bookmarks, Widgets, Notifications) opens its new home.
+  const moved = route.name === "not_found" ? movedSettings(pathname, query) : null;
   const redirect = owner && s.session?.setup_pending && route.name === "home" ? "/app/setup"
     : s.session && !s.session.user && !authPage && route.name !== "settings"
-      ? `/app/login?next=${encodeURIComponent(pathname + query + hash)}` : null;
+      ? `/app/login?next=${encodeURIComponent(pathname + query + hash)}` : moved;
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [redirect]);
@@ -140,7 +146,7 @@ export function App() {
     : route.name === "board" ? route.id : route.name === "container" ? route.ctr : undefined;
   const page = Page ? <Page key={key} /> : route.name === "home" ? <Home /> : route.name === "overview" ? <Home home /> : <NotFound path={pathname} />;
   return (
-    <Shell title={titleOf(route)}>
+    <Shell title={title}>
       <LoadBoundary key={route.name.endsWith("logs") ? "logs" : pathname} fallback={<Loading />}>{page}</LoadBoundary>
     </Shell>
   );
