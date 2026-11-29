@@ -76,7 +76,7 @@ export default function Tour({ admin, empty, onClose }: { admin: boolean; empty:
 
   return <Card ref={panel} className="board-tour" aria-labelledby="board-tour-title" data-testid="board-tour">
     <h2 id="board-tour-title">Board tour · {index + 1} of {steps.length}</h2>
-    <p id="board-tour-description" aria-live="polite">{description}</p>
+    <p id="board-tour-description" role="status">{description}</p>
     <div className="acts">
       <Button ref={next} variant="default" data-testid="tour-next" onClick={() => last ? finish() : setIndex(index + 1)}>{last ? "Finish" : "Next"}</Button>
       <Button data-testid="tour-skip" onClick={finish}>Skip tour</Button>
