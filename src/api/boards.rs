@@ -465,6 +465,66 @@ pub(super) fn list(conn: &Connection, user: &Principal) -> Result<Vec<BoardSumma
         .collect())
 }
 
+/// How many tile widths a board's miniature carries (`tile_widths`).
+pub const MINIATURE_TILES: usize = 12;
+
+/// The widths (grid columns, 1 to 12) of each board's first tiles in reading
+/// order (sections by position, then row, then column), at most
+/// `MINIATURE_TILES` per board: the sidebar draws them as a miniature. Only
+/// the boards in `ids` are read; one query for the sections of each and one
+/// for every item's layout.
+pub(super) fn tile_widths(
+    conn: &Connection,
+    ids: &[&str],
+) -> Result<std::collections::HashMap<String, Vec<u8>>, ApiError> {
+    let mut order: std::collections::HashMap<String, std::collections::HashMap<String, u32>> =
+        std::collections::HashMap::with_capacity(ids.len());
+    for id in ids {
+        // A miniature is decoration: a board it cannot read draws empty.
+        let positions = sections(conn, id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| (s.id, s.position))
+            .collect();
+        order.insert((*id).to_owned(), positions);
+    }
+    let mut tiles: std::collections::HashMap<String, Vec<(u32, u16, u16, u8)>> =
+        std::collections::HashMap::with_capacity(ids.len());
+    let mut stmt = conn.prepare("SELECT board_id,layout FROM board_items")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let board: String = row.get(0)?;
+        let Some(sections) = order.get(&board) else {
+            continue;
+        };
+        let Ok(placement) = decode::<Placement>(&row.get::<_, String>(1)?) else {
+            continue;
+        };
+        let section = sections
+            .get(&placement.section)
+            .copied()
+            .unwrap_or(u32::MAX);
+        let w = placement.w.clamp(1, 12) as u8;
+        tiles
+            .entry(board)
+            .or_default()
+            .push((section, placement.y, placement.x, w));
+    }
+    Ok(order
+        .into_keys()
+        .map(|id| {
+            let mut list = tiles.remove(&id).unwrap_or_default();
+            list.sort_unstable_by_key(|&(s, y, x, _)| (s, y, x));
+            let widths = list
+                .into_iter()
+                .take(MINIATURE_TILES)
+                .map(|(.., w)| w)
+                .collect();
+            (id, widths)
+        })
+        .collect())
+}
+
 pub(super) fn create(
     conn: &Connection,
     name: &str,

@@ -56,6 +56,9 @@ pub struct BoardNavigation {
     pub id: String,
     pub name: String,
     pub icon: Option<String>,
+    /// The widths (grid columns, 1 to 12) of the board's first tiles in
+    /// reading order, at most 12: the sidebar's miniature of the board.
+    pub tiles: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -83,9 +86,13 @@ pub struct Refresh {
 fn bootstrap(state: &AppState, user: &Principal, now: i64) -> Result<Bootstrap, ApiError> {
     let role = user.role;
     let (boards, settings) = state.db.dashboard(|c| -> Result<_, ApiError> {
-        let boards = super::boards::list(c, user)?
+        let list = super::boards::list(c, user)?;
+        let ids: Vec<&str> = list.iter().map(|b| b.id.as_str()).collect();
+        let mut widths = super::boards::tile_widths(c, &ids)?;
+        let boards = list
             .into_iter()
             .map(|b| BoardNavigation {
+                tiles: widths.remove(&b.id).unwrap_or_default(),
                 id: b.id,
                 name: b.name,
                 icon: b.icon,

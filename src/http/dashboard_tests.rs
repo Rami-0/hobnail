@@ -398,7 +398,7 @@ async fn dashboard_route_and_stream_scopes_and_settings() {
     assert_eq!(bootstrap["default_board"], Value::Null);
     assert_eq!(
         bootstrap["boards"],
-        json!([{"id":visible,"name":"Visible again","icon":null}])
+        json!([{"id":visible,"name":"Visible again","icon":null,"tiles":[]}])
     );
     assert_eq!(bootstrap["remote_icons"], false);
     assert_api_error(
@@ -4385,4 +4385,58 @@ async fn a_board_grant_covers_widget_only_tiles_but_not_real_connections() {
     // The scoped editor round-trips the board with both tiles on it.
     let doc = admin.json("GET", &path, Value::Null, 200).await["document"].clone();
     admin.json("PUT", &path, doc, 200).await;
+}
+
+#[tokio::test]
+async fn board_navigation_carries_tile_widths_in_reading_order() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let addr = start(st.clone()).await;
+    let owner = Client::owner(addr).await;
+    let id = owner.board("Miniature").await;
+    let empty = owner.board("Empty").await;
+    let tile = |x: u16, y: u16, w: u16| {
+        json!({"x":x,"y":y,"w":w,"h":2,
+            "payload":{"kind":"container","target":{"by":"compose","project":"shop","service":"web"}}})
+    };
+    // The second section in the array comes first on the page (position 0);
+    // within a section, row then column.
+    let mut later: Vec<Value> = vec![tile(0, 0, 3)];
+    later.extend((0..12).map(|x| tile(x, 2, 1)));
+    let doc = json!({"version":0,"sections":[
+        {"title":"Later","position":1,"items":later},
+        {"title":"First","position":0,"items":[tile(8, 0, 4), tile(0, 0, 8), tile(0, 2, 12)]}
+    ]});
+    owner
+        .json("PUT", &format!("/api/v1/boards/{id}"), doc, 200)
+        .await;
+    let bootstrap = owner
+        .json("GET", "/api/v1/bootstrap", Value::Null, 200)
+        .await;
+    let boards = bootstrap["boards"].as_array().unwrap();
+    let of = |board: &str| {
+        boards
+            .iter()
+            .find(|b| b["id"] == board)
+            .unwrap_or_else(|| panic!("{board} in {boards:?}"))["tiles"]
+            .clone()
+    };
+    assert_eq!(of(&id), json!([8, 4, 12, 3, 1, 1, 1, 1, 1, 1, 1, 1]));
+    assert_eq!(of(&empty), json!([]));
+
+    // A board-scoped viewer gets the miniature of its own board only.
+    let viewer = owner
+        .guest(
+            "tiles-viewer",
+            "viewer",
+            json!({"boards":[empty],"integrations":[]}),
+        )
+        .await;
+    let scoped = viewer
+        .json("GET", "/api/v1/bootstrap", Value::Null, 200)
+        .await;
+    assert_eq!(
+        scoped["boards"],
+        json!([{"id":empty,"name":"Empty","icon":null,"tiles":[]}])
+    );
 }
