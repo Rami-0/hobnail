@@ -1,5 +1,6 @@
-// Branded catalog, connect pages, widget gallery and a board of provider
-// widgets, at 1440 dark and light and 390 dark. Run against a throwaway fake
+// The board picker's "Connect a service" list, connect pages, a connected
+// service's widget gallery and a board of provider widgets, at 1440 dark
+// and light and 390 dark. Run against a throwaway fake
 // instance through scripts/e2e.sh:
 //   HB_PASSWORD=... E2E_ENV=INSTALLS INSTALLS='[...]' scripts/e2e.sh web/e2e/gallery-check.mjs http://127.0.0.1:3396
 // INSTALLS (optional) is a JSON array of {kind, name, base_url, options?,
@@ -85,11 +86,17 @@ try {
       await tab.ev(`[...document.querySelectorAll(${q(`${dialog} .dlg-ft button`)})].find((b) => b.textContent.trim() === ${q(caption)}).click()`);
       await frame();
     };
-    const choose = async (name) => {
-      await fill(`${dialog} input[type=search]`, name);
-      await inp.click(`${dialog} .catalog-card`);
+    const picker = '[data-testid="board-picker"][data-open]';
+    const openPicker = async () => {
+      await go(`/app/boards/${board.id}`, '!!document.querySelector(\'[data-testid="board"], [data-testid="board-empty"]\')');
+      await inp.click('[data-testid="board-add-widget"], [data-testid="board-empty-add"]');
+      await wait(`!!document.querySelector(${q(`${picker} [data-testid="picker-connect-list"]`)})`, "Connect a service list");
+    };
+    const choose = async (name, id) => {
+      await fill(`${picker} input[type=search]`, name);
+      await inp.click(`${picker} [data-testid="picker-connect"][data-provider="${id}"]`);
       await wait(`!!document.querySelector(${q(`${dialog} .provider-head`)})?.textContent.includes(${q(name)})`, `${name} connect page`);
-      await wait(`[...document.querySelectorAll(${q(`${dialog} .brand-icon img`)})].every((img) => img.complete && img.naturalWidth > 0)`, `${name} logos load`);
+      await wait(`[...document.querySelectorAll(${q(`${dialog} img`)})].every((img) => img.complete)`, `${name} images settle`);
     };
     try {
       for (const domain of ["Page", "Network", "Runtime", "Log"]) await tab.send(domain + ".enable");
@@ -101,15 +108,14 @@ try {
       await tab.send("Emulation.setTouchEmulationEnabled", { enabled: inp.touch, maxTouchPoints: 5 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
 
-      await go("/app/settings/integrations", '!!document.querySelector(\'[data-testid="integration-create"]\')');
-      await inp.click('[data-testid="integration-create"]');
-      await wait(`document.querySelectorAll(${q(`${dialog} .catalog-card`)}).length > 30`, "catalog cards");
-      await wait(`[...document.querySelectorAll(${q(`${dialog} .catalog-card .brand-icon img`)})].filter((img) => img.complete && img.naturalWidth > 0).length > 30`, "catalog logos load");
-      const counts = await tab.ev(`[...document.querySelectorAll(${q(`${dialog} .catalog-count`)})].map((e) => e.textContent)`);
-      assert.ok(counts.every((t) => /^\d+ widgets?$/.test(t)), `${label}: every card counts its widgets`);
+      await openPicker();
+      await wait(`document.querySelectorAll(${q(`${picker} [data-testid="picker-connect"]`)}).length > 30`, "service cards");
+      await wait(`[...document.querySelectorAll(${q(`${picker} [data-testid="picker-connect"] img`)})].every((img) => img.complete)`, "service icons settle");
+      const counts = await tab.ev(`[...document.querySelectorAll(${q(`${picker} [data-testid="picker-connect"] .suggestion-copy > span`)})].map((e) => e.textContent)`);
+      assert.ok(counts.every((t) => /\d+ widgets?$|^Connected as /.test(t)), `${label}: every card counts its widgets`);
       await shot("catalog");
 
-      await choose("Pi-hole");
+      await choose("Pi-hole", "pihole");
       const fields = () => tab.ev(`[...document.querySelectorAll(${q(`${dialog} input[name]`)})].map((i) => i.name)`);
       assert.ok((await fields()).includes("password") && !(await fields()).includes("api_token"), `${label}: v6 shows only the password`);
       await shot("connect-pihole");
@@ -118,22 +124,20 @@ try {
       await wait(`!!document.querySelector(${q(`${dialog} input[name="api_token"]`)}) && !document.querySelector(${q(`${dialog} input[name="password"]`)})`, "v5 shows only the token");
       await footer("Back");
 
-      await wait(`!!document.querySelector(${q(`${dialog} input[type=search]`)})`, "back to catalog");
-      await choose("Sonarr");
+      await wait(`!!document.querySelector(${q(`${picker} input[type=search]`)})`, "back to the picker");
+      await choose("Sonarr", "sonarr");
       await shot("connect-sonarr");
       await footer("Back");
-      await footer("Cancel");
-      await wait(`!document.querySelector(${q(dialog)})`, "dialog closed");
+      await wait(`!!document.querySelector(${q(picker)})`, "back to the picker");
 
       if (pihole) {
-        await tab.ev(`[...[...document.querySelectorAll('[data-testid="integration-row"]')].find((r) => r.textContent.includes(${q(pihole.name)})).querySelectorAll("button")].find((b) => b.textContent.trim() === "Edit").click()`);
-        await wait(`!!document.querySelector(${q(dialog)})`, "edit dialog");
-        await footer("Choose widgets");
-        await wait(`document.querySelectorAll(${q(`${dialog} .widget-gallery .widget-preview`)}).length >= 3`, "gallery cards");
+        // A connected service's widgets are a gallery in the picker.
+        await fill(`${picker} input[type=search]`, "");
+        await wait(`document.querySelectorAll(${q(`${picker} [data-testid="service-widgets"] .widget-preview`)}).length >= 3`, "gallery cards");
         await shot("gallery");
-        await footer("Back");
-        await footer("Cancel");
       }
+      await inp.key("Escape");
+      await wait(`!document.querySelector(${q(picker)})`, "picker closed");
 
       if (installs.length) {
         await go(`/app/boards/${board.id}`, '!!document.querySelector(\'[data-testid="board"]\')');

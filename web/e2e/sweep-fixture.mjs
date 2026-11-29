@@ -24,7 +24,7 @@ export async function sweepFixture(base) {
   };
   const board = await api('/api/v1/boards', 'POST', { name: 'Browser sweep board' });
   const { document } = await api(`/api/v1/boards/${board.id}`);
-  document.sections = [{ title: 'Links', position: 0, items: [{ position: 0, spans: { mobile: 1, tablet: 3, desktop: 3, rows: 1 }, payload: { kind: 'link', title: 'Example', url: 'https://example.com/' } }] }];
+  document.sections = [{ title: 'Links', position: 0, collapsed: false, items: [{ x: 0, y: 0, w: 3, h: 1, payload: { kind: 'link', title: 'Example', url: 'https://example.com/' } }] }];
   await api(`/api/v1/boards/${board.id}`, 'PUT', document);
   const routes = [
     ['/app/overview', '[data-testid="board"] [data-testid="hobnail-attention"] .hw-count'],
@@ -34,7 +34,7 @@ export async function sweepFixture(base) {
     ['/app/logs', '[data-testid="logs-picker-row"]'], ['/app/containers/svc001/logs', '[data-log-id]'],
     ['/app/stacks/stack01/logs', '[data-log-id]'], ['/app/logs?c=svc001,svc002,svc003,svc005', '[data-log-id]'],
     [`/app/boards/${board.id}`, '[data-testid="board-tile"]'],
-    ...['general','containers','bookmarks','widgets','notifications','appearance','history','config','security','boards','integrations','users'].map(tab => [`/app/settings/${tab}`, '[data-testid="settings-tabs"]']),
+    ...['general','containers','appearance','history','config','security','boards','integrations','users'].map(tab => [`/app/settings/${tab}`, '[data-testid="settings-tabs"]']),
     ['/app/account', '[data-testid="account-password"]'],
   ];
   return { cookie, api, board, routes, async installCookie(tab) {

@@ -418,13 +418,14 @@ export const flows = {
     const { page } = h;
     await go(h, f, f.board, tid("board"));
     const tiles = await page.locator(tid("board-tile")).count();
-    await go(h, f, "/app/settings/integrations", tid("integration-create"));
-    await page.locator(tid("integration-create")).click();
-    const form = page.locator(tid("integration-form"));
-    await form.waitFor();
+    // Connections are made from the board picker's "Connect a service".
+    await page.locator(tid("board-add-widget")).click();
+    const picker = page.locator(`${tid("board-picker")}[data-open]`);
+    await picker.locator(tid("picker-connect-list")).waitFor();
     await h.state("catalog");
-    await form.locator("#provider-search, input[type=search]").first().fill("Pi-hole");
-    await form.getByRole("button", { name: "Choose Pi-hole" }).click();
+    await picker.locator("input[type=search]").first().fill("Pi-hole");
+    await picker.locator(`${tid("picker-connect")}[data-provider="pihole"]`).click();
+    const form = page.locator(tid("integration-form"));
     await form.locator('input[name="base_url"]').waitFor();
     await h.state("provider form");
     await form.locator('input[name="name"]').fill("Matrix Pi-hole");
@@ -433,41 +434,37 @@ export const flows = {
     await page.locator(tid("provider-draft-test")).click();
     await page.locator(tid("provider-draft-verdict")).waitFor();
     await h.state("tested");
-    await page.getByRole("button", { name: "Choose widgets" }).click();
-    await form.locator('[aria-label="Board"]').click();
-    await page.locator('[role="option"]').nth(1).click();
+    await page.locator(tid("provider-next")).click();
     const sw = form.locator('[role="switch"]').first();
     await sw.waitFor();
     // The provider's widgets start switched on; make sure the first is.
     if (await sw.getAttribute("aria-checked") !== "true") await sw.click();
     await h.state("choose widgets");
-    await page.getByRole("button", { name: "Save widgets to board" }).click();
+    await page.locator(tid("provider-add")).click();
     await form.waitFor({ state: "detached" });
+    // Quick add saves the board and closes the editor.
+    await page.locator(tid("board-editor")).waitFor({ state: "detached" });
     await h.state("installed");
     await go(h, f, f.board, tid("board-tile"));
     await page.waitForFunction((n) => document.querySelectorAll('[data-testid="board-tile"]').length > n, tiles);
     await h.state("widget on board");
-    // Switching a placed widget off takes it off the board.
+    // Removing the placed widget in the editor takes it off the board.
     const placed = await page.locator(tid("board-tile")).count();
-    await go(h, f, "/app/settings/integrations", tid("integration-row"));
-    await page.locator(tid("integration-row")).filter({ hasText: "Matrix Pi-hole" }).getByRole("button", { name: "Edit" }).click();
-    await form.waitFor();
-    await page.getByRole("button", { name: "Choose widgets" }).click();
-    await form.locator('[aria-label="Board"]').click();
-    await page.locator('[role="option"]').nth(1).click();
-    await sw.waitFor();
-    assert.equal(await sw.getAttribute("aria-checked"), "true", "the placed widget shows switched on");
-    await sw.click();
-    await h.state("widget switched off");
-    await page.getByRole("button", { name: "Save widgets to board" }).click();
-    await form.waitFor({ state: "detached" });
+    await page.locator(tid("board-edit")).click();
+    await page.locator(tid("board-editor")).waitFor();
+    const tile = page.locator(".canvas-item").filter({ hasText: "Matrix Pi-hole" }).first();
+    await tile.hover();
+    await tile.locator('.tile-tools button[aria-label^="Remove"]').click();
+    await h.state("widget removed in the editor");
+    await page.locator(tid("board-save")).click();
+    await page.locator(tid("board-editor")).waitFor({ state: "detached" });
     await go(h, f, f.board, tid("board-tile"));
     await page.waitForFunction((n) => document.querySelectorAll('[data-testid="board-tile"]').length === n, placed - 1);
     await h.state("widget removed");
   },
   async settings(h, f) {
     const { page } = h;
-    for (const tab of ["general", "containers", "bookmarks", "widgets", "notifications", "appearance", "history", "config", "security", "boards", "integrations", "users"]) {
+    for (const tab of ["general", "containers", "appearance", "history", "config", "security", "boards", "integrations", "users"]) {
       await go(h, f, `/app/settings/${tab}`, tid("settings-tabs"));
       await page.waitForTimeout(150);
       await h.state(tab);
