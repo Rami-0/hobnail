@@ -437,6 +437,12 @@ export function Shell({ title: routeTitle, children }: { title: string; children
                   <span className="crumb-sep" aria-hidden="true">/</span>
                   <span className="title mono">{loc.route.ctr}</span>
                 </nav>
+              ) : r === "stack_logs" || (r === "logs" && loc.search.has("c")) ? (
+                <nav className="crumb" aria-label="Breadcrumb">
+                  <a href="/app/logs">Logs</a>
+                  <span className="crumb-sep" aria-hidden="true">/</span>
+                  <span className="title">{loc.route.name === "stack_logs" ? `${loc.route.stack} stack` : "Viewer"}</span>
+                </nav>
               ) : r === "board" || r === "settings" ? (
                 <nav className="crumb" aria-label="Breadcrumb">
                   <span className="crumb-up">{r === "board" ? "Boards" : "Settings"}</span>

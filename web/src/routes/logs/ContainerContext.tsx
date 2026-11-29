@@ -1,10 +1,12 @@
-import { PageHeader } from "../../ui/PageHeader.tsx";
+// One container's logs sit under its page's header and tabs (the
+// container page's look: container/container.css).
+import { ExternalLinkIcon, PencilIcon } from "lucide-react";
 import { useBootstrap, useContainers } from "../../live/index.ts";
 import { rowLink, viewerHost } from "../../format/index.ts";
 import { TabNav } from "../../ui/TabNav.tsx";
 import { ServiceIcon, StatusDot } from "../containers/parts.tsx";
-import { paneHref } from "./model.ts";
 import { tabs } from "../container/range.ts";
+import "../container/container.css";
 
 export function ContainerContext({ name, query }: { name: string; query: string }) {
   const bootstrap = useBootstrap(), live = useContainers();
@@ -13,16 +15,18 @@ export function ContainerContext({ name, query }: { name: string; query: string 
   const open = row ? rowLink(row, viewerHost(location.hostname)) : null;
   const root = `/app/containers/${encodeURIComponent(name)}`;
   return <div className="log-container-context">
-    <PageHeader className="log-container-head" testId="log-container-head"
-      icon={<ServiceIcon name={row?.icon ?? null} label={row?.title ?? name} />}
-      title={<>{row && <StatusDot dot={row.dot} />} {row?.title ?? name}</>}
-      description={<p className="mono">{row?.title !== name && `${name} · `}{row?.image}{row && ` · ${row.label}`}</p>}
-      actions={<>
-        {open && <a className="btn btn-link" href={open} target="_blank" rel="noopener noreferrer">Open</a>}
-        {admin && <a className="btn btn-ghost" href={`${root}?edit=override`}>Edit</a>}
-        <a className="btn btn-link" href={paneHref(query, [name], location.hash, true)}>Side by side</a>
-      </>}
-      tabs={<TabNav layout="container" label="Container sections" items={tabs(name, query).filter((tab) => tab.id !== "processes" || admin)} current="logs" testId="ctr-tabs" />} />
+    <header className="cd-head log-container-head" data-testid="log-container-head">
+      <ServiceIcon name={row?.icon ?? null} label={row?.title ?? name} size="lg" />
+      <div className="cd-title">
+        <h1>{row && <StatusDot dot={row.dot} />} <span className="ctr-t">{row?.title ?? name}</span></h1>
+        <p className="cd-sub">{row?.title !== name && `${name} · `}<span className="mono">{row?.image}</span>{row && ` · ${row.label}`}</p>
+      </div>
+      {(open || admin) && <div className="cd-acts">
+        {open && <a className="btn btn-outline" href={open} target="_blank" rel="noopener noreferrer"><ExternalLinkIcon aria-hidden="true" /> Open</a>}
+        {admin && <a className="btn btn-default" href={`${root}?edit=override`}><PencilIcon aria-hidden="true" /> Edit</a>}
+      </div>}
+    </header>
+    <TabNav variant="segmented" layout="container" label="Container sections" items={tabs(name, query).filter((tab) => tab.id !== "processes" || admin)} current="logs" testId="ctr-tabs" />
     {live.data?.docker_error && <p className="banner warn" role="alert">Docker is unreachable. Logs cannot be read right now. {live.data.docker_error}</p>}
   </div>;
 }
