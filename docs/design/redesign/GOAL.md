@@ -67,15 +67,15 @@ weakened to pass), screenshots of the app next to the sketch, a commit, and a
 deploy to port 3300 with the data backed up first.
 
 ### 1. Foundation: shell, themes, motion
-- [ ] Tokens and five themes from the sketch; vendored font
-- [ ] Motion tokens, motion setting (per browser), reduced motion
-- [ ] Shared primitives move like the sketch: button press, segmented thumb,
+- [x] Tokens and five themes from the sketch; vendored font
+- [x] Motion tokens, motion setting (per browser), reduced motion
+- [x] Shared primitives move like the sketch: button press, segmented thumb,
       switch, dialog / drawer / sheet / menu / toast / tooltip enter and exit
-- [ ] Canvas-and-sheet layout; page transition on route change only
-- [ ] Sidebar: sliding selection and hover, board miniatures, containers strip,
+- [x] Canvas-and-sheet layout; page transition on route change only
+- [x] Sidebar: sliding selection and hover, board miniatures, containers strip,
       host sparkline, alerts badge, folded stack tree, Settings drill-in,
       collapse to rail, usage rings; footer with live state
-- [ ] Top bar with theme button (colours spread from it); phone drawer and
+- [x] Top bar with theme button (colours spread from it); phone drawer and
       bottom bar
 
 ### 2. Boards
@@ -108,3 +108,50 @@ deploy to port 3300 with the data backed up first.
 
 Update this section as stages land: what shipped, what differs from the sketch
 and why, and what is left.
+
+### Stage 1, Foundation (2026-11-29): built and checked, not deployed
+
+Shipped: the sketch's palette for all five themes in `tokens.css` (every
+older token name an alias); Schibsted Grotesk vendored (latin variable woff2
+and OFL in `web/src/assets/fonts`); motion tokens and the Lively / Calm /
+Off setting (`rh-motion`, Settings › Appearance, Account, palette; reduced
+motion wins); layers that leave the way they came (`ui/motion.ts`,
+`ui/presence.ts`, `<Presence>` in Dialog and Toaster), menus / select lists
+/ tooltips on the SDK's starting and ending styles, button press, a sliding
+thumb in every segmented control, the springing switch; the canvas-and-sheet
+shell; the sidebar (Jump to…, board miniatures from the bootstrap's new
+`tiles`, glide and hover pill, containers strip as one aggregate, Host CPU
+line, alert count, stack tree folded under Containers, Settings sliding in
+with a back row, rail, usage rings replacing the top bar's vitals, foot);
+crumbs and the theme spread (View Transitions) in the top bar; the phone
+drawer and bottom bar; the page rising on route changes only.
+`web/e2e/shell-check.mjs` samples each motion frame by frame in real time,
+with reduced motion and with Off.
+
+Differs from the sketch, and why:
+- The window still scrolls; a fixed frame keeps the sheet's corners round
+  (keyboard scrolling, find in page, phone toolbars and the browser checks
+  keep working).
+- No blur behind dialogs (it cost ~300 ms per opening in software
+  compositing) and no "page shrinks behind a layer" (a transform on the sheet
+  would move its fixed children).
+- The brand keeps the real Hobnail mark; Home stays "Home"; the live pill
+  says the real state words; the version shows the version (build sha in its
+  title).
+- Light status and copper colours are a step darker (4.5:1 on the canvas);
+  inputs keep a 3:1 border.
+- Settings pages keep their "Settings" heading and section headings until
+  stage 4; the sidebar is their menu (a page picker in the rail and on
+  phones). No hamburger in the phone top bar: More in the bottom bar opens
+  the drawer (one path per function); the top bar has a search button there.
+- Tooltips animate in CSS only; the shell check does not sample them (only
+  charts use them).
+
+Left: the deploy to port 3300 (not done in this pass, by instruction); the
+dialog's first frame on a 150-row page is still ~110 ms (as before the
+redesign, ~55–80 ms, plus the larger font); phone LCP is ~100–200 ms later
+than before (the web font swaps in). Pre-existing check failures, unchanged
+by this stage (same on the pre-redesign image): csp-check's
+`picker-connect` step, a11y-check's 13 target-size findings at 390 px,
+pages-check's "Home draws the host after the first sample", and perf-check's
+LCP and phone load-task misses (35 against 33 on the same run).
