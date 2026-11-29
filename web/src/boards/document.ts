@@ -174,8 +174,11 @@ export function sectionOnly(base: BoardDocument, draft: BoardDocument, section: 
  * every other unsaved edit stays a draft. */
 export function adoptSection(base: BoardDocument, saved: BoardDocument, draft: BoardDocument, section: number): BoardDocument {
   const known = new Set(base.sections.map((s) => s.id).filter(Boolean));
-  const id = saved.sections.find((s) => s.id && !known.has(s.id))?.id;
-  return { ...draft, version: saved.version, sections: draft.sections.map((s, i) => i === section && id ? { ...s, id } : s) };
+  const stored = saved.sections.find((s) => s.id && !known.has(s.id));
+  // The server's copy, with the draft's own title, fold and items: built
+  // from the saved section so it compares equal (`dirty`) when unchanged.
+  return { ...draft, version: saved.version, sections: draft.sections.map((s, i) => i === section && stored
+    ? { ...stored, title: s.title, collapsed: s.collapsed, items: s.items } : s) };
 }
 /** The server's index of a draft section (the install API counts the saved
  * document's sections, which the draft may have reordered or removed). */

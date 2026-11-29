@@ -114,4 +114,9 @@ test("a new section is saved alone: other unsaved edits stay in the draft", () =
   const moved = reduceDocument(next, { type: "move-section", section: 1, to: 0 });
   assert.equal(serverSection(saved, moved, 0), 1);
   assert.equal(serverSection(saved, draft, 1), null);
+  // With nothing else in the draft, the adopted draft is clean (the
+  // server's key order and position, not the draft's).
+  const only = reduceDocument(base, { type: "section", title: "New section" });
+  const stored: BoardDocument = { ...structuredClone(base), version: 4, sections: [...structuredClone(base.sections), { id: "new", title: "New section", position: 1, collapsed: false, items: [] }] };
+  assert.equal(dirty(stored, adoptSection(base, stored, only, 1)), false);
 });
