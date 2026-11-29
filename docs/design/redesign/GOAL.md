@@ -79,13 +79,13 @@ deploy to port 3300 with the data backed up first.
       bottom bar
 
 ### 2. Boards
-- [ ] Home headline and container ribbon (all fine, one, many, loading,
+- [x] Home headline and container ribbon (all fine, one, many, loading,
       Docker unreachable, no containers)
-- [ ] Every real tile kind and widget state restyled to the sketch
-- [ ] Expand a tile (grows from the tile and returns to it); container peek
-- [ ] Edit mode: lift, tool pill, tiles make room while dragging, remove and
+- [x] Every real tile kind and widget state restyled to the sketch
+- [x] Expand a tile (grows from the tile and returns to it); container peek
+- [x] Edit mode: lift, tool pill, tiles make room while dragging, remove and
       undo animate; sections fold smoothly
-- [ ] Add widget tray with previews; Customize and Board style panels
+- [x] Add widget tray with previews; Customize and Board style panels
 
 ### 3. Containers and logs
 - [ ] Container list, including phone rows
@@ -155,3 +155,73 @@ by this stage (same on the pre-redesign image): csp-check's
 `picker-connect` step, a11y-check's 13 target-size findings at 390 px,
 pages-check's "Home draws the host after the first sample", and perf-check's
 LCP and phone load-task misses (35 against 33 on the same run).
+
+### Stage 2, Boards (2026-11-29): built and checked, not deployed
+
+Shipped: the Home board's headline and ribbon (`boards/headline.ts` holds
+every sentence, unit-tested: loading, Docker unreachable, no containers,
+all fine, one, two, many with "and N others"; stopped-cleanly containers
+are not problems). The ribbon draws the containers this account already
+sees, a cell per container sized by memory (square root, whole steps); when
+they do not fit, problems keep their own cells and the rest merge by stack,
+then into one; it is one listbox target and tab stop (arrows, Home, End,
+Enter). A board-scoped account with no containers sees the board's name
+instead. Names and cells open the container peek (`boards/Peek.tsx`: state,
+CPU and memory with their recent samples, image, stack, uptime, health,
+restarts, exit code, ports; Logs and Open full page). Tiles are surfaces
+with a quiet title (a small service icon only for provider widgets), the
+weather's sky, a note's paper, a link list's dock, stat cells, a centred
+link, container and connection identity rows, widget states as the sketch
+draws them; Add widget and Edit board sit in the top bar
+(`app/TopTools.tsx`). Widgets and containers expand into a large view
+grown out of the tile (lists show every row they already have; Top
+containers up to 50, events 100, the log tail 100 lines). The host widget
+turns its cells into tabs over one large chart with a crosshair when the
+tile has room. Needs attention rows unfold (detail, probe answer, Open
+logs, Details). The memory map glides when the shares really change.
+Sections fold smoothly. Edit mode: lifted tiles with a copper edge, a tool
+pill, a dotted canvas, FLIP glides (`boards/flip.ts`, transforms only) while
+dragging, after keyboard moves, undo and redo, a dropped tile settling from
+the pointer, Remove shrinking the tile, Undo popping it back; the picker is
+a bottom tray of preview cards; the side panels enter and leave like
+sheets. Dialog has `layout` focus / peek / tray (ui/Dialog.tsx). Fixed on
+the way: every lift and float shadow was invalid (light-dark() around
+shadow lists); the exit copy read a live computed style after the layer
+left (no movement for some layers); the UI font is preloaded.
+
+Differs from the sketch, and why:
+- The board is the real 12-column canvas with rows: tiles keep their
+  sizes; there is no "change width" cycle on the pill (Customize has the
+  size steppers, the corner handle and Shift+arrows resize).
+- On the default Home layout the host tile is too short for the chart, so
+  it keeps its eight cells and marks; the chart shows in larger tiles and
+  the expanded view (no value is dropped to make room).
+- Memory map blocks are one colour by size (the sketch's look) instead of a
+  colour per stack, which had no legend.
+- No Undo toast after Remove: it covered controls at the foot of the page;
+  Undo is in the edit bar and on Ctrl+Z. No drifting clouds on the sky
+  (idle CPU); the sun stays.
+- The Board style panel has no theme cards (the theme has one place,
+  Settings › Appearance and the top bar button). The side panels stay
+  non-modal beside the canvas on wide screens, as before.
+- Top containers and Stacks rows still link to their pages; the memory map,
+  the ribbon, the headline and container tiles open the peek.
+
+Checks (image `hobnail-redesign:2662551`, fake instance, 150 containers):
+board-check, board-motion-check (new), app-check, shell-check,
+gallery-check, widget-sizes, setup-check, pages-check and csp-check pass
+(pages-check and csp-check also needed stale steps fixed: class names of
+the old host widget; picker-connect clicked a card in a closed picker).
+a11y-check: 7 target-size findings at 390 px, all on the container
+Processes table (stage 3), down from 13. feed-check: 2 failures on the
+Settings integration card's feed name and icon, which fail the same way on
+the stage 1 image. perf-check: 35 budget misses as at stage 1 (LCP on
+every page, phone load tasks, live-update tasks on board, history and
+Home); the Home target now measures (its ready selector was stale), with a
+131 ms phone live-update task and a 424 ms phone INP (stage 1 image: 224
+ms) that are left to look at.
+
+Left: the deploy to port 3300 (not done, by instruction); Home's phone
+live-update cost and INP above; the Add widget tray's first frame on a
+throttled phone (the editor mounts under it, ~500 ms main-thread work, as
+before the redesign); the dialog first frame and phone LCP noted at stage 1.
