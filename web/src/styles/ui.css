@@ -50,7 +50,7 @@
 /* ---- form field: label above, control, error, hint ---- */
 .fld{display:grid;gap:var(--s-2);align-content:start;min-width:0}
 .fld.wide{grid-column:1/-1}
-.fld>label,.sel-l{display:flex;align-items:baseline;gap:var(--s-2);font:500 var(--fs-sm)/var(--lh-tight) var(--font);color:var(--foreground)}
+.fld>label:not(.cb),.sel-l{display:flex;align-items:baseline;gap:var(--s-2);font:500 var(--fs-sm)/var(--lh-tight) var(--font);color:var(--foreground)}
 .fld .hint,.hint{font-size:var(--fs-xs);line-height:var(--lh);color:var(--text-3)}
 .fld-err{display:flex;align-items:flex-start;gap:var(--s-2);font:500 var(--fs-xs)/var(--lh) var(--font);color:var(--bad-fg);animation:err-in var(--dur-base) var(--ease)}
 .fld-err::before{content:"!";display:inline-grid;place-items:center;flex:none;width:14px;height:14px;margin-top:1px;border-radius:50%;background:var(--bad);color:var(--on-bad);font:600 10px/1 var(--font)}
@@ -66,6 +66,10 @@
 .in:is(:disabled,[aria-disabled=true],[readonly]){background:var(--muted);color:var(--muted-foreground)}
 .in:is(:disabled,[aria-disabled=true]){opacity:.65;cursor:not-allowed}
 textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-height:var(--lh);resize:vertical}
+/* a search field with its icon inside (containers, logs picker) */
+.search-in{position:relative}
+.search-in>svg{position:absolute;left:var(--s-3);top:50%;translate:0 -50%;color:var(--text-3);width:16px;height:16px;pointer-events:none}
+.search-in>input{padding-left:calc(var(--s-3) + 16px + var(--s-2))}
 .sel{display:inline-grid;gap:var(--s-2);min-width:0}
 /* toolbars keep the label inline */
 :is(.bar,.sortctl,.log-view-options,.log-filter-controls) .sel{display:inline-flex;align-items:center}
@@ -73,6 +77,7 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 .cb{display:inline-flex;align-items:center;gap:var(--s-2);min-height:var(--hit);font-size:var(--fs-sm);color:var(--text);cursor:pointer}
 .cb:has(:disabled){opacity:.5;cursor:not-allowed}
 .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4)}
+.grid-2>.wide{grid-column:1/-1}
 @media (max-width:699px){.grid-2{grid-template-columns:minmax(0,1fr)}}
 /* Switch (on/off settings only): a 36 x 20 track in a box as tall as the
    tap area; on touch the box is 44 wide and pulled in so the label sits
@@ -186,15 +191,16 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .tab:focus-visible{outline-offset:-2px}
 /* tabs cut at the edge fade out there (phones) */
 @media (max-width:699px){.tabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent)}}
-/* Segmented: a 36 px track, 3 px padding, 30 px items. .segmented (board
-   panel) and .picker-tabs (board picker) are the same control. */
-:is(.seg,.segmented,.picker-tabs){position:relative;isolation:isolate;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;justify-self:start;width:fit-content;min-width:0;max-width:100%;min-height:var(--seg-h);margin:0;padding:3px;border:0;border-radius:var(--r);background:var(--muted)}
-:is(.seg,.segmented,.picker-tabs)>:is(a,button){position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--seg-item);min-width:var(--seg-item);padding:0 var(--s-3);flex:none;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);font:500 var(--fs-sm)/1 var(--font);white-space:nowrap;text-decoration:none;cursor:pointer}
-:is(.seg,.segmented,.picker-tabs)>:is(a,button):hover{background:none;color:var(--foreground);text-decoration:none}
-:is(.seg,.segmented,.picker-tabs)>:is([aria-current],[aria-pressed=true]){background:var(--card);color:var(--foreground);box-shadow:var(--shadow-xs)}
-:is(.seg,.segmented,.picker-tabs)>:is(a,button):focus-visible{outline-offset:-2px}
+/* Segmented: a 36 px track, 3 px padding, 30 px items; .picker-tabs (the
+   board picker) is the same control. Items are usually Buttons: the
+   selectors match .btn so they win over its variants. */
+:is(.seg,.picker-tabs){position:relative;isolation:isolate;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;justify-self:start;width:fit-content;min-width:0;max-width:100%;min-height:var(--seg-h);margin:0;padding:3px;border:0;border-radius:var(--r);background:var(--muted)}
+:is(.seg,.picker-tabs)>:is(a,button,.btn){position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--seg-item);min-width:var(--seg-item);padding:0 var(--s-3);flex:none;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);font:500 var(--fs-sm)/1 var(--font);white-space:nowrap;text-decoration:none;cursor:pointer}
+:is(.seg,.picker-tabs)>:is(a,button,.btn):hover{background:none;color:var(--foreground);text-decoration:none}
+:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]),:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]):hover{background:var(--card);color:var(--foreground);box-shadow:var(--shadow-xs)}
+:is(.seg,.picker-tabs)>:is(a,button):focus-visible{outline-offset:-2px}
 .seg .n{color:var(--muted-foreground);font-size:var(--fs-xs)}
-.tab svg,:is(.seg,.segmented,.picker-tabs) svg{width:16px;height:16px;flex:none}
+.tab svg,:is(.seg,.picker-tabs) svg{width:16px;height:16px;flex:none}
 
 /* ---- empty state ---- */
 .empty{display:grid;justify-items:center;gap:var(--s-2);padding:var(--s-12) var(--s-6);text-align:center}
@@ -229,6 +235,7 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .hstrip rect:hover{opacity:1}
 .meter{display:block;width:100%;height:4px;border-radius:var(--r-pill);background:var(--muted);overflow:hidden}
 .meter rect{fill:var(--s,var(--muted-foreground))}
+.meter.m-cpu{--s:var(--ch-cpu)}.meter.m-mem{--s:var(--ch-mem)}
 .meter.warn rect{fill:var(--warn)}.meter.bad rect{fill:var(--bad)}
 
 /* The data signature (ui/trend.ts, docs/features/boards.md): one Trend for
@@ -271,12 +278,12 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
  .tab,.menu-item{min-width:var(--hit)}
  /* the seg track stays 36 px (drawn by ::before); items are 44 px boxes
     with their 30 px chip drawn inside */
- :is(.seg,.segmented,.picker-tabs){min-height:var(--hit);padding-block:0;background:none}
- :is(.seg,.segmented,.picker-tabs)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-h)) / 2) 0;z-index:-1;border-radius:var(--r);background:var(--muted)}
- :is(.seg,.segmented,.picker-tabs)>:is(a,button){height:var(--hit);min-width:var(--hit);background:none!important;box-shadow:none!important}
- :is(.seg,.segmented,.picker-tabs)>:is(a,button)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-item)) / 2) 0;z-index:-1;border-radius:var(--r-sm)}
- :is(.seg,.segmented,.picker-tabs)>:is([aria-current],[aria-pressed=true])::before{background:var(--card);box-shadow:var(--shadow-xs)}
- :is(.seg,.segmented,.picker-tabs)>.btn::after{display:none}
+ :is(.seg,.picker-tabs){min-height:var(--hit);padding-block:0;background:none}
+ :is(.seg,.picker-tabs)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-h)) / 2) 0;z-index:-1;border-radius:var(--r);background:var(--muted)}
+ :is(.seg,.picker-tabs)>:is(a,button,.btn){height:var(--hit);min-width:var(--hit);background:none!important;box-shadow:none!important}
+ :is(.seg,.picker-tabs)>:is(a,button)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-item)) / 2) 0;z-index:-1;border-radius:var(--r-sm)}
+ :is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true])::before{background:var(--card);box-shadow:var(--shadow-xs)}
+ :is(.seg,.picker-tabs)>.btn::after{display:none}
 }
 
 .service-icon{display:inline-grid;place-items:center;flex:none;width:var(--ctl-h);height:var(--ctl-h);object-fit:contain;border-radius:var(--r);background:var(--field);color:var(--text-2);font-weight:600}.nav-item>.service-icon{width:20px;height:20px;font-size:var(--fs-xs)}
@@ -298,6 +305,10 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .page-header{gap:var(--s-4)}
 .page-heading,.card-header,.page-actions,.card-footer{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-3)}
 .page-heading-copy,.card-header>div{flex:1;overflow-wrap:anywhere}
+/* every page header is as tall as a title and a one-line description, so
+   content starts at the same height on every page */
+.page-heading-copy{min-height:calc(var(--fs-value) * 1.25 + var(--s-1) + var(--fs-sm) * 1.45);align-content:center}
+.page-heading h1{font-size:var(--fs-value)}
 .page-description,.card-header p{font-size:var(--fs-sm);color:var(--muted-foreground)}
 .page-actions{gap:var(--s-2)}
 .card-content:not(:first-child){margin-top:var(--s-3)}

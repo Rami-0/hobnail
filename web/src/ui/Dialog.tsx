@@ -158,7 +158,7 @@ export function Dialog({
     <DialogBackdrop className="dlg-bd" />
     <DialogContent
       ref={ref}
-      initialFocus={initialFocus ? () => initialFocus.current : undefined}
+      initialFocus={() => initialFocus?.current ?? ref.current?.querySelector<HTMLElement>(`.dlg-b :is(${FOCUSABLE})`) ?? null}
       className={cls}
       data-testid={testId}
     >
