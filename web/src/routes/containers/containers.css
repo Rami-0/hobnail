@@ -120,10 +120,7 @@ tbody.none td{padding:0}
  .ct .sortctl{margin-left:auto}
  .ct .page-heading{flex-wrap:nowrap;align-items:flex-start}
  .ctbl,.ctbl tbody{display:block}
- .ctbl thead{display:block;position:static}
- .ctbl thead tr{display:flex}
- .ctbl thead th{position:static;display:none;height:auto;border:0}
- .ctbl thead th.c-name{display:block;flex:1;padding:6px 14px!important;border-radius:var(--r-lg) var(--r-lg) 0 0}
+ .ctbl thead{display:none}
  .ctbl caption{display:block;padding:var(--s-3) 14px 0}
  .ctbl tr.row{display:grid;grid-template-columns:auto auto minmax(0,max-content) minmax(0,1fr) auto;grid-template-areas:"name name name name state" "cpu mem up . act";align-items:center;column-gap:var(--s-2);padding:10px 16px 8px 14px;border-top:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 82px}
  .ctbl tr.row td{display:block;height:auto;padding:0!important;border:0;width:auto;max-width:none;background:none!important}

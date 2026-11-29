@@ -18,7 +18,7 @@ export function ContainerContext({ name, query }: { name: string; query: string 
     <header className="cd-head log-container-head" data-testid="log-container-head">
       <ServiceIcon name={row?.icon ?? null} label={row?.title ?? name} size="lg" />
       <div className="cd-title">
-        <h1>{row && <StatusDot dot={row.dot} />} <span className="ctr-t">{row?.title ?? name}</span></h1>
+        <h1><StatusDot dot={row?.dot ?? "off"} /> <span className="ctr-t">{row?.title ?? name}</span></h1>
         <p className="cd-sub">{row ? <>{row.title !== name && `${name} · `}<span className="mono">{row.image}</span>{` · ${row.label}`}</> : name}</p>
       </div>
       {/* Always there (empty until the live row says whether there is a link): nothing below moves when it fills. */}

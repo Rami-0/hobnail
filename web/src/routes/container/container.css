@@ -107,6 +107,7 @@
 
 @media (max-width:640px){
  .cd-title h1{font-size:var(--fs-h1)}
+ .log-container-head .cd-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .cd .kv-r{flex-direction:column;gap:2px;padding-block:8px}
  .cd .kv dt{flex:none}
  .cd-stack,.cd-stack tbody,.cd-stack tr,.cd-stack td{display:block;width:auto;max-width:none}
