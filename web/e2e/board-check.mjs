@@ -121,6 +121,32 @@ try {
   await sleep(400); await tab.shot(path.join(OUT, "customize-options.png"));
   await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
   await wait(`document.querySelectorAll('.hobnail-widget[data-view="containers"] .hw-rows > li').length === 3`, "the read page keeps the saved option");
+  {
+    // A widget added into a section that exists only in the draft saves that
+    // section alone: an unrelated unsaved removal stays a draft, and Cancel
+    // still discards it (review M4).
+    const homeId = (await api("GET", "/bootstrap")).data.home_board;
+    const before = (await api("GET", `/boards/${homeId}`)).data.document;
+    const firstCount = before.sections[0].items.length;
+    await edit();
+    await inp.click('[data-section="0"][data-item="0"] .tile-tools button[aria-label^="Remove"]');
+    await inp.click('[data-testid="board-add-section"]');
+    await tab.ev(`[...document.querySelectorAll('[data-testid="board-add-item"]')].at(-1).setAttribute("data-check-add", "")`);
+    await inp.click('[data-testid="board-add-item"][data-check-add]'); await wait(`!!document.querySelector('[data-testid="widget-add"][data-widget="clock:clock"]')`, "the new section's picker lists the clock");
+    await inp.click('[data-testid="widget-add"][data-widget="clock:clock"]');
+    const known = new Set(before.sections.map((s) => s.id));
+    let mid; for (let n = 0; n < 40; n++) { mid = (await api("GET", `/boards/${homeId}`)).data.document; if (mid.sections.some((s) => !known.has(s.id) && s.items.length === 1)) break; await sleep(250); }
+    check(mid.sections.some((s) => !known.has(s.id) && s.items.length === 1), "the clock is saved into the new section");
+    check(mid.sections[0].items.length === firstCount, "adding into a new section does not save the draft's removal");
+    await wait(`!!document.querySelector('[data-testid="board-save"]') && !/No changes/.test(document.querySelector('[data-testid="draft-status"]')?.textContent ?? "")`, "the removal is still an unsaved change");
+    await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
+    const after = (await api("GET", `/boards/${homeId}`)).data.document;
+    check(after.sections[0].items.length === firstCount, "Cancel discards the removal");
+    // Put Home back as it was for the rest of the check.
+    const put = await api("PUT", `/boards/${homeId}`, { ...after, sections: after.sections.filter((s) => known.has(s.id)) });
+    check(put.status === 200, "Home restored after the new-section check");
+    await go("/app/overview", visible("board"));
+  }
   await go("/app/settings/boards", visible("board-create")); await inp.click('[data-testid="board-create"]'); await wait(visible("board-form"));
   await fill('#board-form input[name="name"]', "M2 browser board"); await inp.click('button[form="board-form"][type="submit"]'); await wait(`!${visible("board-form")}`, "create board closes form");
   boardId = (await api("GET", "/boards")).data.find((board) => board.name === "M2 browser board").id;

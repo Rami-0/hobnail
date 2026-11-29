@@ -18,7 +18,7 @@ import type { BoardDocument } from "../../api/gen/BoardDocument.ts";
 import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { BoardSuggestion } from "../../api/gen/BoardSuggestion.ts";
 import { api } from "../../api/session.ts";
-import { dirty, freshSuggestions, itemCount, MAX_SECTIONS, minSize, payloadIdentity, rebase, rectsOf, recoveryBase, reduceDocument, type Action } from "../../boards/document.ts";
+import { dirty, freshSuggestions, itemCount, MAX_SECTIONS, minSize, payloadIdentity, rebase, rectsOf, recoveryBase, reduceDocument, adoptSection, sectionOnly, serverSection, type Action } from "../../boards/document.ts";
 import { COLS, compact, moveTo, nudge, readingOrder, resizeTo, rows, shift, stretch, type Rect, type Step } from "../../boards/grid.ts";
 import { navigate } from "../../app/router.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -131,6 +131,8 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
   const [autosave, setAutosave] = useState(false);
   const [connect, setConnect] = useState<Connect | null>(null);
   const [lastPicker, setLastPicker] = useState(0);
+  /** The connect dialog's section, as the server counts it. */
+  const [connectSection, setConnectSection] = useState(0);
   const [scan, setScan] = useState(0);
   const [adding, setAdding] = useState("");
   const detection = useDetected(!scoped && picker !== null, scan);
@@ -386,8 +388,9 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
   };
   const startConnect = async (next: Connect) => {
     const section = picker ?? 0;
-    if (!(await ensureSection(section))) return;
-    setLastPicker(section); setPicker(null); setConnect(next);
+    const at = await ensureSection(section);
+    if (at === null) return;
+    setLastPicker(section); setConnectSection(at); setPicker(null); setConnect(next);
   };
   const endConnect = async (saved: boolean) => {
     const was = connect; setConnect(null);
@@ -446,30 +449,35 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
    * tile of a saved connection (`integration`). The server saves it on the
    * board at once; the editor folds it in. Its Customize panel opens when
    * it has options, except in quick mode, which saves and closes. */
-  /** The server places tiles into a saved section: a section that exists
-   * only in this edit (a new board's first) is saved first, or the server
-   * would start another one. */
-  const ensureSection = async (section: number) => {
-    if (latest.current.sections[section]?.id) return true;
+  /** The server places tiles into a saved section, by its index in the
+   * saved document. A section that exists only in this edit (a new board's
+   * first, or one just added) is saved first, alone: the base document plus
+   * that empty section, so no other unsaved edit is committed and Cancel
+   * still discards them. Returns the server's index, or null on failure. */
+  const ensureSection = async (section: number): Promise<number | null> => {
+    const body = sectionOnly(baseNow.current, latest.current, section);
+    if (!body) return serverSection(baseNow.current, latest.current, section) ?? section;
     operation.current = true; await settle();
-    const result = await api.request<BoardView>("PUT", path, { body: latest.current });
+    const result = await api.request<BoardView>("PUT", path, { body });
     operation.current = false;
-    if (result.kind !== "ok") { setError(result.message); return false; }
+    if (result.kind !== "ok") { if (result.kind === "stale") setConflict(true); setError(result.message); return null; }
     const saved = result.data.document;
-    latest.current = saved; baseNow.current = saved;
-    setBase(saved); setHistory({ past: [], doc: saved, future: [] }); onRebase(saved.version); onView(result.data);
-    return true;
+    const next = adoptSection(baseNow.current, saved, latest.current, section);
+    latest.current = next; baseNow.current = saved;
+    setBase(saved); setHistory({ past: [], doc: next, future: [] }); onRebase(saved.version); onView(result.data);
+    return serverSection(saved, next, section) ?? saved.sections.length - 1;
   };
   const addInstant = async (provider: Provider, widget: Widget, options: Values = {}, integration?: string) => {
     const section = picker;
     if (section === null || operation.current) return;
-    if (!(await ensureSection(section))) return;
+    const at = await ensureSection(section);
+    if (at === null) return;
     const id = `${integration ?? provider.id}:${widget.id}`;
     setAdding(id);
     const before = new Set(latest.current.sections.flatMap((entry) => entry.items.flatMap((item) => item.payload.kind === "widget" ? [item.payload.widget_id] : [])));
     const target = integration ? { integration_id: integration }
       : { integration: { kind: provider.id, name: provider.name, base_url: "", enabled: true, options: {}, credentials: {} } };
-    const result = await api.post("/api/v1/providers/install", { ...target, board_id: view.board.id, section, add: true, widgets: [{ id: widget.id, options }] });
+    const result = await api.post("/api/v1/providers/install", { ...target, board_id: view.board.id, section: at, add: true, widgets: [{ id: widget.id, options }] });
     setAdding("");
     if (result.kind !== "ok") {
       if (filling?.key === id && result.kind === "invalid" && result.field) {
@@ -706,7 +714,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
         </>}
       </div>
     </Dialog>
-    {connect && catalog && <Suspense fallback={null}><ProviderDialog providers={integrationProviders} item={null} board={{ id: view.board.id, section: lastPicker }}
+    {connect && catalog && <Suspense fallback={null}><ProviderDialog providers={integrationProviders} item={null} board={{ id: view.board.id, section: connectSection }}
       prefill={connect.prefill} icons={boot?.remote_icons ?? false} internet={catalog.internet}
       onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
     <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
