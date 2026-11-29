@@ -64,19 +64,27 @@ Behaviour notes:
 
 ## Dashboard hierarchy
 
-- Use one `default` action per view or dialog when there is a clear next step.
-  `secondary` is a quiet filled action and `outline` is a bordered action.
+The scale (spacing, sizes, radii, type, motion) is the contract in
+`docs/DESIGN.md` §12; the tokens are in `src/styles/tokens.css`.
+
+- Use one `default` (filled) action per view or dialog when there is a clear
+  next step; peers of it are `outline`. `secondary` is a quiet filled action.
   Use `ghost` for row and toolbar actions, `link` for navigation, and
   `destructive` for destructive confirmations or menu actions.
-  Action sizes are 32, 36 and 40 px. Use `icon` for square icon-only actions
-  and give them an accessible label. Provide 44 px targets on touch.
-- Use `TabNav` with `underline` for page sections. Use `segmented` or the
-  shared `seg` track for ranges and view switches. Use Select for longer
-  lists, Switch for binary settings that take effect immediately, and
-  Checkbox or a segmented toggle group for independent selections.
-- Start pages with PageHeader, then summary metrics and content cards or
-  tables. Use muted 13 px labels and tabular 24 px summary values. Explicit
-  numeric table columns use `num` and align to the end.
+  Action heights are 32 (`sm`), 36 and 40 (`lg`) px. `icon` is one 32 px
+  square (`.icon-btn` and `.ia` are the same look); give it an accessible
+  label. Touch gets 44 px tap areas without bigger controls.
+- Use `TabNav` with `underline` (36 px) for page sections and the one
+  segmented control, `.seg` (a 36 px track with 30 px items), for ranges,
+  filters and view switches. Use Select for longer lists, Switch only for an
+  on/off setting that takes effect immediately, and Checkbox for selecting
+  things (rows, panes, targets).
+- Start pages with PageHeader (24/600 title, 13 px description), then
+  summary metrics and content cards or tables, 24 px apart. Cards have 16 px
+  padding, a 12 px radius and 12 px from header to content. Use muted 13 px
+  labels above fields and the 24/600 tabular metric style for summary
+  values. Explicit numeric table columns use `num` and align to the end.
 - Pair status colors with readable labels. Use Badge variants for state and
   severity. Put descriptions and validation in Field, labels and actions in
   CardHeader, and secondary actions before the primary in Dialog footers.
+  An empty list is an `EmptyState compact`, not a bare sentence.

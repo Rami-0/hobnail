@@ -13,7 +13,7 @@
 
 .log-levels{max-width:100%}.log-levels .btn{gap:var(--s-1);padding-inline:var(--s-2)}.log-level-count{display:inline-block;min-width:3ch;text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono)}
 
-.log-container-context{display:grid;gap:var(--s-2);min-width:0}.log-container-head h1{display:flex;align-items:center;gap:var(--s-2)}.log-container-head .page-heading-copy{flex-basis:210px}.log-level-history{margin-top:var(--s-4)}.log-level-history figure{margin:var(--s-3) 0}.log-level-history figcaption{font-size:var(--fs-xs);color:var(--text-2)}
+.log-container-context{display:grid;gap:var(--s-2);min-width:0}.log-container-head h1{display:flex;align-items:center;gap:var(--s-2)}.log-container-head .page-heading-copy{flex-basis:210px}.log-level-history{margin-top:0}.log-level-history figure{margin:var(--s-3) 0}.log-level-history figcaption{font-size:var(--fs-xs);color:var(--text-2)}
 
 
 ::highlight(rh-log-search){background:var(--warn);color:var(--bg)}
@@ -21,7 +21,7 @@
 .logs-page{--log-chip-lightness:68%;--ll:max(l,.72)}:root[data-theme=light] .logs-page{--log-chip-lightness:28%;--ll:min(l,.5)}@media(prefers-color-scheme:light){:root:is(:not([data-theme]),[data-theme=auto]) .logs-page{--log-chip-lightness:28%;--ll:min(l,.5)}}.log-text [style*="--fg"]{color:oklch(from var(--fg) var(--ll) c h)}
 
 
-.lpick{display:grid;gap:var(--s-3)}
+.lpick{display:grid;gap:var(--gap-page)}
 .logs-picker-toolbar{position:sticky;top:var(--top-h);z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);padding:var(--s-2) 0;background:var(--bg)}
 .lpick-f{flex:1 1 300px;display:flex;align-items:center;gap:var(--s-2);min-width:0}
 .lpick-n{font-size:var(--fs-xs)}
@@ -44,4 +44,4 @@
 .lpick-cb>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:699px){.lpick-list{grid-template-columns:minmax(0,1fr)}}
 .log-filter-controls{flex:1 1 100%;min-width:0;max-width:100%}.log-view-options{margin-left:auto;min-width:0}
-@media (pointer:coarse),(max-width:699px){.log-pane-tools{padding-block:var(--s-2)}}
+@media (pointer:coarse),(max-width:699px){.log-pane-tools{padding-block:var(--s-2)}.log-search>.btn+.btn{margin-inline-start:var(--s-3)}}

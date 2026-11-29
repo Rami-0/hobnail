@@ -84,6 +84,7 @@ h1,h2,h3{margin:0;font-weight:600;line-height:var(--lh-tight);letter-spacing:-.0
 h1{font-size:var(--fs-value)}
 h2,h3{font-size:var(--fs-title)}
 p{margin:0}
+b,strong{font-weight:600}
 a{color:var(--accent-fg);text-decoration:none}
 /* Links in running text; not the link-only lines (.foot-line). */
 a:hover,p:not(.foot-line) a:not([class]){text-decoration:underline}

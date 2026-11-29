@@ -46,7 +46,7 @@
 .tree-note svg{width:16px;height:16px;flex:none}
 .tree-note.bad{color:var(--bad-fg)}
 .sh{display:flex;align-items:center;gap:var(--s-1);height:28px;padding-right:0;border-radius:var(--r-sm);color:var(--text-2);font-size:var(--fs-sm);font-weight:600}
-.sh>.tg{flex:none;width:var(--hit);height:var(--hit);min-width:0;padding:0;color:var(--text-3)}
+.sh>.tg{flex:none;width:28px;height:28px;min-width:0;padding:0;color:var(--text-3)}
 .tg .chev{width:12px;height:12px;transition:transform var(--dur-base) var(--ease)}
 .tg[aria-expanded=true] .chev{transform:rotate(90deg)}
 .stack-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

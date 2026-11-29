@@ -259,7 +259,7 @@ body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-
  .board-page>.page-header .page-actions>.btn{flex:1}
  /* V-45: the two add actions become 36 px icon buttons (their text stays the
     accessible name), so Edit board keeps a full-size label */
- .board-actions>.btn:not([data-testid="board-edit"]){flex:none;width:var(--ctl-h);padding:0;gap:0;font-size:0}
+ .board-page>.page-header .page-actions.board-actions>.btn:not([data-testid="board-edit"]){flex:none;width:var(--ctl-h);padding:0;gap:0;font-size:0}
  .board-page>.page-header .page-heading-copy{min-width:min(100%,180px)}
  .board-tile{padding:var(--s-3)}
 }
@@ -465,7 +465,7 @@ body:has(.board-tour) .btn-default[data-testid="board-edit"]:not(:hover){border-
 .mm-a{display:flex;flex-direction:column;justify-content:center;line-height:var(--lh-tight);height:100%;padding:var(--s-1) var(--s-2);overflow:hidden;white-space:nowrap;border-radius:var(--r-sm);font-size:var(--fs-xs);color:var(--muted-foreground);background:color-mix(in oklab,var(--c) 24%,var(--card));text-decoration:none!important}
 .mm-a:hover{filter:brightness(1.12)}
 .mm-n{font-size:var(--fs-sm);font-weight:500;color:var(--foreground);overflow:hidden;text-overflow:ellipsis;padding-right:1.6em}
-.mm-l{position:absolute;top:var(--s-3);right:var(--s-3);color:var(--muted-foreground)}
+.mm-l{position:absolute;top:var(--s-1);right:var(--s-1);display:grid;place-items:center;width:24px;height:24px;color:var(--muted-foreground)}
 
 /* host charts, last hour: as many across as fit; scrolls inside a short tile */
 .hw-charts{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;margin:0 -4px;padding:0 4px}

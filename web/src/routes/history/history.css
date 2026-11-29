@@ -1,5 +1,8 @@
 /* .history-controls is a .seg (ui.css); it only sits apart from its neighbours. */
 .history-controls{margin-block:var(--s-2)}
+/* a toolbar row (Host history: range, then zoom actions) */
+.history-controls:not(.seg){display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4)}
+@media (pointer:coarse),(max-width:699px){.history-controls:not(.seg){gap:var(--s-3)}}
 .history-block{display:grid;gap:var(--gap-head);align-content:start;padding:var(--pad-card);overflow-wrap:anywhere}
 /* bare headings in a block (Inspect): 8 px to their body, 24 px above a new one (V-10) */
 .history-block>:is(h3,h4,section)+*{margin-top:0}
