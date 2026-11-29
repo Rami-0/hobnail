@@ -40,7 +40,7 @@ function strip(node: Element): void {
 }
 
 /** Copy `el` now (it is still laid out); null when it should simply go. */
-function copyOf(el: HTMLElement): { ghost: HTMLElement; rect: DOMRect; style: CSSStyleDeclaration } | null {
+function copyOf(el: HTMLElement): { ghost: HTMLElement; rect: DOMRect; style: { display: string; zIndex: string } } | null {
   if (!el.isConnected || document.hidden) return null;
   const rect = el.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
@@ -56,10 +56,12 @@ function copyOf(el: HTMLElement): { ghost: HTMLElement; rect: DOMRect; style: CS
   });
   strip(ghost);
   for (const n of ghost.querySelectorAll("*")) strip(n);
-  return { ghost, rect, style: getComputedStyle(el) };
+  // Read now: a computed style is live, and empty once the layer is detached.
+  const live = getComputedStyle(el);
+  return { ghost, rect, style: { display: live.display, zIndex: live.zIndex } };
 }
 
-function place(c: { ghost: HTMLElement; rect: DOMRect; style: CSSStyleDeclaration }): HTMLElement {
+function place(c: { ghost: HTMLElement; rect: DOMRect; style: { display: string; zIndex: string } }): HTMLElement {
   const { ghost, rect, style } = c;
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
@@ -74,11 +76,11 @@ function place(c: { ghost: HTMLElement; rect: DOMRect; style: CSSStyleDeclaratio
   s.margin = "0";
   s.maxWidth = "none";
   s.maxHeight = "none";
-  s.display = style.display === "none" ? "block" : style.display;
+  s.display = !style.display || style.display === "none" ? "block" : style.display;
   s.opacity = "1";
   s.transform = "none";
   s.translate = "none";
-  s.zIndex = style.zIndex === "auto" ? "80" : style.zIndex;
+  s.zIndex = !style.zIndex || style.zIndex === "auto" ? "80" : style.zIndex;
   s.pointerEvents = "none";
   s.visibility = "visible";
   document.body.append(ghost);

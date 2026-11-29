@@ -64,8 +64,14 @@ export function springFor(m: Motion): string {
 
 export type Frame = Record<string, string | number>;
 
-/** The kinds of layer that open and close (DESIGN.md §12.6). */
-export type LayerKind = "dialog" | "sheet" | "backdrop" | "toast" | "page";
+/** The kinds of layer that open and close (DESIGN.md §12.6): an expanded
+ * tile (`focus`, grows out of the tile), a side sheet (`peek`, from the
+ * right edge), the Add widget tray (`tray`, from the bottom edge) and a
+ * board's non-modal side panel (`panel`). */
+export type LayerKind = "dialog" | "sheet" | "backdrop" | "toast" | "page" | "focus" | "peek" | "tray" | "panel";
+
+/** Layers that slide off an edge keep their opacity on the way out. */
+const SLIDES: ReadonlySet<LayerKind> = new Set(["sheet", "peek", "tray"]);
 
 export interface Rect {
   left: number;
@@ -97,6 +103,22 @@ export function entryFor(kind: LayerKind, to?: Rect, from?: Rect | null): Entry 
       return { frames: [{ opacity: 0, transform: "translateY(40px) scale(.85)" }, { opacity: 1, transform: "none" }], ms: 460, easing: "spring" };
     case "page":
       return { frames: [{ opacity: 0, transform: "translateY(14px) scale(.992)" }, { opacity: 1, transform: "none" }], ms: 460, easing: "out" };
+    case "peek":
+      return { frames: [{ transform: "translateX(104%) scale(.96)" }, { transform: "none" }], ms: 480, easing: "spring" };
+    case "tray":
+      return { frames: [{ transform: "translateY(108%)" }, { transform: "none" }], ms: 480, easing: "out" };
+    case "panel":
+      return { frames: [{ opacity: 0, transform: "translateX(24px) scale(.97)" }, { opacity: 1, transform: "none" }], ms: 420, easing: "spring" };
+    case "focus": {
+      // The expanded tile starts as the tile: its centre and its size.
+      if (to && from && from.width > 0 && to.width > 0 && to.height > 0) {
+        const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+        const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+        const sx = from.width / to.width, sy = from.height / to.height;
+        return { frames: [{ opacity: 0.4, transform: `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(${sx.toFixed(3)},${sy.toFixed(3)})` }, { opacity: 1, transform: "none" }], ms: 560, easing: "out" };
+      }
+      return entryFor("dialog", to, from);
+    }
     case "dialog": {
       if (to && from && from.width > 0 && to.width > 0) {
         const dx = (from.left + from.width / 2 - (to.left + to.width / 2)) * 0.55;
@@ -116,7 +138,7 @@ export function entryFor(kind: LayerKind, to?: Rect, from?: Rect | null): Entry 
 export function exitFrames(entry: Entry, kind: LayerKind): Frame[] {
   const back = entry.frames.toReversed().map((f) => Object.assign({}, f));
   const last = back.at(-1);
-  if (last && kind !== "sheet") last.opacity = 0;
+  if (last && !SLIDES.has(kind)) last.opacity = 0;
   return back;
 }
 
@@ -194,4 +216,42 @@ export function play(el: Element, entry: Entry, reverse = false, kind: LayerKind
   const frames = reverse ? exitFrames(entry, kind) : entry.frames;
   const easing = reverse ? EASE_IN : entry.easing === "spring" ? springFor(level) : EASE_OUT;
   return el.animate(frames as Keyframe[], { duration: dur, easing, fill: reverse ? "forwards" : "none" });
+}
+
+/** One FLIP step: where an element was and is, as offsets (no layout read). */
+export interface Move { dx: number; dy: number; sx: number; sy: number }
+
+/** The transform that puts an element back where it was, or null when it
+ * has not moved enough to show. */
+export function flipFrom(was: Rect, now: Rect): Move | null {
+  if (!(now.width > 0) || !(now.height > 0)) return null;
+  const m = { dx: was.left - now.left, dy: was.top - now.top, sx: was.width / now.width, sy: was.height / now.height };
+  return Math.abs(m.dx) + Math.abs(m.dy) < 1 && Math.abs(m.sx - 1) < 0.01 && Math.abs(m.sy - 1) < 0.01 ? null : m;
+}
+
+/** Glide an element from its old place to its new one (transform only, from its top-left corner). */
+export function glide(el: Element, m: Move, base = 520): Animation | null {
+  const dur = ms(base);
+  if (!dur || typeof el.animate !== "function") return null;
+  const from = `translate(${m.dx.toFixed(1)}px,${m.dy.toFixed(1)}px) scale(${m.sx.toFixed(3)},${m.sy.toFixed(3)})`;
+  return el.animate([{ transformOrigin: "0 0", transform: from }, { transformOrigin: "0 0", transform: "none" }], { duration: dur, easing: springFor(currentMotion()) });
+}
+
+/** A new element pops in (the sketch's tile entrance). */
+export function popIn(el: Element, base = 460): Animation | null {
+  const dur = ms(base);
+  if (!dur || typeof el.animate !== "function") return null;
+  return el.animate([{ opacity: 0, transform: "scale(.82)" }, { opacity: 1, transform: "none" }], { duration: dur, easing: springFor(currentMotion()) });
+}
+
+/** A removed element shrinks away; `done` runs when it is gone (at once when nothing moves). */
+export function shrinkOut(el: Element | null, done: () => void, base = 240): void {
+  const dur = ms(base);
+  if (!el || !dur || typeof el.animate !== "function") { done(); return; }
+  const a = el.animate([{ opacity: 1, transform: "scale(.97)" }, { opacity: 0, transform: "scale(.6)" }], { duration: dur, easing: EASE_OUT, fill: "forwards" });
+  let fired = false;
+  const end = () => { if (fired) return; fired = true; done(); a.cancel(); };
+  a.addEventListener("finish", end);
+  a.addEventListener("cancel", end);
+  window.setTimeout(end, dur + 200);
 }

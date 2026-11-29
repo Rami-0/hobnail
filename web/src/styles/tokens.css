@@ -14,10 +14,12 @@
  --copper:light-dark(#9a4917,#eb9a62);--iris:light-dark(#4451c9,#96a6ff);
  --plum:light-dark(#8a35b5,#cf9bf5);--sea:light-dark(#086590,#6cc8ee);
  --success:light-dark(#0b6e4c,#6ed8aa);--warning:light-dark(#7f5700,#f2c76b);--danger:light-dark(#b02e39,#f7838a);
- --lift:light-dark(0 1px 2px rgb(20 28 50/.06),0 1px 0 rgb(255 255 255/.035) inset);
- --lift-2:light-dark(0 4px 14px rgb(20 28 50/.05),0 8px 24px rgb(0 0 0/.25));
- --float-1:light-dark(0 24px 60px rgb(20 28 50/.22),0 30px 70px rgb(0 0 0/.65));
- --float-2:light-dark(0 2px 8px rgb(20 28 50/.1),0 1px 0 rgb(255 255 255/.06) inset);
+ /* Shadows: light-dark() takes colours only, so each part's colour switches
+    (a transparent part where a theme has no such shadow). */
+ --lift:0 1px 2px light-dark(rgb(20 28 50/.06),transparent),0 1px 0 light-dark(transparent,rgb(255 255 255/.035)) inset;
+ --lift-2:0 4px 14px light-dark(rgb(20 28 50/.05),transparent),0 8px 24px light-dark(transparent,rgb(0 0 0/.25));
+ --float-1:0 24px 60px light-dark(rgb(20 28 50/.22),transparent),0 30px 70px light-dark(transparent,rgb(0 0 0/.65));
+ --float-2:0 2px 8px light-dark(rgb(20 28 50/.1),transparent),0 1px 0 light-dark(transparent,rgb(255 255 255/.06)) inset;
  --scrim:light-dark(rgb(30 36 54/.28),rgb(4 6 10/.55));
  --sw-thumb:#fff
 }

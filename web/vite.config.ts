@@ -113,7 +113,13 @@ const earlyReads: Plugin = {
         (file) => file.type === "chunk" && file.isEntry && file.facadeModuleId?.endsWith("/" + entryReads),
       );
       if (!entry) throw new Error("Missing entry reads chunk");
-      return [{ tag: "script", attrs: { type: "module", async: true, src: "/" + entry.fileName }, injectTo: "head-prepend" }];
+      // The UI font starts loading with the document instead of after the
+      // stylesheet (phone LCP); same origin, so the CSP's font-src 'self' holds.
+      const font = Object.values(bundle ?? {}).find((file) => file.type === "asset" && /schibsted-grotesk-latin-wght-normal-[\w-]+\.woff2$/.test(file.fileName));
+      return [
+        { tag: "script", attrs: { type: "module", async: true, src: "/" + entry.fileName }, injectTo: "head-prepend" },
+        ...(font ? [{ tag: "link", attrs: { rel: "preload", href: "/" + font.fileName, as: "font", type: "font/woff2", crossorigin: "anonymous" }, injectTo: "head" as const }] : []),
+      ];
     },
   },
 };

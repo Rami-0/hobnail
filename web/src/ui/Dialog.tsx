@@ -61,6 +61,12 @@ export interface DialogProps {
   /** 760 px instead of 560 px. */
   wide?: boolean;
   className?: string;
+  /** How it sits and moves (ui/motion.ts): an expanded tile that grows
+   * out of `from` (`focus`), a side sheet from the right (`peek`), a tray
+   * from the bottom (`tray`). On phones a peek and a tray are bottom sheets. */
+  layout?: "focus" | "peek" | "tray";
+  /** The box it opens from, instead of the focused control's. */
+  from?: () => Rect | null;
 }
 
 const FOCUSABLE =
@@ -79,6 +85,8 @@ export function Dialog({
   testId,
   wide,
   className,
+  layout,
+  from,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -170,7 +178,8 @@ export function Dialog({
     if (asking) keepRef.current?.focus();
   }, [asking]);
 
-  const cls = ["dlg", wide ? "wide" : "", className ?? ""].filter(Boolean).join(" ");
+  const cls = ["dlg", wide ? "wide" : "", layout ?? "", className ?? ""].filter(Boolean).join(" ");
+  const kind = layout === "focus" ? "focus" : sheet ? "sheet" : layout ?? "dialog";
   return (
     <SdkDialog open={open} onOpenChange={(next, details) => {
       if (next) return;
@@ -187,7 +196,7 @@ export function Dialog({
     >
       {open && (
         <>
-          <Presence kind={sheet ? "sheet" : "dialog"} from={openerBox} with={backdrop} />
+          <Presence kind={kind} from={from ?? openerBox} with={backdrop} />
           <div className="dlg-h">
             <div className="dlg-t">
               <DialogTitle>{title}</DialogTitle>

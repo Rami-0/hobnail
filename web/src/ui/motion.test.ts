@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entryFor, exitFrames, exitMs, isMotion, motionScale, readMotion, scaled, springFor, writeMotion, MOTION_KEY } from "./motion.ts";
+import { entryFor, exitFrames, exitMs, flipFrom, isMotion, motionScale, readMotion, scaled, springFor, writeMotion, MOTION_KEY } from "./motion.ts";
 
 const store = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
@@ -54,4 +54,20 @@ test("a dialog grows out of the control that opened it and goes back into it", (
   // no control (opened by a key or by the page): it rises in place
   assert.equal(entryFor("dialog", to, null).frames[0]?.transform, "translateY(18px) scale(.94)");
   assert.equal(entryFor("dialog", to, { left: 0, top: 0, width: 0, height: 0 }).frames[0]?.transform, "translateY(18px) scale(.94)");
+});
+
+test("an expanded tile grows out of the tile and shrinks back into it", () => {
+  const to = { left: 250, top: 150, width: 940, height: 600 }; // centre 720,450
+  const from = { left: 100, top: 100, width: 470, height: 200 }; // centre 335,200
+  const e = entryFor("focus", to, from);
+  assert.equal(e.frames[0]?.transform, "translate(-385.0px,-250.0px) scale(0.500,0.333)");
+  assert.equal(exitFrames(e, "focus").at(-1)?.opacity, 0);
+  // side sheets and the tray slide off their edge without fading
+  assert.equal(exitFrames(entryFor("peek"), "peek").at(-1)?.opacity, undefined);
+  assert.equal(exitFrames(entryFor("tray"), "tray").at(-1)?.transform, "translateY(108%)");
+});
+
+test("FLIP: offsets from the old box to the new, none for a still element", () => {
+  assert.deepEqual(flipFrom({ left: 10, top: 20, width: 100, height: 50 }, { left: 30, top: 20, width: 200, height: 50 }), { dx: -20, dy: 0, sx: 0.5, sy: 1 });
+  assert.equal(flipFrom({ left: 10, top: 20, width: 100, height: 50 }, { left: 10.2, top: 20.3, width: 100, height: 50 }), null);
 });
