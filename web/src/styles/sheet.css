@@ -138,4 +138,4 @@ details.line-fold>summary:hover{background:var(--tint);color:var(--text)}
 .card-list>.empty.compact .empty-ic{display:none}
 .card-list>.empty.compact :is(h2,h3){font-size:var(--fs-body);font-weight:500;color:var(--text-2)}
 @media (pointer:coarse),(max-width:699px){.rangebar .moves{gap:var(--s-3)}}
-@media (pointer:coarse),(max-width:699px){.rangebar{row-gap:var(--s-4)}.rangebar .chips,.sec>.chips{gap:var(--s-3)}.hx-hist,.sec:has(>.chips){gap:var(--s-4)}}
+@media (pointer:coarse),(max-width:699px){.rangebar{row-gap:var(--s-4)}:is(.sec,.rangebar) .chips{gap:var(--s-4) var(--s-2)}.hx-hist,.sec:has(>.chips){gap:var(--s-4)}}
