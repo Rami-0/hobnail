@@ -85,3 +85,16 @@ export function treeTotals(stacks: TreeStack[]): { running: number; total: numbe
   }
   return { running, total };
 }
+
+/**
+ * The rows the tree draws: a line per stack, and a line per container of a
+ * stack that is open (a filter, the open container's stack, or not folded).
+ */
+export function treeRows(shown: FilteredStack[], folded: Record<string, boolean>, filtering: boolean, active: string | null): number {
+  let n = 0;
+  for (const { stack, ctrs } of shown) {
+    n += 1;
+    if (filtering || !folded[stack.name] || (active !== null && ctrs.some((c) => c.name === active))) n += ctrs.length;
+  }
+  return n;
+}

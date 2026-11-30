@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ContainersView } from "../api/gen/ContainersView.ts";
-import { filterTree, treeOf, treeTotals } from "./tree.ts";
+import { filterTree, treeOf, treeRows, treeTotals } from "./tree.ts";
 import { readFolded, readRail, readTreeOpen, readTreeQuery, settingsHref, writeFolded, writeRail, writeTreeOpen, writeTreeQuery, type KV } from "./prefs.ts";
 
 const ctr = (name: string, stack: string, state = "running", label = "running") => ({
@@ -63,6 +63,15 @@ test("filter: a stack name keeps all its containers; otherwise only matches; emp
   );
   assert.equal(filterTree(t, "nothing").length, 0);
   assert.equal(filterTree(t, "").length, 2);
+});
+
+test("rows: a line per stack, and its containers while it is open", () => {
+  const all = filterTree(treeOf(view), "");
+  assert.equal(treeRows(all, {}, false, null), 5);
+  assert.equal(treeRows(all, { shop: true }, false, null), 3);
+  // the open container's stack and a filter keep a folded stack open
+  assert.equal(treeRows(all, { shop: true }, false, "db"), 5);
+  assert.equal(treeRows(filterTree(treeOf(view), "web"), { shop: true }, true, null), 2);
 });
 
 function kv(init: Record<string, string> = {}): KV & { m: Map<string, string> } {

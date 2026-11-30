@@ -18,7 +18,7 @@
    does not repaint the 150-item tree) */
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:10px;min-width:0;width:var(--side-w);padding:12px 10px 10px;background:var(--canvas);z-index:var(--z-side);will-change:transform;transition:width var(--m-3) var(--out)}
 /* short windows (200 % zoom): the sidebar scrolls so its foot stays reachable */
-@media (max-height:520px){.side{overflow-y:auto}.deck{flex:none;min-height:240px}}
+@media (max-height:520px){.side{overflow-y:auto}.deck{flex:none;min-height:240px}.tree{max-height:50vh}}
 .side-head{display:flex;align-items:center;gap:var(--s-2);height:40px;padding:0 0 0 6px;flex:none}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;color:var(--text);font:700 calc(16rem/14)/1.15 var(--font);letter-spacing:-.01em;white-space:nowrap;overflow:hidden}
 .brand:hover{text-decoration:none}
@@ -83,8 +83,19 @@
 .spark.tiny .area{display:none}.spark.tiny .base{display:none}
 .nav-badge{display:grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--bad);color:var(--on-bad);font-size:11px;font-weight:700;line-height:1}
 
-/* the stack tree, folded under Containers until opened */
-.tree-wrap{flex:none}
+/* the stack tree, folded under Containers until opened. Opened, it takes
+   the room left between Containers and Host and scrolls in it, so the links
+   under it never leave the sidebar (R-01); a long tree keeps a few rows on
+   a window too short for that, and the pane scrolls then. */
+.main-pane>.pane-in{max-height:100%}
+.main-pane .nav{flex:0 1 auto;min-height:0}
+.main-pane .nav>*{flex-shrink:0}
+.main-pane .nav>.tree-wrap{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;transition:min-height var(--m-2) var(--out)}
+.tree-wrap>.tree-t{flex:none}
+.tree-wrap>.fold{flex:0 1 auto;min-height:0}
+.tree-wrap>.fold>div{display:flex;flex-direction:column}
+/* the floor: the head, the filter and one row */
+.main-pane .nav>.tree-wrap.open[data-long]{min-height:104px}
 .btn.tree-t{justify-content:flex-start;height:30px;font-weight:400}.btn.tree-t:hover{background:none}
 .tree-t{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px 0 38px;border:0;border-radius:9px;background:none;color:var(--muted-foreground);font:var(--fs-xs) var(--font);text-align:left;cursor:pointer;transition:color var(--dur-base) var(--ease)}
 .tree-t:hover{color:var(--text)}
@@ -97,12 +108,13 @@
 .fold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--m-2) var(--out),visibility 0s linear var(--m-2)}
 .fold>div{overflow:hidden;min-height:0}
 .open>.fold{grid-template-rows:1fr;visibility:visible;transition-delay:0s}
-.tree-box{display:grid;gap:2px;margin:2px 0 8px 18px;padding-left:10px;border-left:1px solid var(--line)}
-.tree-filter{position:relative;margin:0 0 4px}
+.tree-box{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px;margin:2px 0 8px 18px;padding-left:10px;border-left:1px solid var(--line)}
+.tree-filter{flex:none;position:relative;margin:0 0 4px}
 .tree-filter svg{position:absolute;left:var(--s-2);top:50%;translate:0 -50%;pointer-events:none;color:var(--text-3);width:14px;height:14px}
 .tree-filter input{width:100%;height:30px;padding-left:28px;font-size:var(--fs-sm)}
 /* positioned: the visually hidden text of items far down the tree stays inside it (ROB-03) */
-.tree{position:relative;display:grid;gap:2px}
+.tree :focus-visible{outline-offset:-2px}
+.tree{position:relative;display:grid;align-content:start;gap:2px;flex:0 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}
 .tree-note{display:flex;gap:var(--s-2);align-items:center;padding:var(--s-1) var(--s-2);font-size:var(--fs-xs);color:var(--text-3)}
 .tree-note svg{width:16px;height:16px;flex:none}
 .tree-note.bad{color:var(--bad-fg)}
@@ -141,6 +153,32 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 .legend i{width:7px;height:7px;flex:none;border-radius:50%;background:var(--ring)}
 .legend b{margin-left:auto;font-weight:600}
 .legend .warn b{color:var(--warn-fg)}.legend .bad b{color:var(--bad-fg)}
+
+/* short windows (a laptop at 650 px): the sidebar tightens, so an opened
+   tree keeps a few rows with every link in view (R-01) */
+@media (max-height:760px) and (min-height:521px){
+ .side{gap:4px;padding-block:8px 6px}
+ .main-pane{padding-bottom:2px}
+ .side-head{height:36px}
+ .side-foot{min-height:28px}
+ .main-pane .group:first-child{height:24px;padding-top:2px}
+ .main-pane .group:not(:first-child){height:22px;padding-top:2px}
+ .main-pane .group:empty{height:9px;padding:0}
+ .machine{padding:6px 12px}
+ .rings{width:42px;height:42px}
+ .main-pane .nav-item.board-nav{min-height:38px}
+}
+@media (max-height:760px) and (min-height:521px) and (min-width:700px) and (not (pointer:coarse)){.main-pane .nav-item{min-height:32px}}
+@media (max-width:699px){.main-pane .group:empty{height:9px;padding:0}}
+/* On those windows and in the phone drawer the usage card steps aside
+   while the tree is open, so the tree has a few rows to show; Host has the
+   same numbers, and the card comes back when the tree folds. */
+@media (max-height:760px) and (min-height:521px),(max-width:699px){
+ .side .machine{max-height:120px;transition:max-height var(--m-2) var(--out),padding var(--m-2) var(--out),margin var(--m-2) var(--out),opacity var(--dur-base) var(--ease),visibility 0s,transform var(--m-1) var(--spring)}
+ .side.tree-on .machine{max-height:0;padding-block:0;margin-top:-10px;opacity:0;visibility:hidden;transition:max-height var(--m-2) var(--out),padding var(--m-2) var(--out),margin var(--m-2) var(--out),opacity var(--dur-fast) var(--ease),visibility 0s linear var(--m-2)}
+}
+/* touch rows are 44 px: the floor keeps the head, the filter and a row and a half */
+@media (pointer:coarse),(max-width:699px){.main-pane .nav>.tree-wrap.open[data-long]{min-height:160px}}
 
 /* the foot: live state, shortcuts, version */
 .side-foot{display:flex;align-items:center;gap:var(--s-2);flex:none;min-height:32px;padding:0 4px;font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap;overflow:hidden}

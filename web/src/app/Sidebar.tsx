@@ -57,7 +57,7 @@ import { appHref, containerHref, navigate, type Route } from "./router.ts";
 import { logsHref } from "./paths.ts";
 import { availableTabs, settingsTabs } from "./settings-tabs.ts";
 import { backTarget, ringDash, stripCounts, stripLabel } from "./sidebar.ts";
-import { filterTree, treeOf, treeTotals, type TreeCtr, type TreeStack } from "./tree.ts";
+import { filterTree, treeOf, treeRows, treeTotals, type TreeCtr, type TreeStack } from "./tree.ts";
 import { useAlertCount } from "./useAlertCount.ts";
 
 const stackLogsUrl = (name: string) => `/app/stacks/${encodeURIComponent(name)}/logs`;
@@ -233,9 +233,12 @@ function treeHits(t: HTMLElement): HTMLAnchorElement[] {
   return Array.from(t.querySelectorAll<HTMLAnchorElement>("li.ctr > a:first-child")).filter((a) => a.offsetParent !== null);
 }
 
-/** The pane that scrolls an element: the sidebar's own, never the page. */
-function paneOf(el: Element): HTMLElement | null {
-  return el.closest<HTMLElement>(".pane");
+/** Scroll `box` (when it scrolls) so that `el` sits a third of the way down it. */
+function bringInto(box: HTMLElement | null, el: HTMLElement) {
+  if (!box || !box.clientHeight || box.scrollHeight <= box.clientHeight) return;
+  const r = el.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 3;
 }
 
 function Tree({ active, filterRef, open, onToggle }: { active: string | null; filterRef: Ref<HTMLInputElement>; open: boolean; onToggle: () => void }) {
@@ -261,16 +264,28 @@ function Tree({ active, filterRef, open, onToggle }: { active: string | null; fi
   // The open container's item is looked for once the whole tree is drawn.
   const loaded = data !== null && seen && limit >= shown.length;
 
-  // The open container's item in view (NAV-24), once per page.
+  // The open container's item in view (NAV-24), once per page: the tree
+  // scrolls in its own area (R-01), and the pane too when even that area
+  // does not fit a short window.
   useEffect(() => {
     const t = listRef.current;
     if (!t || !loaded || active === null || !unfolded) return;
     const a = t.querySelector<HTMLElement>(`li.ctr > a[href="${CSS.escape(containerHref(active))}"]`);
-    const pane = a && paneOf(a);
-    if (!a || !pane || !pane.clientHeight) return;
-    const r = a.getBoundingClientRect();
-    const box = pane.getBoundingClientRect();
-    if (r.top < box.top || r.bottom > box.bottom) pane.scrollTop += r.top - box.top - box.height / 3;
+    if (!a) return;
+    const reveal = () => {
+      bringInto(t, a);
+      bringInto(a.closest<HTMLElement>(".pane"), a);
+    };
+    reveal();
+    // The tree may still be unfolding (or the drawer sliding in): it is
+    // revealed again as its area grows, for as long as that lasts.
+    const ro = new ResizeObserver(reveal);
+    ro.observe(t);
+    const stop = window.setTimeout(() => ro.disconnect(), 1000);
+    return () => {
+      window.clearTimeout(stop);
+      ro.disconnect();
+    };
   }, [active, loaded, unfolded]);
 
   const onFilterKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -309,8 +324,10 @@ function Tree({ active, filterRef, open, onToggle }: { active: string | null; fi
 
   if (b && !b.features.docker) return null;
   const dockerError = data?.docker_error ?? b?.docker_error ?? null;
+  // A tree of more than a few rows keeps a minimum height on short windows.
+  const long = treeRows(shown, folded, filtering, active) > 4;
   return (
-    <div className={unfolded ? "tree-wrap open" : "tree-wrap"}>
+    <div className={unfolded ? "tree-wrap open" : "tree-wrap"} data-long={long ? "" : undefined}>
       <Button variant="ghost" className="tree-t" aria-expanded={unfolded} aria-controls="tree-box" onClick={onToggle}>
         <span className="tree-t-l">Stacks</span>
         <span className="tree-cnt num" title={`${totals.running} of ${totals.total} containers running`}>
@@ -441,7 +458,22 @@ function useGlide(pane: RefObject<HTMLDivElement | null>) {
     const ro = new ResizeObserver(later);
     ro.observe(inner);
     ro.observe(p);
-    const mo = new MutationObserver(later);
+    // The stack tree folds and unfolds inside a pane that may already be at
+    // its full height (R-01): the items under it move without the pane
+    // changing size, so it is watched too (and again when it is drawn).
+    let tree: Element | null = null;
+    const watchTree = () => {
+      const t = inner.querySelector(".tree-wrap");
+      if (t === tree) return;
+      if (tree) ro.unobserve(tree);
+      tree = t;
+      if (t) ro.observe(t);
+    };
+    watchTree();
+    const mo = new MutationObserver(() => {
+      watchTree();
+      later();
+    });
     mo.observe(inner, { attributes: true, attributeFilter: ["aria-current"], subtree: true, childList: true });
     p.addEventListener("pointerover", over);
     p.addEventListener("pointerleave", out);
@@ -589,7 +621,7 @@ export function Sidebar({
   }, [deep]);
 
   return (
-    <aside id="side" className="side" aria-label="Sidebar" ref={sideRef} inert={phone && !open}>
+    <aside id="side" className={treeOpen && !railed ? "side tree-on" : "side"} aria-label="Sidebar" ref={sideRef} inert={phone && !open}>
       <div className="side-head">
         <Brand site={site} />
         <Button variant="ghost" type="button" className="icon-btn rail-toggle" aria-label={railLabel} title={railLabel} aria-pressed={wide ? rail : open} onClick={onToggle}>

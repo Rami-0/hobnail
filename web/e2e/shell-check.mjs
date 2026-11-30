@@ -198,6 +198,60 @@ try {
     await tab.close();
   }
 
+  // ---- R-01: an opened stack tree scrolls in its own area; every link stays in the sidebar ----
+  // (a short laptop window, and the phone drawer)
+  const linksInView = `(() => {
+    const pane = document.querySelector('.main-pane').getBoundingClientRect();
+    const out = [];
+    for (const a of document.querySelectorAll('.main-pane a.nav-item')) {
+      const r = a.getBoundingClientRect();
+      if (r.top < pane.top - 1 || r.bottom > pane.bottom + 1) out.push(a.textContent.trim() + ' at ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' (pane ' + Math.round(pane.top) + '..' + Math.round(pane.bottom) + ')');
+    }
+    return out;
+  })()`;
+  const glideOff = `(() => { const g = document.querySelector('.main-pane .glide').getBoundingClientRect(); const c = document.querySelector('.main-pane .nav-item[aria-current=page]').getBoundingClientRect(); return Math.round(Math.abs(g.top - c.top) + Math.abs(g.height - c.height)); })()`;
+  for (const [w, h, touch] of [[1440, 650, false], [390, 844, true]]) {
+    const { tab, inp, go } = await open({ width: w, height: h, touch });
+    const p = `${w}x${h}`;
+    await go("/app/containers/svc030", "#root[data-ready='1']");
+    if (w < 700) { await inp.click('[data-testid="drawer-open"]'); await sleep(700); }
+    await inp.click(".tree-t");
+    await tab.until(`document.querySelectorAll('[data-testid=tree-stack]').length > 5`);
+    await sleep(900);
+    await shot(tab, `${p}-tree-open`);
+    await step(`${p}: an opened tree keeps Home, Containers, Host, Logs, History, Alerts and Settings in view`, async () => {
+      assert.deepEqual(await tab.ev(linksInView), [], "links outside the sidebar");
+      assert.ok(await tab.ev(`document.querySelectorAll('.main-pane a.nav-item').length >= 7`), "all seven links");
+      assert.ok(await tab.ev(`(() => { const t = document.getElementById('tree'); return t.scrollHeight > t.clientHeight + 100 && t.clientHeight >= 40; })()`), "the tree scrolls in its own area");
+      const open = await tab.ev(`(() => { const a = document.querySelector('#tree li.ctr > a[aria-current=page]'); const r = a.getBoundingClientRect(), t = document.getElementById('tree').getBoundingClientRect(); return r.top >= t.top - 1 && r.bottom <= t.bottom + 1; })()`);
+      assert.ok(open, "the open container's item is scrolled into the tree's view");
+    });
+    await step(`${p}: arrows move through the tree and keep the focused row in view`, async () => {
+      await tab.ev(`document.getElementById('tree-filter').focus()`);
+      for (let i = 0; i < 25; i++) await inp.key("ArrowDown");
+      await sleep(300);
+      const r = await tab.ev(`(() => { const a = document.activeElement, r = a.getBoundingClientRect(), t = document.getElementById('tree').getBoundingClientRect(); return { inTree: !!a.closest('#tree'), seen: r.top >= t.top - 1 && r.bottom <= t.bottom + 1, scrolled: document.getElementById('tree').scrollTop }; })()`);
+      assert.ok(r.inTree && r.seen && r.scrolled > 0, `focused row: ${JSON.stringify(r)}`);
+      assert.deepEqual(await tab.ev(linksInView), [], "links still in view");
+    });
+    await step(`${p}: the selection surface stays on the current link`, async () => {
+      await go("/app/host", "#root[data-ready='1']");
+      if (w < 700) { await inp.click('[data-testid="drawer-open"]'); await sleep(700); }
+      await sleep(400);
+      assert.ok(await tab.ev(`document.querySelector('.tree-t').getAttribute('aria-expanded') === 'true'`), "the tree stays open");
+      assert.ok((await tab.ev(glideOff)) <= 1, "glide on Host");
+      await tab.ev(`document.getElementById('tree').scrollTop = 300`);
+      await sleep(200);
+      assert.ok((await tab.ev(glideOff)) <= 1, "glide on Host after the tree scrolled");
+      await inp.click(".tree-t");
+      await sleep(900);
+      assert.ok((await tab.ev(glideOff)) <= 1, "glide on Host after the tree folded");
+    });
+    if (w < 700) await inp.key("Escape");
+    await tab.ev(`localStorage.removeItem('rh-tree-open')`);
+    await tab.close();
+  }
+
   // ---- motion, lively, in real time ----
   {
     const { tab, inp, go } = await open({ width: 1440, height: 900 });
