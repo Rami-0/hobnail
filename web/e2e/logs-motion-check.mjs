@@ -141,6 +141,19 @@ try {
         await wait('!!document.querySelector("[data-testid=container-inspect]")', "Inspect");
         expect(samples, "tab body");
       });
+
+      if (mode === "lively") await step("the viewer's list shows the ticked container, and its filter looks like the search box (R-17)", async () => {
+        await tab.send("Page.navigate", { url: new URL("/app/logs?c=svc001", base).href });
+        await wait('document.querySelectorAll(".lpick-side .lpick-i").length > 40', "the list");
+        const last = await tab.ev('[...document.querySelectorAll(".lpick-side .lpick-i .lpick-nm")].at(-1).getAttribute("href").split("/").at(-2)');
+        await tab.send("Page.navigate", { url: new URL(`/app/logs?c=${encodeURIComponent(decodeURIComponent(last))}`, base).href });
+        await wait('!!document.querySelector(".lpick-side .lpick-i.on")', "the ticked row");
+        await sleep(500);
+        const r = await tab.ev(`(() => { const box = document.querySelector(".lpick-scroll").getBoundingClientRect(), on = document.querySelector(".lpick-side .lpick-i.on").getBoundingClientRect(); return { seen: on.top >= box.top - 1 && on.bottom <= box.bottom + 1, scrolled: document.querySelector(".lpick-scroll").scrollTop }; })()`);
+        assert.ok(r.seen && r.scrolled > 0, `the ticked container is in the list's view: ${JSON.stringify(r)}`);
+        const borders = await tab.ev(`[getComputedStyle(document.querySelector(".lpick-side > .in")).borderTopColor, getComputedStyle(document.querySelector(".searchbox")).borderTopColor]`);
+        assert.equal(borders[0], borders[1], "the list's filter and the search box share their border");
+      });
     } catch (e) { failures.push(`${mode}: ${e.stack}`); await tab.shot(path.join(out, `${mode}-failure.png`)); }
     finally { await tab.close(); }
   }

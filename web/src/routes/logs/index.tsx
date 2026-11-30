@@ -216,6 +216,16 @@ const SidePicker = memo(function SidePicker({ data, list, stack }: { data: LogsP
   const [q, setQ] = useState("");
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   const groups = data.groups.map((g) => ({ ...g, containers: g.containers.filter((c) => terms.every((t) => `${g.title} ${c.title} ${c.name} ${c.search}`.toLowerCase().includes(t))) })).filter((g) => g.containers.length);
+  // The ticked containers may sit far down a long list: the first one is
+  // brought into the list's view when the viewer opens (R-17).
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroller.current;
+    const on = box?.querySelector<HTMLElement>(".lpick-i.on");
+    if (!box || !on) return;
+    const r = on.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 3;
+  }, []);
   const toggle = (name: string, on: boolean) => {
     if (stack !== null) { goPanes(paneHref("", [name])); return; }
     const next = on ? [...panes, name] : panes.filter((n) => n !== name);
@@ -224,7 +234,7 @@ const SidePicker = memo(function SidePicker({ data, list, stack }: { data: LogsP
   return <aside className="lpick-side" aria-label="Containers">
     <TextInput type="search" aria-label="Filter containers" placeholder="Filter containers" value={q} onChange={(e) => setQ(e.target.value)} />
     <p className="lpick-n muted">{stack !== null ? "Whole stack" : `${panes.length} of 4 selected`}{stack === null && panes.length === 4 ? ". Close a pane to add another." : ""}</p>
-    <div className="lpick-scroll">
+    <div className="lpick-scroll" ref={scroller}>
       {groups.map((g) => <div key={g.name} className="lpick-grp">
         <div className="lpick-gh"><span title={g.title}>{g.title}</span>{g.project && <a className={`linkb${stack === g.name ? " on" : ""}`} href={"/app/stacks/" + encodeURIComponent(g.name) + "/logs"} aria-current={stack === g.name ? "page" : undefined}>Whole stack</a>}</div>
         {g.containers.map((c) => {

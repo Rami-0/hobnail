@@ -25,3 +25,6 @@
 .setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:0 var(--s-4);max-height:min(360px,45dvh);overflow:auto;padding:2px;justify-self:stretch}
 .setup .suggestions>.cb{min-width:0}
 .setup .suggestions>.cb>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Review: each "Fix …" link on its own line under its item, whatever the
+   name's length (R-19: a long one wrapped, a short one sat inline). */
+.setup .setup-fields li>button.btn-link{display:flex;width:fit-content;margin-top:2px}

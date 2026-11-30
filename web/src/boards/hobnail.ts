@@ -345,6 +345,12 @@ export function viewOptions(view: string, values: Record<string, unknown>): Hobn
 const RANGE_WORDS: Record<string, string> = { "1h": "last hour", "6h": "last 6 h", "24h": "last 24 h" };
 
 /** A Hobnail tile's caption under its title, and the page with the full data. */
+/** The reason beside a state pill, unless it only repeats the pill ("restarting restarting", R-13). */
+export function stateWhy(label: string, reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return reason.trim().toLowerCase() === label.trim().toLowerCase() ? null : reason;
+}
+
 /**
  * Whether a view has more to show expanded than in its tile (R-06). "Since
  * you last looked" is three counts and a greeting at any size: it has no

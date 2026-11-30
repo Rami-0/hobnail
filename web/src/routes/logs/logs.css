@@ -11,7 +11,8 @@
 
 /* ---- the list beside the panes ---- */
 .lpick-side{position:sticky;top:calc(var(--top-h) + 8px);display:grid;gap:8px;padding:10px;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift);min-width:0}
-.lpick-side>.in{border-radius:10px}
+/* the list's filter matches the search box beside the panes: same 3:1 border, surface and corners (R-17) */
+.lpick-side>.in{border-radius:12px;background:var(--card)}
 @media (pointer:fine) and (min-width:700px){.lpick-side>.in{height:36px}}
 .lpick-side .lpick-n{font-size:var(--fs-xs);padding:0 4px}
 .lpick-scroll{max-height:calc(100dvh - var(--top-h) - 170px);overflow:auto;display:grid;gap:1px;overscroll-behavior:contain}
@@ -33,7 +34,7 @@
 /* ---- the toolbar ---- */
 .log-toolbar{display:grid;gap:8px;min-width:0}
 .ltool-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0}
-.searchbox{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);flex:1 1 260px;max-width:440px;min-width:0;color:var(--text-2);transition:border-color var(--dur-base) var(--ease),box-shadow var(--dur-base) var(--ease)}
+.searchbox{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 12px;border-radius:12px;background:var(--card);border:1px solid var(--input);flex:1 1 260px;max-width:440px;min-width:0;color:var(--text-2);transition:border-color var(--dur-base) var(--ease),box-shadow var(--dur-base) var(--ease)}
 .searchbox:focus-within{border-color:var(--copper);box-shadow:0 0 0 3px color-mix(in srgb,var(--copper) 22%,transparent)}
 .searchbox.bad{border-color:var(--bad)}
 .searchbox>svg{width:16px;height:16px;flex:none}
@@ -154,7 +155,7 @@
 .logs-picker-toolbar{position:sticky;top:var(--top-h);z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) 10px;padding:var(--s-2) 0;background:var(--bg)}
 .lpick-f{flex:1 1 300px;display:flex;align-items:center;gap:var(--s-2);min-width:0}
 .lpick-f .search-in{flex:1 1 240px;max-width:440px}
-.lpick-f .search-in>.in{border-radius:12px;border-color:var(--line);background:var(--card)}
+.lpick-f .search-in>.in{border-radius:12px;background:var(--card)}
 @media (pointer:fine) and (min-width:700px){.lpick-f .search-in>.in{height:38px}}
 .lpick-n{font-size:var(--fs-sm)}
 .logs-picker-toolbar>.btn{margin-left:auto}

@@ -12,6 +12,7 @@ import { Dialog } from "../ui/Dialog.tsx";
 import { StatusPill, type StatusTone } from "../ui/StatusPill.tsx";
 import { Trend } from "../ui/trend.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
+import { stateWhy } from "./hobnail.ts";
 import { closePeek, usePeek } from "./peek.ts";
 
 const TONE: Record<string, StatusTone> = { ok: "ok", warn: "warn", bad: "bad", off: "off" };
@@ -44,7 +45,7 @@ function Body({ row }: { row: ContainerRow }) {
   const running = row.state === "running";
   return <div className="peek" data-testid="peek-body">
     <p className="peek-state"><StatusPill tone={TONE[row.dot] ?? "off"}>{row.label}</StatusPill>
-      {row.attention && <span className="peek-why">{row.attention.reason}</span>}</p>
+      {stateWhy(row.label, row.attention?.reason) && <span className="peek-why">{row.attention?.reason}</span>}</p>
     {running && <div className="peek-metrics">
       <div className="peek-metric"><span>CPU</span><b className="num">{pct(cpu)}</b>
         <Trend className="peek-trend" values={trail.cpu} label={`CPU, last ${trail.cpu.length} samples`} color="--ch-cpu" /></div>

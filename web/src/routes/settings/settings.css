@@ -119,3 +119,6 @@
 .settings-section>.empty.compact,.settings-section .empty.compact{padding:var(--s-4) var(--s-4) var(--s-2)}
 .settings-section .empty.compact .empty-ic{display:none}
 .settings-section .empty.compact :is(h2,h3){font-size:var(--fs-body);font-weight:500;color:var(--text-2)}
+/* On a phone "Replay board tour" goes under the description instead of
+   squeezing it into a narrow column (R-14). */
+@media (max-width:699px){.set .page-heading>.page-actions{flex-basis:100%}}

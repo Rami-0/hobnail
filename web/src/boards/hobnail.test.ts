@@ -6,7 +6,7 @@ import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import {
-  activityWindow, allAttention, attentionCounts, expands, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, metricValue,
+  activityWindow, allAttention, attentionCounts, expands, stateWhy, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, metricValue,
   overviewPath, stackRows, withLive, stripRows, thin, topContainers, viewMeta, viewOptions,
 } from "./hobnail.ts";
 
@@ -136,6 +136,13 @@ test("needs attention, expanded: the overview's rows, then every other problem f
   assert.deepEqual(allAttention([first], null), [first]);
   assert.ok(expands("attention") && expands("events") && expands("host"));
   assert.ok(!expands("activity"), "three counts have no larger view");
+});
+
+test("the peek's reason beside the state pill never repeats it (R-13)", () => {
+  assert.equal(stateWhy("restarting", "restarting"), null);
+  assert.equal(stateWhy("Unhealthy", " unhealthy"), null);
+  assert.equal(stateWhy("running", "health check failed 3 times"), "health check failed 3 times");
+  assert.equal(stateWhy("stopped", null), null);
 });
 
 test("since you last looked: the last visit, else the last day", () => {

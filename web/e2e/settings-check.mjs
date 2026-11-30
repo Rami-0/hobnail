@@ -186,6 +186,9 @@ try {
       const marks = ok(await call("/api/settings/widgets", "GET", undefined, owner), "read widgets for ordering");
       ok(await call("/api/settings/widgets", "POST", { base_hash: marks.hash, action: "add", item: { id: `order-target-${label}`, type: "custom-api", url: "http://127.0.0.1:8081/fixture/session" } }, owner), "seed reorder target");
       await go("/app/settings/integrations", text(".settings-row", `order-target-${label}`));
+      // R-18: a fold title that wraps keeps normal lines (not 44 px each).
+      const fold = await tab.ev(`(() => { const s = document.querySelector('[data-testid="config-widgets"] > summary'); const lh = parseFloat(getComputedStyle(s).lineHeight); return { lh, h: Math.round(s.getBoundingClientRect().height) }; })()`);
+      assert.ok(fold.lh < 30 && fold.h <= 64, `${label}: the Advanced fold's title lines are ${fold.lh} px, the row ${fold.h} px`);
       await tab.ev(`document.querySelector('[data-testid="config-widgets"]').open = true`);
       const order = () => tab.ev(`[...document.querySelectorAll('[data-testid="settings-widget-list"] .settings-row h3')].map(e=>e.textContent)`);
       const revisions = async () => ok(await call("/api/settings/revisions", "GET", undefined, owner), "read reorder revision history").revisions;

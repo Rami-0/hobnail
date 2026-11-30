@@ -59,7 +59,8 @@
 .fold-row>.fold>div>.kv>.kv-r:first-child{border-top:1px solid var(--line)}
 /* a <details> drawn as a line of a card (its summary is the line) */
 details.line-fold{border-top:1px solid var(--line)}
-details.line-fold>summary{display:flex;align-items:center;gap:var(--s-2);min-height:44px;padding:6px var(--s-4);cursor:pointer;list-style:none;color:var(--text-2);font-size:var(--fs-sm)}
+/* 44 px tall by min-height; a wrapped title keeps the normal line height (R-18: .page summary set 44 px lines) */
+details.line-fold>summary{display:flex;align-items:center;gap:var(--s-2);min-height:44px;padding:6px var(--s-4);cursor:pointer;list-style:none;color:var(--text-2);font-size:var(--fs-sm);line-height:var(--lh)}
 details.line-fold>summary::-webkit-details-marker{display:none}
 details.line-fold>summary::after{content:"";width:7px;height:7px;margin-left:auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px;transition:rotate var(--m-2) var(--spring)}
 details.line-fold[open]>summary::after{rotate:225deg;translate:0 2px}
