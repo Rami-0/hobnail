@@ -88,11 +88,17 @@ function metrics(canvas: HTMLElement) {
   return { box, col: (box.width + gap) / COLS, row: row + gap };
 }
 
-export default function Editor({ view, initial, initialPicker, quick = false, scoped, changed, onSave, onCancel, onRebase, onView }: {
+export default function Editor({ view, initial, initialPicker, quick = false, lite = false, onFull, scoped, changed, onSave, onCancel, onRebase, onView }: {
   view: BoardView; initial: BoardDocument; initialPicker?: "add" | "discover" | "widgets" | "links"; scoped: boolean; changed: boolean; onSave: (view: BoardView) => void; onCancel: () => void; onRebase: (version: number) => void;
   /** Opened by the read page's Add widget: one addition is saved at once
    * and the editor closes; closing the picker cancels. */
   quick?: boolean;
+  /** Only the picker and its dialogs over the read page (Add widget): the
+   * canvas is never needed there, and mounting it under the opening tray
+   * made the tray stutter (R-07). `onFull` asks for the whole editor when
+   * something needs it (a failed save, a conflict). */
+  lite?: boolean;
+  onFull?: () => void;
   /** The server's board changed under this edit (a widget added or its
    * options saved): its resolved tiles, for drawing. */
   onView: (view: BoardView) => void;
@@ -551,6 +557,90 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
     });
   };
 
+  // Something to look at or resolve in the whole editor.
+  const needsFull = lite && (!!error || conflict || changed);
+  useEffect(() => { if (needsFull) onFull?.(); }, [needsFull, onFull]);
+  const layers = <>
+    <Dialog open={picker !== null} wide layout="tray" title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
+      initialFocus={tab === "links" ? linkTitle : search} onClose={closePicker} testId="board-picker">
+      <div className="picker" data-tab={tab}>
+        <div className="picker-tabs" role="group" aria-label="What to add">
+          <SegThumb />
+          {TABS.map(({ id, label, icon: Icon }) => <Button key={id} size="sm" variant="ghost" data-testid={`picker-tab-${id}`} aria-pressed={tab === id} icon={<Icon aria-hidden="true" />}
+            onClick={() => setTab(id)}>{label}{counts[id] > 0 && <span className="picker-count">{counts[id]}</span>}</Button>)}
+        </div>
+        {tab !== "links" && <Field id="suggestion-search" label="Search"><TextInput ref={search} type="search" value={query} placeholder={SEARCH_HINT[tab]} onChange={(e) => setQuery(e.target.value)} /></Field>}
+        {tab === "apps" && <div className="picker-apps-head">
+          <p className="picker-note"><AppWindowIcon aria-hidden="true" />Web apps running on this host, as link tiles with their logos. Addresses are the ones your browser reached Hobnail on.</p>
+          {apps.length > 1 && !query && <Button size="sm" data-testid="picker-add-all" icon={<PlusIcon aria-hidden="true" />} onClick={() => addAll(apps)}>Add all {apps.length}</Button>}
+        </div>}
+        {tab === "widgets" && <p className="picker-note"><LayoutDashboardIcon aria-hidden="true" />One click adds a widget; change its options in its Customize panel.</p>}
+        {tab === "widgets" && native && nativeWidgets.length > 0 && <><h3 className="picker-heading">This host</h3><div className="native-gallery" data-testid="hobnail-widgets">
+          {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}
+            live={<HobnailWidget preview view={widget.id} options={viewOptions(widget.id, fieldDefaults(widget.fields))} />}>
+            <Button size="sm" variant="outline" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding}
+              icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(native, widget)}>Add</Button>
+          </WidgetPreview>)}
+        </div></>}
+        {tab === "widgets" && utilityWidgets.length > 0 && <><h3 className="picker-heading">Utilities</h3><div className="native-gallery" data-testid="utility-widgets">
+          {utilityWidgets.map(({ provider, widget }) => widgetCard(provider, widget))}
+        </div></>}
+        {tab === "widgets" && (serviceWidgets.length > 0 || shown.length > 0) && <><h3 className="picker-heading">Your services</h3>
+          {serviceWidgets.length > 0 && <div className="native-gallery" data-testid="service-widgets">
+            {serviceWidgets.map(({ integration, provider, widget }) => widgetCard(provider, widget, { id: integration.id, name: integration.display_name ?? integration.name }))}
+          </div>}</>}
+        {tab === "containers" && <p className="picker-note"><BoxIcon aria-hidden="true" />Status tiles for your Docker containers. To show a service's data, add its widget under Widgets.</p>}
+        {tab !== "links" && shown.length > 0 && <div className="suggestions" data-testid="picker-list">
+          {shown.map((suggestion) => {
+            const row = suggestionRow(suggestion.payload);
+            const Icon = KIND_ICON[suggestion.payload.kind];
+            const icon = suggestion.icon ?? row?.icon ?? (suggestion.payload.kind === "container" || suggestion.payload.kind === "link" ? suggestion.payload.icon : null);
+            return <CardButton className="suggestion" data-testid="board-suggestion" data-kind={suggestion.payload.kind} key={payloadIdentity(suggestion.payload)} onClick={() => add(suggestion.payload, `${suggestion.title} added`)}>
+              <ServiceIcon className="board-avatar" tint name={icon} title={suggestion.title} enabled={boot?.remote_icons ?? false} />
+              <span className="suggestion-copy"><strong>{suggestion.title}</strong>
+                <span>{suggestion.detected && suggestion.payload.kind === "link" ? <><Link2Icon aria-hidden="true" />{suggestion.payload.url.replace(/^https?:\/\//, "")}</> : row ? <><span className={`dot ${row.dot}`} aria-hidden="true" />{row.label}</> : <><Icon aria-hidden="true" />{KIND_LABEL[suggestion.payload.kind]}</>}</span></span>
+              <PlusIcon aria-hidden="true" />
+            </CardButton>; })}
+        </div>}
+        {tab === "widgets" && !scoped && catalog && <><h3 className="picker-heading">Connect a service</h3>
+          <DetectedCards compact detection={detection} providers={integrationProviders} onConnect={(prefill) => void startConnect({ prefill, tab })} />
+          {toConnect.length > 0 ? <div className="suggestions" data-testid="picker-connect-list">{toConnect.map((provider) => {
+            const names = connected.get(provider.id);
+            return <CardButton key={provider.id} className="suggestion suggestion-brand" data-testid="picker-connect" data-provider={provider.id} style={{ "--brand": brandColor(provider.color) } as CSSProperties}
+              onClick={() => void startConnect({ prefill: { provider: provider.id, url: "", name: provider.name }, tab })}>
+              <ServiceIcon className="board-avatar" tint name={provider.icon} title={provider.name} enabled={boot?.remote_icons ?? false} />
+              <span className="suggestion-copy"><strong>{provider.name}</strong>
+                <span><PlugIcon aria-hidden="true" />{names ? `Connected as ${names.join(", ")}: connect another` : `${provider.category} · ${provider.widgets.length === 1 ? "1 widget" : `${provider.widgets.length} widgets`}`}</span></span>
+              <PlusIcon aria-hidden="true" />
+            </CardButton>;
+          })}</div> : needle && <p className="muted">No service matches “{query}”. The Generic HTTP integration reads most JSON APIs.</p>}
+        </>}
+        {!shown.length && tab !== "links" && !(tab === "widgets" && (nativeWidgets.length || utilityWidgets.length || serviceWidgets.length || toConnect.length)) && <p className="picker-empty">{
+          !suggestions.length ? "Looking for what Hobnail knows about…"
+            : query ? `Nothing matches “${query}”.`
+              : tab === "apps" ? "No other web apps found: containers need a published port your browser can reach. Add one under Links."
+                : tab === "containers" ? "Every container Hobnail found is already on this board."
+                  : scoped ? "No widgets are shared with you." : "No widgets to add."}</p>}
+        {tab === "links" && <>
+          {shown.length > 0 && <div className="suggestions">{shown.map((suggestion) => <CardButton className="suggestion" data-testid="board-suggestion" data-kind="link" key={payloadIdentity(suggestion.payload)} onClick={() => add(suggestion.payload, `${suggestion.title} added`)}>
+            <ServiceIcon className="board-avatar" tint name={suggestion.payload.kind === "link" ? suggestion.payload.icon : null} title={suggestion.title} enabled={boot?.remote_icons ?? false} />
+            <span className="suggestion-copy"><strong>{suggestion.title}</strong><span><Link2Icon aria-hidden="true" />Bookmark</span></span><PlusIcon aria-hidden="true" />
+          </CardButton>)}</div>}
+          <form className="picker-link" data-testid="board-link-form" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); add({ kind: "link", title: String(data.get("title")), url: String(data.get("url")), icon: String(data.get("icon")) || null }, "Link added"); }}>
+            <h3><Link2Icon aria-hidden="true" />Add a link</h3>
+            <div className="picker-link-fields"><Field id="link-title" label="Title"><TextInput ref={linkTitle} name="title" required maxLength={80} placeholder="Router" /></Field><LinkUrl id="link-url" value={link} onChange={setLink} /><Field id="link-icon" label="Icon name" hint="Optional, e.g. jellyfin"><TextInput name="icon" /></Field></div>
+            <div className="page-actions"><Button type="submit" variant="default" icon={<PlusIcon aria-hidden="true" />}>Add link</Button>{!scoped && <LinkTest url={link} />}</div>
+          </form>
+        </>}
+      </div>
+    </Dialog>
+    {connect && catalog && <Suspense fallback={null}><ProviderDialog providers={integrationProviders} item={null} board={{ id: view.board.id, section: connectSection }}
+      prefill={connect.prefill} icons={boot?.remote_icons ?? false}
+      onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
+    <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
+  </>;
+  if (lite && !needsFull) return <><output className="sr" aria-live="polite">{announcement}</output>{layers}</>;
+
   return <div ref={root} className="board-editor" data-testid="board-editor" data-dragging={drag ? drag.mode : undefined}>
     <div className="editor-bar">
       <div className="editor-bar-copy"><h1>Editing {name}</h1>
@@ -651,82 +741,6 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
       onClose={closePanel} />}
     </div>
 
-    <Dialog open={picker !== null} wide layout="tray" title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
-      initialFocus={tab === "links" ? linkTitle : search} onClose={closePicker} testId="board-picker">
-      <div className="picker" data-tab={tab}>
-        <div className="picker-tabs" role="group" aria-label="What to add">
-          <SegThumb />
-          {TABS.map(({ id, label, icon: Icon }) => <Button key={id} size="sm" variant="ghost" data-testid={`picker-tab-${id}`} aria-pressed={tab === id} icon={<Icon aria-hidden="true" />}
-            onClick={() => setTab(id)}>{label}{counts[id] > 0 && <span className="picker-count">{counts[id]}</span>}</Button>)}
-        </div>
-        {tab !== "links" && <Field id="suggestion-search" label="Search"><TextInput ref={search} type="search" value={query} placeholder={SEARCH_HINT[tab]} onChange={(e) => setQuery(e.target.value)} /></Field>}
-        {tab === "apps" && <div className="picker-apps-head">
-          <p className="picker-note"><AppWindowIcon aria-hidden="true" />Web apps running on this host, as link tiles with their logos. Addresses are the ones your browser reached Hobnail on.</p>
-          {apps.length > 1 && !query && <Button size="sm" data-testid="picker-add-all" icon={<PlusIcon aria-hidden="true" />} onClick={() => addAll(apps)}>Add all {apps.length}</Button>}
-        </div>}
-        {tab === "widgets" && <p className="picker-note"><LayoutDashboardIcon aria-hidden="true" />One click adds a widget; change its options in its Customize panel.</p>}
-        {tab === "widgets" && native && nativeWidgets.length > 0 && <><h3 className="picker-heading">This host</h3><div className="native-gallery" data-testid="hobnail-widgets">
-          {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}
-            live={<HobnailWidget preview view={widget.id} options={viewOptions(widget.id, fieldDefaults(widget.fields))} />}>
-            <Button size="sm" variant="outline" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding}
-              icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(native, widget)}>Add</Button>
-          </WidgetPreview>)}
-        </div></>}
-        {tab === "widgets" && utilityWidgets.length > 0 && <><h3 className="picker-heading">Utilities</h3><div className="native-gallery" data-testid="utility-widgets">
-          {utilityWidgets.map(({ provider, widget }) => widgetCard(provider, widget))}
-        </div></>}
-        {tab === "widgets" && (serviceWidgets.length > 0 || shown.length > 0) && <><h3 className="picker-heading">Your services</h3>
-          {serviceWidgets.length > 0 && <div className="native-gallery" data-testid="service-widgets">
-            {serviceWidgets.map(({ integration, provider, widget }) => widgetCard(provider, widget, { id: integration.id, name: integration.display_name ?? integration.name }))}
-          </div>}</>}
-        {tab === "containers" && <p className="picker-note"><BoxIcon aria-hidden="true" />Status tiles for your Docker containers. To show a service's data, add its widget under Widgets.</p>}
-        {tab !== "links" && shown.length > 0 && <div className="suggestions" data-testid="picker-list">
-          {shown.map((suggestion) => {
-            const row = suggestionRow(suggestion.payload);
-            const Icon = KIND_ICON[suggestion.payload.kind];
-            const icon = suggestion.icon ?? row?.icon ?? (suggestion.payload.kind === "container" || suggestion.payload.kind === "link" ? suggestion.payload.icon : null);
-            return <CardButton className="suggestion" data-testid="board-suggestion" data-kind={suggestion.payload.kind} key={payloadIdentity(suggestion.payload)} onClick={() => add(suggestion.payload, `${suggestion.title} added`)}>
-              <ServiceIcon className="board-avatar" tint name={icon} title={suggestion.title} enabled={boot?.remote_icons ?? false} />
-              <span className="suggestion-copy"><strong>{suggestion.title}</strong>
-                <span>{suggestion.detected && suggestion.payload.kind === "link" ? <><Link2Icon aria-hidden="true" />{suggestion.payload.url.replace(/^https?:\/\//, "")}</> : row ? <><span className={`dot ${row.dot}`} aria-hidden="true" />{row.label}</> : <><Icon aria-hidden="true" />{KIND_LABEL[suggestion.payload.kind]}</>}</span></span>
-              <PlusIcon aria-hidden="true" />
-            </CardButton>; })}
-        </div>}
-        {tab === "widgets" && !scoped && catalog && <><h3 className="picker-heading">Connect a service</h3>
-          <DetectedCards compact detection={detection} providers={integrationProviders} onConnect={(prefill) => void startConnect({ prefill, tab })} />
-          {toConnect.length > 0 ? <div className="suggestions" data-testid="picker-connect-list">{toConnect.map((provider) => {
-            const names = connected.get(provider.id);
-            return <CardButton key={provider.id} className="suggestion suggestion-brand" data-testid="picker-connect" data-provider={provider.id} style={{ "--brand": brandColor(provider.color) } as CSSProperties}
-              onClick={() => void startConnect({ prefill: { provider: provider.id, url: "", name: provider.name }, tab })}>
-              <ServiceIcon className="board-avatar" tint name={provider.icon} title={provider.name} enabled={boot?.remote_icons ?? false} />
-              <span className="suggestion-copy"><strong>{provider.name}</strong>
-                <span><PlugIcon aria-hidden="true" />{names ? `Connected as ${names.join(", ")}: connect another` : `${provider.category} · ${provider.widgets.length === 1 ? "1 widget" : `${provider.widgets.length} widgets`}`}</span></span>
-              <PlusIcon aria-hidden="true" />
-            </CardButton>;
-          })}</div> : needle && <p className="muted">No service matches “{query}”. The Generic HTTP integration reads most JSON APIs.</p>}
-        </>}
-        {!shown.length && tab !== "links" && !(tab === "widgets" && (nativeWidgets.length || utilityWidgets.length || serviceWidgets.length || toConnect.length)) && <p className="picker-empty">{
-          !suggestions.length ? "Looking for what Hobnail knows about…"
-            : query ? `Nothing matches “${query}”.`
-              : tab === "apps" ? "No other web apps found: containers need a published port your browser can reach. Add one under Links."
-                : tab === "containers" ? "Every container Hobnail found is already on this board."
-                  : scoped ? "No widgets are shared with you." : "No widgets to add."}</p>}
-        {tab === "links" && <>
-          {shown.length > 0 && <div className="suggestions">{shown.map((suggestion) => <CardButton className="suggestion" data-testid="board-suggestion" data-kind="link" key={payloadIdentity(suggestion.payload)} onClick={() => add(suggestion.payload, `${suggestion.title} added`)}>
-            <ServiceIcon className="board-avatar" tint name={suggestion.payload.kind === "link" ? suggestion.payload.icon : null} title={suggestion.title} enabled={boot?.remote_icons ?? false} />
-            <span className="suggestion-copy"><strong>{suggestion.title}</strong><span><Link2Icon aria-hidden="true" />Bookmark</span></span><PlusIcon aria-hidden="true" />
-          </CardButton>)}</div>}
-          <form className="picker-link" data-testid="board-link-form" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); add({ kind: "link", title: String(data.get("title")), url: String(data.get("url")), icon: String(data.get("icon")) || null }, "Link added"); }}>
-            <h3><Link2Icon aria-hidden="true" />Add a link</h3>
-            <div className="picker-link-fields"><Field id="link-title" label="Title"><TextInput ref={linkTitle} name="title" required maxLength={80} placeholder="Router" /></Field><LinkUrl id="link-url" value={link} onChange={setLink} /><Field id="link-icon" label="Icon name" hint="Optional, e.g. jellyfin"><TextInput name="icon" /></Field></div>
-            <div className="page-actions"><Button type="submit" variant="default" icon={<PlusIcon aria-hidden="true" />}>Add link</Button>{!scoped && <LinkTest url={link} />}</div>
-          </form>
-        </>}
-      </div>
-    </Dialog>
-    {connect && catalog && <Suspense fallback={null}><ProviderDialog providers={integrationProviders} item={null} board={{ id: view.board.id, section: connectSection }}
-      prefill={connect.prefill} icons={boot?.remote_icons ?? false}
-      onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
-    <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
+    {layers}
   </div>;
 }

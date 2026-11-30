@@ -158,6 +158,8 @@ try {
       const opening = await sample(tab, `document.querySelector('[data-testid=board-add-widget]').click()`, layer(".dlg.tray"), 1400);
       moved(opening, "tray opens");
       assert.ok(await tab.until(`document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview').length >= 5`), "preview cards");
+      // R-07: one addition does not mount the editor's canvas under the opening tray.
+      assert.ok(await tab.ev(`!document.querySelector('.editor-section') && !!document.querySelector('[data-testid=board] .board-tile')`), "the read board stays under the tray");
       await sleep(1200);
       await shot(tab, "tray-1440-dark");
       // R-05: a scrolled layer leaves as it was, not back at its top.
@@ -184,6 +186,39 @@ try {
       assert.ok(r.scrolls, "the long list scrolls in the expanded view");
       await tab.ev(ESC);
       await noGhosts(tab);
+    });
+
+    const focused = `document.activeElement?.getAttribute('data-testid')`;
+    await step("focus returns to Add widget, Edit board and Jump to when they close (R-10)", async () => {
+      await inp.click('[data-testid="board-add-widget"]');
+      assert.ok(await tab.until(`!!document.querySelector('.dlg.tray[data-open]')`), "tray");
+      await sleep(600);
+      await inp.key("Escape");
+      assert.ok(await tab.until(`${focused} === 'board-add-widget'`, 2500), `after Add widget: ${await tab.ev(focused)}`);
+      await noGhosts(tab);
+      await inp.click('[data-testid="board-edit"]');
+      assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-cancel]')`), "editor");
+      await inp.click('[data-testid="board-cancel"]');
+      assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-edit]') && ${focused} === 'board-edit'`, 2500), `after Cancel: ${await tab.ev(focused)}`);
+      await tab.ev(`document.activeElement?.blur()`);
+      await inp.key("k", { modifiers: 2 });
+      assert.ok(await tab.until(`!!document.querySelector('[data-testid=palette][data-open]')`), "palette");
+      await sleep(400);
+      await inp.key("Escape");
+      assert.ok(await tab.until(`${focused} === 'palette-open'`, 2500), `after the palette (opened from the keyboard): ${await tab.ev(focused)}`);
+      await noGhosts(tab);
+    });
+    await step("eight fast keyboard open/close cycles of an expanded tile end on its expand control (R-20)", async () => {
+      await tab.ev(`document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').focus()`);
+      for (let i = 0; i < 8; i++) {
+        await inp.key("Enter");
+        await sleep(i % 2 ? 30 : 150);
+        await inp.key("Escape");
+        await sleep(i % 3 ? 20 : 120);
+      }
+      await noGhosts(tab);
+      assert.ok(await tab.until(`document.activeElement === document.querySelector('.board-tile:has([data-view="host"]) .tile-expand')`, 2000), `focus: ${await tab.ev(`document.activeElement?.className`)}`);
+      assert.equal(await tab.ev(`document.querySelectorAll('.dlg[data-open]').length`), 0, "no layer left open");
     });
 
     await step("idle: nothing loops on a settled Home board but a problem cell's pulse", async () => {

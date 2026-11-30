@@ -101,7 +101,8 @@ try {
   // Add widget: the picker opens over the board on its Widgets tab, no new section.
   const homeSections = await tab.ev(`document.querySelectorAll(".board-section").length`);
   await inp.click('[data-testid="board-add-widget"]'); await wait(visible("hobnail-widgets"), "Add widget opens the picker on the Widgets tab");
-  check(await tab.ev(`document.querySelectorAll(".editor-section").length === ${homeSections}`), "Add widget adds no section to a board that has some");
+  // R-07: the read board stays under the tray (the editor's canvas is not drawn for one addition).
+  check(await tab.ev(`!!document.querySelector('[data-testid="board"] .board-tile') && !document.querySelector(".editor-section")`), "the read board stays under the Add widget tray");
   await wait(`document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview[data-live] .hobnail-widget').length >= 11`, "the gallery draws every Hobnail widget live");
   check(await tab.ev(`![...document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview')].some((card) => card.textContent.includes("media-server"))`), "no fictional sample in the Hobnail gallery");
   await sleep(2500); await tab.shot(path.join(OUT, "picker-hobnail.png"));
@@ -109,6 +110,7 @@ try {
   await inp.click('[data-testid="widget-add"][data-widget="clock:clock"]');
   await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "a clock adds in one click and the board is saved");
   await wait(`!!document.querySelector('[data-testid="board"] .clock .clock-hm')`, "the new clock draws at once");
+  check(await tab.ev(`document.querySelectorAll(".board-section").length === ${homeSections}`), "Add widget adds no section to a board that has some");
   // Options change where the widget is.
   await edit();
   const top = await tab.ev(`(() => { const c = [...document.querySelectorAll(".canvas-item")].find((c) => c.querySelector('[data-view="containers"]')); return c.dataset.section + "," + c.dataset.item; })()`);

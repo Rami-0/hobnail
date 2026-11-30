@@ -45,7 +45,7 @@ function format(value: number | null, unit: string): string {
 function Cores({ cores }: { cores: HostValue[] }) {
   const glide = useGlides(Object.fromEntries(cores.map((entry) => [entry.label, entry.value])));
   return <ul className="cores" aria-label="CPU cores">{cores.map((entry) => <li key={entry.label} title={`${entry.label}: ${format(entry.value, entry.unit)}`}>
-    <span className="core-bar" aria-hidden="true"><i className={glide[entry.label] ? "glide" : undefined} style={{ transform: `scaleY(${Math.max(0, Math.min(100, entry.value ?? 0)) / 100})` }} />
+    <span className="core-bar" aria-hidden="true"><i className={glide[entry.label] ? "moving" : undefined} style={{ transform: `scaleY(${Math.max(0, Math.min(100, entry.value ?? 0)) / 100})` }} />
       <small>{entry.label.replace(/^Core /, "")}</small></span>
     <b>{format(entry.value, entry.unit)}</b>
     <span className="sr">{entry.label}</span>

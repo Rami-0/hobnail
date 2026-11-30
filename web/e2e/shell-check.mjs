@@ -473,7 +473,7 @@ try {
     await go("/app/host", ".cores");
     await step("lively: Host's live samples only glide core bars on the compositor (R-02)", async () => {
       const seen = await started(8000);
-      const bad = Object.keys(seen).filter((k) => !/^transitionrun transform on glide$/.test(k));
+      const bad = Object.keys(seen).filter((k) => !/^transitionrun transform on moving$/.test(k));
       assert.deepEqual(bad, [], `started while idle: ${JSON.stringify(seen)}`);
     });
     await tab.close();

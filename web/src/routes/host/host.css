@@ -5,12 +5,19 @@
 .hx{align-content:start}
 .hx .small{font-size:var(--fs-xs)}
 .hx-cpu .cbody,.hx-mem .cbody{gap:10px}
+/* Beside the taller Memory card, the CPU card's bars take the height it
+   has (R-09: it stretched and left ~250 px empty under 76 px bars). */
+.duo.stretch>.hx-cpu{grid-template-rows:auto minmax(0,1fr)}
+.hx-cpu>.cbody{grid-template-rows:auto auto auto 1fr;align-content:stretch}
+.hx-cpu .cores{grid-auto-rows:minmax(76px,1fr);align-self:stretch}
+.hx-cpu .cores li{grid-template-rows:minmax(0,1fr) auto}
+.hx-cpu .core-bar{height:auto;min-height:76px}
 /* the cores: one bar per core, rising with its use */
 .cores{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));gap:7px}
 .cores li{display:grid;gap:3px;justify-items:center}
 .core-bar{position:relative;display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:76px;border-radius:7px;background:var(--raise);overflow:hidden}
 .cores i{display:block;width:100%;height:100%;background:var(--ch-cpu);opacity:.8;transform-origin:50% 100%}
-.cores i.glide{transition:transform var(--m-3) var(--out)}
+.cores i.moving{transition:transform var(--m-3) var(--out)}
 .cores small{position:absolute;top:3px;inset-inline:0;text-align:center;font-size:10px;color:var(--text-2)}
 .cores b{font-size:11px;font-weight:600;color:var(--text-2)}
 .hx-mem .card-list.inset .kv-r{min-height:40px;padding-block:9px}

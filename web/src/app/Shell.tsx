@@ -14,6 +14,7 @@ import { lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef
 import { useSession } from "../api/session.ts";
 import { problemCount, useBootstrap, useContainers, useHiddenProblems, useNewBuild } from "../live/index.ts";
 import { Banner } from "../ui/Note.tsx";
+import { refocus } from "../ui/refocus.ts";
 import { Button } from "../ui/Button.tsx";
 import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
 import { Account } from "./Account.tsx";
@@ -534,7 +535,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <span>More</span>
         </Button>
       </nav>
-      {palette && <LoadBoundary fallback={null} failed={null} onError={lose}><Palette onClose={() => setPalette(false)} onHelp={() => setKeys(true)} /></LoadBoundary>}
+      {palette && <LoadBoundary fallback={null} failed={null} onError={lose}><Palette onClose={() => { setPalette(false); refocus('[data-testid="palette-open"]'); }} onHelp={() => setKeys(true)} /></LoadBoundary>}
       {keys && <LoadBoundary fallback={null} failed={null} onError={lose}><Shortcuts open={keys} onClose={() => setKeys(false)} /></LoadBoundary>}
       <StalePill />
       <ShellToasts onError={lose} />

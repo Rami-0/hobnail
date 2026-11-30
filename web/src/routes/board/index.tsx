@@ -8,6 +8,7 @@ import { api, useSession } from "../../api/session.ts";
 import type { BoardDocument } from "../../api/gen/BoardDocument.ts";
 import type { BoardDraft } from "../../api/gen/BoardDraft.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
+import { refocus } from "../../ui/refocus.ts";
 import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { WidgetView } from "../../api/gen/WidgetView.ts";
 import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
@@ -118,6 +119,10 @@ export default function BoardPage() {
   const [picker, setPicker] = useState<"add" | "discover" | "widgets" | "links">();
   /** The editor was opened only to add one thing (Add widget, `?add=`). */
   const [quick, setQuick] = useState(false);
+  /** Add widget keeps the read page under its tray; the editor shows only
+   * the picker until something needs the whole editor (R-07). */
+  const [lite, setLite] = useState(false);
+  const full = useCallback(() => setLite(false), []);
   const [draft, setDraft] = useState<BoardDraft | null>(null);
   const [changed, setChanged] = useState(false);
   const [view, setView] = useState<BoardView | null>(null);
@@ -166,7 +171,7 @@ export default function BoardPage() {
     if (result.kind !== "ok") { setError(result.message); return; }
     if (result.data) setDraft(result.data);
     else {
-      setPicker(mode); setQuick(once);
+      setPicker(mode); setQuick(once); setLite(once);
       setEditing(mode && view.document.sections.length === 0 ? reduceDocument(view.document, { type: "section", title: "Services" }) : view.document);
       setChanged(false);
     }
@@ -186,17 +191,20 @@ export default function BoardPage() {
   const shown = view?.document.sections.filter((section) => section.items.length > 0) ?? [];
   if (missing) return <NotFound path={`/app/boards/${id}`} />;
   if (!view) return <div className="page">{error || "Loading board…"}</div>;
-  if (editing) return <div className="page board-page board-editing" {...boardLook(editing.appearance)}><Suspense fallback={<p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} quick={quick} onView={setView} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); }} /></Suspense></div>;
+  // One place for the editor, whether it shows only its picker over the
+  // read page or the whole editor instead of it: switching keeps its state.
+  const editor = editing && <div className={lite ? "board-lite" : "page board-page board-editing"} {...(lite ? {} : boardLook(editing.appearance))}><Suspense fallback={lite ? null : <p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} quick={quick} lite={lite} onFull={full} onView={setView} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); if (!lite) refocus('[data-testid="board-edit"]'); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); if (!lite) refocus('[data-testid="board-edit"]'); }} /></Suspense></div>;
+  if (editing && !lite) return <>{null}{editor}</>;
   const home = !!b && b.home_board === id;
   const sub = itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "tile" : "tiles"} in ${shown.length} ${shown.length === 1 ? "section" : "sections"}` : "";
-  return <div className="page board-page" data-testid="board" ref={setPage} {...boardLook(view.document.appearance)}>
+  return <><div className="page board-page" data-testid="board" ref={setPage} {...boardLook(view.document.appearance)}>
     {admin && <TopTools>
       <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
       <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>
     </TopTools>}
     {home ? <Pulse name={view.board.name} sub={sub} /> : null}
     {!home || !b ? <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header> : null}
-    <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
+    <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setLite(false); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
     {!draft && (tourReplay || (!tourClosed && session?.board_tour_pending && tourBoard(b) === id)) &&
       // A missing tour chunk leaves the board as it is.
       <LoadBoundary fallback={null} failed={null}><Tour admin={admin} empty={view.document.sections.length === 0} onClose={() => {
@@ -213,5 +221,5 @@ export default function BoardPage() {
     </EmptyState></div> : <div className="board-sections">{shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} onExpand={setFocus} />)}</div>}
     <BoardFocus focus={focus} onClose={() => setFocus(null)} />
     <Peek />
-  </div>;
+  </div>{editor}</>;
 }
