@@ -337,3 +337,10 @@ request's cursor and backoff; it does not change the SSE protocol.
 
 Run `web/e2e/settings-check.mjs` through `scripts/e2e.sh` on a throwaway port
 3395–3399. It writes dark and light desktop and phone screenshots to OUT.
+
+`web/e2e/alerts-check.mjs` runs alert rules and channels end to end on the
+Alerts page against an instance started with `--m2-fixtures` (pass its URL
+and the printed fixture control URL): a webhook channel added and tested
+(the fixture server records deliveries at `/fixture/hook`), an HTTP rule on
+the fixture reading that fires and resolves (both messages delivered), and
+the deletes, including the refusal of a channel a rule still uses.
