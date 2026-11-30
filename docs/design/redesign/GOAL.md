@@ -101,7 +101,7 @@ deploy to port 3300 with the data backed up first.
 - [ ] Screenshot comparison of every screen against the sketch, in dark and
       light, desktop and phone
 - [ ] All e2e checks, a11y-check and perf-check
-- [ ] Independent review (Fable) with all major findings fixed
+- [x] Independent review (Fable) with all major findings fixed
 - [ ] `docs/DESIGN.md` updated; pull request opened
 
 ## Status
@@ -387,13 +387,18 @@ integrations-check (with `--services`) and app-check (74, on a fresh
 instance; it fails after settings-check has run on the same instance, as
 its order assumes) pass. a11y-check: 55 audits, 0 violations (its first
 run found History's and Host's range moves and chips too close on touch;
-fixed). feed-check: the same 2 integration-card failures (the card's name
-and icon come from the integration's last fetched feed; one feed
-integration serves several feed URLs in the fixture, so the last fetch
-wins: a server-side question, not this page's markup). m2-check fails at
-"first board contains four chosen items", after the wizard; the stage 3
-image fails it earlier (an error boundary at "Select what to include"),
-so it was not green before this stage either. Unit tests pass. Size: dist
+fixed). feed-check: the same 2 integration-card failures. (Corrected after
+the review: these steps were stale, not a "last fetch wins" question. Feed
+connections are widget-only and deliberately left out of the integrations
+list, `src/api/integrations.rs`; feed-check now asserts that.) m2-check
+fails at "first board contains four chosen items", after the wizard.
+(Corrected after the review: the wizard adds to the built-in Home board,
+which already holds Hobnail's widgets, so the board never had exactly four
+tiles, at 957b24a either; and the earlier "Could not load this content" at
+"Select what to include" was not an error boundary in the app but the
+check's two browsers reaching the server's 12 connections per peer, so lazy
+chunks got 503. m2-check now runs one browser at a time and counts the
+chosen items.) Unit tests pass. Size: dist
 gzip 570.4 KB (was 564.0), first route 148.9 KB, every chunk under 60 KB.
 
 perf-check, the stage 3 image (`6bc300f`) and this one back to back on
@@ -414,3 +419,42 @@ for the three defects).
 Left: the deploy to port 3300 (not done, by instruction); m2-check's last
 steps and feed-check's integration-card name; the phone list and Home
 regressions above; Alerts' tabs (see above).
+
+### Stage 5, Review fixes (2026-11-30): built and checked, not deployed
+
+The independent review (`docs/qa/redesign-review.md`, its "Fixes"
+section has each finding, its commit and the measurements) found 3 major,
+9 minor and 8 polish findings. All three majors are fixed: the opened
+stack tree scrolls in its own area and every link stays in the sidebar
+(1440x650 and the phone drawer); live samples no longer animate the rings
+(idle Containers 189-217 ms per 8 s against 153-168 at 957b24a; the
+review measured 1848-2401); the phone route change and list load are back
+in 957b24a's range (tap 184-216 ms against 152-192; the list's load task
+78-194 ms, median 89, budget 200), after three causes were found (a hover
+rule that restyled whole subtrees, the UI SDK registering CSS properties
+after the first paint, the glide measured inside the closed drawer).
+Minor and polish: all fixed but R-11 (the phone container page's LCP,
+isolated: ~60 ms is the web font, the rest a later FCP), which stays as a
+cost of the approved font and first route.
+
+Differs from the sketch, and why:
+- On windows 521-760 px tall and in the phone drawer, the usage card steps
+  aside while the stack tree is open (there is no room for both and every
+  link); short windows also tighten the sidebar's rows.
+- The usage rings land on each sample instead of gliding: a main-thread
+  glide repaints the whole page each frame on the container list.
+- "Since you last looked" has no expand control.
+
+Checks (image `hobnail-redesign:0831a24`, a fresh fake instance per
+check): web check, test, build, size (572.4 KB gzip, first route 149.8
+KB); cargo fmt, clippy, test; app, shell, board, widget-sizes,
+board-motion, logs, logs-motion, a11y (0 violations, twice), pages,
+settings, setup, m2 (both scenarios), m3, slice, integrations, gallery,
+feed, csp, chunk and the new alerts-check pass. perf-check against
+957b24a back to back: every target misses a budget on both images (LCP
+everywhere, as before).
+
+Left: the deploy to port 3300 (not done, by instruction); the screenshot
+comparison against the sketch; `docs/DESIGN.md`; the pull request; R-11;
+History's phone live-update task (83-91 ms in one run against 47-50) and
+phone layout per pass (higher than 957b24a, from the richer rows).
