@@ -252,6 +252,56 @@ try {
     await tab.close();
   }
 
+  // ---- R-03: style work that does not belong to a tap or a load (phone) ----
+  {
+    // A board of 48 tiles: a tap hovers every box from the tile up.
+    let many = (await call("/api/v1/boards", "GET", undefined, owner)).data.find((b) => b.name === "Many tiles");
+    if (!many) {
+      many = (await call("/api/v1/boards", "POST", { name: "Many tiles" }, owner)).data;
+      const items = Array.from({ length: 48 }, (_, i) => ({ x: (i % 4) * 3, y: Math.floor(i / 4) * 2, w: 3, h: 2, payload: { kind: "link", url: `https://example.com/t${i}`, title: `Tile ${i}` } }));
+      const put = await call(`/api/v1/boards/${many.id}`, "PUT", { version: 0, sections: [{ title: "All", position: 0, items }] }, owner);
+      assert.ok(put.status < 300, `board: ${put.status}`);
+    }
+    const traced = async (tab, cats, act, ms) => {
+      const events = [];
+      tab.on("Tracing.dataCollected", (p) => events.push(...p.value));
+      await tab.send("Tracing.start", { traceConfig: { includedCategories: cats }, transferMode: "ReportEvents" });
+      await act();
+      await sleep(ms);
+      const done = tab.once("Tracing.tracingComplete", 30000);
+      await tab.send("Tracing.end");
+      await done;
+      return events.splice(0);
+    };
+    {
+      const { tab, inp, go } = await open({ width: 390, height: 844, touch: true });
+      await go(`/app/boards/${many.id}`, "[data-testid=board-tile]");
+      await tab.ev(`(() => { const t = document.querySelectorAll('[data-testid=board-tile]')[21]; t.setAttribute('data-r3', ''); t.scrollIntoView({ block: 'center' }); document.addEventListener('click', (e) => e.preventDefault(), { capture: true }); return 1; })()`);
+      await sleep(500);
+      await step("390: a tap on a board tile restyles the tile's boxes, not the board under it (R-03)", async () => {
+        const ev = await traced(tab, ["devtools.timeline"], () => inp.click("[data-r3]"), 800);
+        const counts = ev.filter((e) => e.name === "UpdateLayoutTree" && e.ph === "X").map((e) => e.args?.elementCount ?? 0);
+        console.log(`      recalcs after the tap: ${JSON.stringify(counts)}`);
+        assert.ok(counts.length > 0, "the tap restyled something");
+        assert.ok(Math.max(...counts) < 150, `one recalc of ${Math.max(...counts)} elements for a tap (a hover rule restyles whole subtrees)`);
+      });
+      await tab.close();
+    }
+    {
+      const { tab, go } = await open({ width: 390, height: 844, touch: true });
+      await step("390: the container list loads without a whole-page restyle from a late CSS property registration (R-03)", async () => {
+        const ev = await traced(tab, ["devtools.timeline", "disabled-by-default-devtools.timeline.invalidationTracking"], () => go("/app/containers", "[data-testid=row]"), 3500);
+        // (registering before anything is painted is free; after it, every element is restyled)
+        const painted = ev.find((e) => e.name === "firstContentfulPaint")?.ts;
+        assert.ok(painted, "the page painted");
+        const late = ev.filter((e) => /InvalidationTracking/.test(e.name) && e.args?.data?.reason === "PropertyRegistration" && e.ts > painted);
+        assert.equal(late.length, 0, `CSS.registerProperty after the first paint restyles every element (${late.length} at +${late.map((e) => Math.round((e.ts - painted) / 1000)).join(", ")} ms)`);
+        assert.ok(await tab.ev(`document.querySelectorAll('[data-testid=row]').length >= 100`), "the list drew");
+      });
+      await tab.close();
+    }
+  }
+
   // ---- motion, lively, in real time ----
   {
     const { tab, inp, go } = await open({ width: 1440, height: 900 });

@@ -16,7 +16,10 @@ import { interceptLinks } from "./app/router.ts";
 import { applyStoredRail } from "./app/Shell.tsx";
 import { applyStoredTheme } from "./app/theme.ts";
 import { applyStoredMotion } from "./ui/motion.ts";
+import { registerSdkProperties } from "./ui/sdkProps.ts";
 
+// Before anything is drawn: a later registration restyles the whole page.
+registerSdkProperties();
 applyStoredTheme();
 applyStoredMotion();
 applyStoredRail();

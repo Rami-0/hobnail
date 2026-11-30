@@ -296,8 +296,14 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 /* One quiet scrollbar for boards, their editor, panel and picker: thin, no
    track, a thumb that firms up on hover; space kept so nothing jumps. */
 :where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*),:where(.inspector-body,.picker){scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}
-:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):hover,:where(.inspector-body,.picker):hover,:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):focus-visible{--sb-thumb:color-mix(in srgb,var(--foreground) 40%,transparent)}
-:root{--sb-thumb:color-mix(in srgb,var(--foreground) 22%,transparent)}
+/* A hovered (or keyboard-focused) scroller shows a stronger thumb. Set on
+   the element itself, not as the inherited --sb-thumb: a custom property
+   changed on hover restyled the hovered element's whole subtree, and a tap
+   on a board hovers every box from the tile up (100-200 ms of style on a
+   phone, R-03). Every element here has its own scrollbar-color, so nothing
+   below inherits the change. */
+:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):hover,:where(.inspector-body,.picker):hover,:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):focus-visible{scrollbar-color:var(--sb-thumb-on) transparent}
+:root{--sb-thumb:color-mix(in srgb,var(--foreground) 22%,transparent);--sb-thumb-on:color-mix(in srgb,var(--foreground) 40%,transparent)}
 
 /* ---- keyboard row focus (j/k) ---- */
 .kfocus>td,.kfocus{background:color-mix(in srgb,var(--foreground) 8%,transparent)!important}

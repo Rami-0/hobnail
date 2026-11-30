@@ -394,8 +394,12 @@ function Tree({ active, filterRef, open, onToggle }: { active: string | null; fi
  * are measured, never animated in a loop: they move when the current item,
  * the pane's size or the pointer's item changes.
  */
-function useGlide(pane: RefObject<HTMLDivElement | null>) {
+function useGlide(pane: RefObject<HTMLDivElement | null>, shown: boolean) {
   useLayoutEffect(() => {
+    // A closed phone drawer is not measured: nothing there is seen, and a
+    // route change would otherwise lay out and animate it (R-03). It is
+    // placed at once when the drawer opens.
+    if (!shown) return;
     const p = pane.current;
     const g = p?.querySelector<HTMLElement>(":scope > .glide");
     const h = p?.querySelector<HTMLElement>(":scope > .hov");
@@ -484,12 +488,12 @@ function useGlide(pane: RefObject<HTMLDivElement | null>) {
       p.removeEventListener("pointerover", over);
       p.removeEventListener("pointerleave", out);
     };
-  }, [pane]);
+  }, [pane, shown]);
 }
 
-function Pane({ children, hidden, className }: { children: ReactNode; hidden: boolean; className: string }) {
+function Pane({ children, hidden, shown, className }: { children: ReactNode; hidden: boolean; shown: boolean; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  useGlide(ref);
+  useGlide(ref, shown);
   return (
     <div className={`pane ${className}`} ref={ref} inert={hidden}>
       <i className="hov" aria-hidden="true" />
@@ -640,7 +644,7 @@ export function Sidebar({
       )}
       <div className="deck" ref={deckRef}>
         <div className={deep ? "track deep" : "track"}>
-          <Pane className="main-pane" hidden={deep}>
+          <Pane className="main-pane" hidden={deep} shown={!phone || open}>
             <nav className="nav" aria-label="Main" data-testid="sidebar">
               {b && (!b.scoped || b.home_board || (boards?.length ?? 0) > 0) && (
                 <div className="group">
@@ -684,7 +688,7 @@ export function Sidebar({
               )}
             </nav>
           </Pane>
-          <Pane className="set-pane" hidden={!deep}>
+          <Pane className="set-pane" hidden={!deep} shown={!phone || open}>
             <Button variant="ghost" className="nav-item back" onClick={() => { focusNext.current = true; navigate(backTarget(lastOutside, home)); }}>
               <ChevronLeftIcon aria-hidden="true" />
               <span className="nav-label">Settings</span>
