@@ -298,10 +298,16 @@ p.tile-foot{justify-content:flex-start}
 @container tile (max-height:119px){.tile-tools{left:auto;right:40px;bottom:auto;top:6px;translate:none;padding:2px;border-radius:10px}}
 @container board (max-width:559px){
   .tile-tools .phone-only{display:inline-flex}
-  .canvas-item.editable{padding-top:calc(var(--hit) + 8px);border-radius:var(--r-lg);background:color-mix(in srgb,var(--muted) 45%,transparent)}
-  .canvas-item.editable .board-tile{transform:none}
-  .canvas-item.editable .drag-handle.btn{top:4px;left:4px;right:auto}
-  .canvas-item.editable .tile-tools{top:4px;right:4px;left:auto;bottom:auto;translate:none;border:0;box-shadow:none;background:transparent;animation:none}
+  /* Editing on a phone is a list (the owner's 2026-11-30 phone review): a
+     tile is one row, its grip at the left and its tools at the right, and
+     its content waits for the read view. Order is what a phone edits. */
+  .canvas-item.editable{min-height:0;border-radius:var(--r-lg)}
+  .canvas-item.editable .board-tile{transform:none;flex-direction:row;align-items:center;height:auto;min-height:52px;padding:6px calc(4 * var(--ctl-icon) + 3 * var(--s-3) + 12px) 6px 48px}
+  .canvas-item.editable .board-tile :not(:has(h3)):not(h3,h3 *,.tile-glyph,.tile-glyph *){display:none}
+  .canvas-item.editable .board-tile :has(h3){display:flex;flex:1;align-items:center;gap:var(--s-2);min-width:0;padding:0;margin:0}
+  .canvas-item.editable .board-tile h3{font-size:var(--fs-body)}
+  .canvas-item.editable .drag-handle.btn{top:50%;left:8px;right:auto;translate:0 -50%}
+  .canvas-item.editable .tile-tools{top:50%;right:6px;left:auto;bottom:auto;translate:0 -50%;padding:0;border:0;box-shadow:none;background:transparent;animation:none}
   .drag-handle.btn{opacity:1}
   .canvas.editing{background-image:none}
   .canvas-empty{position:relative}
@@ -394,14 +400,20 @@ p.tile-foot{justify-content:flex-start}
 .hint-phone{display:none}
 @media (max-width:700px){
   .hint-wide{display:none}.hint-phone{display:inline}
-  .editor-bar{padding:var(--s-2) var(--s-2) var(--s-2) var(--s-3)}
-  .editor-bar-copy{flex-basis:100%}
-  .editor-bar-tools{flex:1}
+  /* two rows: the title and its status beside Cancel and Save, then the tools */
+  .editor-bar{padding:var(--s-2) var(--s-2) var(--s-1) var(--s-3);row-gap:0}
+  .editor-bar-copy{flex:1 1 0;min-width:0}
+  .editor-bar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .editor-bar .page-actions{gap:var(--s-2)}
+  .editor-bar .page-actions .btn{--button-height:var(--ctl-h-sm)}
+  .editor-bar-tools{order:3;flex:1 0 100%}
+  .editor-hint{font-size:var(--fs-xs)}
   .editor-bar-tools .bar-label{display:none}
   .editor-bar-tools .btn:has(.bar-label){padding-inline:var(--s-2)}
   .editor-section{padding:var(--s-2) var(--s-3) var(--s-3)}
   .editor-section-head .section-title-input{flex:1 1 0}
-  .editor-section-tools{flex-basis:100%;justify-content:flex-end;margin-top:var(--s-1)}
+  .editor-section-tools{flex-basis:100%;justify-content:flex-end}
+  .editor-section-head{row-gap:0}
 }
 
 /* ---- narrow tiles: the identity row wraps, stat cells drop to two ---- */

@@ -241,6 +241,16 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 :is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]),:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]):hover{background:var(--card);color:var(--foreground);box-shadow:var(--shadow-xs);font-weight:600}
 :is(.seg,.picker-tabs)[data-thumb]>:is([aria-current],[aria-pressed=true]){background:none;box-shadow:none}
 :is(.seg,.picker-tabs)>:is(a,button):focus-visible{outline-offset:-2px}
+/* A strip: one row of tabs that scrolls sideways (container sections,
+   Settings pages on a phone). On a phone the right edge fades to say so,
+   and a spacer lets the last tab come out of the fade (R-15). */
+.seg.strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.seg.strip::-webkit-scrollbar{display:none}
+@media (max-width:699px){
+ .seg.strip{mask-image:linear-gradient(to right,transparent,#000 14px,#000 calc(100% - 28px),transparent)}
+ .seg.strip{padding-inline-start:10px}
+ .seg.strip::after{content:"";flex:none;width:24px}
+}
 .seg .n{color:var(--muted-foreground);font-size:var(--fs-xs)}
 .tab svg,:is(.seg,.picker-tabs) svg{width:16px;height:16px;flex:none}
 

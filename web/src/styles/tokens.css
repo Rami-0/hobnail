@@ -104,7 +104,9 @@
 /* Phones and touch: 44 px tap areas without 44 px controls; only text
    inputs grow (40 px, 16 px text so iOS does not zoom). */
 @media (pointer:coarse),(max-width:699px){:root{--fs-input:calc(16rem/14);--ctl-in:var(--ctl-h-lg);--hit:44px}}
-@media (max-width:699px){:root{--page-pad:var(--s-4)}}
+/* Phones: a denser page (the owner's 2026-11-30 phone review). Same
+   content, less air: 16 between sections, 12 inside cards, a smaller title. */
+@media (max-width:699px){:root{--page-pad:var(--s-4);--gap-page:var(--s-4);--gap-card:var(--s-3);--pad-card:var(--s-3);--pad-card-lg:var(--s-4);--fs-h1:calc(22rem/14);--fs-h2:calc(18rem/14);--top-h:52px}}
 /* Reduced motion and the Off setting: nothing moves, colours change at once. */
 @media (prefers-reduced-motion:reduce){
  :root{--dur-fast:0ms;--dur-base:0ms;--dur-slow:0ms;--k:0}
