@@ -36,6 +36,9 @@ import { initial as fieldDefaults } from "../../configuration/schema.ts";
 import { Tile } from "./Tile.tsx";
 import { BoardPanel, TilePanel } from "./Inspector.tsx";
 import { canvasVars, cellVars } from "./look.ts";
+import { SegThumb } from "../../ui/SegThumb.tsx";
+import { useFlip } from "../../boards/flip.ts";
+import { shrinkOut } from "../../ui/motion.ts";
 
 const ProviderDialog = lazy(() => import("../settings/ProviderDialog.tsx"));
 
@@ -85,11 +88,17 @@ function metrics(canvas: HTMLElement) {
   return { box, col: (box.width + gap) / COLS, row: row + gap };
 }
 
-export default function Editor({ view, initial, initialPicker, quick = false, scoped, changed, onSave, onCancel, onRebase, onView }: {
+export default function Editor({ view, initial, initialPicker, quick = false, lite = false, onFull, scoped, changed, onSave, onCancel, onRebase, onView }: {
   view: BoardView; initial: BoardDocument; initialPicker?: "add" | "discover" | "widgets" | "links"; scoped: boolean; changed: boolean; onSave: (view: BoardView) => void; onCancel: () => void; onRebase: (version: number) => void;
   /** Opened by the read page's Add widget: one addition is saved at once
    * and the editor closes; closing the picker cancels. */
   quick?: boolean;
+  /** Only the picker and its dialogs over the read page (Add widget): the
+   * canvas is never needed there, and mounting it under the opening tray
+   * made the tray stutter (R-07). `onFull` asks for the whole editor when
+   * something needs it (a failed save, a conflict). */
+  lite?: boolean;
+  onFull?: () => void;
   /** The server's board changed under this edit (a widget added or its
    * options saved): its resolved tiles, for drawing. */
   onView: (view: BoardView) => void;
@@ -138,6 +147,8 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
   const detection = useDetected(!scoped && picker !== null, scan);
   const boot = useBootstrap();
   const live = useContainers();
+  const keyOf = (s: number, i: number) => { const item = doc.sections[s]?.items[i]; return item ? item.id ?? `item-${i}` : ""; };
+  useFlip(root, drag ? { key: keyOf(drag.s, drag.i), dx: drag.mode === "move" ? drag.dx : 0, dy: drag.mode === "move" ? drag.dy : 0 } : null);
   useEffect(() => { if (!initialPicker) root.current?.querySelector<HTMLButtonElement>(".editor-fields button")?.focus({ preventScroll: true }); }, [initialPicker]);
   const path = `/api/v1/boards/${view.board.id}`;
   const modified = dirty(base, doc);
@@ -546,106 +557,15 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
     });
   };
 
-  return <div ref={root} className="board-editor" data-testid="board-editor" data-dragging={drag ? drag.mode : undefined}>
-    <div className="editor-bar">
-      <div className="editor-bar-copy"><h1>Editing {name}</h1>
-        <p role="status" data-testid="draft-status">{draftState} · {modified ? "Unsaved changes" : "No changes"}</p></div>
-      <div className="editor-bar-tools" role="toolbar" aria-label="Board editing">
-        <Button variant="ghost" size="icon" aria-label="Undo" title="Undo (Ctrl+Z)" data-testid="board-undo" disabled={!history.past.length || busy} onClick={undo}><Undo2Icon aria-hidden="true" /></Button>
-        <Button variant="ghost" size="icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" data-testid="board-redo" disabled={!history.future.length || busy} onClick={redo}><Redo2Icon aria-hidden="true" /></Button>
-        <span className="editor-bar-sep" aria-hidden="true" />
-        <Button variant="ghost" data-testid="board-style" aria-pressed={panel?.kind === "board"} icon={<PaletteIcon aria-hidden="true" />} aria-label="Board style" title="Board style" onClick={() => setPanel(panel?.kind === "board" ? null : { kind: "board" })}><span className="bar-label">Style</span></Button>
-        <Button variant="ghost" data-testid="board-add-tile" icon={<PlusIcon aria-hidden="true" />} disabled={busy || itemCount(doc) >= 512} aria-label="Add a tile" title="Add a tile" onClick={addFromBar}><span className="bar-label">Add</span></Button>
-      </div>
-      <div className="page-actions"><Button variant="outline" busy={busy} data-testid="board-cancel" onClick={() => { void cancel(); }}>Cancel</Button>
-        <Button variant="default" busy={busy} disabled={conflict} data-testid="board-save" onClick={() => { void save(); }}>Save</Button></div>
-    </div>
-    <p className="editor-hint"><span className="hint-wide">Drag a tile anywhere; drag its corner to resize (on touch, press and hold first). On a focused <GripVerticalIcon aria-label="grip" width={14} height={14} />, arrows move and <kbd>Shift</kbd> + arrows resize.</span>
-      <span className="hint-phone">Reorder tiles with the arrows on each one. Resize and place them freely on a wider screen.</span></p>
-    {(changed || conflict) && <Note kind="warn" testId="board-conflict">Another session saved this board. Your changes are kept here.
-      {initial.version !== view.document.version && <p>A recovered draft keeps server additions. Review it before saving; you may need to apply removals again.</p>}
-      <Button data-testid="board-rebase" disabled={busy} onClick={async () => { if (operation.current) return; operation.current = true; setBusy(true); await settle(); const result = await api.get<BoardView>(path); if (result.kind !== "ok") { setError(result.message); operation.current = false; setBusy(false); return; }
-        const next = rebase(base, doc, result.data.document); setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); setError(""); setAnnouncement("Changes rebased. Review them and choose Save."); operation.current = false; setBusy(false);
-      }}>Reload and keep my changes</Button><Button onClick={() => { void cancel(); }}>Discard mine</Button>
-    </Note>}
-    {error && <Note kind="bad">{error}</Note>}<output className="sr" aria-live="polite">{announcement}</output>
-    <div className="editor-body" data-panel={panel ? panel.kind : undefined}>
-    <fieldset className="editor-fields" disabled={busy}><legend className="sr">Board layout</legend>
-    {doc.sections.length === 0 && <div className="canvas-empty board-start"><LayoutDashboardIcon aria-hidden="true" /><strong>Start with a section</strong><span>Sections group tiles under a title. Add one, then drag widgets into it.</span>
-      <Button variant="default" icon={<PlusIcon aria-hidden="true" />} onClick={addFromBar}>Add a tile</Button></div>}
-    {doc.sections.map((section, s) => {
-      const saved = rectsOf(section);
-      let rects = saved; let placeholder: Rect | null = null;
-      if (drag?.mode === "resize" && drag.s === s) rects = drag.preview;
-      if (drag?.mode === "move") {
-        if (drag.target === s) { rects = drag.s === s ? drag.preview : drag.preview.slice(0, -1); placeholder = drag.placeholder; }
-        else if (drag.s === s && drag.source) rects = drag.source;
-      }
-      const height = Math.max(rows(rects), placeholder ? placeholder.y + placeholder.h : 0) + (drag ? 2 : 1);
-      const order = readingOrder(saved);
-      return <section key={section.id ?? `section-${s}`} data-section={s} className="board-section editor-section" data-collapsed={section.collapsed ? "" : undefined} data-drop={drag?.mode === "move" && drag.target === s ? "" : undefined}>
-      <div className="editor-section-head"><h2 className="sr">{section.title}</h2>
-        <Button variant="ghost" size="icon" className="section-toggle" aria-expanded={!section.collapsed} aria-label={section.collapsed ? `Expand ${section.title}` : `Collapse ${section.title}`} title={section.collapsed ? "Expand" : "Collapse"}
-          onClick={() => change({ type: "collapse", section: s, collapsed: !section.collapsed }, section.collapsed ? "Section expanded" : "Section collapsed")}><ChevronDownIcon aria-hidden="true" className="section-chevron" /></Button>
-        <div className="section-title-input"><TextInput id={`section-${s}`} aria-label="Section title" value={section.title} required maxLength={80} onChange={(e) => change({ type: "rename", section: s, title: e.target.value }, "Section renamed", `rename:${s}`)} /></div>
-        <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
-        <div className="editor-section-tools">
-          <Button variant="ghost" size="sm" data-testid="board-add-item" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add item</Button>
-          <Button variant="ghost" size="icon" aria-label="Move section up" title="Move section up" disabled={s === 0} onClick={() => change({ type: "move-section", section: s, to: s - 1 }, "Section moved up")}><ArrowUpIcon aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon" aria-label="Move section down" title="Move section down" disabled={s === doc.sections.length - 1} onClick={() => change({ type: "move-section", section: s, to: s + 1 }, "Section moved down")}><ArrowDownIcon aria-hidden="true" /></Button>
-          <Button variant="ghost" size="icon" aria-label={`Delete section ${section.title}`} title="Delete section" onClick={() => { change({ type: "delete-section", section: s }, "Section removed"); focusItem(Math.min(s, doc.sections.length - 2), 0); }}><Trash2Icon aria-hidden="true" /></Button>
-        </div>
-      </div>
-      {!section.collapsed && <div className="canvas editing" data-canvas={s} style={canvasVars(height)}>
-        {section.items.length === 0 && !placeholder && <div className="canvas-empty"><LayoutDashboardIcon aria-hidden="true" /><strong>Drag widgets here</strong><span>or add one from what Hobnail found.</span>
-          <Button size="sm" variant="outline" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add</Button></div>}
-        {placeholder && <div className="canvas-placeholder" style={cellVars(placeholder)} aria-hidden="true"><span>{placeholder.w} × {placeholder.h}</span></div>}
-        {order.map((i) => {
-          const item = section.items[i]; const at = saved[i];
-          if (!item || !at) return null;
-          const label = titleOf(s, i);
-          const moving = drag?.mode === "move" && drag.s === s && drag.i === i;
-          const resizing = drag?.mode === "resize" && drag.s === s && drag.i === i;
-          const rect = moving ? at : rects[i] ?? at;
-          const style = moving ? { ...cellVars(rect), "--dx": `${drag.dx}px`, "--dy": `${drag.dy}px` } : cellVars(rect);
-          const selected = tilePanel?.s === s && tilePanel.i === i;
-          return <div key={item.id ?? `item-${i}`} className="canvas-item editable" data-section={s} data-item={i} style={style}
-            data-moving={moving ? "" : undefined} data-resizing={resizing ? "" : undefined} data-selected={selected ? "" : undefined} data-added={added === `${s}:${i}` ? "" : undefined}
-            onPointerDown={(e) => grabTile(e, s, i)} onContextMenu={(e) => { if (drag) e.preventDefault(); }}>
-            <Tile inert item={item} resolved={view.resolved.find((r) => r.id === item.id)} />
-            <Button variant="ghost" size="icon" className="drag-handle" onKeyDown={(e) => key(e, s, i)} onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "move"); }}
-              aria-label={`Move ${label}`} aria-describedby="board-move-help" title="Drag to move; arrows move, Shift+arrows resize"><GripVerticalIcon aria-hidden="true" /></Button>
-            <div className="tile-tools">
-              <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} earlier`} title="Move earlier" disabled={order[0] === i} onClick={() => reorder(s, i, -1)}><ArrowUpIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} later`} title="Move later" disabled={order[order.length - 1] === i} onClick={() => reorder(s, i, 1)}><ArrowDownIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" data-testid="tile-customize" aria-label={`Customize ${label}`} aria-pressed={selected} title="Customize" onClick={() => setPanel(selected ? null : { kind: "tile", s, i })}><SlidersHorizontalIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" aria-label={`Remove ${label}`} title="Remove" onClick={() => { change({ type: "delete", section: s, item: i }, `${label} removed`); if (selected) setPanel(null); focusItem(s, Math.max(0, i - 1)); }}><Trash2Icon aria-hidden="true" /></Button>
-            </div>
-            <span className="resize-handle" aria-hidden="true" title="Drag to resize" onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "resize"); }} />
-            {resizing && <span className="size-badge" aria-hidden="true">{rect.w} × {rect.h}</span>}
-          </div>;
-        })}
-      </div>}
-    </section>; })}
-    <p id="board-move-help" className="sr">Arrow keys move the tile one cell; Shift with arrow keys resizes it.</p>
-    <Button className="add-section" data-testid="board-add-section" icon={<PlusIcon aria-hidden="true" />} disabled={doc.sections.length >= MAX_SECTIONS} onClick={() => change({ type: "section", title: "New section" }, "Section added")}>Add section</Button></fieldset>
-    {panel?.kind === "board" && <BoardPanel doc={doc} change={change} onClose={closePanel} />}
-    {tilePanel && panelItem && <TilePanel key={`${tilePanel.s}:${tilePanel.i}`} doc={doc} s={tilePanel.s} i={tilePanel.i} item={panelItem} title={titleOf(tilePanel.s, tilePanel.i)} min={minOf(tilePanel.s, tilePanel.i)} scoped={scoped}
-      board={view.board.id} onOptions={() => void refresh()}
-      change={change} onMove={(target) => {
-        // Dropped below everything there; compaction lifts it into place.
-        const y = rows(rectsOf(doc.sections[target]));
-        change({ type: "transfer", section: tilePanel.s, item: tilePanel.i, toSection: target, x: 0, y }, `Moved to ${doc.sections[target]?.title ?? "section"}`);
-        setPanel({ kind: "tile", s: target, i: doc.sections[target]?.items.length ?? 0 });
-      }}
-      onRemove={() => { change({ type: "delete", section: tilePanel.s, item: tilePanel.i }, `${titleOf(tilePanel.s, tilePanel.i)} removed`); setPanel(null); }}
-      onClose={closePanel} />}
-    </div>
-
-    <Dialog open={picker !== null} wide title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
+  // Something to look at or resolve in the whole editor.
+  const needsFull = lite && (!!error || conflict || changed);
+  useEffect(() => { if (needsFull) onFull?.(); }, [needsFull, onFull]);
+  const layers = <>
+    <Dialog open={picker !== null} wide layout="tray" title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
       initialFocus={tab === "links" ? linkTitle : search} onClose={closePicker} testId="board-picker">
       <div className="picker" data-tab={tab}>
         <div className="picker-tabs" role="group" aria-label="What to add">
+          <SegThumb />
           {TABS.map(({ id, label, icon: Icon }) => <Button key={id} size="sm" variant="ghost" data-testid={`picker-tab-${id}`} aria-pressed={tab === id} icon={<Icon aria-hidden="true" />}
             onClick={() => setTab(id)}>{label}{counts[id] > 0 && <span className="picker-count">{counts[id]}</span>}</Button>)}
         </div>
@@ -718,5 +638,109 @@ export default function Editor({ view, initial, initialPicker, quick = false, sc
       prefill={connect.prefill} icons={boot?.remote_icons ?? false}
       onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
     <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
+  </>;
+  if (lite && !needsFull) return <><output className="sr" aria-live="polite">{announcement}</output>{layers}</>;
+
+  return <div ref={root} className="board-editor" data-testid="board-editor" data-dragging={drag ? drag.mode : undefined}>
+    <div className="editor-bar">
+      <div className="editor-bar-copy"><h1>Editing {name}</h1>
+        <p role="status" data-testid="draft-status">{draftState} · {modified ? "Unsaved changes" : "No changes"}</p></div>
+      <div className="editor-bar-tools" role="toolbar" aria-label="Board editing">
+        <Button variant="ghost" size="icon" aria-label="Undo" title="Undo (Ctrl+Z)" data-testid="board-undo" disabled={!history.past.length || busy} onClick={undo}><Undo2Icon aria-hidden="true" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" data-testid="board-redo" disabled={!history.future.length || busy} onClick={redo}><Redo2Icon aria-hidden="true" /></Button>
+        <span className="editor-bar-sep" aria-hidden="true" />
+        <Button variant="ghost" data-testid="board-style" aria-pressed={panel?.kind === "board"} icon={<PaletteIcon aria-hidden="true" />} aria-label="Board style" title="Board style" onClick={() => setPanel(panel?.kind === "board" ? null : { kind: "board" })}><span className="bar-label">Style</span></Button>
+        <Button variant="ghost" data-testid="board-add-tile" icon={<PlusIcon aria-hidden="true" />} disabled={busy || itemCount(doc) >= 512} aria-label="Add a tile" title="Add a tile" onClick={addFromBar}><span className="bar-label">Add</span></Button>
+      </div>
+      <div className="page-actions"><Button variant="outline" busy={busy} data-testid="board-cancel" onClick={() => { void cancel(); }}>Cancel</Button>
+        <Button variant="default" busy={busy} disabled={conflict} data-testid="board-save" onClick={() => { void save(); }}>Save</Button></div>
+    </div>
+    <p className="editor-hint"><span className="hint-wide">Drag a tile anywhere; drag its corner to resize (on touch, press and hold first). On a focused <GripVerticalIcon aria-label="grip" width={14} height={14} />, arrows move and <kbd>Shift</kbd> + arrows resize.</span>
+      <span className="hint-phone">Reorder tiles with the arrows on each one. Resize and place them freely on a wider screen.</span></p>
+    {(changed || conflict) && <Note kind="warn" testId="board-conflict">Another session saved this board. Your changes are kept here.
+      {initial.version !== view.document.version && <p>A recovered draft keeps server additions. Review it before saving; you may need to apply removals again.</p>}
+      <Button data-testid="board-rebase" disabled={busy} onClick={async () => { if (operation.current) return; operation.current = true; setBusy(true); await settle(); const result = await api.get<BoardView>(path); if (result.kind !== "ok") { setError(result.message); operation.current = false; setBusy(false); return; }
+        const next = rebase(base, doc, result.data.document); setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); setError(""); setAnnouncement("Changes rebased. Review them and choose Save."); operation.current = false; setBusy(false);
+      }}>Reload and keep my changes</Button><Button onClick={() => { void cancel(); }}>Discard mine</Button>
+    </Note>}
+    {error && <Note kind="bad">{error}</Note>}<output className="sr" aria-live="polite">{announcement}</output>
+    <div className="editor-body" data-panel={panel ? panel.kind : undefined}>
+    <fieldset className="editor-fields" disabled={busy}><legend className="sr">Board layout</legend>
+    {doc.sections.length === 0 && <div className="canvas-empty board-start"><LayoutDashboardIcon aria-hidden="true" /><strong>Start with a section</strong><span>Sections group tiles under a title. Add one, then drag widgets into it.</span>
+      <Button variant="default" icon={<PlusIcon aria-hidden="true" />} onClick={addFromBar}>Add a tile</Button></div>}
+    {doc.sections.map((section, s) => {
+      const saved = rectsOf(section);
+      let rects = saved; let placeholder: Rect | null = null;
+      if (drag?.mode === "resize" && drag.s === s) rects = drag.preview;
+      if (drag?.mode === "move") {
+        if (drag.target === s) { rects = drag.s === s ? drag.preview : drag.preview.slice(0, -1); placeholder = drag.placeholder; }
+        else if (drag.s === s && drag.source) rects = drag.source;
+      }
+      const height = Math.max(rows(rects), placeholder ? placeholder.y + placeholder.h : 0) + (drag ? 2 : 1);
+      const order = readingOrder(saved);
+      return <section key={section.id ?? `section-${s}`} data-section={s} className="board-section editor-section" data-collapsed={section.collapsed ? "" : undefined} data-drop={drag?.mode === "move" && drag.target === s ? "" : undefined}>
+      <div className="editor-section-head"><h2 className="sr">{section.title}</h2>
+        <Button variant="ghost" size="icon" className="section-toggle" aria-expanded={!section.collapsed} aria-label={section.collapsed ? `Expand ${section.title}` : `Collapse ${section.title}`} title={section.collapsed ? "Expand" : "Collapse"}
+          onClick={() => change({ type: "collapse", section: s, collapsed: !section.collapsed }, section.collapsed ? "Section expanded" : "Section collapsed")}><ChevronDownIcon aria-hidden="true" className="section-chevron" /></Button>
+        <div className="section-title-input"><TextInput id={`section-${s}`} aria-label="Section title" value={section.title} required maxLength={80} onChange={(e) => change({ type: "rename", section: s, title: e.target.value }, "Section renamed", `rename:${s}`)} /></div>
+        <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
+        <div className="editor-section-tools">
+          <Button variant="ghost" size="sm" data-testid="board-add-item" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add item</Button>
+          <Button variant="ghost" size="icon" aria-label="Move section up" title="Move section up" disabled={s === 0} onClick={() => change({ type: "move-section", section: s, to: s - 1 }, "Section moved up")}><ArrowUpIcon aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon" aria-label="Move section down" title="Move section down" disabled={s === doc.sections.length - 1} onClick={() => change({ type: "move-section", section: s, to: s + 1 }, "Section moved down")}><ArrowDownIcon aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon" aria-label={`Delete section ${section.title}`} title="Delete section" onClick={() => { change({ type: "delete-section", section: s }, "Section removed"); focusItem(Math.min(s, doc.sections.length - 2), 0); }}><Trash2Icon aria-hidden="true" /></Button>
+        </div>
+      </div>
+      <div className="fold"><div><div className="canvas editing" data-canvas={s} style={canvasVars(height)}>
+        {section.items.length === 0 && !placeholder && <div className="canvas-empty"><LayoutDashboardIcon aria-hidden="true" /><strong>Drag widgets here</strong><span>or add one from what Hobnail found.</span>
+          <Button size="sm" variant="outline" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add</Button></div>}
+        {placeholder && <div className="canvas-placeholder" style={cellVars(placeholder)} aria-hidden="true"><span>{placeholder.w} × {placeholder.h}</span></div>}
+        {order.map((i) => {
+          const item = section.items[i]; const at = saved[i];
+          if (!item || !at) return null;
+          const label = titleOf(s, i);
+          const moving = drag?.mode === "move" && drag.s === s && drag.i === i;
+          const resizing = drag?.mode === "resize" && drag.s === s && drag.i === i;
+          const rect = moving ? at : rects[i] ?? at;
+          const style = moving ? { ...cellVars(rect), "--dx": `${drag.dx}px`, "--dy": `${drag.dy}px` } : cellVars(rect);
+          const selected = tilePanel?.s === s && tilePanel.i === i;
+          return <div key={item.id ?? `item-${i}`} data-key={item.id ?? `item-${i}`} className="canvas-item editable" data-section={s} data-item={i} style={style}
+            data-moving={moving ? "" : undefined} data-resizing={resizing ? "" : undefined} data-selected={selected ? "" : undefined} data-added={added === `${s}:${i}` ? "" : undefined}
+            onPointerDown={(e) => grabTile(e, s, i)} onContextMenu={(e) => { if (drag) e.preventDefault(); }}>
+            <Tile inert item={item} resolved={view.resolved.find((r) => r.id === item.id)} />
+            <Button variant="ghost" size="icon" className="drag-handle" onKeyDown={(e) => key(e, s, i)} onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "move"); }}
+              aria-label={`Move ${label}`} aria-describedby="board-move-help" title="Drag to move; arrows move, Shift+arrows resize"><GripVerticalIcon aria-hidden="true" /></Button>
+            <div className="tile-tools">
+              <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} earlier`} title="Move earlier" disabled={order[0] === i} onClick={() => reorder(s, i, -1)}><ArrowUpIcon aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} later`} title="Move later" disabled={order[order.length - 1] === i} onClick={() => reorder(s, i, 1)}><ArrowDownIcon aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" data-testid="tile-customize" aria-label={`Customize ${label}`} aria-pressed={selected} title="Customize" onClick={() => setPanel(selected ? null : { kind: "tile", s, i })}><SlidersHorizontalIcon aria-hidden="true" /></Button>
+              <Button variant="ghost" size="icon" className="tool-remove" aria-label={`Remove ${label}`} title="Remove" onClick={(e) => {
+                shrinkOut(e.currentTarget.closest<HTMLElement>(".canvas-item"), () => {
+                  change({ type: "delete", section: s, item: i }, `${label} removed`); if (selected) setPanel(null); focusItem(s, Math.max(0, i - 1));
+                });
+              }}><Trash2Icon aria-hidden="true" /></Button>
+            </div>
+            <span className="resize-handle" aria-hidden="true" title="Drag to resize" onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "resize"); }} />
+            {resizing && <span className="size-badge" aria-hidden="true">{rect.w} × {rect.h}</span>}
+          </div>;
+        })}
+      </div></div></div>
+    </section>; })}
+    <p id="board-move-help" className="sr">Arrow keys move the tile one cell; Shift with arrow keys resizes it.</p>
+    <Button className="add-section" data-testid="board-add-section" icon={<PlusIcon aria-hidden="true" />} disabled={doc.sections.length >= MAX_SECTIONS} onClick={() => change({ type: "section", title: "New section" }, "Section added")}>Add section</Button></fieldset>
+    {panel?.kind === "board" && <BoardPanel doc={doc} change={change} onClose={closePanel} />}
+    {tilePanel && panelItem && <TilePanel key={`${tilePanel.s}:${tilePanel.i}`} doc={doc} s={tilePanel.s} i={tilePanel.i} item={panelItem} title={titleOf(tilePanel.s, tilePanel.i)} min={minOf(tilePanel.s, tilePanel.i)} scoped={scoped}
+      board={view.board.id} onOptions={() => void refresh()}
+      change={change} onMove={(target) => {
+        // Dropped below everything there; compaction lifts it into place.
+        const y = rows(rectsOf(doc.sections[target]));
+        change({ type: "transfer", section: tilePanel.s, item: tilePanel.i, toSection: target, x: 0, y }, `Moved to ${doc.sections[target]?.title ?? "section"}`);
+        setPanel({ kind: "tile", s: target, i: doc.sections[target]?.items.length ?? 0 });
+      }}
+      onRemove={() => { change({ type: "delete", section: tilePanel.s, item: tilePanel.i }, `${titleOf(tilePanel.s, tilePanel.i)} removed`); setPanel(null); }}
+      onClose={closePanel} />}
+    </div>
+
+    {layers}
   </div>;
 }

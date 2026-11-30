@@ -14,6 +14,7 @@ import { Button } from "../ui/Button.tsx";
 import { TextInput } from "../ui/Field.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import "./palette.css";
+import { MOTION_LABEL, MOTIONS, setMotion } from "../ui/motion.ts";
 
 const page = (name: string, path: string, kind: PaletteKind = "Page"): PaletteItem => ({ name, href: `/app/${path}`, kind });
 const PAGES = [["Host", "host"], ["History", "history"], ["Alerts", "alerts"], ["Logs", "logs"]];
@@ -65,6 +66,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
     ...boot?.boards.filter((b) => b.id !== boot.home_board).map((b) => page(b.name, `boards/${b.id}`, "Board")) ?? [],
     ...(edit ? addActions(target).map(({ name, href }) => ({ kind: "Action" as const, name, href, keywords: "new create" })) : []),
     ...THEMES.map((theme): PaletteItem => ({ kind: "Action", name: `Theme: ${THEME_LABEL[theme]}`, keywords: `colour color ${theme}`, run: () => chooseTheme(theme) })),
+    ...MOTIONS.map((m): PaletteItem => ({ kind: "Action", name: `Motion: ${MOTION_LABEL[m]}`, keywords: "animation movement reduce", run: () => setMotion(m) })),
     { kind: "Action", name: "Keyboard shortcuts", run: onHelp },
     { kind: "Action", name: "Sign out", run: () => void signOut() },
     ...(data?.groups.flatMap((g) => g.containers.map((row): PaletteItem => {

@@ -16,6 +16,8 @@ import { Select } from "../../ui/Select.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { ACCENT_NAMES, ACCENTS, BACKGROUNDS, DENSITIES, SURFACES } from "./look.ts";
 import { WidgetOptions } from "./WidgetOptions.tsx";
+import { SegThumb } from "../../ui/SegThumb.tsx";
+import { Presence } from "../../ui/Presence.tsx";
 
 type Change = (action: Action, message: string, merge?: string) => void;
 
@@ -48,6 +50,7 @@ function Aside({ title, testId, onClose, children }: { title: string; testId: st
     return () => document.removeEventListener("keydown", key);
   }, []);
   return <aside ref={ref} className="inspector" role="region" aria-label={title} data-testid={testId}>
+    <Presence kind="panel" />
     <header className="inspector-head"><h2>{title}</h2>
       <Button variant="ghost" size="icon" className="inspector-close" aria-label="Close" title="Close (Esc)" onClick={onClose}><XIcon aria-hidden="true" /></Button></header>
     <div className="inspector-body">{children}</div>
@@ -65,7 +68,7 @@ function Swatches({ label, value, onChange }: { label: string; value: Accent | u
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   return <div className="inspector-group" role="group" aria-label={label}><span className="inspector-label">{label}</span>
-    <div className="seg">{options.map((option) => <Button key={option.value} variant="ghost" size="sm" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.label}</Button>)}</div>
+    <div className="seg"><SegThumb />{options.map((option) => <Button key={option.value} variant="ghost" size="sm" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.label}</Button>)}</div>
   </div>;
 }
 

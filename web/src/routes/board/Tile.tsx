@@ -1,5 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowUpRightIcon, BoxIcon, ClockIcon, CpuIcon, InfoIcon, MemoryStickIcon, PlugIcon, RotateCwIcon } from "lucide-react";
+// One board tile (the sketch's `tileHTML`): a quiet title, an expand control
+// for tiles with something to read, and the body. Container, link and
+// integration tiles draw their own bodies; widgets draw the structured read
+// model, Hobnail's own views or a feed. `expanded` draws the body alone, with
+// room, inside the expanded view (BoardFocus in index.tsx).
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { ArrowUpRightIcon, InfoIcon, Maximize2Icon, PanelRightIcon, PlugIcon, RotateCwIcon } from "lucide-react";
 import { api } from "../../api/session.ts";
 import { useRoute } from "../../app/router.ts";
 import { useFeedAccent } from "../../ui/accent.ts";
@@ -21,13 +26,16 @@ import { HealthStrip } from "../../ui/Sparkline.tsx";
 import { Trend } from "../../ui/trend.ts";
 import { StatusPill, type StatusTone } from "../../ui/StatusPill.tsx";
 import { WidgetContent, widgetStatus } from "../../ui/WidgetContent.tsx";
-import { HobnailWidget, VIEW_GLYPH } from "../../boards/HobnailWidget.tsx";
-import { viewMeta } from "../../boards/hobnail.ts";
+import { HobnailWidget } from "../../boards/HobnailWidget.tsx";
+import { expands, viewMeta } from "../../boards/hobnail.ts";
+import { openPeek } from "../../boards/peek.ts";
 
 const FeedView = lazy(() => import("../../ui/FeedWidget.tsx"));
 
 const containerTone = (dot: string): StatusTone => dot === "ok" ? "ok" : dot === "warn" ? "warn" : dot === "bad" ? "bad" : "off";
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+/** Widgets drawn from their own options or a forecast: no service icon in the head (the sketch's quiet title). */
+const LOCAL_ICONS = new Set(["bookmark", "clock", "markdown", "open-meteo", "hobnail"]);
 
 function hostOf(url: string | null | undefined): string {
   if (!url) return "";
@@ -43,8 +51,8 @@ function integrationStatus(integration?: IntegrationView | null): { tone: Status
   return check.last_good_at !== null ? { tone: "warn", label: "Failing" } : { tone: "bad", label: "Unreachable" };
 }
 
-/** CPU and memory now, the uptime and the last 24 hours, from the live stores. */
-function ContainerStats({ row }: { row: ContainerRow }) {
+/** CPU, memory and uptime as stat cells, the last 24 hours as a strip, and Details (the peek). */
+function ContainerStats({ row, metrics }: { row: ContainerRow; metrics: boolean }) {
   const stat = useStat(row.name);
   const now = useNow();
   const strips = useStrips();
@@ -54,12 +62,14 @@ function ContainerStats({ row }: { row: ContainerRow }) {
   const strip = strips?.containers[row.name];
   const running = row.state === "running";
   return <div className="tile-stats">
-    {running ? <dl className="tile-metrics">
-      <div><dt><CpuIcon aria-hidden="true" />CPU</dt><dd>{pct(cpu)}<Trend className="tile-trend" values={stats.trail(row.name).cpu} label="" color="--ch-cpu" /></dd></div>
-      <div><dt><MemoryStickIcon aria-hidden="true" />Memory</dt><dd>{mem === null ? "—" : bytes(mem)}</dd></div>
-      <div><dt><ClockIcon aria-hidden="true" />Up</dt><dd>{up === null ? "—" : duration(up)}</dd></div>
-    </dl> : <p className="tile-note">{row.exit_code ? `Exited with code ${row.exit_code}` : "Not running"}</p>}
-    {strip && strips && <HealthStrip className="tile-strip" codes={strip} step={strips.step} label={`${row.title}, last 24 hours`} />}
+    {metrics && (running ? <dl className="statg">
+      <div><dd className="num">{pct(cpu)}<Trend className="tile-trend" values={stats.trail(row.name).cpu} label="" color="--ch-cpu" /></dd><dt>CPU</dt></div>
+      <div><dd className="num">{mem === null ? "—" : bytes(mem)}</dd><dt>Memory</dt></div>
+      <div><dd className="num">{up === null ? "—" : duration(up)}</dd><dt>Up</dt></div>
+    </dl> : <p className="tile-note">{row.exit_code ? `Exited with code ${row.exit_code}` : "Not running"}</p>)}
+    {metrics && strip && strips && <HealthStrip className="tile-strip" codes={strip} step={strips.step} label={`${row.title}, last 24 hours`} />}
+    <div className="tile-foot">{metrics && strip && <span>Last 24 hours</span>}
+      <Button size="sm" className="tile-peek" data-testid="tile-peek" aria-label={`${row.title}: details`} onClick={() => openPeek(row.name)}>Details</Button></div>
   </div>;
 }
 
@@ -77,8 +87,6 @@ function LivePill({ tone, label, title }: { tone: StatusTone; label: string; tit
   return <StatusPill tone={tone} title={title}>{label}</StatusPill>;
 }
 
-/** `inert` while editing: the tile is a picture of itself, its links and
- * controls out of the tab order and the accessibility tree. */
 /** A feed tile's "refresh now": the placement becomes due at once and the
  * new result arrives on the stream. Spins until `fetched_at` moves (10 s at
  * most); a refusal (fetched moments ago) just stops it. */
@@ -98,7 +106,19 @@ function useRefresh(placement: string | undefined, fetched: number | null | unde
   return { refresh, busy, can: !!board && !!placement };
 }
 
-export function Tile({ item, resolved, inert }: { item: BoardItem; resolved?: ResolvedItem; inert?: boolean }) {
+export interface TileProps {
+  item: BoardItem;
+  resolved?: ResolvedItem;
+  /** In the editor: the tile is a picture of itself, its links and controls
+   * out of the tab order and the accessibility tree. */
+  inert?: boolean;
+  /** Drawn inside the expanded view: the body alone, with room. */
+  expanded?: boolean;
+  /** Open the expanded view from this tile (the read page). */
+  onExpand?: (from: DOMRect, title: string) => void;
+}
+
+export function Tile({ item, resolved, inert, expanded = false, onExpand }: TileProps) {
   const b = useBootstrap();
   const live = useContainers();
   const p = item.payload;
@@ -108,7 +128,7 @@ export function Tile({ item, resolved, inert }: { item: BoardItem; resolved?: Re
   const targetMissing = resolved?.missing || (p.kind === "container" && !!matched && !!live.data && !container);
   const integration = resolved?.integration;
   const widget = resolved?.widget;
-  // Hobnail's own views: a caption, a glyph and a page with the full data.
+  // Hobnail's own views: drawn from the live stores, with a page behind the title.
   const native = p.kind === "widget" && widget?.structured?.kind === "hobnail" ? widget.structured : null;
   const meta = native ? viewMeta(native.view, native.options) : null;
   const title = p.kind === "link" ? p.title : p.kind === "container" ? p.title ?? container?.title ?? (p.target.by === "name" ? p.target.name : `${p.target.project}/${p.target.service}`) : p.kind === "widget" ? p.title ?? widget?.title ?? p.widget_id : p.title ?? integration?.display_name ?? integration?.name ?? "Integration";
@@ -134,75 +154,98 @@ export function Tile({ item, resolved, inert }: { item: BoardItem; resolved?: Re
   }, [feed, can]);
   const service = container ? rowLink(container, viewerHost(window.location.hostname)) : null;
   const href = look?.link ?? (p.kind === "link" ? p.url : p.kind === "container" ? p.link ?? service ?? (container ? containerHref(container.name) : null) : p.kind === "widget" ? widget?.link ?? meta?.href ?? site : (integration?.admin?.base_url ?? integration?.origin));
-  const details = p.kind === "container" && container && href !== containerHref(container.name) ? containerHref(container.name) : null;
+  // A tile's look: the weather's sky, a note's paper, a link list's dock.
+  const shape = widget?.structured?.kind;
+  const local = !native && !!widget && widget.status === "ready" && widget.fetched_at === null;
+  const tileLook = shape === "weather" ? "sky" : shape === "rich_text" && local ? "paper" : shape === "item_list" && widget?.icon === "bookmark" ? "dock" : undefined;
 
-  let subtitle: ReactNode = null;
   let pill: ReactNode = null;
   let body: ReactNode = null;
+  let lead: ReactNode = null;
   if (targetMissing) {
-    pill = <StatusPill tone="bad">Missing</StatusPill>;
-    body = <p className="tile-note">This target is no longer available. Edit the board to remove or replace it.</p>;
+    pill = <StatusPill tone="warn">Missing</StatusPill>;
+    body = <div className="wstate"><p>This target is no longer available. Edit the board to remove or replace it.</p></div>;
   } else if (p.kind === "container") {
-    subtitle = container ? imageLabel(container.image) : "Container";
-    pill = container ? <StatusPill tone={containerTone(container.dot)}>{capitalize(container.label)}</StatusPill> : <StatusPill tone="off">Unknown</StatusPill>;
-    body = container ? <ContainerStats row={container} /> : <p className="tile-note">Status unavailable</p>;
+    const status = container ? <StatusPill tone={containerTone(container.dot)}>{capitalize(container.label)}</StatusPill> : <StatusPill tone="off">Unknown</StatusPill>;
+    const shown = !look?.hide_status;
+    lead = <div className="ent">
+      <ServiceIcon className="board-avatar" tint name={icon} title={title} enabled={b?.remote_icons ?? false} />
+      <span className="ent-id">{container ? imageLabel(container.image) : "Container"}</span>
+      {shown && status}
+    </div>;
+    body = container ? <ContainerStats row={container} metrics={!look?.hide_metrics} /> : <p className="tile-note">Status unavailable</p>;
   } else if (p.kind === "link") {
     // A saved link is never health evidence: no status, only where it goes.
-    subtitle = hostOf(p.url);
-    pill = <span className="tile-kind"><ArrowUpRightIcon aria-hidden="true" /><span className="sr">Link</span></span>;
+    body = null;
   } else if (p.kind === "integration") {
-    subtitle = hostOf(integration?.admin?.base_url ?? integration?.origin);
     const status = integrationStatus(integration);
-    pill = <StatusPill tone={status.tone} title={integration?.check?.verdict.message}>{status.label}</StatusPill>;
     const check = integration?.check;
-    body = <div className="tile-stats" data-testid="integration-verdict">
+    lead = <div className="ent">
+      <ServiceIcon className="board-avatar" tint name={icon} title={title} enabled={b?.remote_icons ?? false} />
+      <span className="ent-id">{hostOf(integration?.admin?.base_url ?? integration?.origin)}</span>
+      {!look?.hide_status && <StatusPill tone={status.tone} title={check?.verdict.message}>{status.label}</StatusPill>}
+    </div>;
+    body = look?.hide_metrics ? null : <div className="tile-stats" data-testid="integration-verdict">
       {check && !check.verdict.ok && <p className="tile-note" role="status">{check.verdict.message}</p>}
       {check && check.last_good_at !== null ? <p className="tile-foot"><PlugIcon aria-hidden="true" />Last success <RelativeTime at={check.last_good_at} /> · {check.last_good_latency_ms} ms</p>
         : <p className="tile-foot"><InfoIcon aria-hidden="true" />{integration?.enabled === false ? "Disabled" : "No connection test recorded"}</p>}
     </div>;
+  } else if (widget) {
+    const status = widgetStatus(widget.status);
+    // A forecast read every 15 minutes is never "live": it says so only when something is wrong.
+    const calm = shape === "weather" && (widget.status === "ok" || widget.status === "ready");
+    pill = local || calm ? null : <LivePill tone={status.tone} label={status.label} title={widget.error ?? undefined} />;
+    body = native ? <HobnailWidget view={native.view} options={native.options} expanded={expanded} />
+      : feed ? <div className="widget-content" data-bleed=""><Suspense fallback={<div className="sk-rows"><span className="sk" /><span className="sk" /><span className="sk" /></div>}>
+        <FeedView body={feedBody} status={widget.status} error={widget.error} lastGood={widget.last_good_at} name={title} onRetry={can ? () => void refresh() : undefined} busy={busy} />
+      </Suspense></div>
+      : <WidgetContent widget={widget} remoteIcons={b?.remote_icons} />;
   } else {
-    subtitle = meta?.caption ?? (widget?.link ? hostOf(widget.link) : null);
-    if (widget) {
-      const status = widgetStatus(widget.status);
-      // Drawn from its own options (clock, note, bookmarks): nothing is
-      // fetched, so a status would say nothing.
-      const local = !native && widget.status === "ready" && widget.fetched_at === null;
-      // A forecast read every 15 minutes is never "live": it says so only when something is wrong.
-      const calm = widget.structured?.kind === "weather" && (widget.status === "ok" || widget.status === "ready");
-      pill = local || calm ? null : <LivePill tone={status.tone} label={status.label} title={widget.error ?? undefined} />;
-      body = native ? <HobnailWidget view={native.view} options={native.options} />
-        : feed ? <div className="widget-content" data-bleed=""><Suspense fallback={<div className="sk-rows"><span className="sk" /><span className="sk" /><span className="sk" /></div>}>
-          <FeedView body={feedBody} status={widget.status} error={widget.error} lastGood={widget.last_good_at} name={title} onRetry={can ? () => void refresh() : undefined} busy={busy} />
-        </Suspense></div>
-        : <WidgetContent widget={widget} remoteIcons={b?.remote_icons} />;
-    } else {
-      pill = <StatusPill tone="off">Waiting</StatusPill>;
-      body = <p className="tile-note">Waiting for widget data…</p>;
-    }
+    pill = <StatusPill tone="off">Waiting</StatusPill>;
+    body = <div className="wstate"><span className="skel" aria-hidden="true"><i /><i /><i /></span><p>Waiting for the widget's first answer…</p></div>;
   }
+  if (look?.hide_status && !targetMissing) pill = null;
 
-  if (look?.hide_status && !targetMissing && p.kind !== "link") pill = null;
-  if (look?.hide_metrics && !targetMissing && (p.kind === "container" || p.kind === "integration")) body = null;
-  // An explicit accent wins; otherwise the service's brand colour, softer.
+  // An explicit accent wins; otherwise the service's brand colour.
   const brand = brandColor(useBrand(icon)?.color);
-  const Glyph = native && !look?.icon ? VIEW_GLYPH[native.view] : undefined;
   const accent = look?.accent ? { "--tile-accent": ACCENTS[look.accent].color, ...(feed ? { "--feed-accent": feedAccent } : {}) } as CSSProperties
     : feed ? { "--tile-accent": feedAccent, "--feed-accent": feedAccent } as CSSProperties
     : brand ? { "--tile-accent": brand } as CSSProperties : undefined;
+  const kind = p.kind;
+  const attrs = { "data-kind": kind, "data-feed": feed ? "" : undefined, "data-missing": targetMissing || undefined, "data-look": tileLook, style: accent };
+  if (expanded) return <div className="board-tile" data-expanded="" {...attrs}>{lead}{body}</div>;
+
   const updated = widget?.fetched_at ? `Updated ${new Date(widget.fetched_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not fetched yet";
-  return <article className="board-tile" data-testid="board-tile" data-kind={p.kind} data-feed={feed ? "" : undefined} data-missing={targetMissing || undefined} data-linked={href ? "" : undefined} data-accent={look?.accent ?? (brand || feed ? "brand" : undefined)} style={accent} inert={inert} ref={tile}>
-    <header className="board-tile-head">
-      {Glyph ? <span className="board-avatar tile-glyph" aria-hidden="true"><Glyph /></span>
-        : feed && !look?.icon ? <FeedAvatar className="board-avatar" icon={feedBody?.icon} name={title} />
-        : <ServiceIcon className="board-avatar" tint name={icon} title={title} enabled={b?.remote_icons ?? false} />}
-      <div className="board-tile-id">
-        <h3>{href ? <a className="tile-link" href={href} {...(href === site ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{title}</a> : title}</h3>
-        {subtitle && <p className="tile-sub">{subtitle}</p>}
+  const external = href === site;
+  const name = href ? <a className="tile-link" href={href} {...(external && href ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{title}</a> : title;
+  // Something to read with more room: widgets and containers with a body.
+  const canExpand = !!onExpand && !inert && !targetMissing && (p.kind === "widget" || p.kind === "container") && body !== null && (!native || expands(native.view));
+  const expand = (e: MouseEvent<HTMLButtonElement>) => {
+    const box = e.currentTarget.closest(".board-tile")?.getBoundingClientRect();
+    if (box) onExpand?.(box, title);
+  };
+  const glyph = p.kind === "widget" && !native && (feed ? !look?.icon : !LOCAL_ICONS.has(widget?.icon ?? "") || !!look?.icon);
+  if (p.kind === "link") {
+    return <article className="board-tile" data-testid="board-tile" {...attrs} data-linked="" data-accent={look?.accent ? look.accent : undefined} inert={inert} ref={tile}>
+      <div className="bigl">
+        <ServiceIcon className="board-avatar bigl-icon" tint name={icon} title={title} enabled={b?.remote_icons ?? false} />
+        <h3>{name}</h3>
+        <span className="bigl-host">{hostOf(p.url)}</span>
+        <ArrowUpRightIcon className="bigl-go" aria-hidden="true" />
       </div>
+    </article>;
+  }
+  return <article className="board-tile" data-testid="board-tile" {...attrs} data-linked={href ? "" : undefined} data-accent={look?.accent ? look.accent : undefined} inert={inert} ref={tile}>
+    <header className="board-tile-head">
+      {glyph && (feed ? <FeedAvatar className="board-avatar tile-glyph" icon={feedBody?.icon} name={title} />
+        : <ServiceIcon className="board-avatar tile-glyph" tint name={icon} title={title} enabled={b?.remote_icons ?? false} />)}
+      <h3 title={meta?.caption}>{name}</h3>
       {pill}
       {feed && can && <Button variant="ghost" size="icon" className="tile-refresh" data-busy={busy ? "" : undefined} aria-label={busy ? "Refreshing the feed" : `Refresh the feed (r). ${updated}`} title={`${updated} · Refresh (r)`} onClick={() => void refresh()}><RotateCwIcon aria-hidden="true" /></Button>}
+      {p.kind === "container" && container && !targetMissing && <Button variant="ghost" size="icon" className="tile-expand tile-peek-head" data-testid="tile-peek-head" aria-label={`${title}: details`} title="Details" aria-haspopup="dialog" onClick={() => openPeek(container.name)}><PanelRightIcon aria-hidden="true" /></Button>}
+      {canExpand && <Button variant="ghost" size="icon" className="tile-expand" data-testid="tile-expand" aria-label={`Expand ${title}`} title="Expand" aria-haspopup="dialog" onClick={expand}><Maximize2Icon aria-hidden="true" /></Button>}
     </header>
+    {lead}
     {body}
-    {details && <a className="tile-details" href={details} aria-label={`${title}: container details`} title="Container details"><BoxIcon aria-hidden="true" /></a>}
   </article>;
 }

@@ -14,8 +14,8 @@ the JSON API. Same origin, no Node in production.
 | Path | What |
 |---|---|
 | `index.html` | the document; no inline script or style |
-| `src/main.tsx` | entry: styles, stored theme and rail, session, React root |
-| `src/app/` | shell (`Shell.tsx`, `Sidebar.tsx`, vitals, account, shortcuts sheet), router (`paths.ts` pure, `router.ts` History API: `useRoute()` with `path`, `params`, `search`, `setSearch`), theme, keyboard map (`keys.ts`), remembered shell state (`prefs.ts`) |
+| `src/main.tsx` | entry: styles, stored theme, motion and rail, session, React root |
+| `src/app/` | shell (`Shell.tsx`, `Sidebar.tsx` with its usage rings and `sidebar.ts`, account, motion choice, shortcuts sheet), router (`paths.ts` pure, `router.ts` History API: `useRoute()` with `path`, `params`, `search`, `setSearch`), theme, keyboard map (`keys.ts`), remembered shell state (`prefs.ts`) |
 | `src/live/` | the live layer: one `EventSource` per tab (`stream.ts`, pure), stores and frame scheduler (`store.ts`), reducers (`reducer.ts`), the app's wiring (`runtime.ts`) and hooks (`hooks.ts`; import from `live/index.ts`) |
 | `src/routes/` | one component per page; `containers/` and `container/` are lazy chunks (default exports) |
 | `src/api/client.ts` | the only fetch wrapper: typed `ApiResult`, CSRF, retry |
@@ -44,7 +44,8 @@ the JSON API. Same origin, no Node in production.
 - **Styles.** Hand-written CSS on the tokens in `src/styles/tokens.css`
   and no Tailwind. `global.css` starts with `@layer ui-sdk;`. Themes are
   `<html data-theme>` (`auto` | `dark` | `light` | `ember` | `contrast`),
-  stored in `localStorage["rh-theme"]`.
+  stored in `localStorage["rh-theme"]`; the motion setting is `<html
+  data-motion>` (`lively` | `calm` | `off`), stored in `localStorage["rh-motion"]`.
 - **Imports.** Relative imports carry the explicit `.ts`/`.tsx` extension
   (Node's test runner strips types but does not resolve extensionless
   paths). Type-only imports use `import type` (`verbatimModuleSyntax`).
@@ -118,10 +119,16 @@ CSP; check CSP against the built client served by Rust.
 | `button[data-testid="user"]` | signed in: the account menu button (contains the user name); opens the menu |
 | `button[data-testid="signout"]` | signed in, inside the account menu (open it first); posts `/api/logout`, returns to sign-in with the current page as the return target |
 | `nav[data-testid="sidebar"]` | the sidebar's page list |
-| `[data-testid="tree-stack"][data-stack="<name>"]`, inside it `[data-testid="tree-count"]` | a stack of the sidebar tree and its running/total count |
+| `.tree-t[aria-expanded]` | the stack tree's fold under Containers (folded by default; `rh-tree-open`) |
+| `[data-testid="tree-stack"][data-stack="<name>"]`, inside it `[data-testid="tree-count"]` | a stack of the sidebar tree (drawn once the tree is unfolded) and its running/total count |
 | `[data-testid="live-status"][data-state="live\|reconnecting\|stopped\|connecting"]` | the live indicator (sidebar foot) |
 | `[data-testid="live-stopped"]` | the "Live updates stopped at HH:MM" pill (after 4 s reconnecting) |
-| `[data-testid="vitals"]` | the top bar's vitals chips (hidden under 700 px, absent with `[system]` off) |
+| `[data-testid="vitals"]` | the sidebar's usage rings (a link to Host; absent with `[system]` off, for board-scoped accounts and in the closed phone drawer) |
+| `[data-testid="palette-open"]` | Jump to… (the sidebar's on wider screens; the top bar's search button under 700 px) |
+| `.track.deep`, `.set-pane [data-testid="settings-tabs"]` | the sidebar slid to Settings, and its menu of Settings pages (only while shown) |
+| `[data-testid="settings-pick"]` | the Settings page's own page picker, shown in the rail and on phones instead of the sidebar's menu |
+| `[data-testid="motion-setting"]` | Lively / Calm / Off (Settings › Appearance, Account) |
+| `.dlg[data-leaving]`, `.toast[data-leaving]` | the copy that plays a closed layer's way out (ui/presence.ts); never focusable, gone within a second |
 | `button[data-testid="drawer-open"]` | phone bottom bar "More": opens the drawer |
 | `[data-testid="shortcuts"]` | the shortcuts sheet (`?`) |
 | `[data-testid="new-build"]` | the "new version" banner |
@@ -216,6 +223,13 @@ its minimum, a middle and a large size, with real scrollbars), like app-check an
 data to OUT. Saved link metadata never counts as health evidence. Widget tiles render
 the structured widget read model and subscribe to its live updates.
 
+`web/e2e/board-motion-check.mjs` (after board-check, on the same instance)
+samples in real time that an expanded tile, the peek and the Add widget tray
+open and close with several frames and leave nothing behind, that focus
+returns, that a pointer drag glides the other tiles, that Remove and Undo
+animate and a section folds; with Off and reduced motion each lands at once.
+It writes the stage 2 screenshots to OUT.
+
 `web/e2e/feed-check.mjs` runs the feed tile against the fixture feeds of
 `web/e2e/fake-providers.mjs` (start the instance with `FEED_FIXTURES=1
 web/e2e/fake-instance.sh start …`, which serves them on 127.0.0.1:8082 inside
@@ -232,6 +246,7 @@ same-session conflicts use the original document for a three-way rebase.
 | Selector | Meaning |
 |---|---|
 | `[data-testid="history"]` | History page |
+| `[data-testid="history-severity"]` | History's incident severity chips (perf-check's ready signal) |
 | `[data-testid="chart-cpu"] .ch-canvas` | CPU plot drag target |
 | `#ev-<id>` | Timeline row opened by a chart marker |
 | `[data-testid="palette-open"]` | Open the command palette |
@@ -248,6 +263,13 @@ same-session conflicts use the original document for a three-way rebase.
 | `[data-feed] .feed[data-tier="xs\|s\|m\|l\|tall\|wide"]`, `.feed[data-cards]`, `.feed-hero` | a feed tile's body, its size tier, its card grid and lead story (ui/FeedWidget.tsx, ui/feedTier.ts) |
 | `.feed-row[data-row]`, `.feed-row[data-read]`, `.feed-dot`, `.feed-more[aria-expanded]`, `.feed [data-i]` | a whole feed row, one read in this browser, the unread dot, the summary chevron, the roving-tabindex entries |
 | `img.feed-avatar`, `.feed-letter`, `.feed-img img`, `.tile-refresh[data-busy]`, `.feed-state`, `.feed-stale`, `.feed-foot` | the feed's proxied icon or its letter (head and integration card), a proxied thumbnail, the refresh button while it runs, the loading/empty/error state, "Showing last update", "+N more" |
+| `[data-testid="pulse"]`, `[data-testid="headline"]`, `.pulse-name`, `.rb[role=listbox]`, `.rb-c[data-state][data-name]` | the Home board's headline (wording in `boards/headline.ts`), a container named in it, the ribbon (one tab stop; arrows, Home, End, Enter) and its cells (merged cells have `data-count`, no `data-name`) |
+| `.dlg.peek[data-testid="peek"]`, `[data-testid="peek-open"]`, `[data-testid="tile-peek"]` | the container peek (`boards/Peek.tsx`, opened by `openPeek(name)`), its Open full page, a container tile's Details |
+| `[data-testid="tile-expand"]`, `.dlg.focus[data-testid="tile-focus"]` | a tile's expand control and the expanded view |
+| `.board-tile[data-look="sky\|paper\|dock"]` | the weather's sky, a note's paper, a link list's dock |
+| `.hw-hostv[data-chart]`, `.hw-pick[aria-pressed]`, `.hw-big` | the host widget's metric tabs over one chart (shown when the tile has room) |
+| `.hw-attn-head[aria-expanded]` | a Needs attention row that unfolds (detail, probe, Open logs, Details) |
+| `#top-tools` | the top bar's slot for a page's own actions (`app/TopTools.tsx`); Add widget and Edit board live there |
 | `[data-testid="alerts"]` | Alerts read page |
 | `[data-testid="host-sample"][data-sampled-at]` | Timestamp of the current Host sample |
 | `[data-testid="host-disclosure"]` | A Host facts disclosure |
@@ -266,7 +288,9 @@ visible row window. Controls remain React components from `src/ui/`.
 
 | Selector | Meaning |
 |---|---|
-| `[data-testid="logs-picker"]`, `[data-testid="logs-picker-row"]` | Filterable grouped picker and container row |
+| `[data-testid="logs-picker"]`, `[data-testid="logs-picker-row"]` | Filterable grouped picker (`/app/logs` with nothing chosen) and container row |
+| `.lpick-side`, `.lpick-side .lpick-i [role="checkbox"]` | The viewer's list beside the panes (`/app/logs?c=…`, stack logs): a tick adds or removes that pane, a name opens it alone |
+| `.log-panes > [data-pane]` | A pane's box (`data-pane` = container name, or `stack:<name>`); panes glide in and out (FLIP in `routes/logs/index.tsx`) |
 | `[data-testid="logs-viewer"]` | Single, stack or split viewer |
 | `[data-testid="log-container-head"]`, `[data-testid="ctr-tabs"]` | Container identity and its range-preserving section links |
 | `[data-testid="log-pane"][data-state]` | Pane and stream state |
@@ -277,7 +301,9 @@ visible row window. Controls remain React components from `src/ui/`.
 | `#logs-from`, `#logs-to` | Custom-range fields and field-local validation |
 | `.log-current`, `.log-selected` | Current search/permalink result and line-action selection |
 | `.log-actions` | Copy/link actions and keyboard focus return |
-| `.log-level-count`, `.log-name`, `.log-history-start` | Retained level totals, stack chips and loaded-history boundaries |
+| `.log-levels .chip`, `.log-level-count`, `.log-name`, `.log-history-start` | Level chips (pressed = shown), retained level totals, stack chips and loaded-history boundaries |
+| `.log-filters`, `.show-filters` | Under 760 px: the button that unfolds the list and the filters, and the page while they are shown |
+| `.log-jump.leaving` | The inert copy of "Jump to latest" sinking out (no test id) |
 | `a[download][href^="/api/logs/download"]` | Native authenticated text download link |
 
 `[data-testid="log-body"]` also exposes `data-search-ms` (matching/filtering
@@ -285,6 +311,12 @@ work in the latest frame, measured with `performance.now()`) and
 `data-search-lines` (retained rows searched). These are measurement attributes,
 not the input-to-paint latency. `log-members` contains compose-member links.
 The live and older queues share a maximum of 128 decoded lines per frame.
+`web/e2e/logs-motion-check.mjs` samples in real time that a ticked pane
+comes in while the others glide, a closed pane fades and leaves, JSON drops
+open and lifts away, "Jump to latest" rises and sinks, and a container tab's
+body rises; with Off and reduced motion each lands at once.
+`web/e2e/stage3-shots.mjs` writes the stage 3 screenshots (containers,
+container tabs, logs) to OUT.
 `web/e2e/logs-check.mjs` defaults to both widths/themes; use `--log-fixtures`
 when starting fake-instance and `E2E_ENV=LOG_FIXTURES LOG_FIXTURES=1` for its
 real missing-container and read-error cases. The reconnect test dispatches an
@@ -295,7 +327,7 @@ request's cursor and backoff; it does not change the SSE protocol.
 
 | Selector | Meaning |
 |---|---|
-| `[data-testid="settings-tabs"]`, `[data-testid="settings-locked"]` | Available Settings tabs and access refusal |
+| `[data-testid="settings-tabs"]`, `[data-testid="settings-pick"]`, `[data-testid="settings-locked"]` | The sidebar's Settings pages (when shown), the page's picker (rail and phones), access refusal |
 | `[data-testid="settings-edit"]` | URL-named collection editor |
 | `[data-testid="settings-<kind>-list"]` | Collection and row controls |
 | `[data-testid="settings-containers"]` | Filterable overrides list and bulk bar |
@@ -305,3 +337,10 @@ request's cursor and backoff; it does not change the SSE protocol.
 
 Run `web/e2e/settings-check.mjs` through `scripts/e2e.sh` on a throwaway port
 3395–3399. It writes dark and light desktop and phone screenshots to OUT.
+
+`web/e2e/alerts-check.mjs` runs alert rules and channels end to end on the
+Alerts page against an instance started with `--m2-fixtures` (pass its URL
+and the printed fixture control URL): a webhook channel added and tested
+(the fixture server records deliveries at `/fixture/hook`), an HTTP rule on
+the fixture reading that fires and resolves (both messages delivered), and
+the deletes, including the refusal of a channel a rule still uses.

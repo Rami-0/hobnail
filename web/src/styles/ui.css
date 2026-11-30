@@ -22,8 +22,10 @@
 .page-heading>.avatar{display:grid;place-items:center;background:var(--muted);color:var(--foreground);font-weight:600}
 
 /* ---- buttons: 32 / 36 / 40, one 32 px icon button ---- */
-.btn{--button-height:var(--ctl-h);position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--button-height);min-width:var(--button-height);padding:0 var(--s-3);border:1px solid var(--border);border-radius:var(--r-sm);background:var(--card);color:var(--foreground);font:500 var(--fs-sm)/1 var(--font);white-space:nowrap;cursor:pointer;text-decoration:none;user-select:none;transition:background-color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
-.btn:hover{background:var(--accent);text-decoration:none}
+.btn{--button-height:var(--ctl-h);position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--button-height);min-width:var(--button-height);padding:0 var(--s-3);border:1px solid transparent;border-radius:var(--r-sm);background:var(--raise);color:var(--foreground);font:500 var(--fs-sm)/1 var(--font);white-space:nowrap;cursor:pointer;text-decoration:none;user-select:none;transition:background-color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),transform var(--m-1) var(--spring)}
+.btn:hover{background:color-mix(in srgb,var(--foreground) 7%,var(--raise));text-decoration:none}
+/* a press gives a little (the sketch's .95), and springs back */
+:is(.btn,.icon-btn,.ia):active:not(:disabled,[aria-disabled=true]){transform:scale(.95)}
 .btn:is(.btn-default,.primary){border-color:transparent;background:var(--primary);color:var(--primary-foreground)}
 .btn:is(.btn-default,.primary):hover{background:var(--accent-hover)}
 .btn.btn-secondary{border-color:transparent;background:var(--secondary)}
@@ -38,7 +40,7 @@
 /* The icon button (Button size="icon"); .icon-btn (menu triggers) and .ia
    (icon links in rows) are the same ghost square. */
 .btn:is(.btn-icon,.icon),.icon-btn,.ia{--button-height:var(--ctl-icon);width:var(--ctl-icon);height:var(--ctl-icon);min-width:0;padding:0}
-.icon-btn,.ia{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);cursor:pointer;transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.icon-btn,.ia{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);cursor:pointer;transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),transform var(--m-1) var(--spring)}
 :is(.icon-btn,.ia):hover,.btn-ghost:is(.btn-icon,.icon):hover{background:var(--accent);color:var(--foreground);text-decoration:none}
 .btn-ghost:is(.btn-icon,.icon){color:var(--muted-foreground)}
 .btn:is(:disabled,[aria-disabled=true]),:is(.icon-btn,.tab,.menu-item):is(:disabled,[aria-disabled=true]){opacity:.5;cursor:not-allowed}
@@ -59,10 +61,10 @@
 /* Inputs draw their border from --in-bd; on touch the 1 px line is an inset
    shadow inside a 2 px transparent border, so a 40 px field has a 44 px
    target. */
-.in{--in-bd:var(--input);display:block;width:100%;min-width:0;height:var(--ctl-in);padding:0 var(--s-3);border:1px solid var(--in-bd);border-radius:var(--r-sm);background:var(--card);color:var(--foreground);font:400 var(--fs-input)/1.2 var(--font);transition:border-color var(--dur-fast) var(--ease)}
+.in{--in-bd:var(--input);display:block;width:100%;min-width:0;height:var(--ctl-in);padding:0 var(--s-3);border:1px solid var(--in-bd);border-radius:var(--r-sm);background:var(--card);color:var(--foreground);font:400 var(--fs-input)/1.2 var(--font);transition:border-color var(--dur-fast) var(--ease),box-shadow var(--dur-base) var(--ease)}
 .in.mono{font-family:var(--mono)}
 .in:hover{--in-bd:var(--muted-foreground)}
-.in:focus-visible{--in-bd:var(--ring);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 30%,transparent)}
+.in:focus-visible{--in-bd:var(--ring);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 22%,transparent)}
 .in[aria-invalid=true]{--in-bd:var(--bad)}
 .in:is(:disabled,[aria-disabled=true],[readonly]){background:var(--muted);color:var(--muted-foreground)}
 .in:is(:disabled,[aria-disabled=true]){opacity:.65;cursor:not-allowed}
@@ -85,29 +87,38 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
    8 px after the track. */
 .sw{position:relative;flex:none;width:max(36px,var(--hit));height:var(--hit);min-height:24px;margin-inline:calc((36px - max(36px,var(--hit))) / 2);padding:0;border:0;border-radius:var(--r-pill);background:none;cursor:pointer}
 .sw::before,.sw::after{content:"";position:absolute;top:50%;border-radius:var(--r-pill)}
-.sw::before{left:50%;translate:-50% -50%;width:36px;height:20px;border:1px solid var(--input);background:var(--muted);transition:background-color var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease)}
-.sw::after{left:calc(50% - 15px);translate:0 -50%;width:14px;height:14px;background:var(--muted-foreground);transition:transform var(--dur-base) var(--ease)}
-.sw[data-checked]::before{background:var(--primary);border-color:var(--primary)}
-.sw[data-checked]::after{transform:translateX(16px);background:var(--primary-foreground)}
+.sw::before{left:50%;translate:-50% -50%;width:36px;height:20px;border:1px solid var(--input);background:color-mix(in srgb,var(--muted-foreground) 40%,transparent);transition:background-color var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease)}
+/* the thumb springs across and stretches while pressed (the sketch's .sw) */
+.sw::after{left:calc(50% - 16px);translate:0 -50%;width:16px;height:16px;background:var(--sw-thumb);box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform var(--m-2) var(--spring),width var(--dur-base) var(--ease)}
+.sw:active::after{width:20px}
+.sw[data-checked]::before{background:var(--success);border-color:var(--success)}
+.sw[data-checked]::after{transform:translateX(16px)}
+.sw[data-checked]:active::after{transform:translateX(12px)}
 .sw[aria-busy=true]{cursor:progress}
 .sw[aria-busy=true]::after{opacity:.45}
 /* Checkbox (selection): a 16 px box in a tap-area box pulled in to 16 px. */
-.checkbox{position:relative;display:inline-grid;place-items:center;flex:none;width:var(--hit);height:var(--hit);margin:calc((16px - var(--hit)) / 2);padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--primary-foreground);cursor:inherit}
-.checkbox::before{content:"";position:absolute;width:16px;height:16px;border-radius:var(--r-xs);border:1px solid var(--input);background:var(--card)}
-.checkbox[data-checked]::before{background:var(--primary);border-color:var(--primary)}
+.checkbox{position:relative;display:inline-grid;place-items:center;flex:none;width:var(--hit);height:var(--hit);margin:calc((16px - var(--hit)) / 2);padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--sheet);cursor:inherit}
+.checkbox::before{content:"";position:absolute;width:16px;height:16px;border-radius:var(--r-xs);border:1.5px solid var(--input);background:var(--card);transition:background-color var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease),transform var(--m-1) var(--spring)}
+.checkbox:active::before{transform:scale(.82)}
+.checkbox[data-checked]::before{background:var(--copper);border-color:var(--copper)}
+.checkbox[data-checked]{color:var(--sheet)}
 .checkbox [data-slot=checkbox-indicator]{position:relative}
 .checkbox svg{display:block;width:12px;height:12px}
 
 /* ---- note (in a panel or dialog) and banner (page level) ---- */
 .note,.banner{display:flex;gap:var(--s-2);align-items:flex-start;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r);background:var(--surface);font-size:var(--fs-sm);color:var(--text-2)}
-.banner{gap:var(--s-3);padding:var(--s-3) var(--s-4)}
+/* the sketch's banners: a rounded strip that drops in once (never again on a live update) */
+.banner{gap:var(--s-3);align-items:center;padding:10px 14px;border:0;border-radius:12px;background:var(--raise);color:var(--text);animation:banner-drop calc(450ms * var(--k)) var(--spring)}
+@keyframes banner-drop{from{opacity:0;transform:translateY(-14px)}}
+.banner.warn{background:color-mix(in srgb,var(--warn) 14%,var(--surface))}
+.banner.bad{background:color-mix(in srgb,var(--bad) 16%,var(--surface))}
 :is(.note,.banner)>svg{margin-top:2px;width:16px;height:16px;flex:none}
 .note>svg{color:var(--accent-fg)}
 :is(.note,.banner)>div{min-width:0;flex:1}
 :is(.note,.banner) strong{color:var(--text)}
 .note .acts{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-2)}
-:is(.note,.banner).bad{border-color:color-mix(in srgb,var(--bad) 50%,var(--line));background:var(--danger-bg)}
-:is(.note,.banner).warn{border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:var(--warning-bg)}
+.note.bad{border-color:color-mix(in srgb,var(--bad) 50%,var(--line));background:var(--danger-bg)}
+.note.warn{border-color:color-mix(in srgb,var(--warn) 50%,var(--line));background:var(--warning-bg)}
 .note.info{background:var(--info-bg)}
 :is(.note,.banner,.toast).bad>svg{color:var(--bad-fg)}:is(.note,.banner,.toast).warn>svg{color:var(--warn-fg)}
 :is(.note,.banner,.toast).ok>svg{color:var(--ok-fg)}:is(.note,.banner,.toast).info>svg{color:var(--info)}
@@ -115,19 +126,19 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 .banner-act .btn{vertical-align:middle}
 .dk-raw summary{cursor:pointer;width:fit-content}
 
-/* ---- dialog: a backdrop, 12 px radius, 24 px sides; 200 ms fade ---- */
-.dlg{flex-direction:column;gap:0;width:min(560px,calc(100vw - 2 * var(--s-4)));max-height:min(88dvh,780px);margin:auto;padding:0;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--raised);color:var(--text);box-shadow:var(--shadow-sm);overflow:hidden;
- opacity:0;transform:translateY(var(--s-2));transition:opacity var(--dur-slow) var(--ease),transform var(--dur-slow) var(--ease),overlay var(--dur-slow) allow-discrete,display var(--dur-slow) allow-discrete}
-.dlg[data-open]{display:flex;opacity:1;transform:none}
-@starting-style{.dlg[data-open]{opacity:0;transform:translateY(var(--s-2))}}
+/* ---- dialog: a backdrop, 20 px radius, 24 px sides ----
+   It opens from the control that opened it and closes back into it (ui/motion.ts,
+   ui/presence.ts: Web Animations, scaled by the motion setting); on a phone it
+   is a bottom sheet that slides up and back down. CSS only shows and hides. */
+.dlg{flex-direction:column;gap:0;width:min(560px,calc(100vw - 2 * var(--s-4)));max-height:min(88dvh,780px);margin:auto;padding:0;border:0;border-radius:var(--r-xl);background:var(--raised);color:var(--text);box-shadow:var(--shadow-sm);overflow:hidden;opacity:0}
+.dlg[data-open]{display:flex;opacity:1}
 .dlg[data-slot="dialog-content"]{position:fixed;inset:0;display:flex}
 .dlg.wide{width:min(760px,calc(100vw - 2 * var(--s-4)))}
-.dlg-bd{position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:var(--scrim);opacity:0;transition:opacity var(--dur-slow) var(--ease),overlay var(--dur-slow) allow-discrete,display var(--dur-slow) allow-discrete}
-.dlg-bd[data-open]{opacity:1}
-@starting-style{.dlg-bd[data-open]{opacity:0}}
+.dlg-bd{position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:var(--scrim);opacity:0}
+.dlg-bd[data-open],.dlg-bd[data-leaving]{opacity:1}
 .dlg-h{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-4) var(--s-4) var(--s-3) var(--s-6);flex:none}
 .dlg-t{flex:1;min-width:0;display:grid;gap:var(--s-1)}
-.dlg-h h2{font:600 var(--fs-title)/var(--lh-tight) var(--font);overflow-wrap:anywhere}
+.dlg-h h2{font:600 calc(17rem/14)/var(--lh-tight) var(--font);overflow-wrap:anywhere}
 .dlg-h p{color:var(--text-3);font-size:var(--fs-sm)}
 .dlg-b{display:grid;gap:var(--s-4);padding:0 var(--s-6) var(--s-6);overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1}
 .dlg-b form{display:grid;gap:var(--s-4)}
@@ -136,42 +147,67 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 .dlg-guard>span{flex:1;font-weight:600}
 @media (max-width:699px){
  /* phones: a bottom sheet with its actions always in view */
- .dlg,.dlg.wide{width:100%;max-width:100%;max-height:94dvh;margin:auto 0 0;border-radius:var(--r-lg) var(--r-lg) 0 0;border-bottom:0}
+ .dlg,.dlg.wide{width:100%;max-width:100%;max-height:94dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0}
  .dlg-h{padding-inline-start:var(--s-4)}.dlg-b{padding:0 var(--s-4) var(--s-4)}
  .dlg-ft{flex-wrap:wrap;padding:var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom))}
  .dlg-guard{flex-wrap:wrap}.dlg-guard>span{flex-basis:100%}
 }
+/* Dialog layouts (ui/Dialog.tsx `layout`). An expanded tile grows out of
+   the tile and returns to it; a side sheet slides in from the right edge
+   and the Add widget tray up from the bottom one; each leaves the way it
+   came. Phones: bottom sheets. */
+.dlg.focus{width:min(940px,calc(100vw - 2 * var(--s-4)));height:min(600px,86dvh);max-height:none;border-radius:22px}
+.dlg.focus .dlg-b{display:flex;flex-direction:column;min-height:0}
+.dlg.peek{width:min(430px,calc(100vw - 20px));height:auto;max-height:none;margin:10px 10px 10px auto}
+.dlg.tray{width:min(1040px,calc(100vw - 20px));height:min(560px,84dvh);max-height:none;margin:auto auto 10px;border-radius:22px}
+.dlg:is(.peek,.tray) .dlg-h{padding-block:var(--s-4) var(--s-2)}
+@media (max-width:699px){
+ .dlg.focus{width:100%;height:92dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0}
+ .dlg.peek{width:100%;height:82dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0}
+ .dlg.tray{width:100%;height:92dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0}
+}
 /* the shortcuts sheet: a narrow dialog */
 .dlg.keys{width:min(440px,calc(100vw - 2 * var(--s-4)))}
-.keys-l{margin:0;display:grid;gap:0}
-.kr{display:grid;grid-template-columns:110px 1fr;align-items:center;min-height:var(--ctl-h-sm);font-size:var(--fs-sm)}
+.keys-h{flex:none;margin:var(--s-2) 0 calc(-1 * var(--s-1));font-size:var(--fs-sm);font-weight:600}
+.keys-l{flex:none;margin:0;display:grid;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--sheet);overflow:hidden}
+.kr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--s-3);min-height:40px;padding:4px 14px;border-top:1px solid var(--line);font-size:var(--fs-sm)}
+.kr:first-child{border-top:0}
+.kr dt{order:2;white-space:nowrap}
 .kr dt kbd{margin-right:2px}
-.kr dd{margin:0;color:var(--text-2)}
+.kr dd{margin:0;color:var(--text)}
 @media (max-width:699px){.dlg.keys{width:100%}}
 
-/* ---- toast ---- */
-.toasts{position:fixed;inset:auto var(--s-4) var(--s-4) auto;z-index:var(--z-toast);display:grid;gap:var(--s-2);justify-items:end;width:max-content;max-width:calc(100vw - 2 * var(--s-4));pointer-events:none;color:var(--text)}
-.toast{display:flex;align-items:center;gap:var(--s-3);max-width:420px;padding:var(--s-2) var(--s-2) var(--s-2) var(--s-4);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--raised);box-shadow:var(--shadow-sm);font-size:var(--fs-sm);pointer-events:auto;
- transition:opacity var(--dur-base) var(--ease),transform var(--dur-base) var(--ease)}
-@starting-style{.toast{opacity:0;transform:translateY(var(--s-2))}}
-.toast>svg{width:16px;height:16px;flex:none;color:var(--ok-fg)}
-.toast.bad{background:var(--danger-bg)}
+/* ---- toast: dark on light (and light on dark), centred at the bottom ----
+   It springs up and leaves the way it came (ui/Presence.tsx). */
+.toasts{position:fixed;left:50%;bottom:var(--s-4);translate:-50% 0;z-index:var(--z-toast);display:grid;gap:var(--s-2);justify-items:center;width:max-content;max-width:calc(100vw - 2 * var(--s-4));pointer-events:none;color:var(--text)}
+.toast{display:flex;align-items:center;gap:var(--s-3);max-width:460px;padding:var(--s-2) var(--s-2) var(--s-2) var(--s-4);border:0;border-radius:14px;background:var(--foreground);color:var(--sheet);box-shadow:var(--shadow-sm);font-size:var(--fs-sm);font-weight:500;pointer-events:auto}
+.toast>svg{width:16px;height:16px;flex:none;color:inherit}
+.toast.bad{background:var(--danger);color:var(--sheet)}
 .toast>span{flex:1;min-width:0;padding:var(--s-1) 0}
-@media (max-width:699px){.toasts{inset:auto var(--s-3) calc(68px + env(safe-area-inset-bottom)) var(--s-3);width:auto;justify-items:stretch}.toast{max-width:none}}
+.toast .btn{color:inherit;background:transparent}
+.toast .btn:hover{background:color-mix(in srgb,var(--sheet) 16%,transparent)}
+.toast .btn.btn-ghost:not(.icon):not(.btn-icon){font-weight:600;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:699px){.toasts{bottom:calc(68px + env(safe-area-inset-bottom));width:calc(100vw - 2 * var(--s-3));justify-items:stretch}.toast{max-width:none}}
 /* Keep pending notifications out of the active modal's focus and reading order. */
 body:has(.dlg[data-open]) .toasts{visibility:hidden}
 
 /* ---- menu, select list, tooltip: 8 px popovers with 32 px rows ---- */
 .menu-wrap{position:relative}
-.menu-body,.sdk-select-list{padding:var(--s-1);border:1px solid var(--border);border-radius:var(--r);background:var(--raised);color:var(--text);box-shadow:var(--shadow-sm)}
-.menu-body{position:absolute;top:calc(100% + var(--s-1));width:240px;z-index:var(--z-pop);transition:opacity var(--dur-base) var(--ease),transform var(--dur-base) var(--ease)}
-@starting-style{.menu-body{opacity:0;transform:translateY(calc(-1 * var(--s-1)))}}
+.menu-body,.sdk-select-list{padding:6px;border:0;border-radius:var(--r-lg);background:var(--raised);color:var(--text);box-shadow:var(--shadow-sm)}
+/* Menus and lists grow from their trigger and shrink back into it: the same
+   transition both ways, eased in on the way out (the SDK keeps the content
+   while [data-ending-style] runs). */
+.menu-body,.sdk-select-list,.tooltip{transform-origin:var(--transform-origin,50% 0);transition:opacity var(--m-2) var(--out),transform var(--m-3) var(--spring)}
+:is(.menu-body,.sdk-select-list):is([data-starting-style],[data-ending-style]){opacity:0;transform:scale(.88) translateY(-6px)}
+:is(.menu-body,.sdk-select-list,.tooltip)[data-ending-style]{transition-duration:var(--m-1);transition-timing-function:var(--in)}
+.tooltip:is([data-starting-style],[data-ending-style]){opacity:0;transform:translateY(4px) scale(.96)}
+.menu-body{position:absolute;top:calc(100% + var(--s-1));width:240px;z-index:var(--z-pop)}
 .menu-body.end{right:0}.menu-body.start{left:0}
 /* SDK positions top-layer menus relative to their trigger. */
 .menu-body[data-slot="menu-content"]{position:fixed;top:auto;right:auto;left:auto}
 .menu-who{padding:var(--s-2);font-size:var(--fs-sm);color:var(--text-3);border-bottom:1px solid var(--line);margin-bottom:var(--s-1);overflow-wrap:anywhere}
 .menu-who strong{color:var(--text)}
-.menu-item{display:flex;align-items:center;gap:var(--s-2);width:100%;min-height:var(--ctl-h-sm);padding:0 var(--s-2);border:0;border-radius:var(--r-sm);background:none;color:var(--text-2);cursor:pointer;font-size:var(--fs-sm);text-align:left;transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.menu-item{display:flex;align-items:center;gap:var(--s-2);width:100%;min-height:var(--ctl-h-sm);padding:0 var(--s-3);border:0;border-radius:var(--r-sm);background:none;color:var(--text-2);cursor:pointer;font-size:var(--fs-sm);text-align:left;transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
 .menu-item svg{width:16px;height:16px;flex:none}
 .menu-item:hover,.menu-item:focus-visible,.menu-item[data-highlighted]{background:var(--accent);color:var(--text);text-decoration:none}
 .menu-item:focus-visible{outline-offset:-2px}
@@ -182,7 +218,7 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 .select-trigger svg{width:16px;height:16px;flex:none;color:var(--muted-foreground)}
 .select-trigger[data-placeholder],.select-trigger [data-placeholder]{color:var(--muted-foreground)}
 .sdk-select-list [data-slot=select-item-indicator]{margin-left:auto}
-.tooltip{padding:var(--s-1) var(--s-2);border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground);font-size:var(--fs-xs);box-shadow:var(--shadow-sm)}
+.tooltip{padding:5px 10px;border-radius:var(--r-sm);background:var(--primary);color:var(--primary-foreground);font-size:var(--fs-xs);font-weight:600;box-shadow:var(--shadow-sm)}
 
 /* ---- underline tabs (36 px) and the one segmented control ---- */
 .tabs{display:flex;gap:var(--s-1);min-width:0;overflow:auto;scrollbar-width:thin;border-bottom:1px solid var(--border)}
@@ -196,9 +232,14 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
    board picker) is the same control. Items are usually Buttons: the
    selectors match .btn so they win over its variants. */
 :is(.seg,.picker-tabs){position:relative;isolation:isolate;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;justify-self:start;width:fit-content;min-width:0;max-width:100%;min-height:var(--seg-h);margin:0;padding:3px;border:0;border-radius:var(--r);background:var(--muted)}
+/* The thumb (ui/SegThumb.tsx) slides under the chosen item; while it is
+   there the items draw no background of their own. */
+.seg-thumb{position:absolute;left:0;top:0;z-index:-1;height:var(--seg-item);border-radius:var(--r-sm);background:var(--card);box-shadow:var(--shadow-xs);pointer-events:none;transition:transform var(--m-2) var(--spring),width var(--m-2) var(--out)}
+.seg-thumb[data-at=""]{opacity:0}
 :is(.seg,.picker-tabs)>:is(a,button,.btn){position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);height:var(--seg-item);min-width:var(--seg-item);padding:0 var(--s-3);flex:none;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);font:500 var(--fs-sm)/1 var(--font);white-space:nowrap;text-decoration:none;cursor:pointer}
 :is(.seg,.picker-tabs)>:is(a,button,.btn):hover{background:none;color:var(--foreground);text-decoration:none}
-:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]),:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]):hover{background:var(--card);color:var(--foreground);box-shadow:var(--shadow-xs)}
+:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]),:is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true]):hover{background:var(--card);color:var(--foreground);box-shadow:var(--shadow-xs);font-weight:600}
+:is(.seg,.picker-tabs)[data-thumb]>:is([aria-current],[aria-pressed=true]){background:none;box-shadow:none}
 :is(.seg,.picker-tabs)>:is(a,button):focus-visible{outline-offset:-2px}
 .seg .n{color:var(--muted-foreground);font-size:var(--fs-xs)}
 .tab svg,:is(.seg,.picker-tabs) svg{width:16px;height:16px;flex:none}
@@ -255,8 +296,14 @@ body:has(.dlg[data-open]) .toasts{visibility:hidden}
 /* One quiet scrollbar for boards, their editor, panel and picker: thin, no
    track, a thumb that firms up on hover; space kept so nothing jumps. */
 :where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*),:where(.inspector-body,.picker){scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}
-:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):hover,:where(.inspector-body,.picker):hover,:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):focus-visible{--sb-thumb:color-mix(in srgb,var(--foreground) 40%,transparent)}
-:root{--sb-thumb:color-mix(in srgb,var(--foreground) 22%,transparent)}
+/* A hovered (or keyboard-focused) scroller shows a stronger thumb. Set on
+   the element itself, not as the inherited --sb-thumb: a custom property
+   changed on hover restyled the hovered element's whole subtree, and a tap
+   on a board hovers every box from the tile up (100-200 ms of style on a
+   phone, R-03). Every element here has its own scrollbar-color, so nothing
+   below inherits the change. */
+:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):hover,:where(.inspector-body,.picker):hover,:where(.board-page,.board-editor,.inspector,.picker,.dlg) :where(*):focus-visible{scrollbar-color:var(--sb-thumb-on) transparent}
+:root{--sb-thumb:color-mix(in srgb,var(--foreground) 22%,transparent);--sb-thumb-on:color-mix(in srgb,var(--foreground) 40%,transparent)}
 
 /* ---- keyboard row focus (j/k) ---- */
 .kfocus>td,.kfocus{background:color-mix(in srgb,var(--foreground) 8%,transparent)!important}
@@ -283,7 +330,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
  :is(.seg,.picker-tabs)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-h)) / 2) 0;z-index:-1;border-radius:var(--r);background:var(--muted)}
  :is(.seg,.picker-tabs)>:is(a,button,.btn){height:var(--hit);min-width:var(--hit);background:none!important;box-shadow:none!important}
  :is(.seg,.picker-tabs)>:is(a,button)::before{content:"";position:absolute;inset:calc((var(--hit) - var(--seg-item)) / 2) 0;z-index:-1;border-radius:var(--r-sm)}
- :is(.seg,.picker-tabs)>:is([aria-current],[aria-pressed=true])::before{background:var(--card);box-shadow:var(--shadow-xs)}
+ :is(.seg,.picker-tabs):not([data-thumb])>:is([aria-current],[aria-pressed=true])::before{background:var(--card);box-shadow:var(--shadow-xs)}
  :is(.seg,.picker-tabs)>.btn::after{display:none}
 }
 
@@ -308,7 +355,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 /* every page header is as tall as a title and a one-line description, so
    content starts at the same height on every page */
 .page-heading-copy{min-height:calc(var(--fs-value) * 1.25 + var(--s-1) + var(--fs-sm) * 1.45);align-content:center}
-.page-heading h1{font-size:var(--fs-value)}
+.page-heading h1{font-size:var(--fs-h1)}
 .page-description,.card-header p{font-size:var(--fs-sm);color:var(--muted-foreground)}
 .page-actions{gap:var(--s-2)}
 .card-content:not(:first-child){margin-top:var(--s-3)}
@@ -377,7 +424,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .sw-meters{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-3)}
 .sw-meter-row{display:grid;gap:var(--s-2);min-width:0}
 .sw-meter-row .sw-meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-sm)}
-.sw-meter-value{display:inline-flex;align-items:baseline;gap:var(--s-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sw-meter-value{display:inline-flex;align-items:baseline;gap:var(--s-2);white-space:nowrap}
 .sw-meter-value .sw-secondary{max-width:none}
 .sw-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:var(--s-2);margin:0}
 .sw-tile{display:grid;align-content:start;gap:var(--s-1);min-width:0;padding:var(--s-2) var(--s-3);border-radius:var(--r);background:var(--muted)}
@@ -386,7 +433,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .sw-glyph{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:var(--r-sm);background:color-mix(in oklab,var(--accent-c) 16%,transparent);color:color-mix(in oklab,var(--accent-c) 70%,var(--foreground))}
 .sw-glyph svg{width:12px;height:12px}
 .sw-tile dd{margin:0;display:flex;align-items:baseline;gap:var(--s-2);min-width:0;flex-wrap:wrap}
-.sw-tile-value{font:600 var(--fs-title)/1.2 var(--font);letter-spacing:-.01em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sw-tile-value{font:600 var(--fs-title)/1.2 var(--font);letter-spacing:-.01em;overflow-wrap:anywhere}
 .sw-delta{font-size:var(--fs-xs);color:var(--muted-foreground)}
 .sw-tile[data-tone=ok] .sw-delta{color:var(--success)}.sw-tile[data-tone=warn] .sw-delta{color:var(--warning)}.sw-tile[data-tone=bad] .sw-delta{color:var(--danger)}
 .sw-tile[data-tone=bad]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 30%,transparent)}
@@ -480,7 +527,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .widget-preview-meta{display:grid;gap:var(--s-1);min-width:0}
 .widget-preview-title{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}
 .widget-preview-name{font-size:var(--fs-sm);font-weight:600}
-.widget-preview-size{margin-inline-start:auto;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;color:var(--muted-foreground);padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--muted)}
+.widget-preview-size{margin-inline-start:auto;font-size:var(--fs-xs);color:var(--muted-foreground);padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--muted)}
 .widget-preview-meta>p{font-size:var(--fs-xs);color:var(--muted-foreground)}
 .widget-preview .widget-choice{padding:0;border:0;background:none;margin-top:var(--s-1)}
 .provider-head div{flex:1;min-width:0;display:grid;gap:2px}
@@ -496,3 +543,13 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 /* a feed's icon (ui/FeedAvatar.tsx): on a light plate with a ring in its accent; without one, its letter in the accent */
 img.feed-avatar{background:#fff!important;padding:2px;box-shadow:0 0 0 1px color-mix(in srgb,var(--fa) 40%,var(--border))}
 .feed-letter{background:color-mix(in srgb,var(--fa) 16%,var(--card))!important;color:var(--fa)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fa) 26%,transparent);font-weight:600}
+
+/* Chips (the sketch's filter pills): toggle buttons, a count when they have one. */
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.btn.chip{--button-height:30px;gap:7px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-pill);background:transparent;color:var(--muted-foreground);font-size:var(--fs-sm);font-weight:500}
+.btn.chip:hover{background:transparent;color:var(--foreground)}
+.btn.chip[aria-pressed=true]{background:var(--raise);color:var(--foreground);border-color:color-mix(in srgb,var(--copper) 60%,var(--line))}
+.btn.chip:active{transform:scale(.93)}
+.btn.chip .n{font-weight:700;font-size:var(--fs-xs);color:inherit}
+/* touch: wrapped rows of chips keep their 44 px tap areas apart */
+@media (pointer:coarse),(max-width:699px){.chips{row-gap:14px}}

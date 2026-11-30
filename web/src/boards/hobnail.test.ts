@@ -6,7 +6,7 @@ import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import {
-  activityWindow, attentionCounts, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, metricValue,
+  activityWindow, allAttention, attentionCounts, expands, stateWhy, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, metricValue,
   overviewPath, stackRows, withLive, stripRows, thin, topContainers, viewMeta, viewOptions,
 } from "./hobnail.ts";
 
@@ -119,6 +119,30 @@ test("needs attention: live counts, problems and clean stops", () => {
   const view = { running: 9, stopped: 9, problems: 9, firing: 2 };
   assert.deepEqual(attentionCounts(groups, view), { running: 1, stopped: 2, problems: 1, firing: 2, cleanStops: 1 });
   assert.deepEqual(attentionCounts(null, view), { ...view, cleanStops: 0 });
+});
+
+test("needs attention, expanded: the overview's rows, then every other problem from the live list (R-06)", () => {
+  const p = (name: string, severity: "bad" | "warn", over: Partial<ContainerRow> = {}) => ({ ...row(name, 1, 1, "running"), label: "unhealthy", exit_code: null, restarts: 0, attention: { reason: `${name} why`, severity }, ...over }) as ContainerRow;
+  const groups = [{ name: "lab", title: "lab", running: 4, stopped: 1, containers: [p("a", "bad"), p("b", "warn"), p("c", "bad", { exit_code: 1, state: "exited" }), { ...row("ok", 1, 1), attention: null } as ContainerRow, p("d", "warn", { restarts: 3 })] } as GroupRow];
+  const first = { name: "a", title: "a", href: "/app/containers/a", container: true, reason: "unhealthy", severity: "bad", detail: "a why", since: 5, probe: "probe" };
+  const alert = { name: "disk", title: "disk", href: "/app/alerts", container: false, reason: "alert", severity: "bad", detail: "firing · disk", since: 6, probe: null };
+  const all = allAttention([first, alert], groups);
+  assert.deepEqual(all.map((x) => [x.name, x.reason, x.severity, x.detail]), [
+    ["a", "unhealthy", "bad", "a why"], ["disk", "alert", "bad", "firing · disk"],
+    ["c", "exit", "bad", "c why"], ["b", "unhealthy", "warn", "b why"], ["d", "repeated_exits", "warn", "d why"],
+  ]);
+  assert.equal(all[2]?.since, null, "no time the live row does not have");
+  assert.equal(all[2]?.href, "/app/containers/c");
+  assert.deepEqual(allAttention([first], null), [first]);
+  assert.ok(expands("attention") && expands("events") && expands("host"));
+  assert.ok(!expands("activity"), "three counts have no larger view");
+});
+
+test("the peek's reason beside the state pill never repeats it (R-13)", () => {
+  assert.equal(stateWhy("restarting", "restarting"), null);
+  assert.equal(stateWhy("Unhealthy", " unhealthy"), null);
+  assert.equal(stateWhy("running", "health check failed 3 times"), "health check failed 3 times");
+  assert.equal(stateWhy("stopped", null), null);
 });
 
 test("since you last looked: the last visit, else the last day", () => {

@@ -35,6 +35,10 @@ once; the global layer declaration and CSP meta tag remain in place.
 | Note / Banner / EmptyState | Platform status and content markup |
 | ServiceIcon | Platform image / letter avatar; opt-in same-origin icon endpoint |
 | Sparkline / HealthStrip / Meter | Platform SVG and meter markup |
+| SegThumb | Platform: the segmented control's sliding thumb |
+| Presence (+ motion.ts, presence.ts) | Platform: layer entry and exit with the Web Animations API |
+| sdkProps.ts | Platform: registers the CSS properties the SDK would register after the first paint (each late registration restyles the whole page); called once from `main.tsx`. Check its list when the SDK is upgraded |
+| useGlides.ts | Platform: a live mark glides only on a change of five points or more (`stepGlide` in svg.ts) |
 
 No SDK component has been kept on a platform fallback due to a release defect.
 The wrappers use the tokens in `src/styles/tokens.css` and the shared
@@ -60,7 +64,25 @@ Behaviour notes:
   (`--hit`, ui.css); segmented items and stacked rows get a 44 px box with
   the visible part drawn inside. Only text inputs grow, to 40 px with 16 px
   text (`--ctl-in`, `--fs-input`), inside a 44 px target.
-- Pure logic is in `svg.ts` and `toast.ts`, unit-tested by `*.test.ts`.
+- **Motion** (DESIGN.md §12.6). `motion.ts` holds the setting (Lively /
+  Calm / Off, `rh-motion`, `<html data-motion>`; reduced motion wins) and
+  every layer's entry keyframes. `<Presence kind>` is rendered first inside
+  a layer (the dialog content, a toast): it plays the entry when the layer
+  mounts and, from its layout-effect cleanup, has `presence.ts` copy the
+  layer while React is removing it; the copy (inert, `aria-hidden`, no ids,
+  roles or test ids, `[data-leaving]`) plays the entry backwards and goes.
+  The real layer has already left, so focus return, Escape, scroll lock and
+  the unsaved-changes guard behave as before. A dialog grows out of the
+  control focused when it opened; on phones it is a sheet. `layout`
+  `focus` grows out of a box (`from`, e.g. a board tile) and shrinks back
+  into it, `peek` slides in from the right edge and `tray` rises from the
+  bottom edge (both bottom sheets on phones). `motion.ts` also has the FLIP
+  helpers (`flipFrom`, `glide`, `popIn`, `shrinkOut`) the board editor uses
+  (`boards/flip.ts`). Menus, select
+  lists and tooltips animate in CSS on the SDK's `data-starting-style` /
+  `data-ending-style`. `SegThumb` inside a `.seg` slides one thumb to the
+  chosen item. Buttons give to .95 on press.
+- Pure logic is in `svg.ts`, `toast.ts` and `motion.ts`, unit-tested by `*.test.ts`.
 
 ## Dashboard hierarchy
 
@@ -75,8 +97,8 @@ The scale (spacing, sizes, radii, type, motion) is the contract in
   square (`.icon-btn` and `.ia` are the same look); give it an accessible
   label. Touch gets 44 px tap areas without bigger controls.
 - Use `TabNav` with `underline` (36 px) for page sections and the one
-  segmented control, `.seg` (a 36 px track with 30 px items), for ranges,
-  filters and view switches. Use Select for longer lists, Switch only for an
+  segmented control, `.seg` (a 36 px track with 30 px items, with a
+  `<SegThumb />` inside), for ranges, filters and view switches. Use Select for longer lists, Switch only for an
   on/off setting that takes effect immediately, and Checkbox for selecting
   things (rows, panes, targets).
 - Start pages with PageHeader (24/600 title, 13 px description), then

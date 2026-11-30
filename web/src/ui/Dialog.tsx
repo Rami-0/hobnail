@@ -22,6 +22,27 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 
 import { Button } from "./Button.tsx";
 import { dialogOpened } from "./layers.ts";
+import type { Rect } from "./motion.ts";
+import { Presence } from "./Presence.tsx";
+
+/**
+ * The box of the control that opened a dialog: it grows out of it. Read as
+ * the dialog mounts, before it moves focus inside (Presence's layout effect
+ * runs before the dialog's own effects).
+ */
+function openerBox(): Rect | null {
+  const a = document.activeElement;
+  if (!(a instanceof HTMLElement) || a === document.body) return null;
+  const r = a.getBoundingClientRect();
+  return r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+}
+
+/** The backdrop that opened with the dialog: the newest one still in place. */
+function backdrop(): HTMLElement[] {
+  const all = document.querySelectorAll<HTMLElement>(".dlg-bd:not([data-leaving])");
+  const last = all[all.length - 1];
+  return last ? [last] : [];
+}
 
 export type DialogCloseReason = "escape" | "cancel" | "backdrop" | "done";
 
@@ -40,6 +61,12 @@ export interface DialogProps {
   /** 760 px instead of 560 px. */
   wide?: boolean;
   className?: string;
+  /** How it sits and moves (ui/motion.ts): an expanded tile that grows
+   * out of `from` (`focus`), a side sheet from the right (`peek`), a tray
+   * from the bottom (`tray`). On phones a peek and a tray are bottom sheets. */
+  layout?: "focus" | "peek" | "tray";
+  /** The box it opens from, instead of the focused control's. */
+  from?: () => Rect | null;
 }
 
 const FOCUSABLE =
@@ -58,6 +85,8 @@ export function Dialog({
   testId,
   wide,
   className,
+  layout,
+  from,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +97,8 @@ export function Dialog({
     live.current = { onClose, guard, open, asking };
   });
   const pending = useRef<DialogCloseReason>("cancel");
+  // A phone's dialog is a bottom sheet.
+  const sheet = typeof window !== "undefined" && window.matchMedia("(max-width:699px)").matches;
   const lastField = useRef<HTMLElement | null>(null);
 
   /** A close request: asks first when the guard says there is unsaved input. */
@@ -147,7 +178,8 @@ export function Dialog({
     if (asking) keepRef.current?.focus();
   }, [asking]);
 
-  const cls = ["dlg", wide ? "wide" : "", className ?? ""].filter(Boolean).join(" ");
+  const cls = ["dlg", wide ? "wide" : "", layout ?? "", className ?? ""].filter(Boolean).join(" ");
+  const kind = layout === "focus" ? "focus" : sheet ? "sheet" : layout ?? "dialog";
   return (
     <SdkDialog open={open} onOpenChange={(next, details) => {
       if (next) return;
@@ -164,6 +196,7 @@ export function Dialog({
     >
       {open && (
         <>
+          <Presence kind={kind} from={from ?? openerBox} with={backdrop} />
           <div className="dlg-h">
             <div className="dlg-t">
               <DialogTitle>{title}</DialogTitle>

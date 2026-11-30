@@ -6,9 +6,15 @@
 .dlg:has(.palette-input) .dlg-b{padding-top:var(--s-4);gap:var(--s-3)}
 .palette-input{padding-inline-end:calc(var(--ctl-icon) + var(--s-3))}
 .palette-results{max-height:55vh;overflow:auto;min-width:0}
-.palette-results .btn{width:100%;height:auto;min-height:var(--ctl-h);justify-content:flex-start;flex-wrap:wrap;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:var(--s-2)}
+.palette-results .btn{width:100%;height:auto;min-height:40px;border-radius:10px;justify-content:flex-start;flex-wrap:wrap;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:var(--s-2)}
 .palette-results .btn[aria-selected=true]{background:var(--accent);color:var(--foreground)}
 .palette-results small{color:var(--muted-foreground);font-size:var(--fs-xs)}
 .palette-results small:last-child{margin-inline-start:auto}
 @media (max-width:699px){.dlg:has(.palette-input){width:100%}.dlg:has(.palette-input) .dlg-h{right:calc(var(--s-4) + var(--s-1))}}
 @media (pointer:coarse),(max-width:699px){.palette-results .btn{min-height:var(--hit)}.palette-results .btn::after{display:none}}
+/* the sketch's rows: the name first, its kind quiet at the end */
+.palette-results .btn>small:first-child{order:3;margin-inline-start:auto}
+.palette-results .btn>span{font-weight:500}
+.palette-results .btn>span+small{order:2;color:var(--text-3)}
+.palette-results small:last-child:not(:first-child){margin-inline-start:var(--s-2)}
+.palette-input{height:42px}

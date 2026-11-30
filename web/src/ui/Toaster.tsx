@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Toast as SdkToast, ToastRegion, ToastTitle, ToastAction, ToastClose, createToaster } from "@ui-sdk/react/toast";
 import { dismiss, getToasts, subscribeToasts, type ToastItem } from "./toast.ts";
+import { Presence } from "./Presence.tsx";
 
 const ICON = {
   ok: <CircleCheckIcon aria-hidden="true" />,
@@ -25,6 +26,7 @@ function Toast({ t }: { t: ToastItem }) {
   return (
     <ToastRegion toaster={toaster}>
       {() => <SdkToast className={`toast ${t.kind}`} data-testid="toast">
+        <Presence kind="toast" />
         {ICON[t.kind]}<ToastTitle />
         {t.action && <ToastAction className="btn sm ghost" />}
         <ToastClose className="btn sm icon ghost" aria-label="Dismiss"><XIcon aria-hidden="true" /></ToastClose>

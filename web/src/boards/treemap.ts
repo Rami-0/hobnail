@@ -49,3 +49,20 @@ export function treemap(weights: number[], width: number, height: number, min: [
   }
   return { boxes, shown: Math.max(0, shown), others };
 }
+
+/** The weights a map is laid out with, by name, in layout order. */
+export interface Steady { names: string[]; weights: number[] }
+
+/**
+ * Keep the last layout while the same containers hold about the same
+ * shares (each within `tolerance` of the total), so the map does not
+ * shuffle on every sample; otherwise lay out the new weights.
+ */
+export function steady(prev: Steady | null, names: string[], weights: number[], tolerance = 0.03): Steady {
+  if (prev && prev.names.length === names.length) {
+    const now = new Map(names.map((name, i) => [name, weights[i] ?? 0]));
+    const total = sum(weights) || 1, before = sum(prev.weights) || 1;
+    if (prev.names.every((name, i) => now.has(name) && Math.abs((now.get(name) ?? 0) / total - (prev.weights[i] ?? 0) / before) < tolerance)) return prev;
+  }
+  return { names, weights };
+}

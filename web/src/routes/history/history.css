@@ -13,6 +13,14 @@
 .history-events li{padding:var(--s-2) 0;border-block-start:1px solid var(--line)}
 .history-events li[data-selected]{outline:2px solid var(--ring);outline-offset:-2px}
 @media (pointer:coarse),(max-width:699px){.history-events li>a:not(.ia){min-inline-size:var(--hit);padding-inline:var(--s-1)}}
-/* range, then the zoom group, then Compare: 8 px inside a group, 16 between */
-.hist-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4)}
-.hist-bar .zoom-nav{display:flex;flex-wrap:wrap;gap:var(--s-1)}
+
+/* History (the sketch's historyPage): the range bar, the charts, the
+   starts per day as day bars over their per-container lines, the timeline
+   as lines with severity chips. */
+.daybars{display:flex;gap:12px;height:120px;padding:var(--s-4) var(--s-4) var(--s-3);align-items:stretch}
+.daybars>span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}
+.daybars i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:color-mix(in srgb,var(--iris) 65%,transparent);transform-origin:bottom;animation:day-grow calc(700ms * var(--k)) var(--spring) backwards}
+.daybars small{font-size:11px;color:var(--text-2)}
+@keyframes day-grow{from{transform:scaleY(0)}}
+.history-starts{list-style:none;margin:0;padding:0}
+.history-starts .line{border-top:1px solid var(--line)}

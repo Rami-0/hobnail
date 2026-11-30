@@ -1,12 +1,30 @@
-/* Guided setup (V-11): an onboarding card (24 px padding) with the step,
-   its heading and its fields on the page rhythm. */
-[data-testid="guided-setup"]>.panel{padding:var(--pad-card-lg)}
-[data-testid="guided-setup"] .card-content{display:grid;gap:var(--s-1)}
+/* Guided setup (the sketch's .setup): one card with the step count and a
+   copper progress line on top, the step's heading and fields, the actions
+   at its foot. A new step slides in. */
+.page.setup{max-width:720px;margin:clamp(var(--s-4),6vh,72px) auto 0}
+.setup-card.panel{padding:0;overflow:hidden}
+.setup-top{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-4) var(--s-6)}
+.setup-top b{flex:1;font-size:var(--fs-title)}
+.setup-top .muted{font-size:var(--fs-sm);color:var(--text-2)}
+.setup-progress{height:3px;background:var(--raise)}
+.setup-progress i{display:block;height:100%;background:var(--copper);transition:width calc(600ms * var(--k)) var(--out)}
+.setup-body{display:grid;gap:var(--s-1);padding:var(--s-6);min-height:340px;animation:setup-step calc(440ms * var(--k)) var(--out)}
+@keyframes setup-step{from{opacity:0;transform:translateX(28px)}}
+.setup-body>h2{font-size:calc(22rem/14);font-weight:700;letter-spacing:-.02em}
 .setup-fields{display:grid;gap:var(--s-4);justify-items:start;min-width:0;margin:var(--s-3) 0 0;padding:0;border:0}
 .setup-fields>*{max-width:100%}
-.setup-fields>:is(p,.note,.setup-item,.acts,.sel,.fld,section){justify-self:stretch}
+.setup-fields>:is(p,.note,.setup-item,.acts,.sel,.fld,section,.themes){justify-self:stretch}
 .setup-item{padding-block:var(--s-3);border-bottom:1px solid var(--line)}
 .setup-item-fields{display:grid;gap:var(--s-3);grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
-.setup-actions{margin-block-start:var(--s-6)}
-.setup-actions>[role="status"]{align-self:center}
+.setup-actions{margin:var(--s-6) calc(-1 * var(--s-6)) calc(-1 * var(--s-6));padding:var(--s-4) var(--s-6);border-top:1px solid var(--line)}
+.setup-actions>[role="status"]{align-self:center;font-size:var(--fs-sm)}
 .setup-fields>.acts,.setup-actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+@media (max-width:640px){.setup-top,.setup-body{padding-inline:var(--s-4)}.setup-actions{margin-inline:calc(-1 * var(--s-4));padding-inline:var(--s-4)}}
+/* Suggestions to include: a grid of fixed cells, each box beside its own
+   name (R-12: as a run of inline labels a box touched the previous name). */
+.setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:0 var(--s-4);justify-self:stretch}
+.setup .suggestions>.cb{min-width:0}
+.setup .suggestions>.cb>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Review: each "Fix …" link on its own line under its item, whatever the
+   name's length (R-19: a long one wrapped, a short one sat inline). */
+.setup .setup-fields li>button.btn-link{display:flex;width:fit-content;margin-top:2px}

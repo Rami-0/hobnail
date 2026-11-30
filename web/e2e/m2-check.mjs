@@ -162,8 +162,8 @@ try {
   await credentials("onboarding");
   await step(0, true);
   await require("Back is disabled on Appearance", `${el(attr("setup-back"))}?.disabled`);
-  await click('button[aria-label="Default theme"]');
-  await click(`[role="option"][data-value="${theme}"]`);
+  // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
+  await click(`[data-theme-card="${theme}"]`);
   await require("appearance previews the requested theme", `document.documentElement.dataset.theme === ${q(theme)}`);
   await user.key("Tab");
   await require("keyboard focus is visible on the wizard action", `document.activeElement.matches('button:focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`);
@@ -192,12 +192,16 @@ try {
     await click('.suggestions .cb .checkbox');
     await fill(`${selected}:nth-of-type(2) input[id$="-name"]`, "Selected service");
     await require("discovery edits autosave", text(".setup-actions [role=status]", "Draft saved"));
-    const original = tab;
     await tab.send("Page.reload");
     await step(2);
     await require("draft fields survive reload", `${el(group)}?.value === "Home tools"`);
+    // One browser at a time: the server allows 12 connections per peer, and
+    // a second browser beside the first (its stream, keep-alives) got 503s
+    // for lazy chunks. The draft lives on the server, not in the browser.
+    const first = contexts.at(-1);
+    first.browser.quit();
+    first.closed = true;
     await context();
-    await original.close();
     await navigate("/app");
     await credentials("login");
     await step(2);
@@ -257,6 +261,11 @@ try {
     await move("skip", 4);
     await require("pending credentials do not block Skip or save automatically", text(wizard, "Only saved credentials are included"));
     await require("Review identifies both unfinished items", `[...${el(wizard)}.querySelectorAll("li")].filter(li => li.textContent.includes("incomplete — will not be added")).length === 2`);
+    // R-19: every "Fix …" link sits on its own line under its item.
+    await require("each Fix link sits on its own line under its item", `(() => {
+      const links = [...${el(wizard)}.querySelectorAll(".setup-fields li > button.btn-link")];
+      return links.length === 2 && links.every((b) => { const li = b.closest("li").getBoundingClientRect(), r = b.getBoundingClientRect(); return Math.abs(r.left - li.left) <= 2 && r.top > li.top + 4; });
+    })()`);
     await click(".setup-fields li button.btn-link");
     await step(3);
     await require("Skip and Back retain entered connection fields", `${el(link)}?.value === "https://example.test/home" && ${el(url)}?.value === ${q(endpoint)} && ${el(secret)}?.value.startsWith("unsaved")`);
@@ -286,7 +295,10 @@ try {
   const route = await tab.ev("location.pathname");
   await require("new accounts are offered the tour", `!!${el(tour)}`);
   if (empty) {
-    await require("first empty board offers Add and Discover", `!!${el(attr("board-empty-add"))} && !!${el(attr("board-empty-discover"))} && !${el(attr("board-tile"))}`);
+    // Nothing chosen: the first board is the built-in Home board with
+    // Hobnail's own widgets and the config file's (as at 957b24a): no
+    // container, link or connection, and Add widget is offered.
+    await require("first board holds only widgets, none chosen in the wizard, and offers Add widget", `!!${el(attr("board-add-widget"))} && document.querySelectorAll(${q(attr("board-tile"))}).length > 0 && [...document.querySelectorAll(${q(attr("board-tile"))})].every((t) => t.dataset.kind === "widget")`);
     let dismissalRequest;
     let dismissalAttempts = 0;
     contexts.at(-1).events.allow(({ url, status }) =>
@@ -318,18 +330,25 @@ try {
     await user.key("Escape");
     await require("Escape from outside closes the tour without moving focus", `!${el(tour)} && document.activeElement === window.__m2OutsideTour`);
     await capture("first-board", board);
-    await click(attr("board-empty-discover"));
-    await require("the real Discover button opens the normal board picker", `!!${el(attr("board-picker") + "[data-open]")}`);
+    await click(attr("board-add-widget"));
+    await require("the real Add widget button opens the normal board picker", `!!${el(attr("board-picker") + "[data-open]")}`);
     await user.key("Escape");
-    await click(attr("board-cancel"));
-    await require("Cancel returns to the empty board", `!!${el(board)} && !${el(tour)}`);
+    await require("Escape returns to the board, nothing added", `!!${el(board)} && !${el(attr("board-picker") + "[data-open]")} && !${el(attr("board-editor"))} && !${el(tour)}`);
     await navigate(route + "?tour=1");
-    await finishTour(4, 2);
+    // The first board is not empty (Home holds widgets): the tour has three steps.
+    await finishTour(3, 2);
   } else {
     const tile = attr("board-tile");
     const widget = `${tile}:has(.board-tile-head h3):not(:has(a))`;
     await finishTour(3, 2);
-    await require("first board contains four chosen items", `document.querySelectorAll(${q(tile)}).length === 4 && ${text(board, "Selected service")} && ${text(board, linkTitle)}`);
+    // The wizard adds to the built-in Home board, which already holds
+    // Hobnail's own widgets: the chosen items are the other tiles. The four
+    // chosen (the reading widget, the renamed container, the link and the new
+    // HTTP connection) are there once each, and the new connection also
+    // brings its own widget (in "Widgets"): five tiles, as at 957b24a.
+    const chosen = `[...document.querySelectorAll(${q(tile)})].filter((t) => !t.querySelector(".hobnail-widget")).map((t) => t.querySelector("h3")?.textContent.trim())`;
+    await require("first board contains the four chosen items, and the new connection's widget", `(() => { const names = ${chosen}; const count = (n) => names.filter((x) => x === n).length;
+      return names.length === 5 && count("Selected service") === 1 && count(${q(linkTitle)}) === 1 && count("Generic HTTP") === 1 && count(${q(readingTitle)}) === 2; })()`);
     await require("failed widget without a good value shows its error", `${text(board, "HTTP 503")} && !${el(stale)} && !${el(`${widget} .tile-value`)}`);
     await capture("widget-initial-failure", board);
     await fixtureState("good");
@@ -363,8 +382,12 @@ try {
     await test("fail", "failed integration refresh retains previous latency under a stale badge",
       `${text(stale, "stale · ")} && ${el(stale)}.title.includes("non-success status") && ${text(integration, latency)}`);
     await navigate(route);
-    await require("stale integration evidence is visible on the board", `${text(`${integration} ${stale}`, "stale · ")} && ${text(integration, latency)}`);
-    await capture("integration-stale", board, `${integration} ${stale}`);
+    // On the board the tile says it in its own words: a "Failing" pill (a
+    // connection that worked before), the error, and the last success with
+    // its latency (the "stale ·" badge is the Settings card's; 957b24a the same).
+    const integrationTile = `${attr("board-tile")}:has(${integration})`;
+    await require("stale integration evidence is visible on the board", `${text(integrationTile + " .status-pill", "Failing")} && ${text(integration, "non-success status")} && ${text(integration, "Last success")} && ${text(integration, latency)}`);
+    await capture("integration-stale", board, integrationTile);
     await navigate(settings);
     await test("recover", "integration recovery clears the stale badge", `${text(integration, "Connection succeeded")} && !${el(stale)}`);
     await click('a[href$="?tour=1"]');
@@ -387,5 +410,5 @@ try {
   if (tab) await tab.shot(path.join(out, `${prefix}-failure.png`)).catch(() => {});
   throw error;
 } finally {
-  for (const ctx of contexts) ctx.browser.quit();
+  for (const ctx of contexts) if (!ctx.closed) ctx.browser.quit();
 }

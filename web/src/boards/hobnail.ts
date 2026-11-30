@@ -7,6 +7,7 @@ import type { EventRow } from "../api/gen/EventRow.ts";
 import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { Health } from "../api/gen/Health.ts";
 import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
+import type { OverviewAttention } from "../api/gen/OverviewAttention.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import { containerHref, logsHref } from "../app/paths.ts";
@@ -60,6 +61,17 @@ export function hostTiles(system: SystemView, trends: Trends): HostTile[] {
       ? { key: "temp", label: "Temperature", value: "—", sub: "No sensor", tier: 2 }
       : { key: "temp", label: "Temperature", value: `${Math.round(system.temp_c)} °C`, sub: "CPU package", tier: 2, series: newest(trends.temp), max: 100, color: "--ch-temp" },
   ];
+}
+
+/** A host series' sample as text: percent, a rate, a load or degrees (the chart's crosshair). */
+export function hostValue(key: string, value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  switch (key) {
+    case "network": return rate(value);
+    case "load": return value.toFixed(2);
+    case "temp": return `${Math.round(value)} °C`;
+    default: return pct(value);
+  }
 }
 
 const DOT: Record<string, Health> = { ok: "up", warn: "warn", bad: "down" };
@@ -273,6 +285,34 @@ export function attentionCounts(groups: readonly GroupRow[] | null, view: { runn
   };
 }
 
+/**
+ * Every problem, for the expanded Needs attention (R-06): the overview's
+ * rows (at most eight, with their incident time and probe) and then every
+ * other container the live list marks as a problem, from its own row: the
+ * same reason, severity and wording the overview derives from it
+ * (src/api/overview.rs), without a time or a probe it does not have.
+ */
+export function allAttention(items: readonly OverviewAttention[], groups: readonly GroupRow[] | null): OverviewAttention[] {
+  const listed = new Set(items.filter((item) => item.container).map((item) => item.name));
+  const more: OverviewAttention[] = [];
+  for (const row of groups?.flatMap((group) => group.containers) ?? []) {
+    if (!row.attention || listed.has(row.name)) continue;
+    more.push({
+      name: row.name,
+      title: row.title,
+      href: containerHref(row.name),
+      container: true,
+      reason: row.exit_code !== null ? "exit" : row.restarts > 1 ? "repeated_exits" : row.label,
+      severity: row.attention.severity,
+      detail: row.attention.reason,
+      since: null,
+      probe: null,
+    });
+  }
+  more.sort((a, b) => Number(a.severity !== "bad") - Number(b.severity !== "bad") || a.title.localeCompare(b.title));
+  return [...items, ...more];
+}
+
 const DAY = 86_400;
 /** Under this long since the last visit, show the last day instead. */
 const RECENT = 300;
@@ -305,6 +345,21 @@ export function viewOptions(view: string, values: Record<string, unknown>): Hobn
 const RANGE_WORDS: Record<string, string> = { "1h": "last hour", "6h": "last 6 h", "24h": "last 24 h" };
 
 /** A Hobnail tile's caption under its title, and the page with the full data. */
+/** The reason beside a state pill, unless it only repeats the pill ("restarting restarting", R-13). */
+export function stateWhy(label: string, reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return reason.trim().toLowerCase() === label.trim().toLowerCase() ? null : reason;
+}
+
+/**
+ * Whether a view has more to show expanded than in its tile (R-06). "Since
+ * you last looked" is three counts and a greeting at any size: it has no
+ * larger view.
+ */
+export function expands(view: string): boolean {
+  return view !== "activity";
+}
+
 export function viewMeta(view: string, options: HobnailOptions): { caption: string; href: string } {
   switch (view) {
     case "activity": return { caption: "Starts, crashes and alerts", href: "/app/history#events" };

@@ -1,4 +1,3 @@
-import { PageHeader } from "../../ui/PageHeader.tsx";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ChevronDownIcon, LayoutGridIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { itemCount as countItems, rectOf, reduceDocument } from "../../boards/document.ts";
@@ -9,18 +8,24 @@ import { api, useSession } from "../../api/session.ts";
 import type { BoardDocument } from "../../api/gen/BoardDocument.ts";
 import type { BoardDraft } from "../../api/gen/BoardDraft.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
+import { refocus } from "../../ui/refocus.ts";
 import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { WidgetView } from "../../api/gen/WidgetView.ts";
 import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
 import { useRoute } from "../../app/router.ts";
-import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { Button } from "../../ui/Button.tsx";
+import { TopTools } from "../../app/TopTools.tsx";
+import { Pulse } from "../../boards/Pulse.tsx";
+import { Peek } from "../../boards/Peek.tsx";
+import type { BoardItem } from "../../api/gen/BoardItem.ts";
+import type { ResolvedItem } from "../../api/gen/ResolvedItem.ts";
 import { EmptyState, Note } from "../../ui/Note.tsx";
 import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
 import { NotFound } from "../NotFound.tsx";
 import { Tile } from "./Tile.tsx";
 import { boardLook, canvasVars, cellVars } from "./look.ts";
 import "./board.css";
+import { CardButton } from "../../ui/CardButton.tsx";
 
 const Tour = lazy(() => import("./Tour.tsx"));
 const Editor = lazy(() => import("./Editor.tsx"));
@@ -33,31 +38,70 @@ function sectionSummary(view: BoardView, ids: (string | null | undefined)[]): st
   return up === rows.length ? `${up} running` : `${up} running · ${rows.length - up} stopped`;
 }
 
-/** A section on the read page: a heading that folds it and its canvas,
- * tiles in reading order (the phone layout is that order, one column). */
-function BoardGroup({ section, view, updates }: { section: BoardSection; view: BoardView; updates: Record<string, WidgetView> }) {
+type Focus = { item: BoardItem; resolved?: ResolvedItem; from: DOMRect; title: string };
+
+/** A section on the read page: a heading that folds it smoothly and its
+ * canvas, tiles in reading order (the phone layout is that order, one
+ * column). A section folded at load draws its tiles the first time it opens. */
+function BoardGroup({ section, view, updates, onExpand }: { section: BoardSection; view: BoardView; updates: Record<string, WidgetView>; onExpand: (focus: Focus) => void }) {
   const [open, setOpen] = useState(!section.collapsed);
+  const [drawn, setDrawn] = useState(open);
   const rects = section.items.map(rectOf);
   const id = `section-${section.id}`;
+  const summary = sectionSummary(view, section.items.map((item) => item.id));
   // Not a landmark: two sections may share a title.
   return <section className="board-section" data-collapsed={open ? undefined : ""}>
     <header className="board-section-head">
-      <Button variant="ghost" size="sm" className="section-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <ChevronDownIcon aria-hidden="true" className="section-chevron" /><h2>{section.title}</h2>
-      </Button>
-      <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
-      <span className="section-summary">{sectionSummary(view, section.items.map((item) => item.id))}</span>
+      <CardButton type="button" className="section-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setDrawn(true); }}>
+        <i className="sec-bar" aria-hidden="true" /><ChevronDownIcon aria-hidden="true" className="section-chevron" /><h2>{section.title}</h2>
+        <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
+        {summary && <span className="section-summary">{summary}</span>}
+      </CardButton>
     </header>
-    {open && <div className="canvas" id={id} style={canvasVars(rowCount(rects))}>{readingOrder(rects).map((index) => {
+    <div className="fold" id={id}><div>{drawn && <div className="canvas" style={canvasVars(rowCount(rects))}>{readingOrder(rects).map((index) => {
       const item = section.items[index];
       if (!item) return null;
       const resolved = view.resolved.find((r) => r.id === item.id);
       const update = resolved?.widget ? updates[resolved.widget.id] : null;
+      const shown = resolved && update ? { ...resolved, widget: update } : resolved;
       return <div key={item.id} className="canvas-item" style={cellVars(rectOf(item))}>
-        <Tile item={item} resolved={resolved && update ? { ...resolved, widget: update } : resolved} />
+        <Tile item={item} resolved={shown} onExpand={(from, title) => onExpand({ item, resolved: shown, from, title })} />
       </div>;
-    })}</div>}
+    })}</div>}</div></div>
   </section>;
+}
+
+/** The expanded tile: grows out of the tile into a large view and returns to it. */
+function BoardFocus({ focus, onClose }: { focus: Focus | null; onClose: () => void }) {
+  return <Dialog open={!!focus} layout="focus" title={focus?.title ?? ""} onClose={onClose} testId="tile-focus" className="tile-focus"
+    from={() => { const r = focus?.from; return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }}>
+    {focus && <Tile item={focus.item} resolved={focus.resolved} expanded />}
+  </Dialog>;
+}
+
+/** The light that follows the pointer over a tile (the sketch's .tile::after),
+ * one listener for the page, at most once a frame. */
+function useTileLight(page: HTMLElement | null) {
+  useEffect(() => {
+    if (!page || !matchMedia("(hover:hover)").matches) return;
+    let frame = 0;
+    let last: { el: HTMLElement; x: number; y: number } | null = null;
+    const move = (e: PointerEvent) => {
+      const el = (e.target as Element).closest<HTMLElement>(".board-tile");
+      if (!el) return;
+      last = { el, x: e.clientX, y: e.clientY };
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!last) return;
+        const r = last.el.getBoundingClientRect();
+        last.el.style.setProperty("--mx", `${Math.round(last.x - r.left)}px`);
+        last.el.style.setProperty("--my", `${Math.round(last.y - r.top)}px`);
+      });
+    };
+    page.addEventListener("pointermove", move, { passive: true });
+    return () => { page.removeEventListener("pointermove", move); cancelAnimationFrame(frame); };
+  }, [page]);
 }
 
 export { Tile } from "./Tile.tsx";
@@ -75,12 +119,19 @@ export default function BoardPage() {
   const [picker, setPicker] = useState<"add" | "discover" | "widgets" | "links">();
   /** The editor was opened only to add one thing (Add widget, `?add=`). */
   const [quick, setQuick] = useState(false);
+  /** Add widget keeps the read page under its tray; the editor shows only
+   * the picker until something needs the whole editor (R-07). */
+  const [lite, setLite] = useState(false);
+  const full = useCallback(() => setLite(false), []);
   const [draft, setDraft] = useState<BoardDraft | null>(null);
   const [changed, setChanged] = useState(false);
   const [view, setView] = useState<BoardView | null>(null);
   const [widgetUpdates, setWidgetUpdates] = useState<Record<string, WidgetView>>({});
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  useTileLight(page);
   const load = useCallback(async () => {
     const result = await api.get<BoardView>(`/api/v1/boards/${id}`);
     if (result.kind === "ok") { setView(result.data); setWidgetUpdates({}); setError(""); }
@@ -120,7 +171,7 @@ export default function BoardPage() {
     if (result.kind !== "ok") { setError(result.message); return; }
     if (result.data) setDraft(result.data);
     else {
-      setPicker(mode); setQuick(once);
+      setPicker(mode); setQuick(once); setLite(once);
       setEditing(mode && view.document.sections.length === 0 ? reduceDocument(view.document, { type: "section", title: "Services" }) : view.document);
       setChanged(false);
     }
@@ -140,15 +191,20 @@ export default function BoardPage() {
   const shown = view?.document.sections.filter((section) => section.items.length > 0) ?? [];
   if (missing) return <NotFound path={`/app/boards/${id}`} />;
   if (!view) return <div className="page">{error || "Loading board…"}</div>;
-  if (editing) return <div className="page board-page board-editing" {...boardLook(editing.appearance)}><Suspense fallback={<p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} quick={quick} onView={setView} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); }} /></Suspense></div>;
-  return <div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
-    <PageHeader title={view.board.name} icon={<ServiceIcon tint name={view.board.icon} title={view.board.name} enabled={b?.remote_icons ?? false} />}
-      description={itemCount > 0 && <p className="muted">{itemCount} {itemCount === 1 ? "tile" : "tiles"} in {shown.length} {shown.length === 1 ? "section" : "sections"}</p>}
-      actions={admin && <div className="page-actions board-actions">
-        <Button data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} onClick={() => void openEditor("widgets", true)}>Add widget</Button>
-        <Button variant="default" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} onClick={() => void openEditor()}>Edit board</Button>
-      </div>} />
-    <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
+  // One place for the editor, whether it shows only its picker over the
+  // read page or the whole editor instead of it: switching keeps its state.
+  const editor = editing && <div className={lite ? "board-lite" : "page board-page board-editing"} {...(lite ? {} : boardLook(editing.appearance))}><Suspense fallback={lite ? null : <p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} quick={quick} lite={lite} onFull={full} onView={setView} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); if (!lite) refocus('[data-testid="board-edit"]'); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); if (!lite) refocus('[data-testid="board-edit"]'); }} /></Suspense></div>;
+  if (editing && !lite) return <>{null}{editor}</>;
+  const home = !!b && b.home_board === id;
+  const sub = itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "tile" : "tiles"} in ${shown.length} ${shown.length === 1 ? "section" : "sections"}` : "";
+  return <><div className="page board-page" data-testid="board" ref={setPage} {...boardLook(view.document.appearance)}>
+    {admin && <TopTools>
+      <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
+      <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>
+    </TopTools>}
+    {home ? <Pulse name={view.board.name} sub={sub} /> : null}
+    {!home || !b ? <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header> : null}
+    <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setLite(false); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
     {!draft && (tourReplay || (!tourClosed && session?.board_tour_pending && tourBoard(b) === id)) &&
       // A missing tour chunk leaves the board as it is.
       <LoadBoundary fallback={null} failed={null}><Tour admin={admin} empty={view.document.sections.length === 0} onClose={() => {
@@ -162,6 +218,8 @@ export default function BoardPage() {
         <Button data-testid="board-empty-discover" onClick={() => void openEditor("discover", true)}>Browse containers</Button>
       </>}>
       {admin ? "Add live widgets, containers and links here: what this host shows, your services such as Pi-hole, or a clock or the weather." : "No sections or items have been added to this board yet."}
-    </EmptyState></div> : shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} />)}
-  </div>;
+    </EmptyState></div> : <div className="board-sections">{shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} onExpand={setFocus} />)}</div>}
+    <BoardFocus focus={focus} onClose={() => setFocus(null)} />
+    <Peek />
+  </div>{editor}</>;
 }

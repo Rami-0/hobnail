@@ -385,6 +385,7 @@ process.on("SIGINT", stop);
 // Normally reachable only inside the fake instance's network namespace.
 const m2Fixtures = flag("m2-fixtures");
 let m2Result = "fail";
+const hooks = [];
 http.createServer(async (req, res) => {
   if (m2Fixtures && req.url === "/fixture/m2/reading") {
     if (m2Result === "fail") return json(res, 503, { error: "upstream unavailable" });
@@ -396,6 +397,18 @@ http.createServer(async (req, res) => {
       m2Result = state;
       return res.writeHead(204).end();
     }
+  }
+  // A webhook receiver for alerts-check: POST records a delivery, GET lists
+  // them, DELETE forgets them.
+  if (m2Fixtures && req.url === "/fixture/hook") {
+    if (req.method === "POST") {
+      let body = "";
+      for await (const data of req) body += data;
+      hooks.push({ at: Date.now(), type: req.headers["content-type"] ?? "", body });
+      return res.writeHead(204).end();
+    }
+    if (req.method === "DELETE") { hooks.length = 0; return res.writeHead(204).end(); }
+    return json(res, 200, hooks);
   }
   if (m2Fixtures && req.url === "/fixture/http") {
     if (req.headers.authorization !== "Bearer guided-fixture-bearer") return json(res, 401, {});

@@ -1,87 +1,136 @@
-/* Set the color scheme on the theme boundary so previews use the same tokens. */
+/* Themes (docs/design/redesign/sketch.html): the sidebar lives on the
+   canvas, the page is a sheet resting on it, cards are surfaces on the sheet.
+   Auto and Dark/Light come from light-dark() under the colour scheme of the
+   theme boundary; Ember and High contrast set their own values. The sketch's
+   names (--canvas, --sheet, --raise, --copper, --iris, --plum, --sea, --lift,
+   --float) sit beside the older ones, which keep working for route styles
+   and custom.css. Light status colours are a step darker than the sketch's
+   so they read at 4.5:1 on the canvas too (DESIGN.md §12.7). */
 :root,[data-theme]{color-scheme:light dark;
- --background:light-dark(#fafafa,#09090b);--foreground:light-dark(#18181b,#fafafa);
- --card:light-dark(#fff,#18181b);--card-foreground:var(--foreground);
- --muted:light-dark(#f4f4f5,#27272a);--muted-foreground:light-dark(#52525b,#a1a1aa);
- --border:light-dark(#e4e4e7,#3f3f46);--input:light-dark(#a1a1aa,#71717a);--ring:light-dark(#52525b,#d4d4d8);
- --primary:light-dark(#18181b,#fafafa);--primary-foreground:light-dark(#fafafa,#18181b);
- --secondary:light-dark(#eaeaec,#333338);--accent:var(--muted);--accent-foreground:var(--foreground);
- --success:light-dark(#166534,#86efac);--warning:light-dark(#854d0e,#fde68a);
- --danger:light-dark(#b91c1c,#fca5a5);--info:light-dark(#1e40af,#bfdbfe);
- --destructive:light-dark(#b91c1c,#fca5a5);--destructive-foreground:light-dark(#fff,#450a0a);
- --success-bg:color-mix(in srgb,var(--success) 10%,var(--card));--warning-bg:color-mix(in srgb,var(--warning) 10%,var(--card));
- --danger-bg:color-mix(in srgb,var(--danger) 10%,var(--card));--info-bg:color-mix(in srgb,var(--info) 10%,var(--card));
- --ch-cpu:light-dark(#4338ca,#a5b4fc);--ch-mem:light-dark(#7e22ce,#d8b4fe);
- --ch-rx:var(--success);--ch-tx:var(--warning);--ch-temp:light-dark(#9a3412,#fdba74);
- --ch-load:light-dark(#0369a1,#7dd3fc);--ch-swap:light-dark(#a21caf,#f0abfc);--ch-disk:light-dark(#be185d,#f9a8d4);
- --shadow-xs:0 1px 2px rgb(0 0 0/.07);--shadow-sm:0 3px 10px rgb(0 0 0/.15);
- --scrim:rgb(0 0 0/.55);
- /* Compatibility aliases for route styles and custom.css. */
- --bg:var(--background);--bg-side:var(--card);--surface:var(--card);--surface-2:var(--muted);--raised:var(--card);
- --text:var(--foreground);--text-2:var(--muted-foreground);--text-3:var(--muted-foreground);
- --field:var(--card);--line:var(--border);--ctl-border:var(--input);--ctl:var(--input);--border-2:var(--input);
- --focus:var(--ring);--accent-bg:var(--accent);--accent-fg:var(--accent-foreground);--on-accent:var(--primary-foreground);
- --accent-hover:color-mix(in srgb,var(--primary) 88%,var(--card));--glow:transparent;
- --ok:var(--success);--ok-fg:var(--success);--warn:var(--warning);--warn-fg:var(--warning);
- --bad:var(--danger);--bad-fg:var(--danger);--on-bad:var(--destructive-foreground);--off:var(--muted-foreground);
- --tint:color-mix(in srgb,var(--foreground) 5%,transparent);--tint-2:color-mix(in srgb,var(--foreground) 10%,transparent);
- --shadow-1:var(--shadow-xs);--shadow-2:var(--shadow-sm);--shadow-3:var(--shadow-sm);--pop:var(--shadow-sm)
+ --canvas:light-dark(#e4e7ee,#0b0d12);--sheet:light-dark(#f4f6f9,#12151c);
+ --card:light-dark(#fff,#191d26);--raise:light-dark(#eceff5,#232834);
+ --foreground:light-dark(#171b26,#eef0f6);--muted-foreground:light-dark(#586075,#98a0b4);
+ --border:light-dark(#dde1ea,#272d3a);--input:light-dark(#7f879b,#6b7489);
+ --copper:light-dark(#9a4917,#eb9a62);--iris:light-dark(#4451c9,#96a6ff);
+ --plum:light-dark(#8a35b5,#cf9bf5);--sea:light-dark(#086590,#6cc8ee);
+ --success:light-dark(#0b6e4c,#6ed8aa);--warning:light-dark(#7f5700,#f2c76b);--danger:light-dark(#b02e39,#f7838a);
+ /* Shadows: light-dark() takes colours only, so each part's colour switches
+    (a transparent part where a theme has no such shadow). */
+ --lift:0 1px 2px light-dark(rgb(20 28 50/.06),transparent),0 1px 0 light-dark(transparent,rgb(255 255 255/.035)) inset;
+ --lift-2:0 4px 14px light-dark(rgb(20 28 50/.05),transparent),0 8px 24px light-dark(transparent,rgb(0 0 0/.25));
+ --float-1:0 24px 60px light-dark(rgb(20 28 50/.22),transparent),0 30px 70px light-dark(transparent,rgb(0 0 0/.65));
+ --float-2:0 2px 8px light-dark(rgb(20 28 50/.1),transparent),0 1px 0 light-dark(transparent,rgb(255 255 255/.06)) inset;
+ --scrim:light-dark(rgb(30 36 54/.28),rgb(4 6 10/.55));
+ --sw-thumb:#fff
 }
 [data-theme=light]{color-scheme:light}
 [data-theme=dark],[data-theme=ember],[data-theme=contrast]{color-scheme:dark}
 [data-theme=ember]{
- --background:#171211;--card:#211a18;--muted:#302622;--secondary:#3b2d26;--foreground:#fff4ed;
- --muted-foreground:#d0b7a9;--border:#493831;--input:#886b5f;--ring:#fdba95;
- --primary:#fdba95;--primary-foreground:#2a150c;--ch-cpu:#fdba95
+ --canvas:#100c0b;--sheet:#171211;--card:#211a18;--raise:#302622;--border:#493831;--input:#8a6d61;
+ --foreground:#fff4ed;--muted-foreground:#d0b7a9;--copper:#fdba95;--iris:#fdba95;--plum:#e7a0c4;--sea:#8fd0d8;
+ --success:#8fdcab;--warning:#f6cf7a;--danger:#ff9a8f;
+ --lift:0 1px 0 rgb(255 225 205/.05) inset;--lift-2:0 8px 24px rgb(0 0 0/.3);
+ --float-1:0 30px 70px rgb(0 0 0/.65);--float-2:0 0 0 transparent;--scrim:rgb(12 6 4/.58)
 }
 [data-theme=contrast]{
- --background:#000;--card:#101012;--muted:#212124;--secondary:#262629;--foreground:#fff;
- --muted-foreground:#e4e4e7;--border:#82828c;--input:#bfbfc6;--ring:#fff
+ --canvas:#000;--sheet:#000;--card:#101012;--raise:#262629;--border:#82828c;--input:#bfbfc6;
+ --foreground:#fff;--muted-foreground:#e4e4e7;--copper:#ffd0a8;--iris:#b9c4ff;--plum:#e5c0ff;--sea:#9fe0ff;
+ --success:#86efac;--warning:#fde68a;--danger:#ffb0b0;
+ --lift:0 0 0 1px #82828c;--lift-2:0 0 0 transparent;--float-1:0 0 0 2px #fff;--float-2:0 30px 70px #000;
+ --scrim:rgb(0 0 0/.8);--sw-thumb:#000
+}
+/* Roles, derived the same way in every theme. */
+:root,[data-theme]{
+ --background:var(--sheet);--card-foreground:var(--foreground);
+ --muted:var(--raise);--secondary:var(--raise);--accent:var(--raise);--accent-foreground:var(--foreground);
+ --ring:var(--copper);--primary:var(--foreground);--primary-foreground:var(--sheet);
+ --info:var(--iris);--destructive:var(--danger);--destructive-foreground:var(--sheet);
+ --success-bg:color-mix(in srgb,var(--success) 12%,var(--card));--warning-bg:color-mix(in srgb,var(--warning) 12%,var(--card));
+ --danger-bg:color-mix(in srgb,var(--danger) 12%,var(--card));--info-bg:color-mix(in srgb,var(--info) 12%,var(--card));
+ --ch-cpu:var(--iris);--ch-mem:var(--plum);--ch-rx:var(--sea);--ch-tx:var(--success);--ch-temp:var(--copper);
+ --ch-load:var(--sea);--ch-swap:var(--plum);--ch-disk:var(--copper);
+ --shadow-xs:var(--lift),var(--lift-2);--shadow-sm:var(--float-1),var(--float-2);
+ /* Compatibility aliases for route styles and custom.css. */
+ --bg:var(--background);--bg-side:var(--canvas);--surface:var(--card);--surface-2:var(--muted);--raised:var(--card);
+ --text:var(--foreground);--text-2:var(--muted-foreground);--text-3:var(--muted-foreground);
+ --field:var(--card);--line:var(--border);--ctl-border:var(--input);--ctl:var(--input);--border-2:var(--input);
+ --focus:var(--ring);--accent-bg:var(--accent);--accent-fg:var(--copper);--on-accent:var(--primary-foreground);
+ --accent-hover:color-mix(in srgb,var(--primary) 88%,var(--card));--glow:transparent;
+ --ok:var(--success);--ok-fg:var(--success);--warn:var(--warning);--warn-fg:var(--warning);
+ --bad:var(--danger);--bad-fg:var(--danger);--on-bad:var(--destructive-foreground);--off:var(--muted-foreground);
+ --tint:color-mix(in srgb,var(--foreground) 5%,transparent);--tint-2:color-mix(in srgb,var(--foreground) 10%,transparent);
+ --shadow-1:var(--shadow-xs);--shadow-2:var(--shadow-sm);--shadow-3:var(--shadow-sm);--pop:var(--shadow-sm);
+ --lift-all:var(--shadow-xs);--float:var(--shadow-sm)
 }
 
 :root{
- --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+ /* Schibsted Grotesk (OFL, src/assets/fonts) for the UI; mono stays the
+    system stack. */
+ --font:"Schibsted Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
- /* Type (DESIGN.md §12): 12, 13, 14, 16, 20, 24 px on a 14 px root; weights
-    400, 500 and 600 only. Page headings and metric values share --fs-value. */
+ /* Type (DESIGN.md §12.4): 12, 13, 14, 16, 20, 24 px on a 14 px root, page
+    headings 26 px. Weights 400, 500, 600; 700 for page headings and the
+    brand. */
  --fs-xs:calc(12rem/14);--fs-sm:calc(13rem/14);--fs-body:1rem;--fs-title:calc(16rem/14);
- --fs-h2:calc(20rem/14);--fs-value:calc(24rem/14);--fs-input:var(--fs-body);
+ --fs-h2:calc(20rem/14);--fs-value:calc(24rem/14);--fs-h1:calc(26rem/14);--fs-input:var(--fs-body);
  --lh:1.45;--lh-tight:1.25;--track-label:.04em;
  /* Space: 4, 8, 12, 16, 24, 32, 48. Page sections 24, inside a card 16,
     heading to body 8. */
  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-6:24px;--s-8:32px;--s-12:48px;
  --gap-page:var(--s-6);--gap-card:var(--s-4);--gap-head:var(--s-2);--pad-card:var(--s-4);--pad-card-lg:var(--s-6);
- /* Radius: controls and rows, popovers and inner tiles, cards and dialogs. */
- --r-xs:4px;--r-sm:6px;--r:8px;--r-lg:12px;--r-pill:999px;
+ /* Radius (§12.3): controls and rows, popovers and inner tiles, cards,
+    dialogs and the sheet. */
+ --r-xs:5px;--r-sm:9px;--r:11px;--r-lg:16px;--r-xl:20px;--r-pill:999px;
  /* Controls: 32, 36, 40 visible; one icon button (32); one segmented control
     (36 track, 30 items). --hit is the tap area on touch (an invisible
     extension, ui.css), never a visible size. */
  --ctl-h-sm:max(32px,calc(32rem/14));--ctl-h:max(36px,calc(36rem/14));--ctl-h-lg:max(40px,calc(40rem/14));
  --ctl-icon:var(--ctl-h-sm);--ctl-in:var(--ctl-h);--seg-h:var(--ctl-h);--seg-item:30px;
  --hit:24px;--row:40px;
- /* Motion: hover colour, popovers and toasts, dialogs and the drawer. One
-    easing; only colour, opacity and transform move. */
+ /* Motion (§12.6). Colour on hover, focus and press: --dur-*. Movement
+    scales with --k, the motion setting (<html data-motion>: lively 1,
+    calm .65 with no overshoot, off 0); prefers-reduced-motion is off.
+    --m-1 presses and small marks, --m-2 glides, thumbs, folds and
+    chevrons, --m-3 the drawer, the rail and the settings slide. */
  --dur-fast:100ms;--dur-base:150ms;--dur-slow:200ms;--ease:cubic-bezier(.2,0,0,1);
- --z-top:20;--z-side:30;--z-pop:40;--z-toast:70;
- --side-w:240px;--side-rail:48px;--top-h:max(56px,4rem);--page-pad:var(--s-6);--page-max:1480px;
+ --k:1;--out:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.32,.5,1);--in:cubic-bezier(.5,0,.75,0);
+ --m-1:calc(240ms * var(--k));--m-2:calc(420ms * var(--k));--m-3:calc(480ms * var(--k));
+ --z-top:20;--z-frame:25;--z-side:30;--z-pop:40;--z-toast:70;
+ --side-w:264px;--side-rail:76px;--top-h:max(56px,4rem);--page-pad:var(--s-6);--page-max:1480px;--gutter:8px;
  /* custom.css compatibility: read-only aliases of retired names. */
  --fs-micro:var(--fs-xs);--fs-label:var(--fs-xs);--fs-display:var(--fs-value)
 }
+:root[data-motion=calm]{--k:.65;--spring:var(--out)}
 /* Phones and touch: 44 px tap areas without 44 px controls; only text
    inputs grow (40 px, 16 px text so iOS does not zoom). */
 @media (pointer:coarse),(max-width:699px){:root{--fs-input:calc(16rem/14);--ctl-in:var(--ctl-h-lg);--hit:44px}}
 @media (max-width:699px){:root{--page-pad:var(--s-4)}}
+/* Reduced motion and the Off setting: nothing moves, colours change at once. */
 @media (prefers-reduced-motion:reduce){
- :root{--dur-fast:0ms;--dur-base:0ms;--dur-slow:0ms}
+ :root{--dur-fast:0ms;--dur-base:0ms;--dur-slow:0ms;--k:0}
  *,*::before,*::after{animation-duration:0ms!important;animation-iteration-count:1!important;transition-duration:0ms!important;scroll-behavior:auto!important}
 }
+:root[data-motion=off]{--dur-fast:0ms;--dur-base:0ms;--dur-slow:0ms;--k:0}
+:root[data-motion=off] *,:root[data-motion=off] *::before,:root[data-motion=off] *::after{animation-duration:0ms!important;animation-iteration-count:1!important;transition-duration:0ms!important;scroll-behavior:auto!important}
+/* A theme change spreads from the button (app/theme.ts): no cross-fade. */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+
+@font-face{font-family:"Schibsted Grotesk";font-style:normal;font-weight:400 900;font-display:swap;
+ src:url("../assets/fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+ unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
 /* ---- base ---- */
 *,*::before,*::after{box-sizing:border-box}
-html{font-size:87.5%;background:var(--bg);-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-body)/var(--lh) var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+html{font-size:87.5%;background:var(--canvas);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--canvas);color:var(--text);font:var(--fs-body)/var(--lh) var(--font);-webkit-font-smoothing:antialiased}
+/* Tabular figures only where digits must line up in a column (table cells,
+   .num, chart ticks, counts beside a list). The vendored font's tnum feature
+   covers digits only (assets/fonts/tnum-digits.py): its tabular period,
+   comma, colon and percent were wide enough to read "1 . 7". Running values
+   (pills, facts, headlines, inputs) keep proportional figures. */
+:where(td,.num,.tick,.cnt,.tree-cnt){font-variant-numeric:tabular-nums}
 h1,h2,h3{margin:0;font-weight:600;line-height:var(--lh-tight);letter-spacing:-.01em}
-h1{font-size:var(--fs-value)}
+h1{font-size:var(--fs-h1);font-weight:700;letter-spacing:-.025em}
 h2,h3{font-size:var(--fs-title)}
 p{margin:0}
 b,strong{font-weight:600}

@@ -1,10 +1,10 @@
-.alerts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4);padding:var(--s-4);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
-.alerts-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4);width:100%}
-.alerts-counts{font-family:var(--mono);font-size:var(--fs-xs)}
-.incidents{list-style:none;margin:0;padding:0;width:100%}
-.incident{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-2) 0;border-top:1px solid var(--line);font-size:var(--fs-sm)}
-.inc-subject{font-family:var(--mono)}
-.inc-since{margin-left:auto;font-family:var(--mono);font-size:var(--fs-xs)}
-.inc-rule{color:var(--text-2);font-size:var(--fs-xs);white-space:nowrap}
-.incident{flex-wrap:wrap;row-gap:var(--s-1)}
-.incident .inc-since{margin-left:auto;text-align:right;white-space:nowrap}
+/* Alerts (the sketch's alertsPage): the count of what fires as the page's
+   hero, the incidents as lines, rules and channels as cards of lines
+   (settings.css), the log with its period chips. */
+.alert-hero{display:flex;align-items:center;gap:var(--s-4)}
+.alert-hero .count{font:700 calc(52rem/14)/1 var(--font);letter-spacing:-.04em;color:var(--ok)}
+.alert-hero .count.bad{color:var(--bad)}
+.alert-hero .t{display:grid;font-size:var(--fs-title)}
+.alert-hero .muted{font-size:var(--fs-sm);color:var(--text-2)}
+.incident .t a{color:var(--text)}
+.al-manage{display:grid;gap:var(--gap-page);min-width:0}

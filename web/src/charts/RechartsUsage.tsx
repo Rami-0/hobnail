@@ -15,7 +15,7 @@
 // plot, so they are focusable and named), local-time
 // ticks (series.ts `ticks`), lone points as dots, and the legend toggles
 // (buttons, remembered in localStorage ).
-import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   ComposedChart,
   Line,
@@ -32,6 +32,7 @@ import type { HistoryMetric } from "../api/gen/HistoryMetric.ts";
 import type { SeriesSet } from "../api/gen/SeriesSet.ts";
 import { Button } from "../ui/Button.tsx";
 import { bytes, pct } from "../format/index.ts";
+import { toggleLayer, useLayersOff, type Layer } from "../ui/chartLayers.ts";
 import { chartMarkers, chartRows, lonePoints, rowsForWidth, tickLabel, ticks, yTop, zoomTo, type ChartRow, type Marker } from "./series.ts";
 import "./charts.css";
 
@@ -44,10 +45,11 @@ export interface UsageChartsProps {
   /** History is recording at all (else the empty charts say so). */
   recording?: boolean;
   metrics?: HistoryMetric[];
+  /** Each chart shows its own layer toggles (false: the page has them in its range bar). */
+  legend?: boolean;
 }
 
 type Kind = "cpu" | "mem";
-type Layer = "avg" | "max" | "cmp";
 type Unit = "pct" | "bytes" | "rate" | "scalar" | "temp";
 const HISTORY: Record<string, [string, Unit]> = {
   mem_pct: ["Memory of limit", "pct"], log_error: ["Log errors", "scalar"], log_warn: ["Log warnings", "scalar"],
@@ -71,19 +73,6 @@ function metricLabel(key: string): [string, Unit] {
   return [key, "scalar"];
 }
 
-/** Layers switched off on every chart ("avg", "max", "cmp"). */
-const OFF_KEY = "hb.chartOff";
-const LAYERS = new Set(["avg", "max", "cmp"]);
-
-function loadOff(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(OFF_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && LAYERS.has(s)) : [];
-  } catch {
-    return [];
-  }
-}
-
 function axisTrim(v: number): string {
   return String(Math.round(v * 100) / 100);
 }
@@ -99,6 +88,9 @@ function format(unit: Unit, v: number): string {
 }
 
 const Y_AXIS_WIDTH = 56;
+const CHART_H = 180;
+/** Recharts' default X axis height: the plot's floor, where the event marks sit. */
+const PLOT_BOTTOM = CHART_H - 30;
 const MARGIN = { top: 10, right: 10, bottom: 0, left: 0 };
 
 // Mount and refresh one plot per frame. Recharts registers its axes and
@@ -120,7 +112,9 @@ function schedulePlotWork() {
   });
 }
 
-export default function UsageCharts({ series, onZoom, onMarker, recording = true, metrics }: UsageChartsProps) {
+const switchLayer = (l: Layer) => startTransition(() => toggleLayer(l));
+
+export default function UsageCharts({ series, onZoom, onMarker, recording = true, metrics, legend = true }: UsageChartsProps) {
   const rows = useMemo(() => chartRows(series), [series]);
   const markers = useMemo(() => chartMarkers(series.markers, series.from, series.to), [series]);
   const { from, to } = series;
@@ -130,27 +124,8 @@ export default function UsageCharts({ series, onZoom, onMarker, recording = true
     const labels = new Map(marks.map((t) => [t, tickLabel(t, to - from)]));
     return { domain, marks, label: (t: number) => labels.get(t) ?? tickLabel(t, to - from) };
   }, [from, to]);
-  const [off, setOff] = useState<string[]>(loadOff);
-  const toggle = useCallback((l: Layer) => {
-    startTransition(() => setOff((o) => {
-      const n = o.includes(l) ? o.filter((x) => x !== l) : [...o, l];
-      try {
-        localStorage.setItem(OFF_KEY, JSON.stringify(n));
-      } catch {
-        /* not remembered */
-      }
-      return n;
-    }));
-  }, []);
-  // Another tab changed the layers.
-  useEffect(() => {
-    const on = (e: StorageEvent) => {
-      if (e.key === OFF_KEY) setOff(loadOff());
-    };
-    window.addEventListener("storage", on);
-    return () => window.removeEventListener("storage", on);
-  }, []);
-  const common = { rows, series, markers, axis, off, toggle, onZoom, onMarker, recording };
+  const off = useLayersOff();
+  const common = { rows, series, markers, axis, off, toggle: switchLayer, onZoom, onMarker, recording, legend };
   return <div className="charts two">
     {metrics ? metrics.map((metric) => {
       const [title, unit] = metricLabel(metric.key);
@@ -191,14 +166,15 @@ interface OneProps {
   series: Omit<SeriesSet, "range"> & Partial<Pick<SeriesSet, "range">>;
   markers: Marker[];
   axis: { domain: [number, number]; marks: number[]; label: (t: number) => string };
-  off: string[];
+  off: readonly string[];
   toggle: (l: Layer) => void;
+  legend: boolean;
   onZoom: (from: number, to: number) => void;
   onMarker: (id: number, at: number) => void;
   recording: boolean;
 }
 
-const OneChart = memo(function OneChart({ kind, title, rows, series, markers, axis, off, toggle, onZoom, onMarker, recording, unit = kind === "cpu" ? "pct" : "bytes", testKey = kind, compare = false, sync = "ctr-usage" }: OneProps) {
+const OneChart = memo(function OneChart({ kind, title, rows, series, markers, axis, off, toggle, onZoom, onMarker, recording, legend, unit = kind === "cpu" ? "pct" : "bytes", testKey = kind, compare = false, sync = "ctr-usage" }: OneProps) {
   const bandKey = kind === "cpu" ? "cpuBand" : "memBand";
   const values = useMemo(() => rows.flatMap((row) => row[kind] ?? []), [rows, kind]);
   const last = values.at(-1) ?? null;
@@ -328,7 +304,7 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
       <figcaption className="ch-h">
         <span className="ch-t">{title}</span>
         <span className="ch-v num">{last === null ? "—" : format(unit, last)}</span>
-        <fieldset className="ch-lg">
+        {legend && <fieldset className="ch-lg">
           <legend className="sr">{`${title} layers`}</legend>
           <Button variant="ghost" size="sm" className="lg avg" aria-pressed={showAvg} onClick={() => toggle("avg")}>
             Average
@@ -339,7 +315,7 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
             </Button>
           )}
           {compare && <Button variant="ghost" size="sm" className="lg" aria-pressed={showCompare} onClick={() => toggle("cmp")}>Yesterday</Button>}
-        </fieldset>
+        </fieldset>}
       </figcaption>
       {!hasValues ? (
         <p className="ch-empty muted">
@@ -353,7 +329,7 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
             syncMethod="value"
             throttleDelay={48}
             width={width}
-            height={180}
+            height={CHART_H}
             margin={MARGIN}
           >
             <PlotGrid values={yAxis} />
@@ -387,12 +363,13 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
               content={<Tip kind={kind} unit={unit} compare={showCompare} span={span} markers={markers} />}
             />}
             {showMax && <Band rows={plotRows} bandKey={bandKey} />}
+            {showAvg && <AreaFill rows={plotRows} kind={kind} floor={bottom} />}
             {showAvg && (
               <Line
                 dataKey={kind}
                 className="ch-line"
                 stroke="currentColor"
-                strokeWidth={1.6}
+                strokeWidth={2}
                 dot={false}
                 activeDot={{ r: 3 }}
                 isAnimationActive={false}
@@ -406,7 +383,7 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
           </ComposedChart>}
           <div className="ch-sel" ref={selection} hidden aria-hidden="true" />
           {decorated && plotted && markers.length > 0 && (
-            <div className="ch-marks" style={{ left: Y_AXIS_WIDTH, width: plotWidth }}>
+            <div className="ch-marks" style={{ left: Y_AXIS_WIDTH, width: plotWidth, top: PLOT_BOTTOM }}>
               {markers.map((m) => {
                 const left = ((m.at - series.from) / Math.max(1, span)) * 100;
                 if (!(left >= 0 && left <= 100)) return null;
@@ -462,6 +439,33 @@ function Band({ rows, bandKey }: { rows: ChartRow[]; bandKey: "cpuBand" | "memBa
   }
   close();
   return <path d={path} fill="currentColor" fillOpacity={.16} aria-hidden="true" />;
+}
+
+/** The sketch's soft fill under the average line (breaks where the line breaks). */
+function AreaFill({ rows, kind, floor }: { rows: ChartRow[]; kind: Kind; floor: number }) {
+  const x = useXAxisScale();
+  const y = useYAxisScale();
+  if (!x || !y) return null;
+  const base = y(floor);
+  if (base === undefined || !Number.isFinite(base)) return null;
+  let path = "";
+  let run: string[] = [];
+  let first = 0, last = 0;
+  const close = () => {
+    if (run.length > 1) path += `M${first},${base}L${run.join("L")}L${last},${base}Z`;
+    run = [];
+  };
+  for (const row of rows) {
+    const v = row[kind];
+    const px = x(row.t);
+    const py = v === null ? undefined : y(v);
+    if (px === undefined || py === undefined || !Number.isFinite(py)) { close(); continue; }
+    if (!run.length) first = px;
+    last = px;
+    run.push(`${px},${py}`);
+  }
+  close();
+  return path ? <path className="ch-area" d={path} fill="currentColor" aria-hidden="true" /> : null;
 }
 
 function LoneDots({ rows, kind, indices }: { rows: ChartRow[]; kind: Kind; indices: number[] }) {

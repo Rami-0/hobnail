@@ -1,50 +1,74 @@
-import { TextInput } from "../ui/Field.tsx";
-import { Button } from "../ui/Button.tsx";
-// Sidebar navigation:
-// the pages, the stack tree, and the foot (live indicator, shortcuts,
-// version).
+// The sidebar, on the canvas beside the page's sheet (docs/design/redesign):
+// brand, Jump to…, then two panes that slide: the main one (boards with
+// their miniatures; Containers with its strip and the stack tree folded
+// under it; Host with its CPU line; Logs, History, Alerts with its count;
+// Settings) and Settings' own pages, which slide in when a Settings page is
+// open, with a back row. The current item sits on a surface that glides
+// from item to item, and a lighter pill follows the pointer. At the bottom:
+// the host's usage rings, then the foot (live state, shortcuts, version).
 //
 // Stack tree: every stack with its running/total count, a problem dot, its
 // 24 h strip and (compose projects only) its merged logs; under it each
-// container with its status dot and logs. A stack's name opens it in the
-// Containers table; the chevron folds it, remembered per browser (rh-tree); the stack of the open container stays open. The filter
-// text is kept while moving between pages until cleared (rh-tree-q); Enter
-// opens the first match, Down moves into the list.
-import { useAlertCount } from "./useAlertCount.ts";
+// container with its status dot and logs. Folded under Containers until
+// opened (remembered per browser, rh-tree-open; a kept filter text opens
+// it). A stack's name opens it in the Containers table; the chevron folds
+// it, remembered per browser (rh-tree); the stack of the open container
+// stays open. The filter text is kept while moving between pages until
+// cleared (rh-tree-q); Enter opens the first match, Down moves into the
+// list.
+//
+// One Settings menu at a time: the sidebar's, while it is wide enough to
+// show it; in the rail (and on phones, until the drawer opens) the Settings
+// page shows its own page picker instead (routes/settings, shell.css).
 import {
   BellIcon,
   BoxIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   FunnelIcon,
   HistoryIcon,
-  KeyboardIcon,
   HouseIcon,
+  KeyboardIcon,
   PanelLeftIcon,
+  PlusIcon,
   ScrollTextIcon,
+  SearchIcon,
   ServerIcon,
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 
 import { useSession } from "../api/session.ts";
+import type { BoardNavigation } from "../api/gen/BoardNavigation.ts";
 import { homeHref } from "./home.ts";
-import { useBootstrap, useContainers, useStrips } from "../live/index.ts";
-import { ServiceIcon } from "../ui/ServiceIcon.tsx";
-import { HealthStrip } from "../ui/Sparkline.tsx";
-import { CHEVRON_RIGHT_ICON, LOGS_ICON } from "./glyphs.tsx";
+import { useBootstrap, useContainers, useStrips, useSystem, useVitalsRings, vitalsOf, watchBoards } from "../live/index.ts";
+import { seedVitals } from "../live/runtime.ts";
+import { Button } from "../ui/Button.tsx";
+import { TextInput } from "../ui/Field.tsx";
+import { HealthStrip, Sparkline } from "../ui/Sparkline.tsx";
+import { level } from "../ui/svg.ts";
+import { CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON, LOGS_ICON } from "./glyphs.tsx";
 import { LiveIndicator } from "./Live.tsx";
-import { settingsHref, local, readFolded, readTreeQuery, session, writeFolded, writeTreeQuery } from "./prefs.ts";
-import { appHref, containerHref, type Route } from "./router.ts";
+import { bytes, pct0 } from "./fmt.ts";
+import { local, readFolded, readTreeQuery, session, settingsHref, writeFolded, writeTreeQuery } from "./prefs.ts";
+import { appHref, containerHref, navigate, type Route } from "./router.ts";
 import { logsHref } from "./paths.ts";
-import { filterTree, treeOf, treeTotals, type TreeCtr, type TreeStack } from "./tree.ts";
+import { availableTabs, settingsTabs } from "./settings-tabs.ts";
+import { backTarget, ringDash, stripCounts, stripLabel } from "./sidebar.ts";
+import { filterTree, treeOf, treeRows, treeTotals, type TreeCtr, type TreeStack } from "./tree.ts";
+import { useAlertCount } from "./useAlertCount.ts";
 
 const stackLogsUrl = (name: string) => `/app/stacks/${encodeURIComponent(name)}/logs`;
+
+/** The last page outside Settings: where Settings' back row returns. */
+let lastOutside: string | null = null;
 
 export function Brand({ site }: { site: string | null }) {
   return (
     <a className="brand" href={appHref("/")} title={site ? `Hobnail · ${site}` : "Hobnail"}>
-      <img className="logo" src="/icon.svg" alt="" width="24" height="24" />
+      <img className="logo" src="/icon.svg" alt="" width="32" height="32" />
       <span className="brand-name">
         Hobnail
         {site && <span className="brand-site">{site}</span>}
@@ -53,32 +77,62 @@ export function Brand({ site }: { site: string | null }) {
   );
 }
 
-function NavLink({
-  href,
-  label,
-  icon,
-  current,
-  extra,
-}: {
+function NavLink({ href, label, icon, current, extra, className, onClick }: {
   href: string;
   label: string;
   icon: ReactNode;
   current?: boolean;
   extra?: ReactNode;
+  className?: string;
+  onClick?: () => void;
 }) {
   return (
-    <a
-      className="nav-item"
-      href={href}
-      data-rtip={label}
-      aria-current={current ? "page" : undefined}
-    >
+    <a className={className ? `nav-item ${className}` : "nav-item"} href={href} data-rtip={label} aria-current={current ? "page" : undefined} onClick={onClick}>
       {icon}
-      <span className="nav-label">
-        {label}
-      </span>
+      <span className="nav-label">{label}</span>
       {extra}
     </a>
+  );
+}
+
+/** A board in miniature: its first tiles at their widths on a 12-column grid. */
+function Mini({ board }: { board: BoardNavigation | undefined }) {
+  return (
+    <span className="mini" aria-hidden="true">
+      {board?.tiles.map((w, i) => (
+        // The tiles are a fixed list for a given board version.
+        // eslint-disable-next-line react/no-array-index-key
+        <i key={i} style={{ gridColumn: `span ${w}` } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
+/** The containers in four segments at most (running, starting, problem, stopped). */
+function CtrStrip() {
+  const b = useBootstrap();
+  const { data } = useContainers();
+  const c = useMemo(() => stripCounts(data), [data]);
+  const total = c.ok + c.warn + c.bad + c.off;
+  if (!b?.features.docker || !data || data.docker_error || total === 0) return null;
+  const seg = (k: keyof typeof c) => c[k] > 0 && <i className={k} style={{ flexGrow: c[k] } as CSSProperties} />;
+  return (
+    <span className="meta">
+      <span className="cstrip" role="img" aria-label={stripLabel(c)} title={stripLabel(c)}>
+        {seg("bad")}{seg("warn")}{seg("ok")}{seg("off")}
+      </span>
+    </span>
+  );
+}
+
+/** The host's CPU over the last points, beside Host (not for board-scoped accounts). */
+function HostSpark() {
+  const r = useVitalsRings();
+  if (r.cpu.v.length < 2) return null;
+  return (
+    <span className="meta" title="CPU">
+      <Sparkline className="tiny" values={r.cpu.v} max={100} label="" color="--ch-cpu" />
+    </span>
   );
 }
 
@@ -127,24 +181,7 @@ function sameStack(a: StackItemProps, b: StackItemProps): boolean {
   );
 }
 
-const StackItem = memo(function StackItem({
-  stack,
-  ctrs,
-  active,
-  folded,
-  filtering,
-  strip,
-  onFold,
-}: {
-  stack: TreeStack;
-  ctrs: TreeCtr[];
-  active: string | null;
-  folded: boolean;
-  filtering: boolean;
-  scoped: boolean;
-  strip: number[] | undefined;
-  onFold: (stack: string, folded: boolean) => void;
-}) {
+const StackItem = memo(function StackItem({ stack, ctrs, active, folded, filtering, strip, onFold }: StackItemProps) {
   const hasActive = active !== null && ctrs.some((c) => c.name === active);
   const open = filtering || hasActive || !folded;
   return (
@@ -160,11 +197,7 @@ const StackItem = memo(function StackItem({
           {stack.title}
         </a>
         {stack.trouble && <span className="dot bad" role="img" aria-label="problem in this stack" />}
-        <span
-          className={stack.running === stack.total ? "cnt num all-up" : "cnt num"}
-          data-testid="tree-count"
-          title={`${stack.running} of ${stack.total} running`}
-        >
+        <span className={stack.running === stack.total ? "cnt num all-up" : "cnt num"} data-testid="tree-count" title={`${stack.running} of ${stack.total} running`}>
           {stack.running}/{stack.total}
         </span>
         {stack.project && (
@@ -176,20 +209,20 @@ const StackItem = memo(function StackItem({
       </div>
       {/* A folded stack's items are drawn when it opens (fewer nodes at load). */}
       {open && (
-      <ul>
-        {ctrs.map((c) => (
-          <li key={c.name} className={c.running ? "ctr" : "ctr stopped"}>
-            <a href={containerHref(c.name)} title={c.name} aria-current={active === c.name ? "page" : undefined}>
-              <Dot c={c} />
-              <span className="nm">{c.title}</span>
-              {!c.running && <span className="sr"> ({c.label})</span>}
-            </a>
-            {<a className="ia logs" href={logsHref(c.name)} title="Logs" aria-label={`Logs of ${c.title}`}>
-              {LOGS_ICON}
-            </a>}
-          </li>
-        ))}
-      </ul>
+        <ul>
+          {ctrs.map((c) => (
+            <li key={c.name} className={c.running ? "ctr" : "ctr stopped"}>
+              <a href={containerHref(c.name)} title={c.name} aria-current={active === c.name ? "page" : undefined}>
+                <Dot c={c} />
+                <span className="nm">{c.title}</span>
+                {!c.running && <span className="sr"> ({c.label})</span>}
+              </a>
+              <a className="ia logs" href={logsHref(c.name)} title="Logs" aria-label={`Logs of ${c.title}`}>
+                {LOGS_ICON}
+              </a>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -200,7 +233,15 @@ function treeHits(t: HTMLElement): HTMLAnchorElement[] {
   return Array.from(t.querySelectorAll<HTMLAnchorElement>("li.ctr > a:first-child")).filter((a) => a.offsetParent !== null);
 }
 
-function Tree({ active, filterRef }: { active: string | null; filterRef: Ref<HTMLInputElement> }) {
+/** Scroll `box` (when it scrolls) so that `el` sits a third of the way down it. */
+function bringInto(box: HTMLElement | null, el: HTMLElement) {
+  if (!box || !box.clientHeight || box.scrollHeight <= box.clientHeight) return;
+  const r = el.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 3;
+}
+
+function Tree({ active, filterRef, open, onToggle }: { active: string | null; filterRef: Ref<HTMLInputElement>; open: boolean; onToggle: () => void }) {
   const b = useBootstrap();
   // Deferred: the tree renders in a transition (sliced), after the page.
   const { data: liveData, error } = useContainers();
@@ -211,24 +252,41 @@ function Tree({ active, filterRef }: { active: string | null; filterRef: Ref<HTM
   const listRef = useRef<HTMLDivElement>(null);
   const stacks = useMemo(() => treeOf(data), [data]);
   const shown = useMemo(() => filterTree(stacks, q), [stacks, q]);
+  const filtering = q.trim() !== "";
+  const unfolded = open;
+  // Drawn once first opened, then kept (folding is a transition).
+  const [seen, setSeen] = useState(unfolded);
+  if (unfolded && !seen) setSeen(true);
   // The page's content comes first: the tree follows a few stacks per task.
-  const limit = useProgressive(shown.length, 0, 3);
+  const limit = useProgressive(seen ? shown.length : 0, 0, 3);
   const onFold = useCallback((name: string, f: boolean) => setFolded(writeFolded(local(), name, f)), []);
   const totals = treeTotals(stacks);
-  const filtering = q.trim() !== "";
   // The open container's item is looked for once the whole tree is drawn.
-  const loaded = data !== null && limit >= shown.length;
+  const loaded = data !== null && seen && limit >= shown.length;
 
-  // The open container's item in view (NAV-24), once per page.
+  // The open container's item in view (NAV-24), once per page: the tree
+  // scrolls in its own area (R-01), and the pane too when even that area
+  // does not fit a short window.
   useEffect(() => {
     const t = listRef.current;
-    if (!t || !loaded || active === null) return;
+    if (!t || !loaded || active === null || !unfolded) return;
     const a = t.querySelector<HTMLElement>(`li.ctr > a[href="${CSS.escape(containerHref(active))}"]`);
-    if (!a || !t.clientHeight) return;
-    const r = a.getBoundingClientRect();
-    const box = t.getBoundingClientRect();
-    if (r.top < box.top || r.bottom > box.bottom) t.scrollTop += r.top - box.top - box.height / 3;
-  }, [active, loaded]);
+    if (!a) return;
+    const reveal = () => {
+      bringInto(t, a);
+      bringInto(a.closest<HTMLElement>(".pane"), a);
+    };
+    reveal();
+    // The tree may still be unfolding (or the drawer sliding in): it is
+    // revealed again as its area grows, for as long as that lasts.
+    const ro = new ResizeObserver(reveal);
+    ro.observe(t);
+    const stop = window.setTimeout(() => ro.disconnect(), 1000);
+    return () => {
+      window.clearTimeout(stop);
+      ro.disconnect();
+    };
+  }, [active, loaded, unfolded]);
 
   const onFilterKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -245,10 +303,11 @@ function Tree({ active, filterRef }: { active: string | null; filterRef: Ref<HTM
       }
     }
   };
-  // Up and Down move through the containers; Up from the first goes back to the filter.
+  // Up and Down move through the containers; Up from the first goes back
+  // to the filter. (The list exists once the tree was first opened.)
   useEffect(() => {
     const t = listRef.current;
-    if (!t) return;
+    if (!seen || !t) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       const a = e.target;
@@ -261,70 +320,227 @@ function Tree({ active, filterRef }: { active: string | null; filterRef: Ref<HTM
     };
     t.addEventListener("keydown", onKey);
     return () => t.removeEventListener("keydown", onKey);
-  }, [listRef]);
+  }, [seen]);
 
-  if (b && !b.features.docker) {
-    return (
-      <div className="tree-wrap">
-        <div className="tree" id="tree">
-          <p className="tree-note">Docker discovery is off.</p>
-        </div>
-      </div>
-    );
-  }
+  if (b && !b.features.docker) return null;
   const dockerError = data?.docker_error ?? b?.docker_error ?? null;
+  // A tree of more than a few rows keeps a minimum height on short windows.
+  const long = treeRows(shown, folded, filtering, active) > 4;
   return (
-    <div className="tree-wrap">
-      <div className="tree-head">
-        <span className="label">Stacks</span>
+    <div className={unfolded ? "tree-wrap open" : "tree-wrap"} data-long={long ? "" : undefined}>
+      <Button variant="ghost" className="tree-t" aria-expanded={unfolded} aria-controls="tree-box" onClick={onToggle}>
+        <span className="tree-t-l">Stacks</span>
         <span className="tree-cnt num" title={`${totals.running} of ${totals.total} containers running`}>
           <b>{totals.running}</b>/{totals.total}
         </span>
-      </div>
-      <div className="tree-filter">
-        <FunnelIcon aria-hidden="true" />
-        <TextInput
-          ref={filterRef}
-          id="tree-filter"
-          type="search"
-          placeholder="Filter containers"
-          aria-label="Filter stacks and containers"
-          autoComplete="off"
-          spellCheck={false}
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            writeTreeQuery(session(), e.target.value);
-          }}
-          onKeyDown={onFilterKey}
-        />
-      </div>
-      <div className="tree" id="tree" ref={listRef}>
-        {dockerError ? (
-          <p className="tree-note bad" title={dockerError}>
-            <CircleAlertIcon aria-hidden="true" />
-            Docker unreachable
-          </p>
-        ) : !data ? (
-          <p className="tree-note">{error ? `Could not load the containers: ${error}` : "Connecting to Docker…"}</p>
-        ) : null}
-        {(limit >= shown.length ? shown : shown.slice(0, limit)).map(({ stack, ctrs }) => (
-          <StackItem
-            key={stack.name}
-            stack={stack}
-            ctrs={ctrs}
-            active={active}
-            folded={!!folded[stack.name]}
-            filtering={filtering}
-            scoped={!!b?.scoped}
-            strip={strips?.stacks[stack.name]}
-            onFold={onFold}
-          />
-        ))}
-        {data && !dockerError && stacks.length === 0 && <p className="tree-note">No containers.</p>}
-        {filtering && stacks.length > 0 && shown.length === 0 && <p className="tree-note">No match.</p>}
+        {CHEVRON_DOWN_ICON}
+      </Button>
+      <div className="fold" id="tree-box">
+        <div>
+          {seen && <div className="tree-box">
+            <div className="tree-filter">
+              <FunnelIcon aria-hidden="true" />
+              <TextInput
+                ref={filterRef}
+                id="tree-filter"
+                type="search"
+                placeholder="Filter containers"
+                aria-label="Filter stacks and containers"
+                autoComplete="off"
+                spellCheck={false}
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  writeTreeQuery(session(), e.target.value);
+                }}
+                onKeyDown={onFilterKey}
+              />
+            </div>
+            <div className="tree" id="tree" ref={listRef}>
+              {dockerError ? (
+                <p className="tree-note bad" title={dockerError}>
+                  <CircleAlertIcon aria-hidden="true" />
+                  Docker unreachable
+                </p>
+              ) : !data ? (
+                <p className="tree-note">{error ? `Could not load the containers: ${error}` : "Connecting to Docker…"}</p>
+              ) : null}
+              {(limit >= shown.length ? shown : shown.slice(0, limit)).map(({ stack, ctrs }) => (
+                <StackItem
+                  key={stack.name}
+                  stack={stack}
+                  ctrs={ctrs}
+                  active={active}
+                  folded={!!folded[stack.name]}
+                  filtering={filtering}
+                  scoped={!!b?.scoped}
+                  strip={strips?.stacks[stack.name]}
+                  onFold={onFold}
+                />
+              ))}
+              {data && !dockerError && stacks.length === 0 && <p className="tree-note">No containers.</p>}
+              {filtering && stacks.length > 0 && shown.length === 0 && <p className="tree-note">No match.</p>}
+            </div>
+          </div>}
+        </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The surface under the current item glides to the next one, and a lighter
+ * pill follows the pointer over the items (fine pointers only, ui.css). Both
+ * are measured, never animated in a loop: they move when the current item,
+ * the pane's size or the pointer's item changes.
+ */
+function useGlide(pane: RefObject<HTMLDivElement | null>, shown: boolean) {
+  useLayoutEffect(() => {
+    // A closed phone drawer is not measured: nothing there is seen, and a
+    // route change would otherwise lay out and animate it (R-03). It is
+    // placed at once when the drawer opens.
+    if (!shown) return;
+    const p = pane.current;
+    const g = p?.querySelector<HTMLElement>(":scope > .glide");
+    const h = p?.querySelector<HTMLElement>(":scope > .hov");
+    const inner = p?.querySelector<HTMLElement>(":scope > .pane-in");
+    if (!p || !g || !h || !inner) return;
+    let first = true;
+    const at = (el: HTMLElement, mark: HTMLElement, jump: boolean) => {
+      const pr = p.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      if (jump) mark.style.transition = "none";
+      mark.style.transform = `translate(${r.left - pr.left}px,${r.top - pr.top + p.scrollTop}px)`;
+      mark.style.width = `${r.width}px`;
+      mark.style.height = `${r.height}px`;
+      mark.dataset.on = "1";
+      if (jump) {
+        void mark.offsetWidth;
+        mark.style.transition = "";
+      }
+    };
+    const place = () => {
+      const on = inner.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
+      if (!on || !on.offsetParent) {
+        g.dataset.on = "";
+        p.removeAttribute("data-glide");
+        first = true;
+        return;
+      }
+      at(on, g, first);
+      p.setAttribute("data-glide", "");
+      first = false;
+    };
+    let hovering: HTMLElement | null = null;
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const it = e.target instanceof Element ? e.target.closest<HTMLElement>(".nav-item") : null;
+      if (!it || !inner.contains(it) || it.getAttribute("aria-current") === "page") {
+        h.dataset.on = "";
+        hovering = null;
+        return;
+      }
+      if (it === hovering) return;
+      at(it, h, !hovering);
+      hovering = it;
+    };
+    const out = () => {
+      h.dataset.on = "";
+      hovering = null;
+    };
+    place();
+    // Measured once per frame, never from inside a live update's commit.
+    let frame = 0;
+    const later = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+        if (hovering) at(hovering, h, false);
+      });
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(inner);
+    ro.observe(p);
+    // The stack tree folds and unfolds inside a pane that may already be at
+    // its full height (R-01): the items under it move without the pane
+    // changing size, so it is watched too (and again when it is drawn).
+    let tree: Element | null = null;
+    const watchTree = () => {
+      const t = inner.querySelector(".tree-wrap");
+      if (t === tree) return;
+      if (tree) ro.unobserve(tree);
+      tree = t;
+      if (t) ro.observe(t);
+    };
+    watchTree();
+    const mo = new MutationObserver(() => {
+      watchTree();
+      later();
+    });
+    mo.observe(inner, { attributes: true, attributeFilter: ["aria-current"], subtree: true, childList: true });
+    p.addEventListener("pointerover", over);
+    p.addEventListener("pointerleave", out);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      mo.disconnect();
+      p.removeEventListener("pointerover", over);
+      p.removeEventListener("pointerleave", out);
+    };
+  }, [pane, shown]);
+}
+
+function Pane({ children, hidden, shown, className }: { children: ReactNode; hidden: boolean; shown: boolean; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGlide(ref, shown);
+  return (
+    <div className={`pane ${className}`} ref={ref} inert={hidden}>
+      <i className="hov" aria-hidden="true" />
+      <i className="glide" aria-hidden="true" />
+      <div className="pane-in">{children}</div>
+    </div>
+  );
+}
+
+/** The host's usage: CPU, memory and the first disk as rings, with the numbers beside them. */
+function Usage() {
+  const b = useBootstrap();
+  const s = useSystem();
+  useEffect(() => {
+    if (b) void seedVitals(b);
+  }, [b]);
+  const v = vitalsOf(s);
+  const disk = s?.disks[0];
+  const rows = [
+    { k: "cpu", name: "CPU", pct: v.cpu, r: 23, tip: s ? `CPU · load ${s.load.map((x) => x.toFixed(2)).join(" ")}` : "CPU" },
+    { k: "mem", name: "Memory", pct: v.mem, r: 17, tip: s && s.mem_total > 0 ? `Memory: ${bytes(s.mem_used)} of ${bytes(s.mem_total)}` : "Memory" },
+    { k: "disk", name: "Disk", pct: v.disk, r: 11, tip: disk && disk.total > 0 ? `Disk ${disk.label}: ${bytes(disk.used)} of ${bytes(disk.total)}` : "Disk" },
+  ] as const;
+  const label = `Host usage: ${rows.map((x) => `${x.name} ${pct0(x.pct)}${level(x.pct) ? " (high)" : ""}`).join(", ")}`;
+  return (
+    <a className="machine" href="/app/host" data-testid="vitals" aria-label={label} title={rows.map((x) => x.tip).join("\n")}>
+      <svg className="rings" viewBox="0 0 52 52" aria-hidden="true">
+        {rows.map((x) => {
+          const d = ringDash(x.r, x.pct);
+          return (
+            <g key={x.k} className={`ring r-${x.k} ${level(x.pct)}`}>
+              <circle className="track" cx="26" cy="26" r={x.r} />
+              <circle className="fill" cx="26" cy="26" r={x.r} strokeDasharray={d.length} strokeDashoffset={d.offset} />
+            </g>
+          );
+        })}
+      </svg>
+      <span className="legend">
+        {rows.map((x) => (
+          <span key={x.k} className={`r-${x.k} ${level(x.pct)}`}>
+            <i aria-hidden="true" />
+            {x.name}
+            <b className="num">{pct0(x.pct)}</b>
+          </span>
+        ))}
+      </span>
+    </a>
   );
 }
 
@@ -337,13 +553,18 @@ export interface SidebarProps {
   phone: boolean;
   wide: boolean;
   rail: boolean;
+  /** The palette is open (the Jump to… button says so). */
+  palette: boolean;
+  onPalette: () => void;
   onToggle: () => void;
   onClose: () => void;
-  /** The rail's "Stacks" item: expand, focus the filter (NAV-27). */
+  /** The rail's "Stacks" item: expand, unfold the tree, focus the filter (NAV-27). */
   onStacks: () => void;
   onKeys: () => void;
   sideRef: Ref<HTMLElement>;
   filterRef: Ref<HTMLInputElement>;
+  treeOpen: boolean;
+  onTree: () => void;
 }
 
 export function Sidebar({
@@ -353,90 +574,147 @@ export function Sidebar({
   phone,
   wide,
   rail,
+  palette,
+  onPalette,
   onToggle,
   onClose,
   onStacks,
   onKeys,
   sideRef,
   filterRef,
+  treeOpen,
+  onTree,
 }: SidebarProps) {
   const b = useBootstrap();
   const s = useSession();
   // Home has its own entry; the list holds the other boards.
   const boards = b?.boards.filter((board) => board.id !== b.home_board);
+  const homeBoard = b?.boards.find((board) => board.id === b.home_board);
   const active = r.name === "container" || r.name === "container_logs" ? r.ctr : null;
   const firing = useAlertCount();
   const build = s.session?.build;
   const railLabel = wide ? (rail ? "Expand sidebar" : "Collapse sidebar") : open ? "Close sidebar" : "Open sidebar";
+  // The sidebar is narrow (the rail) when collapsed on a wide screen, and
+  // between 700 and 1100 px unless it is open over the page.
+  const railed = (wide && rail) || (!wide && !phone && !open);
+  const inSettings = r.name === "settings";
+  const deep = inSettings && !railed;
+  const manage = !!b && (b.role === "owner" || b.role === "admin") && !b.scoped;
+  const tabs = b ? availableTabs(b.role, b.scoped) : [];
+  const home = homeHref(b);
+
+  // A board's miniature changes when it is saved, here or elsewhere: the
+  // boards topic refetches the bootstrap (live/runtime.ts).
+  const signedIn = !!b;
+  useEffect(() => (signedIn ? watchBoards(() => {}) : undefined), [signedIn]);
+
+  // Remember where Settings was opened from, for its back row.
+  useEffect(() => {
+    if (!inSettings && r.name !== "not_found") lastOutside = window.location.pathname + window.location.search;
+  }, [inSettings, r]);
+
+  // Sliding in or out moves focus along when it was on the pane that leaves.
+  const focusNext = useRef(false);
+  const deckRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    focusNext.current = false;
+    const deck = deckRef.current;
+    const target = deck?.querySelector<HTMLElement>(deep ? ".set-pane .nav-item[aria-current=page], .set-pane .back" : '.main-pane .nav-item[aria-current=page], .main-pane a[href*="/settings"]');
+    target?.focus({ preventScroll: true });
+  }, [deep]);
+
   return (
-    <aside
-      id="side"
-      className="side"
-      aria-label="Sidebar"
-      ref={sideRef}
-      inert={phone && !open}
-    >
+    <aside id="side" className={treeOpen && !railed ? "side tree-on" : "side"} aria-label="Sidebar" ref={sideRef} inert={phone && !open}>
       <div className="side-head">
         <Brand site={site} />
-        <Button variant="ghost"
-          type="button"
-          className="icon-btn rail-toggle"
-          aria-label={railLabel}
-          title={railLabel}
-          aria-pressed={wide ? rail : open}
-          onClick={onToggle}
-        >
+        <Button variant="ghost" type="button" className="icon-btn rail-toggle" aria-label={railLabel} title={railLabel} aria-pressed={wide ? rail : open} onClick={onToggle}>
           <PanelLeftIcon aria-hidden="true" />
         </Button>
         <Button variant="ghost" type="button" className="icon-btn side-close" aria-label="Close menu" title="Close" onClick={onClose}>
           <XIcon aria-hidden="true" />
         </Button>
       </div>
-      <nav className="nav" aria-label="Main" data-testid="sidebar">
-        {b && (!b.scoped || b.home_board) && <NavLink href={homeHref(b)} label="Home" current={r.name === "overview" || (r.name === "board" && r.id === b.home_board)} icon={<HouseIcon aria-hidden="true" />} />}
-        <NavLink
-          href={appHref("/containers")}
-          label="Containers"
-          icon={<BoxIcon aria-hidden="true" />}
-          current={r.name === "containers" || r.name === "container"}
-        />
-        {b && !b.scoped && <NavLink href="/app/host" label="Host" current={r.name === "host"} icon={<ServerIcon aria-hidden="true" />} />}
-        <NavLink href="/app/logs" label="Logs" current={["logs", "container_logs", "stack_logs"].includes(r.name)} icon={<ScrollTextIcon aria-hidden="true" />} />
-        {b && !b.scoped && <>
-        <NavLink href="/app/history" label="History" current={r.name === "history"} icon={<HistoryIcon aria-hidden="true" />} />
-        <NavLink
-          href="/app/alerts"
-          label="Alerts"
-          current={r.name === "alerts"}
-          icon={<BellIcon aria-hidden="true" />}
-          extra={
-            firing > 0 ? (
-              <span className="nav-badge" title="Alerts firing">
-                {firing}
-                <span className="sr"> firing</span>
-              </span>
-            ) : null
-          }
-        />
-        </>}
-        {b && b.role !== "viewer" && <NavLink href={`/app${settingsHref(local(), b.role === "owner", b.scoped)}`} label="Settings" icon={<SlidersHorizontalIcon aria-hidden="true" />} current={r.name === "settings"} />}
-        {!!boards?.length && <span className="nav-sep label">Boards</span>}
-        {boards?.map((board) => <NavLink key={board.id} href={`/app/boards/${board.id}`} label={board.name}
-          icon={<ServiceIcon name={board.icon} title={board.name} enabled={!!b?.remote_icons} />} current={r.name === "board" && r.id === board.id} />)}
-        <Button variant="ghost" type="button" className="nav-item rail-only" data-rtip="Stacks" onClick={onStacks}>
-          <FunnelIcon aria-hidden="true" />
-          <span className="nav-label">Stacks and containers</span>
+      {!phone && (
+        <Button variant="ghost" className="finder" data-testid="palette-open" data-rtip="Jump to…" aria-label="Search or jump to…" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-expanded={palette} onClick={onPalette}>
+          <SearchIcon aria-hidden="true" />
+          <span className="finder-t">Jump to…</span>
+          <kbd className="cmd-k" />
         </Button>
-      </nav>
-      {(!phone || open) && <Tree active={active} filterRef={filterRef} />}
+      )}
+      <div className="deck" ref={deckRef}>
+        <div className={deep ? "track deep" : "track"}>
+          <Pane className="main-pane" hidden={deep} shown={!phone || open}>
+            <nav className="nav" aria-label="Main" data-testid="sidebar">
+              {b && (!b.scoped || b.home_board || (boards?.length ?? 0) > 0) && (
+                <div className="group">
+                  <span className="nav-sep">Boards</span>
+                  {manage && (
+                    <a className="ia group-add" href="/app/settings/boards?add=board" aria-label="New board" title="New board">
+                      <PlusIcon aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
+              {b && (!b.scoped || b.home_board) && (
+                <NavLink href={home} label="Home" className="board-nav" current={r.name === "overview" || (r.name === "board" && r.id === b.home_board)}
+                  icon={homeBoard ? <Mini board={homeBoard} /> : <HouseIcon aria-hidden="true" />} />
+              )}
+              {boards?.map((board) => (
+                <NavLink key={board.id} href={`/app/boards/${board.id}`} label={board.name} className="board-nav" icon={<Mini board={board} />} current={r.name === "board" && r.id === board.id} />
+              ))}
+              <div className="group"><span className="nav-sep">Monitor</span></div>
+              <NavLink href={appHref("/containers")} label="Containers" icon={<BoxIcon aria-hidden="true" />} current={r.name === "containers" || r.name === "container"} extra={<CtrStrip />} />
+              {(!phone || open) && !railed && <Tree active={active} filterRef={filterRef} open={treeOpen} onToggle={onTree} />}
+              <Button variant="ghost" type="button" className="nav-item rail-only" data-rtip="Stacks" onClick={onStacks}>
+                <FunnelIcon aria-hidden="true" />
+                <span className="nav-label">Stacks and containers</span>
+              </Button>
+              {b && !b.scoped && <NavLink href="/app/host" label="Host" current={r.name === "host"} icon={<ServerIcon aria-hidden="true" />} extra={b.features.system && (!phone || open) ? <HostSpark /> : null} />}
+              <NavLink href="/app/logs" label="Logs" current={["logs", "container_logs", "stack_logs"].includes(r.name)} icon={<ScrollTextIcon aria-hidden="true" />} />
+              {b && !b.scoped && (
+                <>
+                  <NavLink href="/app/history" label="History" current={r.name === "history"} icon={<HistoryIcon aria-hidden="true" />} />
+                  <NavLink href="/app/alerts" label="Alerts" current={r.name === "alerts"} icon={<BellIcon aria-hidden="true" />}
+                    extra={firing > 0 ? <span className="nav-badge" title="Alerts firing">{firing}<span className="sr"> firing</span></span> : null} />
+                </>
+              )}
+              {b && b.role !== "viewer" && (
+                <>
+                  <div className="group" />
+                  <NavLink href={`/app${settingsHref(local(), b.role === "owner", b.scoped)}`} label="Settings" icon={<SlidersHorizontalIcon aria-hidden="true" />} current={inSettings}
+                    extra={<span className="meta go">{<ChevronRightIcon aria-hidden="true" />}</span>} onClick={() => { focusNext.current = true; }} />
+                </>
+              )}
+            </nav>
+          </Pane>
+          <Pane className="set-pane" hidden={!deep} shown={!phone || open}>
+            <Button variant="ghost" className="nav-item back" onClick={() => { focusNext.current = true; navigate(backTarget(lastOutside, home)); }}>
+              <ChevronLeftIcon aria-hidden="true" />
+              <span className="nav-label">Settings</span>
+            </Button>
+            {tabs.length > 0 && (
+              <nav className="nav" aria-label="Settings sections" data-testid={deep ? "settings-tabs" : undefined}>
+                {tabs.map((id) => (
+                  <a key={id} className="nav-item" href={`/app/settings/${id}`} aria-current={inSettings && r.tab === id ? "page" : undefined}>
+                    <span className="nav-label">{settingsTabs[id]}</span>
+                  </a>
+                ))}
+              </nav>
+            )}
+          </Pane>
+        </div>
+      </div>
+      {b && !b.scoped && b.features.system && (!phone || open) && <Usage />}
       <div className="side-foot">
         <LiveIndicator />
+        <span className="grow" />
         <Button variant="ghost" type="button" className="linklike keys-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onKeys}>
           <KeyboardIcon aria-hidden="true" />
         </Button>
         {build && (
-          <span className="ver" title={`built ${build.time}`}>
-            v{build.version} · <code>{build.sha}</code>
+          <span className="ver" title={`v${build.version} · ${build.sha}, built ${build.time}`}>
+            v{build.version}
           </span>
         )}
       </div>

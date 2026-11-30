@@ -1,6 +1,9 @@
 import { api } from "../../api/session.ts";
+import { EASE_IN, EASE_OUT, ms } from "../../ui/motion.ts";
 import { chipName, fgProperty, filterRows, matcher, matchRanges, nextMatch, Ring, streamParams, type LogLine, type MatchPosition, type Row } from "./model.ts";
 
+/** A row's height on one line, and a wrapped line's (logs.css .log-row). */
+const ROW = 24, LINE = 21;
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 
@@ -307,7 +310,21 @@ export class LogPane {
     const summary = (e.target as Element).closest("summary");
     if (summary) {
       const details = summary.closest("details"), row = summary.closest<HTMLElement>("[data-log-id]");
-      if (details && row) { const id = Number(row.dataset.logId); if (details.open) this.openedJson.delete(id); else this.openedJson.add(id); }
+      if (details && row) {
+        const id = Number(row.dataset.logId);
+        if (details.open) {
+          this.openedJson.delete(id);
+          // The way out is the way in: the expanded JSON lifts away, then folds.
+          const pre = details.querySelector("pre"), dur = ms(200);
+          if (pre && dur && typeof pre.animate === "function") {
+            e.preventDefault();
+            const a = pre.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-10px)" }], { duration: dur, easing: EASE_IN, fill: "forwards" });
+            let done = false;
+            const fold = () => { if (done) return; done = true; details.open = false; a.cancel(); };
+            a.addEventListener("finish", fold); window.setTimeout(fold, dur + 150);
+          }
+        } else { this.openedJson.add(id); details.dataset.opening = ""; }
+      }
       requestAnimationFrame(() => { this.measure(); this.schedule(); });
       return;
     }
@@ -339,10 +356,10 @@ export class LogPane {
     return Math.max(0, lo - 1);
   }
   private estimate(row: Row): number {
-    if (!this.options.wrap) return 28;
+    if (!this.options.wrap) return ROW;
     const reserved = (this.options.time ? 116 : 0) + (this.stack !== null ? 100 : 0) + 24;
     const columns = Math.max(15, (this.width - reserved) / 7.5);
-    return 8 + 20 * Math.max(1, Math.ceil((row.fold?.summary.length ?? row.plain.length) / columns));
+    return ROW - LINE + LINE * Math.max(1, Math.ceil((row.fold?.summary.length ?? row.plain.length) / columns));
   }
   private layout(): number {
     let height = 0; this.offsets.length = 0;
@@ -371,15 +388,27 @@ export class LogPane {
   }
   private fit(): void {
     const panes = this.box.closest(".log-panes");
-    if (innerWidth < 700 && (panes?.children.length ?? 0) > 1) { this.box.style.height = "340px"; return; }
+    const n = panes?.children.length ?? 1;
+    // Side by side below 1100 px the panes stack: each keeps a fixed height.
+    if (n > 1 && innerWidth < 1100) { this.box.style.height = innerWidth < 700 ? "340px" : "420px"; return; }
+    const bar = document.querySelector<HTMLElement>(".bbar");
+    const bottom = innerWidth < 700 ? bar?.offsetHeight ?? 56 : 0;
+    let after = 0;
+    if (panes) for (let sibling = panes.nextElementSibling; sibling; sibling = sibling.nextElementSibling) after += (sibling as HTMLElement).offsetHeight + 8;
+    if (panes && n >= 3) {
+      // Two rows (2 × 2, or one wide pane over two): each row gets half.
+      const pane = this.box.closest<HTMLElement>(".log-pane");
+      const chrome = pane ? pane.offsetHeight - this.box.offsetHeight : 0;
+      const room = innerHeight - (panes.getBoundingClientRect().top + scrollY) - after - bottom - 32;
+      const row = (room - 12) / 2;
+      this.box.style.height = `${Math.floor(Math.max(200, row - chrome))}px`;
+      return;
+    }
     let below = 0;
     for (let sibling = this.box.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
       if (getComputedStyle(sibling).position !== "absolute") below += (sibling as HTMLElement).offsetHeight;
     }
-    if (panes) for (let sibling = panes.nextElementSibling; sibling; sibling = sibling.nextElementSibling) below += (sibling as HTMLElement).offsetHeight + 8;
-    const bar = document.querySelector<HTMLElement>(".bbar");
-    const bottom = innerWidth < 700 ? bar?.offsetHeight ?? 56 : 0;
-    const height = Math.max(240, innerHeight - (this.box.getBoundingClientRect().top + scrollY) - below - bottom - 32);
+    const height = Math.max(240, innerHeight - (this.box.getBoundingClientRect().top + scrollY) - below - after - bottom - 32);
     this.box.style.height = `${Math.floor(height)}px`;
   }
   private flush(): void {
@@ -578,6 +607,12 @@ export class LogPane {
       details.open = this.openedJson.has(row.id);
       details.addEventListener("toggle", () => {
         if (!details.isConnected) return;
+        // Opened by the reader (not a row drawn again with its JSON open): it drops into place.
+        if (details.open && details.dataset.opening !== undefined) {
+          delete details.dataset.opening;
+          const dur = ms(350);
+          if (dur && typeof pre.animate === "function") pre.animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: dur, easing: EASE_OUT });
+        }
         if (details.open) this.openedJson.add(row.id); else this.openedJson.delete(row.id);
         this.measure(); this.schedule();
       });

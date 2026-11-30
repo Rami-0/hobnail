@@ -1,34 +1,46 @@
-/* Settings: the page frame of every page (one max width, 24 px rhythm),
-   a vertical section nav filled like the sidebar (V-14, V-16). */
-.page.set{grid-template-columns:200px minmax(0,1fr);align-items:start}
-.set>.page-header{grid-column:1/-1}
-.set-nav{position:sticky;top:calc(var(--top-h) + var(--s-6));border:0;-webkit-mask-image:none;mask-image:none}
-.set-nav ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
-.set-nav .tab{justify-content:flex-start;width:100%;height:max(var(--ctl-h-sm),var(--hit));padding-inline:var(--s-2);border-bottom:0;border-radius:var(--r-sm);transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
-.set-nav .tab:hover{background:var(--tint)}
-.set-nav .tab[aria-current]{background:var(--accent);color:var(--foreground)}
+/* Settings: one column, as wide as its forms. The sidebar is the Settings
+   menu (app/Sidebar.tsx slides to it); where the sidebar cannot show it,
+   the page's own picker does: in the rail (wide screens collapsed, and 700
+   to 1100 px unless the sidebar is open over the page) and on phones while
+   the drawer is closed. One menu at a time. */
+.page.set{grid-template-columns:minmax(0,1fr);max-width:980px;margin-inline:0 auto;align-items:start}
 .set-main{display:grid;gap:var(--gap-page);min-width:0}
-.page.set.locked{grid-template-columns:minmax(0,1fr);max-width:860px}
-@media (max-width:900px){
- .page.set{grid-template-columns:minmax(0,1fr)}
- .set-nav{position:static;border-bottom:1px solid var(--border);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - var(--s-6)),transparent)}
- .set-nav ul{display:flex;width:max-content;gap:var(--s-1)}
- .set-nav .tab{height:max(var(--ctl-h),var(--hit));border-bottom:2px solid transparent;border-radius:0}
- .set-nav .tab:hover{background:none}
- .set-nav .tab[aria-current]{background:none;border-bottom-color:var(--primary)}
-}
-/* a section: heading and description 8 apart, then 16 to its content (V-10) */
-.settings-section{display:grid;gap:var(--gap-card);min-width:0}
+.page.set.locked{max-width:860px}
+.set-pick{display:none;justify-self:start;min-width:min(100%,260px)}
+.set-pick .sel{display:grid;width:100%}
+.set-pick .select-trigger{width:100%;font-weight:600}
+@media (min-width:1101px){:root[data-side=rail] .set-pick{display:block}}
+@media (max-width:1100px){:root:not(.side-open) .set-pick{display:block}}
+/* A section is a card (the sketch's settings cards): its heading and
+   action on one line, then its content; a list inside it is lines that run
+   to the card's edges (the sketch's .line), so every collection, revision,
+   board, session and sign-in reads the same. A section inside a section or
+   a dialog is plain. */
+.settings-section{display:grid;gap:var(--s-3);align-content:start;min-width:0;padding:13px var(--s-4) var(--s-4);border:0;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift)}
+:is(.settings-section,.dlg,.card) .settings-section{padding:0;border-radius:0;background:none;box-shadow:none}
+.settings-section>h2,.settings-section>header h2,.settings-section>.card-header h2{font-size:var(--fs-title)}
+.settings-section>h3{font-size:var(--fs-body)}
+.settings-section p{overflow-wrap:anywhere}
 /* a plain header only: a CardHeader or board-heading keeps its own flex row */
 .settings-section>header:not(.card-header,.board-heading){display:grid;gap:var(--gap-head)}
-.settings-section>header>div{display:grid;gap:var(--gap-head);min-width:0}
-.settings-list{display:grid;gap:var(--s-3)}
-.settings-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--s-3);padding:var(--pad-card);background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);overflow-wrap:anywhere}
+.settings-section>header>div{display:grid;gap:var(--s-1);min-width:0}
+.settings-section>header p,.settings-section>header .muted{font-size:var(--fs-sm);color:var(--text-2)}
+.settings-list{display:grid;min-width:0;margin-inline:calc(-1 * var(--s-4))}
+.settings-list:empty{display:none}
+.settings-section>.settings-list:last-child{margin-bottom:calc(-1 * var(--s-4))}
+.settings-row{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2) var(--s-3);min-height:52px;padding:var(--s-2) var(--s-4);border-top:1px solid var(--line);overflow-wrap:anywhere;transition:background-color var(--dur-fast) var(--ease)}
+.settings-row:hover{background:var(--tint)}
 .settings-row>div{min-width:0}
-.settings-row>div:not(.settings-actions){display:grid;gap:var(--s-1)}
+.settings-row>div:not(.settings-actions){display:grid;gap:1px;flex:1 1 220px}
+.settings-row h3,.settings-row strong{font-size:var(--fs-body);font-weight:600}
+.settings-row p,.settings-row time,.settings-row .muted{font-size:var(--fs-sm);color:var(--text-2)}
+.settings-row>a{font-weight:600;color:var(--text);flex:1 1 auto}
 .settings-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.settings-row .settings-actions{gap:2px}
+.settings-row .settings-actions>.btn:not(.btn-default,.btn-destructive){--button-height:var(--ctl-h-sm);color:var(--text-2)}
+.settings-row .settings-actions>.btn:hover{color:var(--text)}
 /* a section header with its action at the end (Boards, Integrations, Invitations) */
-.settings-section>header.board-heading,.settings-page .board-heading{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
+.settings-section>header.board-heading,.settings-page .board-heading,.settings-section>.card-header{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap;margin:0}
 .settings-form{display:grid;gap:var(--s-4);max-width:42rem;min-width:0}
 .settings-role{text-transform:capitalize}
 .settings-code{width:100%;min-width:0;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -36,41 +48,77 @@
 .settings-section pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .settings-wide{max-width:none}
 .settings-path{overflow-wrap:anywhere}
-.settings-row:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.settings-row:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .settings-pair{display:grid;grid-template-columns:1fr 1fr auto;gap:var(--s-2);align-items:end}
 @media (max-width:519px){.settings-pair{grid-template-columns:1fr}}
 .settings-section>.sel{justify-self:start}
-.settings-row .settings-actions{gap:var(--s-1)}
 /* touch: icon buttons 12 apart so their 44 px tap areas do not overlap (DESIGN 12.2) */
 @media (pointer:coarse),(max-width:699px){.settings-row .settings-actions{gap:var(--s-3)}}
 
-/* ---- integration cards (Settings → Integrations) ---- */
-.integration-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:var(--s-3)}
-/* a calm, neutral card (V-37): the brand colour stays in the icon */
-.integration-card{--brand-c:var(--brand,var(--border));display:grid;gap:var(--s-3);align-content:start;padding:var(--pad-card);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
-.integration-card>header{display:flex;align-items:center;gap:var(--s-3);min-width:0}
-.integration-card>header>div{flex:1;min-width:0;display:grid}
-.integration-card>header .service-icon{width:40px;height:40px;border-radius:var(--r)}
-.integration-card h3{font-size:var(--fs-body);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.integration-card small{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
-.integration-url{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);padding:0 var(--s-2);border-radius:var(--r-sm);background:var(--muted)}
-.integration-meta{display:grid;gap:var(--s-1);font-size:var(--fs-xs);color:var(--muted-foreground)}
-.integration-widgets{display:inline-flex;align-items:center;gap:var(--s-1);font-variant-numeric:tabular-nums}
-.integration-widgets svg{width:12px;height:12px;color:color-mix(in oklab,var(--brand-c) 70%,var(--muted-foreground))}
-.integration-card>footer{display:flex;flex-wrap:wrap;gap:var(--s-1);padding-top:var(--s-3);border-top:1px solid var(--border)}
-/* one variant and size in the footer (V-26): ghost sm, Remove last in danger colour */
-.integration-card>footer>.btn{--button-height:var(--ctl-h-sm);border-color:transparent;background:transparent}
-.integration-card>footer>.btn:hover{background:var(--accent)}
-.integration-card>footer>.btn:not(:first-child):not([data-testid]):last-child{margin-inline-start:auto;color:var(--bad-fg)}
+/* ---- a settings form as the sketch's field rows: the label and its hint
+   on the left, the control on the right, a line between rows, the Save bar
+   at the foot (SettingsForm). Narrow cards stack them. ---- */
+.settings-section:has(>.setform){padding-bottom:0}
+.setform{display:grid;gap:0;max-width:none;margin-inline:calc(-1 * var(--s-4));container-type:inline-size}
+.setform>:is(.fld,div,fieldset,.note,p,label.cb){margin:0;padding:var(--s-3) var(--s-4);border-top:1px solid var(--line)}
+.setform>p:empty{padding:0;border:0}
+.setform>.fld{grid-template-columns:minmax(0,1fr) minmax(0,340px);grid-template-areas:"l c" "h e";column-gap:var(--s-4);row-gap:var(--s-1);align-items:center}
+.setform>.fld>label{grid-area:l;font-weight:600}
+.setform>.fld>.hint{grid-area:h}
+.setform>.fld>.fld-err{grid-area:e}
+.setform>.fld>:not(label,.hint,.fld-err){grid-area:c}
+.setform>.fld:has(textarea){grid-template-columns:minmax(0,1fr);grid-template-areas:"l" "c" "e" "h"}
+.setform>div:has(>label.cb:only-child),.setform>div:has(>label.cb+.note){display:grid}
+.setform>label.cb,.setform>div>label.cb{display:flex;flex-direction:row-reverse;justify-content:space-between;gap:var(--s-4);font-weight:600}
+.setform>fieldset{display:grid;gap:var(--s-2)}
+.setform>fieldset>legend{float:left;font-weight:600;margin-bottom:var(--s-2)}
+.setform>.settings-actions{justify-content:flex-end;padding-block:var(--s-3)}
+.setform>.note{margin:var(--s-2) var(--s-4);border-top:0;padding:var(--s-2) var(--s-3)}
+@container (max-width:560px){.setform>.fld{grid-template-columns:minmax(0,1fr);grid-template-areas:"l" "h" "c" "e"}}
 
-/* Provider internet access: the per-provider destinations, collapsed */
-.contacts-disclosure{margin-top:var(--s-2);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card)}
-.contacts-disclosure>summary{cursor:pointer;padding:var(--s-2) var(--s-3);font-size:var(--fs-sm);font-weight:500}
+/* ---- integration cards (Settings › Integrations): the sketch's .conn,
+   a card with the service's colour running in along its top edge ---- */
+.set-int{display:grid;gap:var(--s-4);min-width:0}
+.set-int-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4)}
+.set-int-bar .muted{font-size:var(--fs-sm);color:var(--text-2)}
+.integration-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.integration-grid:empty{display:none}
+.integration-card{--brand-c:var(--brand,var(--copper));position:relative;display:grid;gap:10px;align-content:start;padding:var(--s-4) var(--s-4) var(--s-3);border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift);overflow:hidden}
+.integration-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--brand-c),transparent)}
+.integration-card>header{display:flex;align-items:center;gap:var(--s-3);min-width:0}
+.integration-card>header>div{flex:1;min-width:0;display:grid;gap:1px}
+.integration-card>header .service-icon,.integration-card>header .feed-avatar,.integration-card>header .feed-letter{width:36px;height:36px;border-radius:11px;flex:none}
+.integration-card h3{font-size:var(--fs-body);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.integration-card>header small{min-width:0;font-size:var(--fs-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.integration-url{padding:0;background:none;font-size:var(--fs-xs);color:var(--text-2)}
+.integration-meta{display:grid;gap:2px;font-size:var(--fs-sm);color:var(--text-2)}
+.integration-meta p{margin:0}
+.integration-meta small{font-size:var(--fs-xs)}
+.integration-kind{font-size:var(--fs-xs);color:var(--text-3)}
+.integration-widgets{display:inline-flex;align-items:center;gap:var(--s-1);font-size:var(--fs-xs)}
+.integration-widgets svg{width:12px;height:12px;color:color-mix(in oklab,var(--brand-c) 70%,var(--muted-foreground))}
+.integration-card>footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.integration-card>footer>.btn.danger{margin-inline-start:auto;color:var(--bad-fg)}
+.integration-card>footer>.btn.danger:hover{background:var(--danger-bg)}
+
+/* Provider internet access and the advanced folds: lines of one card */
+.set-int-net .sw{flex:none}
+.set-int-net>label.cb{flex:none}
 .contacts-disclosure>summary .muted{color:var(--muted-foreground);font-weight:400}
-.contacts-list{list-style:none;margin:0;padding:0 var(--s-3) var(--s-3);display:grid;gap:var(--s-2);max-height:360px;overflow:auto}
+.contacts-list{list-style:none;margin:0;padding:0 var(--s-4) var(--s-4);display:grid;gap:var(--s-2);max-height:360px;overflow:auto}
 .contacts-list li{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-2);align-items:baseline;font-size:var(--fs-xs);color:var(--muted-foreground)}
 .contacts-list strong{color:var(--foreground);font-weight:600}
 .contacts-public{padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--warning-bg);color:var(--warning)}
 .contacts-list li>span:last-child{flex-basis:100%}
-/* a card that holds one form is as wide as the form (V-15) */
-.panel:has(>.settings-form:not(.settings-wide)){max-width:calc(42rem + 2 * var(--pad-card) + 2px)}
+.set-int-adv{padding:0 var(--s-4) var(--s-4)}
+
+/* Motion (app/MotionChoice.tsx): the choice sits at the heading's end */
+.settings-section[data-testid=motion-setting]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.settings-section[data-testid=motion-setting]>header{flex:1 1 260px}
+.settings-section[data-testid=motion-setting]>.note{flex-basis:100%}
+.settings-section>.empty.compact,.settings-section .empty.compact{padding:var(--s-4) var(--s-4) var(--s-2)}
+.settings-section .empty.compact .empty-ic{display:none}
+.settings-section .empty.compact :is(h2,h3){font-size:var(--fs-body);font-weight:500;color:var(--text-2)}
+/* On a phone "Replay board tour" goes under the description instead of
+   squeezing it into a narrow column (R-14). */
+@media (max-width:699px){.set .page-heading>.page-actions{flex-basis:100%}}

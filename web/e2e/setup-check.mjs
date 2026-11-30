@@ -135,8 +135,8 @@ try {
     await clickNoteButton("Retry");
     await step("Appearance");
   }
-  await click('button[aria-label="Default theme"]');
-  await click(`[role="option"][data-value="${theme}"]`);
+  // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
+  await click(`[data-theme-card="${theme}"]`);
   await require("theme applied", `document.documentElement.dataset.theme === ${q(theme)}`);
   await shot("appearance");
   if (failures) {
@@ -161,6 +161,17 @@ try {
 
   if (!empty) {
     await require("fixture suggestion is available", '[...document.querySelectorAll(".suggestions .cb")].some(label => label.textContent.trim() === "Service 1")');
+    // R-12: each box sits in its own cell, beside its own name, apart from the previous name.
+    await require("suggestions are a grid of cells, each box beside its own name", `(() => {
+      const labels = [...document.querySelectorAll(".suggestions > .cb")].slice(0, 24);
+      if (getComputedStyle(document.querySelector(".suggestions")).display !== "grid" || labels.length < 2) return false;
+      return labels.every((label, i) => {
+        const box = label.querySelector(".checkbox").getBoundingClientRect(), name = label.querySelector("span").getBoundingClientRect();
+        const prev = labels[i - 1]?.querySelector("span").getBoundingClientRect();
+        const apart = !prev || prev.bottom <= box.top + 1 || prev.right + 8 <= box.left;
+        return box.left + box.width / 2 < name.left && apart;
+      });
+    })()`);
     await checkbox("Service 1");
     const selected = attr("setup-selection");
     await require("selected suggestion has name and section fields", `!!${el(selected + ' input[id$="-name"]')} && !!${el(selected + ' input[id$="-group"]')}`);

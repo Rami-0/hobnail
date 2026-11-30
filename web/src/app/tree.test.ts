@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ContainersView } from "../api/gen/ContainersView.ts";
-import { filterTree, treeOf, treeTotals } from "./tree.ts";
-import { readFolded, readRail, readTreeQuery, settingsHref, writeFolded, writeRail, writeTreeQuery, type KV } from "./prefs.ts";
+import { filterTree, treeOf, treeRows, treeTotals } from "./tree.ts";
+import { readFolded, readRail, readTreeOpen, readTreeQuery, settingsHref, writeFolded, writeRail, writeTreeOpen, writeTreeQuery, type KV } from "./prefs.ts";
 
 const ctr = (name: string, stack: string, state = "running", label = "running") => ({
   name,
@@ -65,6 +65,15 @@ test("filter: a stack name keeps all its containers; otherwise only matches; emp
   assert.equal(filterTree(t, "").length, 2);
 });
 
+test("rows: a line per stack, and its containers while it is open", () => {
+  const all = filterTree(treeOf(view), "");
+  assert.equal(treeRows(all, {}, false, null), 5);
+  assert.equal(treeRows(all, { shop: true }, false, null), 3);
+  // the open container's stack and a filter keep a folded stack open
+  assert.equal(treeRows(all, { shop: true }, false, "db"), 5);
+  assert.equal(treeRows(filterTree(treeOf(view), "web"), { shop: true }, true, null), 2);
+});
+
 function kv(init: Record<string, string> = {}): KV & { m: Map<string, string> } {
   const m = new Map(Object.entries(init));
   return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
@@ -85,6 +94,13 @@ test("prefs: storage keys and formats", () => {
   assert.deepEqual(readFolded(kv({ "rh-tree": "[1]" })), {});
   assert.deepEqual(readFolded(kv({ "rh-tree": "{bad" })), {});
   assert.deepEqual(readFolded(kv({ "rh-tree": '{"a":true,"b":1}' })), { a: true });
+  // The tree under Containers is folded until opened, and remembered.
+  assert.ok(!readTreeOpen(s));
+  writeTreeOpen(s, true);
+  assert.equal(s.m.get("rh-tree-open"), "1");
+  assert.ok(readTreeOpen(s));
+  writeTreeOpen(s, false);
+  assert.ok(!readTreeOpen(s));
   writeTreeQuery(s, "we");
   assert.equal(s.m.get("rh-tree-q"), "we");
   assert.equal(readTreeQuery(s), "we");
@@ -104,4 +120,5 @@ test("prefs: storage keys and formats", () => {
   assert.ok(!readRail(broken));
   writeRail(broken, true);
   assert.deepEqual(readFolded(broken), {});
+  assert.ok(!readTreeOpen(broken));
 });

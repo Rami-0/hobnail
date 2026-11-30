@@ -117,6 +117,9 @@ export function input(tab) {
     // The centre of the first visible match (scrolled into view), or null.
     async box(sel, scroll = true) {
       if (scroll) await tab.ev(`new Promise(resolve => { const e=document.querySelector(${q(sel)}); if(e) { const popup=e.closest('[role="dialog"],[role="listbox"],[role="menu"],.sdk-select-list'); e.scrollIntoView({block:popup?"nearest":"center",inline:"nearest"}); } requestAnimationFrame(()=>requestAnimationFrame(resolve)); })`);
+      // A layer that is still opening (a dialog growing from its button, a
+      // menu, the drawer) moves under the pointer: aim once it has settled.
+      await tab.ev(`(async () => { const e = document.querySelector(${q(sel)}); if (!e) return; const moving = () => document.getAnimations().filter((a) => a.playState === "running" && a.effect?.target instanceof Element && a.effect.target.contains(e) && Number.isFinite(a.effect.getComputedTiming().endTime)); const t0 = performance.now(); while (moving().length && performance.now() - t0 < 1500) await new Promise((r) => setTimeout(r, 30)); })()`);
       return tab.ev(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); if (!b.width || !b.height) return null; return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, top: b.top, width: b.width, height: b.height }; })()`);
     },
     async click(sel) {

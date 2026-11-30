@@ -3,6 +3,7 @@
 // and keeps the current tab in view (OV-36). Links are plain anchors: the
 // router takes over /app links, any other URL is a full page load.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { SegThumb } from "./SegThumb.tsx";
 
 export interface TabItem {
   id: string;
@@ -54,6 +55,7 @@ export function TabNav({ label, items, current, testId, layout, variant = "under
   ));
   return (
     <nav ref={ref} className={`tab-nav ${variant === "segmented" ? "seg" : "tabs"} ${layout === "settings" ? "set-nav" : layout === "container" ? "cd-tabs" : ""}`} aria-label={label} data-testid={testId}>
+      {variant === "segmented" && <SegThumb />}
       {layout === "settings" ? <ul>{links.map((link) => <li key={link.key}>{link}</li>)}</ul> : links}
     </nav>
   );

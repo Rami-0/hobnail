@@ -8,19 +8,22 @@
 // goes into it and back to the opener; a closed drawer is out of the tab
 // order. `<html data-side="rail">` and `<html class="side-open">` drive the
 // CSS.
-import { BoxIcon, BellIcon, ChevronRightIcon, EllipsisIcon, HouseIcon, RefreshCwIcon, ScrollTextIcon, SearchIcon } from "lucide-react";
-import { lazy, useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { BoxIcon, BellIcon, EllipsisIcon, HouseIcon, RefreshCwIcon, ScrollTextIcon, SearchIcon } from "lucide-react";
+import { lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useSession } from "../api/session.ts";
 import { problemCount, useBootstrap, useContainers, useHiddenProblems, useNewBuild } from "../live/index.ts";
 import { Banner } from "../ui/Note.tsx";
+import { refocus } from "../ui/refocus.ts";
 import { Button } from "../ui/Button.tsx";
 import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
 import { Account } from "./Account.tsx";
 import { isTyping, keyAction, moveRow, type GoPage, type KeyState } from "./keys.ts";
 import { StalePill } from "./Live.tsx";
 import { interceptedPath, logsHref } from "./paths.ts";
-import { settingsHref, local, readRail, writeRail } from "./prefs.ts";
+import { settingsHref, local, readRail, readTreeOpen, readTreeQuery, session as tabStore, writeRail, writeTreeOpen } from "./prefs.ts";
+import { settingsTabs } from "./settings-tabs.ts";
+import { entryFor, play } from "../ui/motion.ts";
 import { appHref, navigate, useRoute } from "./router.ts";
 import { homeHref } from "./home.ts";
 import { pageFilter } from "./page-filter.ts";
@@ -46,7 +49,18 @@ import { applyDefaultTheme } from "./theme.ts";
 import { ThemeButton } from "./ThemeButton.tsx";
 import { useTabTitle } from "./title.ts";
 import { useAlertCount } from "./useAlertCount.ts";
-import { Vitals } from "./Vitals.tsx";
+import type { Route } from "./router.ts";
+
+/** Which page this is, for the page transition: a tab or a query is not another page. */
+function pageKey(r: Route): string {
+  switch (r.name) {
+    case "board": return `board:${r.id}`;
+    case "container": case "container_logs": return `${r.name}:${r.ctr}`;
+    case "stack_logs": return `stack:${r.stack}`;
+    case "settings": return `settings:${r.tab}`;
+    default: return r.name;
+  }
+}
 
 const WIDE = "(min-width:1101px)";
 const PHONE = "(max-width:699px)";
@@ -139,6 +153,12 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   const phone = useMedia(PHONE);
   const [rail, setRail] = useState(() => document.documentElement.dataset.side === "rail");
   const [open, setOpenState] = useState(false);
+  // The stack tree under Containers: folded until opened (a kept filter opens it).
+  const [treeOpen, setTreeOpen] = useState(() => readTreeOpen(local()) || readTreeQuery(tabStore()).trim() !== "");
+  const tree = (on: boolean) => {
+    writeTreeOpen(local(), on);
+    setTreeOpen(on);
+  };
   const [palette, setPalette] = useState(false);
   const [keys, setKeys] = useState(false);
   // A shell chunk that failed to load (palette, shortcuts, toasts): close
@@ -278,14 +298,27 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   };
 
   const stacks = () => {
+    tree(true);
     if (window.matchMedia(WIDE).matches) {
       if (rail) {
         writeRail(local(), false);
         setRail(false);
       }
     } else setOpen(true);
-    window.setTimeout(() => filterRef.current?.focus(), 0);
+    window.setTimeout(() => filterRef.current?.focus(), 50);
   };
+
+  // ---- the page arrives: a short rise, only when the page changes ----
+  const mainRef = useRef<HTMLElement>(null);
+  const key = pageKey(loc.route);
+  const shownKey = useRef(key);
+  useLayoutEffect(() => {
+    if (shownKey.current === key) return;
+    shownKey.current = key;
+    const m = mainRef.current;
+    if (!m) return;
+    for (const el of m.children) if (!el.classList.contains("banner")) play(el, entryFor("page"), false, "page");
+  }, [key]);
 
   // ---- the keyboard map ----
   const keyState = useRef<KeyState>({ gAt: 0 });
@@ -379,6 +412,10 @@ export function Shell({ title: routeTitle, children }: { title: string; children
             phone={phone}
             wide={wide}
             rail={rail}
+            palette={palette}
+            onPalette={() => setPalette(true)}
+            treeOpen={treeOpen}
+            onTree={() => tree(!treeOpen)}
             onToggle={toggle}
             onClose={() => setOpen(false)}
             onStacks={stacks}
@@ -390,30 +427,44 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />
         )}
         <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />
+        {/* The page is a sheet on the canvas: this frame keeps its corners round while the window scrolls. */}
+        <div className="frame" aria-hidden="true" />
         <div className="col" inert={overPage}>
           <header className="top">
             <div className="crumbs">
               {r === "container" || r === "container_logs" ? (
                 <nav className="crumb" aria-label="Breadcrumb">
                   <a href="/app/containers">Containers</a>
-                  <ChevronRightIcon aria-hidden="true" />
+                  <span className="crumb-sep" aria-hidden="true">/</span>
                   <span className="title mono">{loc.route.ctr}</span>
+                </nav>
+              ) : r === "stack_logs" || (r === "logs" && loc.search.has("c")) ? (
+                <nav className="crumb" aria-label="Breadcrumb">
+                  <a href="/app/logs">Logs</a>
+                  <span className="crumb-sep" aria-hidden="true">/</span>
+                  <span className="title">{loc.route.name === "stack_logs" ? `${loc.route.stack} stack` : "Viewer"}</span>
+                </nav>
+              ) : r === "board" || r === "settings" ? (
+                <nav className="crumb" aria-label="Breadcrumb">
+                  <span className="crumb-up">{r === "board" ? "Boards" : "Settings"}</span>
+                  <span className="crumb-sep" aria-hidden="true">/</span>
+                  <span className="title">{loc.route.name === "settings" ? settingsTabs[loc.route.tab] : title}</span>
                 </nav>
               ) : <span className="title">{title}</span>}
             </div>
-            <Button variant="outline" className="cmd" data-testid="palette-open" aria-label="Search or jump to…" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-expanded={palette} onClick={() => setPalette(true)}>
-              <SearchIcon aria-hidden="true" />
-              <span className="cmd-t">Search or jump to…</span>
-              <kbd className="cmd-k" />
-            </Button>
-            {b && !b.scoped && !phone && <Vitals />}
+            <div className="top-tools" id="top-tools" />
+            {phone && (
+              <Button variant="ghost" className="icon-btn" data-testid="palette-open" aria-label="Search or jump to…" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-expanded={palette} onClick={() => setPalette(true)}>
+                <SearchIcon aria-hidden="true" />
+              </Button>
+            )}
             <ThemeButton />
             <Button variant="ghost" type="button" className="icon-btn pwa-reload" aria-label="Reload this page" title="Reload" onClick={() => window.location.reload()}>
               <RefreshCwIcon aria-hidden="true" />
             </Button>
             <Account />
           </header>
-          <main id="main" tabIndex={-1}>
+          <main id="main" tabIndex={-1} ref={mainRef}>
             {lost && <LoadError>Could not load part of Hobnail.</LoadError>}
             {newBuild && (
               <Banner
@@ -484,7 +535,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <span>More</span>
         </Button>
       </nav>
-      {palette && <LoadBoundary fallback={null} failed={null} onError={lose}><Palette onClose={() => setPalette(false)} onHelp={() => setKeys(true)} /></LoadBoundary>}
+      {palette && <LoadBoundary fallback={null} failed={null} onError={lose}><Palette onClose={() => { setPalette(false); refocus('[data-testid="palette-open"]'); }} onHelp={() => setKeys(true)} /></LoadBoundary>}
       {keys && <LoadBoundary fallback={null} failed={null} onError={lose}><Shortcuts open={keys} onClose={() => setKeys(false)} /></LoadBoundary>}
       <StalePill />
       <ShellToasts onError={lose} />
