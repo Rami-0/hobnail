@@ -169,7 +169,7 @@ try {
         const box = label.querySelector(".checkbox").getBoundingClientRect(), name = label.querySelector("span").getBoundingClientRect();
         const prev = labels[i - 1]?.querySelector("span").getBoundingClientRect();
         const apart = !prev || prev.bottom <= box.top + 1 || prev.right + 8 <= box.left;
-        return box.right <= name.left && apart;
+        return box.left + box.width / 2 < name.left && apart;
       });
     })()`);
     await checkbox("Service 1");

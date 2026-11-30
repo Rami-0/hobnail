@@ -22,7 +22,7 @@
 @media (max-width:640px){.setup-top,.setup-body{padding-inline:var(--s-4)}.setup-actions{margin-inline:calc(-1 * var(--s-4));padding-inline:var(--s-4)}}
 /* Suggestions to include: a grid of fixed cells, each box beside its own
    name (R-12: as a run of inline labels a box touched the previous name). */
-.setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:0 var(--s-4);max-height:min(360px,45dvh);overflow:auto;padding:2px;justify-self:stretch}
+.setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:0 var(--s-4);justify-self:stretch}
 .setup .suggestions>.cb{min-width:0}
 .setup .suggestions>.cb>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Review: each "Fix …" link on its own line under its item, whatever the

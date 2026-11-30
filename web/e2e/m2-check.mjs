@@ -295,7 +295,10 @@ try {
   const route = await tab.ev("location.pathname");
   await require("new accounts are offered the tour", `!!${el(tour)}`);
   if (empty) {
-    await require("first empty board offers Add and Discover", `!!${el(attr("board-empty-add"))} && !!${el(attr("board-empty-discover"))} && !${el(attr("board-tile"))}`);
+    // Nothing chosen: the first board is the built-in Home board with
+    // Hobnail's own widgets and the config file's (as at 957b24a): no
+    // container, link or connection, and Add widget is offered.
+    await require("first board holds only widgets, none chosen in the wizard, and offers Add widget", `!!${el(attr("board-add-widget"))} && document.querySelectorAll(${q(attr("board-tile"))}).length > 0 && [...document.querySelectorAll(${q(attr("board-tile"))})].every((t) => t.dataset.kind === "widget")`);
     let dismissalRequest;
     let dismissalAttempts = 0;
     contexts.at(-1).events.allow(({ url, status }) =>
@@ -327,20 +330,25 @@ try {
     await user.key("Escape");
     await require("Escape from outside closes the tour without moving focus", `!${el(tour)} && document.activeElement === window.__m2OutsideTour`);
     await capture("first-board", board);
-    await click(attr("board-empty-discover"));
-    await require("the real Discover button opens the normal board picker", `!!${el(attr("board-picker") + "[data-open]")}`);
+    await click(attr("board-add-widget"));
+    await require("the real Add widget button opens the normal board picker", `!!${el(attr("board-picker") + "[data-open]")}`);
     await user.key("Escape");
-    await click(attr("board-cancel"));
-    await require("Cancel returns to the empty board", `!!${el(board)} && !${el(tour)}`);
+    await require("Escape returns to the board, nothing added", `!!${el(board)} && !${el(attr("board-picker") + "[data-open]")} && !${el(attr("board-editor"))} && !${el(tour)}`);
     await navigate(route + "?tour=1");
-    await finishTour(4, 2);
+    // The first board is not empty (Home holds widgets): the tour has three steps.
+    await finishTour(3, 2);
   } else {
     const tile = attr("board-tile");
     const widget = `${tile}:has(.board-tile-head h3):not(:has(a))`;
     await finishTour(3, 2);
     // The wizard adds to the built-in Home board, which already holds
-    // Hobnail's own widgets: the chosen items are the other tiles.
-    await require("first board contains four chosen items", `[...document.querySelectorAll(${q(tile)})].filter((t) => !t.querySelector(".hobnail-widget")).length === 4 && ${text(board, "Selected service")} && ${text(board, linkTitle)}`);
+    // Hobnail's own widgets: the chosen items are the other tiles. The four
+    // chosen (the reading widget, the renamed container, the link and the new
+    // HTTP connection) are there once each, and the new connection also
+    // brings its own widget (in "Widgets"): five tiles, as at 957b24a.
+    const chosen = `[...document.querySelectorAll(${q(tile)})].filter((t) => !t.querySelector(".hobnail-widget")).map((t) => t.querySelector("h3")?.textContent.trim())`;
+    await require("first board contains the four chosen items, and the new connection's widget", `(() => { const names = ${chosen}; const count = (n) => names.filter((x) => x === n).length;
+      return names.length === 5 && count("Selected service") === 1 && count(${q(linkTitle)}) === 1 && count("Generic HTTP") === 1 && count(${q(readingTitle)}) === 2; })()`);
     await require("failed widget without a good value shows its error", `${text(board, "HTTP 503")} && !${el(stale)} && !${el(`${widget} .tile-value`)}`);
     await capture("widget-initial-failure", board);
     await fixtureState("good");
@@ -374,8 +382,12 @@ try {
     await test("fail", "failed integration refresh retains previous latency under a stale badge",
       `${text(stale, "stale · ")} && ${el(stale)}.title.includes("non-success status") && ${text(integration, latency)}`);
     await navigate(route);
-    await require("stale integration evidence is visible on the board", `${text(`${integration} ${stale}`, "stale · ")} && ${text(integration, latency)}`);
-    await capture("integration-stale", board, `${integration} ${stale}`);
+    // On the board the tile says it in its own words: a "Failing" pill (a
+    // connection that worked before), the error, and the last success with
+    // its latency (the "stale ·" badge is the Settings card's; 957b24a the same).
+    const integrationTile = `${attr("board-tile")}:has(${integration})`;
+    await require("stale integration evidence is visible on the board", `${text(integrationTile + " .status-pill", "Failing")} && ${text(integration, "non-success status")} && ${text(integration, "Last success")} && ${text(integration, latency)}`);
+    await capture("integration-stale", board, integrationTile);
     await navigate(settings);
     await test("recover", "integration recovery clears the stale badge", `${text(integration, "Connection succeeded")} && !${el(stale)}`);
     await click('a[href$="?tour=1"]');

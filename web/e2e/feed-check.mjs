@@ -204,7 +204,7 @@ try {
   await tab.send("Page.navigate", { url: `${base}/app/settings/integrations` });
   check(await tab.until(`!!document.querySelector('[data-testid="settings-integrations"]')`, 15000), "Settings › Integrations opens");
   await sleep(800);
-  check(await tab.ev(`![...document.querySelectorAll('[data-testid="integration-row"]')].some((c) => /Example News|RSS \/ Atom/.test(c.textContent))`), "no feed card on Settings › Integrations");
+  check(await tab.ev(`![...document.querySelectorAll('[data-testid="integration-row"]')].some((c) => (c.textContent.includes('Example News') || c.textContent.includes('RSS / Atom')))`), "no feed card on Settings › Integrations");
   await tab.ev(`document.documentElement.dataset.theme = "dark"`); await sleep(500);
   await shoot("integration-cards-dark.png", `document.querySelector('[data-testid="settings-integrations"]')`);
   // The Home board at 1440, dark: compact headers to review.
