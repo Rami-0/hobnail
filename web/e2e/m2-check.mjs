@@ -192,12 +192,16 @@ try {
     await click('.suggestions .cb .checkbox');
     await fill(`${selected}:nth-of-type(2) input[id$="-name"]`, "Selected service");
     await require("discovery edits autosave", text(".setup-actions [role=status]", "Draft saved"));
-    const original = tab;
     await tab.send("Page.reload");
     await step(2);
     await require("draft fields survive reload", `${el(group)}?.value === "Home tools"`);
+    // One browser at a time: the server allows 12 connections per peer, and
+    // a second browser beside the first (its stream, keep-alives) got 503s
+    // for lazy chunks. The draft lives on the server, not in the browser.
+    const first = contexts.at(-1);
+    first.browser.quit();
+    first.closed = true;
     await context();
-    await original.close();
     await navigate("/app");
     await credentials("login");
     await step(2);
@@ -257,6 +261,11 @@ try {
     await move("skip", 4);
     await require("pending credentials do not block Skip or save automatically", text(wizard, "Only saved credentials are included"));
     await require("Review identifies both unfinished items", `[...${el(wizard)}.querySelectorAll("li")].filter(li => li.textContent.includes("incomplete — will not be added")).length === 2`);
+    // R-19: every "Fix …" link sits on its own line under its item.
+    await require("each Fix link sits on its own line under its item", `(() => {
+      const links = [...${el(wizard)}.querySelectorAll(".setup-fields li > button.btn-link")];
+      return links.length === 2 && links.every((b) => { const li = b.closest("li").getBoundingClientRect(), r = b.getBoundingClientRect(); return Math.abs(r.left - li.left) <= 2 && r.top > li.top + 4; });
+    })()`);
     await click(".setup-fields li button.btn-link");
     await step(3);
     await require("Skip and Back retain entered connection fields", `${el(link)}?.value === "https://example.test/home" && ${el(url)}?.value === ${q(endpoint)} && ${el(secret)}?.value.startsWith("unsaved")`);
@@ -329,7 +338,9 @@ try {
     const tile = attr("board-tile");
     const widget = `${tile}:has(.board-tile-head h3):not(:has(a))`;
     await finishTour(3, 2);
-    await require("first board contains four chosen items", `document.querySelectorAll(${q(tile)}).length === 4 && ${text(board, "Selected service")} && ${text(board, linkTitle)}`);
+    // The wizard adds to the built-in Home board, which already holds
+    // Hobnail's own widgets: the chosen items are the other tiles.
+    await require("first board contains four chosen items", `[...document.querySelectorAll(${q(tile)})].filter((t) => !t.querySelector(".hobnail-widget")).length === 4 && ${text(board, "Selected service")} && ${text(board, linkTitle)}`);
     await require("failed widget without a good value shows its error", `${text(board, "HTTP 503")} && !${el(stale)} && !${el(`${widget} .tile-value`)}`);
     await capture("widget-initial-failure", board);
     await fixtureState("good");
@@ -387,5 +398,5 @@ try {
   if (tab) await tab.shot(path.join(out, `${prefix}-failure.png`)).catch(() => {});
   throw error;
 } finally {
-  for (const ctx of contexts) ctx.browser.quit();
+  for (const ctx of contexts) if (!ctx.closed) ctx.browser.quit();
 }

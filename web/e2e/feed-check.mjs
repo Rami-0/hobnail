@@ -196,13 +196,17 @@ try {
     }
   }
   await tab.ev(`document.documentElement.dataset.theme = "dark"`);
-  // The integration cards: name and icon.
+  // Feed connections are widget-only: nothing to edit, test or remove, so
+  // Settings › Integrations does not list them (src/api/integrations.rs),
+  // although the board's feed tiles use them.
+  const listed = await api("GET", "/integrations");
+  check(Array.isArray(listed) && !listed.some((i) => i.kind === "feed"), `the integrations list leaves feed connections out (${JSON.stringify(listed?.map?.((i) => i.kind))})`);
   await tab.send("Page.navigate", { url: `${base}/app/settings/integrations` });
-  check(await tab.until(`[...document.querySelectorAll('[data-testid="integration-row"] h3')].some((h) => h.textContent === 'Example News - World')`, 15000), "the integration card shows the feed's own name");
-  check(await tab.until(`[...document.querySelectorAll('[data-testid="integration-row"]')].find((c) => c.textContent.includes('Example News - World'))?.querySelector('img.feed-avatar')?.naturalWidth > 0`, 8000), "the integration card shows the feed's icon");
-  check(await tab.ev(`![...document.querySelectorAll('[data-testid="integration-row"]')].some((c) => c.querySelector('h3')?.textContent === 'RSS / Atom')`), "no feed card is called “RSS / Atom”");
+  check(await tab.until(`!!document.querySelector('[data-testid="settings-integrations"]')`, 15000), "Settings › Integrations opens");
+  await sleep(800);
+  check(await tab.ev(`![...document.querySelectorAll('[data-testid="integration-row"]')].some((c) => /Example News|RSS \/ Atom/.test(c.textContent))`), "no feed card on Settings › Integrations");
   await tab.ev(`document.documentElement.dataset.theme = "dark"`); await sleep(500);
-  await shoot("integration-cards-dark.png", `document.querySelector('.integration-grid')`);
+  await shoot("integration-cards-dark.png", `document.querySelector('[data-testid="settings-integrations"]')`);
   // The Home board at 1440, dark: compact headers to review.
   await tab.send("Page.navigate", { url: `${base}/app` });
   await tab.until(`document.querySelectorAll('[data-testid="board-tile"]').length > 0`, 15000);
