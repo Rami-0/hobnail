@@ -411,7 +411,7 @@ against 1349 ms, 11 misses against 10 (History phone live updates 50 to
 CLS and load task, desktop filter-then-sort, Home phone INP ~450 ms) were
 not reworked in this stage.
 
-Screenshots: `/home/dev/hobnail-design/app-shots/stage4/` (every page and
+Screenshots (kept outside the repository; every page and
 Settings tab at 1440 dark, a set in light, ember and contrast and at 390,
 sign-in, setup, 404, palette, shortcuts; home, containers and a container
 for the three defects).

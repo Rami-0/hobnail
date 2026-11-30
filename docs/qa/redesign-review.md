@@ -280,7 +280,7 @@ Use a grid with fixed cells (`routes/setup/setup.css`).
   SVG gradients or clips are referenced by id (ids are stripped), and a layer
   that leaves while a second dialog is still open.
 
-Scripts and raw output are in `/home/dev/hobnail-design/review-runs/final/`.
+Scripts and raw output were kept outside the repository.
 
 ## Fixes (2026-11-30)
 
