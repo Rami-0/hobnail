@@ -24,7 +24,7 @@ import { CardButton } from "../ui/CardButton.tsx";
 import { MemoryMap } from "./MemoryMap.tsx";
 import { openPeek } from "./peek.ts";
 import {
-  activityWindow, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
+  activityWindow, allAttention, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
   stackRows, stripRows, topContainers, withLive, type HostTile, type Live,
 } from "./hobnail.ts";
 
@@ -352,13 +352,16 @@ function History({ options }: { options: HobnailOptions }) {
 }
 
 /** Container counts, what needs you now, and the alerts of the last day. */
-function Attention() {
+function Attention({ expanded }: { expanded: boolean }) {
   // Fixed at mount: the read refreshes on alerts, every 15 s and when a container changes.
   const [since] = useState(() => Math.floor(Date.now() / 1000) - DAY);
   const { data: view } = useContainers();
   const { data, error, scoped } = useOverview(since, view);
   const groups = view?.groups ?? null;
-  const [box, shown] = useFit<HTMLDivElement>(data?.attention.length ?? 0, 0);
+  // Expanded, every problem (the overview's rows, then the live list's), scrolling.
+  const items = data ? (expanded ? allAttention(data.attention, groups) : data.attention) : [];
+  const [box, fitted] = useFit<HTMLDivElement>(items.length, 0);
+  const shown = expanded ? items.length : fitted;
   const [unfolded, setUnfolded] = useState<string | null>(null);
   const uid = useId();
   if (scoped) return waiting("Needs attention is not available with board-scoped access.");
@@ -372,14 +375,14 @@ function Attention() {
     { n: counts.firing, label: counts.firing === 1 ? "alert" : "alerts", href: "/app/alerts", hot: counts.firing > 0 },
   ];
   // Problems the list leaves out: those it has no row for, and rows with no room.
-  const extra = Math.max(0, counts.problems - data.attention.filter((item) => item.container).length) + data.attention.length - shown;
+  const extra = Math.max(0, counts.problems - items.filter((item) => item.container).length) + items.length - shown;
   return <div className="hw-attn" data-testid="hobnail-attention">
     <ul className="hw-counts" aria-label="Containers and alerts">{cells.map(({ n, label, href, hot }) =>
       <li key={href}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
         <Tick value={String(n)} /><span>{label}</span>
       </a></li>)}
     </ul>
-    {data.attention.length ? <div className="hw-fit fit" ref={box}><ul className="hw-attn-list">{data.attention.slice(0, shown).map((item) => {
+    {items.length ? <div className="hw-fit fit" ref={box}><ul className="hw-attn-list">{items.slice(0, shown).map((item) => {
       const key = [item.name, item.reason, item.detail].join(":");
       const open = unfolded === key;
       return <li key={key} data-row="" data-open={open ? "" : undefined}>
@@ -414,7 +417,7 @@ export function HobnailWidget({ view, options, preview = false, expanded = false
   let body: ReactNode;
   switch (view) {
     case "activity": body = <Activity preview={preview} />; break;
-    case "attention": body = <Attention />; break;
+    case "attention": body = <Attention expanded={expanded} />; break;
     case "host": body = <Host />; break;
     case "strips": body = <Strips />; break;
     case "memory": body = <Memory />; break;

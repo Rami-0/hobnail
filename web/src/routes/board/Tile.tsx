@@ -27,7 +27,7 @@ import { Trend } from "../../ui/trend.ts";
 import { StatusPill, type StatusTone } from "../../ui/StatusPill.tsx";
 import { WidgetContent, widgetStatus } from "../../ui/WidgetContent.tsx";
 import { HobnailWidget } from "../../boards/HobnailWidget.tsx";
-import { viewMeta } from "../../boards/hobnail.ts";
+import { expands, viewMeta } from "../../boards/hobnail.ts";
 import { openPeek } from "../../boards/peek.ts";
 
 const FeedView = lazy(() => import("../../ui/FeedWidget.tsx"));
@@ -219,7 +219,7 @@ export function Tile({ item, resolved, inert, expanded = false, onExpand }: Tile
   const external = href === site;
   const name = href ? <a className="tile-link" href={href} {...(external && href ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{title}</a> : title;
   // Something to read with more room: widgets and containers with a body.
-  const canExpand = !!onExpand && !inert && !targetMissing && (p.kind === "widget" || p.kind === "container") && body !== null;
+  const canExpand = !!onExpand && !inert && !targetMissing && (p.kind === "widget" || p.kind === "container") && body !== null && (!native || expands(native.view));
   const expand = (e: MouseEvent<HTMLButtonElement>) => {
     const box = e.currentTarget.closest(".board-tile")?.getBoundingClientRect();
     if (box) onExpand?.(box, title);

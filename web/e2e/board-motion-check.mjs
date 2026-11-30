@@ -160,10 +160,30 @@ try {
       assert.ok(await tab.until(`document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview').length >= 5`), "preview cards");
       await sleep(1200);
       await shot(tab, "tray-1440-dark");
-      const closing = await sample(tab, ESC, layer(".dlg.tray"));
+      // R-05: a scrolled layer leaves as it was, not back at its top.
+      const scrolled = await tab.ev(`(() => { const b = document.querySelector('.dlg.tray[data-open] .dlg-b'); b.scrollTop = 400; return Math.round(b.scrollTop); })()`);
+      assert.ok(scrolled > 100, `the tray scrolls (${scrolled})`);
+      const closing = await sample(tab, ESC, `(${layer(".dlg.tray")}) + "|" + Math.round(document.querySelector('.dlg.tray[data-leaving] .dlg-b')?.scrollTop ?? -1)`);
       moved(closing, "tray closes", 3);
+      const kept = closing.seen.map((v) => String(v).split("|")[2]).filter((x) => x !== undefined && x !== "-1");
+      assert.ok(kept.length > 0 && kept.every((x) => Math.abs(Number(x) - scrolled) <= 2), `the leaving tray keeps its scroll (${scrolled}): ${JSON.stringify(kept.slice(0, 8))}`);
       await noGhosts(tab);
       assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-edit]') && !document.querySelector('[data-testid=board-editor]')`), "back on the read page");
+    });
+
+    await step("expand: only tiles with more to show; Needs attention expanded lists every problem (R-06)", async () => {
+      assert.ok(await tab.ev(`!!document.querySelector('.board-tile:has([data-view="activity"])')`), "Since you last looked is on Home");
+      assert.ok(await tab.ev(`!document.querySelector('.board-tile:has([data-view="activity"]) .tile-expand')`), "Since you last looked (three counts) has no larger view");
+      const problems = await tab.ev(`Number(document.querySelector('[data-testid=hobnail-attention] .hw-counts li:nth-child(3) .tick').textContent)`);
+      assert.ok(problems > 8, `the fixture has more problems than the overview's eight rows (${problems})`);
+      await tab.ev(`document.querySelector('.board-tile:has([data-view="attention"]) .tile-expand').click()`);
+      assert.ok(await tab.until(`!!document.querySelector('.dlg.focus[data-open] [data-testid=hobnail-attention] .hw-attn-list')`), "expanded");
+      await sleep(700);
+      const r = await tab.ev(`(() => { const d = document.querySelector('.dlg.focus[data-open]'); const fit = d.querySelector('.hw-fit'); return { rows: d.querySelectorAll('.hw-attn-list > li').length, more: [...d.querySelectorAll('.hw-attn-foot a')].some((a) => /more problem/.test(a.textContent)), scrolls: fit.scrollHeight > fit.clientHeight }; })()`);
+      assert.ok(r.rows >= problems && !r.more, `every problem listed: ${JSON.stringify(r)} for ${problems}`);
+      assert.ok(r.scrolls, "the long list scrolls in the expanded view");
+      await tab.ev(ESC);
+      await noGhosts(tab);
     });
 
     await step("idle: nothing loops on a settled Home board but a problem cell's pulse", async () => {

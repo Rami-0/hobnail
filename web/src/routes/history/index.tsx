@@ -120,7 +120,7 @@ export default function History() {
       </section>
       <section className="sec" id="events" aria-label="Incident timeline">
         <div className="sec-h"><h2>Incident timeline</h2></div>
-        <div className="chips history-controls" role="group" aria-label="Incident severity">
+        <div className="chips" role="group" aria-label="Incident severity" data-testid="history-severity">
           {["incidents", "all", "info", "warn", "error"].map((item) => <Button key={item} className="chip" aria-pressed={level === item} onClick={() => { if (item !== level || search.has("before")) setSearch({ level: item, before: null }); }}>{item === "all" ? "All events" : item}</Button>)}
         </div>
         {data.events.length === 0 && !extra && <div className="card-list"><p className="line muted">No matching events in this window.</p></div>}

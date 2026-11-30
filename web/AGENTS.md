@@ -246,6 +246,7 @@ same-session conflicts use the original document for a three-way rebase.
 | Selector | Meaning |
 |---|---|
 | `[data-testid="history"]` | History page |
+| `[data-testid="history-severity"]` | History's incident severity chips (perf-check's ready signal) |
 | `[data-testid="chart-cpu"] .ch-canvas` | CPU plot drag target |
 | `#ev-<id>` | Timeline row opened by a chart marker |
 | `[data-testid="palette-open"]` | Open the command palette |

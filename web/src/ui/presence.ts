@@ -39,8 +39,16 @@ function strip(node: Element): void {
   for (const a of STRIP) node.removeAttribute(a);
 }
 
+interface Copy {
+  ghost: HTMLElement;
+  rect: DOMRect;
+  style: { display: string; zIndex: string };
+  /** Scrolled boxes, by their index in the copy (-1: the layer itself), and where they were (R-05). */
+  scrolls: [number, number, number][];
+}
+
 /** Copy `el` now (it is still laid out); null when it should simply go. */
-function copyOf(el: HTMLElement): { ghost: HTMLElement; rect: DOMRect; style: { display: string; zIndex: string } } | null {
+function copyOf(el: HTMLElement): Copy | null {
   if (!el.isConnected || document.hidden) return null;
   const rect = el.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
@@ -56,12 +64,18 @@ function copyOf(el: HTMLElement): { ghost: HTMLElement; rect: DOMRect; style: { 
   });
   strip(ghost);
   for (const n of ghost.querySelectorAll("*")) strip(n);
+  // A clone starts at the top of every scrolled box: remember where they were.
+  const scrolls: [number, number, number][] = [];
+  if (el.scrollTop || el.scrollLeft) scrolls.push([-1, el.scrollTop, el.scrollLeft]);
+  el.querySelectorAll("*").forEach((n, i) => {
+    if (n.scrollTop || n.scrollLeft) scrolls.push([i, n.scrollTop, n.scrollLeft]);
+  });
   // Read now: a computed style is live, and empty once the layer is detached.
   const live = getComputedStyle(el);
-  return { ghost, rect, style: { display: live.display, zIndex: live.zIndex } };
+  return { ghost, rect, style: { display: live.display, zIndex: live.zIndex }, scrolls };
 }
 
-function place(c: { ghost: HTMLElement; rect: DOMRect; style: { display: string; zIndex: string } }): HTMLElement {
+function place(c: Copy): HTMLElement {
   const { ghost, rect, style } = c;
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
@@ -84,6 +98,15 @@ function place(c: { ghost: HTMLElement; rect: DOMRect; style: { display: string;
   s.pointerEvents = "none";
   s.visibility = "visible";
   document.body.append(ghost);
+  if (c.scrolls.length) {
+    const all = ghost.querySelectorAll("*");
+    for (const [i, top, left] of c.scrolls) {
+      const n = i < 0 ? ghost : all[i];
+      if (!n) continue;
+      n.scrollTop = top;
+      n.scrollLeft = left;
+    }
+  }
   return ghost;
 }
 
