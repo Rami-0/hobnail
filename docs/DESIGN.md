@@ -1109,6 +1109,18 @@ memory map's blocks glide only when the ranking or the shares really change
 problem cell's pulse in the Home ribbon; the board shows no motion on a live
 update.
 
+Tile sizes: a one-row link tile (80 px) reads across (icon, name over
+address, arrow); taller ones stack. Narrow ones drop the arrow, then the
+address. On phones every link reads across at one row's height. A container
+tile too short for the Details button under its numbers (two rows, or three
+when narrow) puts it in the header instead. Board density and surface
+settings dress canvas tiles only, never the expanded view, and an expanded
+container sizes the window to its content.
+
+The Home ribbon reads in three groups with a wider gap between them (needs
+you, running fine, stopped) and a key under it that counts each, says that a
+wider block uses more memory, and links "need you" to that list.
+
 Live samples do not animate in the shell: the usage rings land on each new
 value (a glide on the main thread repainted the whole page every frame on the
 container list); their numbers tick. The opened stack tree scrolls inside its

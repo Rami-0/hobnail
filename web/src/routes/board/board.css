@@ -20,6 +20,8 @@
 .rb-wrap{position:relative;min-width:0}
 .rb{position:relative;display:flex;gap:3px;height:44px;align-items:flex-end;min-width:0;cursor:pointer;border-radius:6px}
 .rb[data-narrow]{gap:2px}
+.rb-c[data-first]{margin-left:12px}
+.rb[data-narrow] .rb-c[data-first]{margin-left:6px}
 .rb-c{position:relative;flex:1 1 0;min-width:12px;height:30px;padding:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--success) 34%,var(--card));cursor:pointer;transition:height var(--m-2) var(--spring),background-color var(--dur-slow) var(--ease)}
 .rb[data-narrow] .rb-c{min-width:6px;border-radius:4px}
 .rb-c:hover,.rb:focus-visible .rb-c[aria-selected="true"]{height:44px;background:var(--success)}
@@ -34,15 +36,29 @@
 @keyframes rb-ping{0%{opacity:.8;transform:scale(.96)}70%,100%{opacity:0;transform:scale(1.08,1.12)}}
 .rb-tip{position:absolute;bottom:52px;left:0;z-index:2;translate:-50% 4px;padding:5px 10px;border-radius:var(--r-sm);background:var(--foreground);color:var(--sheet);font-size:var(--fs-xs);font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity var(--dur-base) var(--ease),translate var(--m-1) var(--spring),left var(--m-1) var(--out)}
 .rb-tip[data-on]{opacity:1;translate:-50% 0}
+.rb-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px var(--s-4);margin-top:10px;font-size:var(--fs-sm);color:var(--muted-foreground)}
+.rb-key ul{display:flex;flex-wrap:wrap;gap:6px var(--s-4);margin:0;padding:0;list-style:none}
+.rb-key li{display:flex;align-items:center;gap:7px;color:var(--foreground)}
+.rb-key li::before{content:"";width:10px;height:14px;border-radius:3px;background:color-mix(in srgb,var(--success) 34%,var(--card))}
+.rb-key li[data-section="attention"]::before{background:var(--warning)}
+.rb-key li[data-section="attention"][data-tone="bad"]::before{background:var(--danger)}
+.rb-key li[data-section="off"]::before{background:transparent;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--muted-foreground) 70%,transparent)}
+.rb-key a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+.rb-key a:hover{text-decoration-color:currentColor}
+.rb-key p{margin:0 0 0 auto}
+@media (max-width:699px){.rb-key p{margin-left:0}}
 .rb-wait{gap:3px}.rb-wait i{flex:1;height:30px;border-radius:6px;background:var(--muted)}
 
-/* ---- appearance: density, surface, accent, background presets ---- */
+/* ---- appearance: density, surface, accent, background presets ----
+   Density and surface dress tiles on the canvas only: the expanded view
+   (.tile-focus) sits inside .board-page and must not pick them up. :where()
+   keeps their weight, so the editor's rings still win over them. */
 .board-page{--cv-row:80px;--cv-gap:14px;--board-accent:var(--copper)}
 .board-page[data-density="compact"]{--cv-row:64px;--cv-gap:8px}
-.board-page[data-density="compact"] .board-tile{padding:9px 12px 10px;gap:var(--s-2)}
-.board-page[data-surface="glass"] .board-tile:not([data-look="sky"]){background:color-mix(in srgb,var(--card) 62%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 0 0 1px color-mix(in srgb,var(--foreground) 9%,transparent) inset,var(--shadow-xs)}
-.board-page[data-surface="outline"] .board-tile:not([data-look="sky"]){background:transparent;box-shadow:0 0 0 1px var(--border) inset}
-.board-page[data-surface="outline"] .board-tile :is(.sw-cell,.statg>div,.hw-count,.hw-cell){background:transparent;box-shadow:inset 0 0 0 1px var(--border)}
+.board-page[data-density="compact"] :where(.canvas-item) .board-tile{padding:9px 12px 10px;gap:var(--s-2)}
+.board-page[data-surface="glass"] :where(.canvas-item) .board-tile:not([data-look="sky"]){background:color-mix(in srgb,var(--card) 62%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 0 0 1px color-mix(in srgb,var(--foreground) 9%,transparent) inset,var(--shadow-xs)}
+.board-page[data-surface="outline"] :where(.canvas-item) .board-tile:not([data-look="sky"]){background:transparent;box-shadow:0 0 0 1px var(--border) inset}
+.board-page[data-surface="outline"] :where(.canvas-item) .board-tile :is(.sw-cell,.statg>div,.hw-count,.hw-cell){background:transparent;box-shadow:inset 0 0 0 1px var(--border)}
 main:has(>.board-page[data-bg]){background-color:var(--background);background-repeat:no-repeat;background-size:100% min(100%,1400px)}
 main:has(>.board-page[data-bg="dawn"]){background-image:radial-gradient(60% 50% at 8% 0%,color-mix(in srgb,#f59e0b 20%,transparent),transparent 70%),radial-gradient(50% 45% at 92% 6%,color-mix(in srgb,#ec4899 16%,transparent),transparent 70%)}
 main:has(>.board-page[data-bg="dusk"]){background-image:radial-gradient(60% 55% at 12% 0%,color-mix(in srgb,#6366f1 22%,transparent),transparent 70%),radial-gradient(55% 50% at 95% 15%,color-mix(in srgb,#a855f7 18%,transparent),transparent 70%),radial-gradient(50% 40% at 50% 100%,color-mix(in srgb,#f43f5e 10%,transparent),transparent 70%)}
@@ -95,6 +111,11 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 .board-tile-head .tile-glyph.brand-icon{padding:3px}
 .tile-link{color:inherit;text-decoration:none!important}
 .tile-link:focus-visible{outline:none}
+/* A link tile has nothing over its link's ::after, so the whole tile is the
+   touch target and the name needs no 44 px box of its own (ui.css), which
+   spread the lines apart and cut long names without an ellipsis. Widget
+   titles keep theirs: their bodies sit over the ::after. */
+.page .bigl h3>a.tile-link{display:inline;min-width:0;min-height:0}
 .tile-link::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:0}
 .board-tile[data-linked] .board-tile-head{position:static}
 .board-tile-head>:not(h3){position:relative;z-index:1}
@@ -126,7 +147,7 @@ p.tile-foot{justify-content:flex-start}
 .statg dd{margin:0;display:flex;align-items:center;gap:var(--s-2);font:600 calc(21rem/14)/1.25 var(--font);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .statg .tile-trend{flex:1;height:14px;min-width:16px}
 /* a link: its icon large, its name and where it goes, centred */
-.bigl{display:grid;justify-items:center;align-content:center;gap:4px;height:100%;min-width:0;text-align:center;padding:4px 8px}
+.bigl{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;gap:4px;height:100%;min-width:0;text-align:center;padding:4px 8px}
 .bigl .bigl-icon{width:46px;height:46px;border-radius:15px;font-size:16px;transition:transform var(--m-2) var(--spring)}
 .board-tile:hover .bigl-icon{transform:translateY(-5px) rotate(-6deg) scale(1.1)}
 .bigl h3{flex:none;max-width:100%}
@@ -375,6 +396,53 @@ p.tile-foot{justify-content:flex-start}
   .statg>div:nth-child(3){display:none}
 }
 @container tile (max-width:170px){.ent>.board-avatar{display:none}}
+/* ---- link tiles by size. Two rows and up stack (icon, name, address). One
+   row is 80 px, too short for the stack (the name and address were squeezed
+   to nothing), so it reads across: icon, name over address, arrow. ---- */
+@container tile (max-height:119px){
+  .bigl{grid-template:"i n g" auto "i h g" auto/auto minmax(0,1fr) auto;column-gap:var(--s-3);row-gap:1px;justify-items:start;text-align:left;padding:0 2px}
+  .bigl .bigl-icon{grid-area:i;align-self:center;width:40px;height:40px;border-radius:12px;font-size:14px}
+  .bigl h3{grid-area:n}
+  .bigl-host{grid-area:h;font-size:var(--fs-xs)}
+  .bigl-go{grid-area:g;align-self:center;transition:color var(--dur-slow) var(--ease),translate var(--m-1) var(--spring)}
+  .board-tile:hover .bigl-icon{transform:rotate(-6deg) scale(1.06)}
+  .board-tile:hover .bigl-go{color:var(--foreground);translate:2px -2px}
+}
+@container tile (max-height:119px) and (max-width:219px){
+  .bigl{grid-template:"i n" auto "i h" auto/auto minmax(0,1fr);column-gap:10px}
+  .bigl .bigl-icon{width:34px;height:34px;border-radius:11px}
+  .bigl-go{display:none}
+}
+/* too narrow to read across: a small icon over the name */
+@container tile (max-height:119px) and (max-width:139px){
+  .board-tile[data-kind="link"]{padding:6px}
+  .bigl{grid-template:"i" auto "n" auto/minmax(0,1fr);row-gap:4px;justify-items:center;text-align:center;padding:0}
+  .bigl .bigl-icon{width:30px;height:30px;border-radius:10px;font-size:12px}
+  .bigl h3{font-size:var(--fs-xs)}
+  .bigl-host{display:none}
+}
+/* phones: tiles grow with their content, so every link reads across */
+@container board (max-width:559px){
+  .canvas-item:has(>.board-tile[data-kind="link"]){min-height:calc(var(--cv-row) * .8)}
+  .bigl{grid-template:"i n g" auto "i h g" auto/auto minmax(0,1fr) auto;column-gap:var(--s-3);row-gap:1px;justify-items:start;text-align:left;padding:0 2px}
+  .bigl .bigl-icon{grid-area:i;align-self:center;width:40px;height:40px;border-radius:12px;font-size:14px}
+  .bigl h3{grid-area:n}
+  .bigl-host{grid-area:h;font-size:var(--fs-xs)}
+  .bigl-go{grid-area:g;align-self:center}
+}
+/* container tiles too short for the Details button under the numbers (two
+   rows, or three when narrow): Details moves to the header, whole */
+.tile-peek-head.btn{display:none}
+@container tile (max-height:199px){
+  .board-tile[data-kind="container"] .tile-foot{display:none}
+  .tile-peek-head.btn{display:inline-flex}
+}
+@container tile (max-width:250px) and (max-height:299px){
+  .board-tile[data-kind="container"] .tile-foot{display:none}
+  .tile-peek-head.btn{display:inline-flex}
+}
+/* narrow container tiles: smaller numbers, so "1.2 GiB" is not cut */
+@container tile (max-width:310px){.statg>div{padding-inline:8px}.statg dd{font-size:calc(16rem/14)}}
 /* touch: 32 px icon buttons 12 px apart, so their 44 px tap areas do not overlap */
 @media (pointer:coarse),(max-width:699px){.swatches,.size-steppers,.tile-tools{gap:var(--s-3)}}
 
@@ -799,6 +867,8 @@ p.tile-foot{justify-content:flex-start}
 .tile-focus .board-tile>.widget-content{container:wbody/size;flex:1;min-height:380px}
 .tile-focus .hw-fit{overflow:auto}
 .tile-focus .tile-stats{flex:none}
+/* a container has a few numbers, not a view that fills: the window fits them */
+.dlg.focus.tile-focus:has(.board-tile[data-kind="container"]){height:fit-content}
 .tile-focus .mm{min-height:360px}
 
 /* touch: 44 px targets without bigger visible parts */

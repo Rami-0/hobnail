@@ -72,6 +72,37 @@ export type CellState = "ok" | "warn" | "bad" | "off";
 
 export const cellState = (row: PulseRow): CellState => row.attention?.severity ?? (row.state === "running" ? "ok" : "off");
 
+/** The ribbon reads left to right in three groups. */
+export type Section = "attention" | "ok" | "off";
+const SECTIONS: readonly Section[] = ["attention", "ok", "off"];
+
+export const sectionOf = (row: PulseRow): Section => row.attention ? "attention" : row.state === "running" ? "ok" : "off";
+
+/** The ribbon's order: who needs you, then who runs fine, then the stopped;
+ * the list's order within each. */
+export function ribbonOrder<T extends PulseRow>(rows: readonly T[]): T[] {
+  return rows.toSorted((a, b) => SECTIONS.indexOf(sectionOf(a)) - SECTIONS.indexOf(sectionOf(b)));
+}
+
+export interface KeyEntry {
+  section: Section;
+  label: string;
+  /** For "need you": red when any of them is a problem, not only a warning. */
+  tone?: "warn" | "bad";
+}
+
+/** The key under the ribbon: how many are in each group it shows. */
+export function ribbonKey(rows: readonly PulseRow[]): KeyEntry[] {
+  const count = (section: Section) => rows.filter((row) => sectionOf(row) === section).length;
+  const attention = count("attention"), ok = count("ok"), off = count("off");
+  const out: KeyEntry[] = [];
+  if (attention) out.push({ section: "attention", label: `${attention} ${attention === 1 ? "needs" : "need"} you`,
+    tone: rows.some((row) => row.attention?.severity === "bad") ? "bad" : "warn" });
+  if (ok) out.push({ section: "ok", label: `${ok} running fine` });
+  if (off) out.push({ section: "off", label: `${off} stopped` });
+  return out;
+}
+
 /** One ribbon cell: a container, or (when there are too many to draw one
  * each) the healthy or cleanly stopped containers of a stack, or of all. */
 export type Cell =

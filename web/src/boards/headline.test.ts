@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cellLabel, headline, ribbonCells, subline, weight, type Part, type PulseRow } from "./headline.ts";
+import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, weight, type Part, type PulseRow } from "./headline.ts";
 
 const row = (name: string, extra: Partial<PulseRow> = {}): PulseRow => ({ name, title: name, stack: "s", state: "running", attention: null, ...extra });
 const sick = (name: string, severity: "bad" | "warn" = "bad") => row(name, { attention: { severity, reason: "unhealthy" } });
@@ -61,4 +61,12 @@ test("150 containers: every problem keeps its cell, the rest merge by stack, the
   assert.equal(tight.filter((c) => c.kind === "one").length, ones.length);
   const all = tight.find((c) => c.kind === "group" && c.state === "ok");
   assert.ok(all && cellLabel(all, () => null).endsWith("running, all fine"));
+});
+
+test("the ribbon groups who needs you, who runs fine and who is stopped", () => {
+  const rows = [row("a"), row("b", { state: "exited" }), sick("c", "warn"), row("d"), sick("e", "warn")];
+  assert.deepEqual(ribbonOrder(rows).map((r) => r.name), ["c", "e", "a", "d", "b"]);
+  assert.deepEqual(ribbonKey(rows).map((k) => `${k.label}${k.tone ? ` (${k.tone})` : ""}`), ["2 need you (warn)", "2 running fine", "1 stopped"]);
+  assert.deepEqual(ribbonKey([sick("x"), row("y")]).map((k) => `${k.label}${k.tone ? ` (${k.tone})` : ""}`), ["1 needs you (bad)", "1 running fine"]);
+  assert.deepEqual(ribbonKey([]), []);
 });

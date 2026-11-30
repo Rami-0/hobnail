@@ -4,7 +4,7 @@
 // model, Hobnail's own views or a feed. `expanded` draws the body alone, with
 // room, inside the expanded view (BoardFocus in index.tsx).
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ArrowUpRightIcon, InfoIcon, Maximize2Icon, PlugIcon, RotateCwIcon } from "lucide-react";
+import { ArrowUpRightIcon, InfoIcon, Maximize2Icon, PanelRightIcon, PlugIcon, RotateCwIcon } from "lucide-react";
 import { api } from "../../api/session.ts";
 import { useRoute } from "../../app/router.ts";
 import { useFeedAccent } from "../../ui/accent.ts";
@@ -242,6 +242,7 @@ export function Tile({ item, resolved, inert, expanded = false, onExpand }: Tile
       <h3 title={meta?.caption}>{name}</h3>
       {pill}
       {feed && can && <Button variant="ghost" size="icon" className="tile-refresh" data-busy={busy ? "" : undefined} aria-label={busy ? "Refreshing the feed" : `Refresh the feed (r). ${updated}`} title={`${updated} · Refresh (r)`} onClick={() => void refresh()}><RotateCwIcon aria-hidden="true" /></Button>}
+      {p.kind === "container" && container && !targetMissing && <Button variant="ghost" size="icon" className="tile-expand tile-peek-head" data-testid="tile-peek-head" aria-label={`${title}: details`} title="Details" aria-haspopup="dialog" onClick={() => openPeek(container.name)}><PanelRightIcon aria-hidden="true" /></Button>}
       {canExpand && <Button variant="ghost" size="icon" className="tile-expand" data-testid="tile-expand" aria-label={`Expand ${title}`} title="Expand" aria-haspopup="dialog" onClick={expand}><Maximize2Icon aria-hidden="true" /></Button>}
     </header>
     {lead}

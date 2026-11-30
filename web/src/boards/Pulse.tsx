@@ -1,19 +1,24 @@
 // The Home board's headline and container ribbon (the sketch's `pulse()`):
 // what needs you, in words, over every container this account can see, each
-// a cell sized by the memory it uses. Names and cells open the container's
+// a cell sized by the memory it uses, grouped (needs you, running fine,
+// stopped) with a key that says so. Names and cells open the container's
 // peek. The words are in headline.ts.
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { navigate } from "../app/router.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import { bytes, duration } from "../format/index.ts";
 import { useBootstrap, useContainers, useStatsMap, useSystem } from "../live/index.ts";
-import { cellLabel, headline, ribbonCells, subline, type Cell } from "./headline.ts";
+import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, type Cell } from "./headline.ts";
 import { openPeek } from "./peek.ts";
 import { CardButton } from "../ui/CardButton.tsx";
 
 /** The narrowest cell, and the gap between cells (board.css .rb). */
 const MIN_CELL = { wide: 12, narrow: 6 };
 const GAP = { wide: 3, narrow: 2 };
+/** The extra space before the second and third group (.rb-c[data-first]). */
+const BREAK = { wide: 12, narrow: 6 };
+
+const sectionOfCell = (cell: Cell) => cell.state === "bad" || cell.state === "warn" ? "attention" : cell.state;
 
 function groupHref(cell: Cell & { kind: "group" }): string {
   if (cell.stack !== null) return `/app/containers?stack=${encodeURIComponent(cell.stack)}`;
@@ -61,13 +66,14 @@ function Ribbon({ rows }: { rows: ContainerRow[] }) {
   }, []);
   const narrow = width > 0 && width < 600;
   const min = narrow ? MIN_CELL.narrow : MIN_CELL.wide, gap = narrow ? GAP.narrow : GAP.wide;
-  const max = width > 0 ? Math.max(2, Math.floor((width + gap) / (min + gap))) : rows.length;
+  const breaks = 2 * (narrow ? BREAK.narrow : BREAK.wide);
+  const max = width > 0 ? Math.max(2, Math.floor((width - breaks + gap) / (min + gap))) : rows.length;
   // One pass per update: the ribbon redraws with every stats sample.
   const { cells, labels } = useMemo(() => {
     const listed = new Map(rows.map((r) => [r.name, r.mem_bytes]));
     const memOf = (row: { name: string }) => map.get(row.name)?.mem_bytes ?? listed.get(row.name) ?? null;
     const memText = (row: { name: string }) => { const m = memOf(row); return m ? bytes(m) : null; };
-    const list = ribbonCells(rows, memOf, max);
+    const list = ribbonCells(ribbonOrder(rows), memOf, max);
     return { cells: list, labels: list.map((cell) => cellLabel(cell, memText)) };
   }, [rows, map, max]);
   const index = Math.max(0, Math.min(at, cells.length - 1));
@@ -88,14 +94,21 @@ function Ribbon({ rows }: { rows: ContainerRow[] }) {
     const i = el ? Number(el.dataset.i) : -1;
     if (i >= 0) { setAt(i); open(cells[i]); }
   };
+  const grouped = cells.some((cell) => cell.kind === "group");
   return <div className="rb-wrap">
-    <div className="rb" ref={box} role="listbox" tabIndex={0} aria-label="Containers, sized by the memory they use. Arrow keys move, Enter opens."
+    <div className="rb" ref={box} role="listbox" tabIndex={0} aria-label="Containers: those that need you, then those running fine, then the stopped. Arrow keys move, Enter opens."
       aria-activedescendant={cells.length ? `${uid}-${index}` : undefined} data-narrow={narrow ? "" : undefined}
       onKeyDown={key} onClick={click} onFocus={() => label(tip.current, box.current, box.current?.querySelectorAll(".rb-c")[index] ?? null)}>
       {cells.map((cell, i) => <span key={cell.key} id={`${uid}-${i}`} role="option" aria-selected={i === index} className="rb-c" data-i={i} data-state={cell.state}
+        data-first={i > 0 && sectionOfCell(cell) !== sectionOfCell(cells[i - 1] ?? cell) ? "" : undefined}
         data-label={labels[i]} aria-label={labels[i]} data-name={cell.kind === "one" ? cell.row.name : undefined}
         style={{ flexGrow: cell.weight } as CSSProperties} />)}
       <span className="rb-tip" ref={tip} aria-hidden="true" />
+    </div>
+    <div className="rb-key" data-testid="ribbon-key">
+      <ul>{ribbonKey(rows).map((entry) => <li key={entry.section} data-section={entry.section} data-tone={entry.tone}>
+        {entry.section === "attention" ? <a href="/app/containers?state=problem">{entry.label}</a> : entry.label}</li>)}</ul>
+      <p>{grouped ? "A block is a container, or a group of healthy or stopped ones." : "Each block is a container."} Wider means more memory. Select one for details.</p>
     </div>
   </div>;
 }
