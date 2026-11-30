@@ -21,6 +21,7 @@ import "../../styles/sheet.css";
 import "../history/history.css";
 import "./host.css";
 import { SegThumb } from "../../ui/SegThumb.tsx";
+import { useGlides } from "../../ui/useGlides.ts";
 
 const HISTORY = [["cpu", "CPU"], ["psi", "Pressure"], ["mem swap", "Memory"], ["disk mount", "Disks"], ["net", "Network"], ["temp", "Temperatures"]];
 
@@ -34,6 +35,21 @@ function format(value: number | null, unit: string): string {
   if (unit === "rpm") return `${Math.round(value)} rpm`;
   if (unit === "per_sec") return `${value.toFixed(1)}/s`;
   return String(value);
+}
+
+/**
+ * One bar per core. A bar is scaled (a compositor-only transform) and
+ * glides only on a real move, so an open Host page does not lay out or
+ * animate on every sample (R-02).
+ */
+function Cores({ cores }: { cores: HostValue[] }) {
+  const glide = useGlides(Object.fromEntries(cores.map((entry) => [entry.label, entry.value])));
+  return <ul className="cores" aria-label="CPU cores">{cores.map((entry) => <li key={entry.label} title={`${entry.label}: ${format(entry.value, entry.unit)}`}>
+    <span className="core-bar" aria-hidden="true"><i className={glide[entry.label] ? "glide" : undefined} style={{ transform: `scaleY(${Math.max(0, Math.min(100, entry.value ?? 0)) / 100})` }} />
+      <small>{entry.label.replace(/^Core /, "")}</small></span>
+    <b>{format(entry.value, entry.unit)}</b>
+    <span className="sr">{entry.label}</span>
+  </li>)}</ul>;
 }
 
 export default function Host() {
@@ -76,12 +92,7 @@ export default function Host() {
             <div className="legendline">{facts.get("CPU time")?.map((entry) => <span key={entry.label}>
               <i className="hs" style={{ "--hs": SPLIT[entry.label] ?? "var(--muted-foreground)" } as CSSProperties} aria-hidden="true" />{entry.label} <b>{format(entry.value, entry.unit)}</b>
             </span>)}</div>
-            {cores.length > 0 && <ul className="cores" aria-label="CPU cores">{cores.map((entry) => <li key={entry.label} title={`${entry.label}: ${format(entry.value, entry.unit)}`}>
-              <span className="core-bar" aria-hidden="true"><i style={{ height: `${Math.max(0, Math.min(100, entry.value ?? 0))}%` }} />
-                <small>{entry.label.replace(/^Core /, "")}</small></span>
-              <b>{format(entry.value, entry.unit)}</b>
-              <span className="sr">{entry.label}</span>
-            </li>)}</ul>}
+            {cores.length > 0 && <Cores cores={cores} />}
           </div>
         </section>
         <section className="card hx-mem">

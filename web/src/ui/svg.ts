@@ -134,3 +134,23 @@ export function level(pct: number | null | undefined): "" | "warn" | "bad" {
   if (pct >= 80) return "warn";
   return "";
 }
+
+/** Whether a live value's latest change glides, and the value it came to. */
+export interface StepGlide {
+  v: number | null;
+  glide: boolean;
+}
+
+/**
+ * A live mark (a usage ring, a core's bar) glides only when its rounded
+ * value moved by `step` points or more since it was last drawn; smaller
+ * changes land at once, so a page left open does not animate on every
+ * sample (R-02). A value that did not change keeps the last decision, so a
+ * re-render never cuts a glide short; the first value lands at once.
+ */
+export function stepGlide(prev: StepGlide | undefined, next: number | null, step = 5): StepGlide {
+  const v = next === null || !Number.isFinite(next) ? null : Math.round(next);
+  if (!prev) return { v, glide: false };
+  if (prev.v === v) return prev;
+  return { v, glide: prev.v !== null && v !== null && Math.abs(v - prev.v) >= step };
+}

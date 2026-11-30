@@ -144,7 +144,12 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 .rings{width:52px;height:52px;transform:rotate(-90deg)}
 .rings circle{fill:none;stroke-width:3.6;stroke-linecap:round}
 .rings .track{stroke:var(--line)}
-.rings .fill{transition:stroke-dashoffset calc(var(--m-3) * 2) var(--out),stroke var(--dur-slow) var(--ease)}
+/* A ring lands on each sample; only its colour eases when the level
+   changes. Its length is drawn on the main thread, and on a 150-row page
+   every animated frame repaints and re-layerizes the whole document
+   (~13 ms in Chromium), so a glide per sample kept the main thread busy
+   (R-02); the numbers beside the rings show the change. */
+.rings .fill{transition:stroke var(--dur-slow) var(--ease)}
 .r-cpu{--ring:var(--ch-cpu)}.r-mem{--ring:var(--ch-mem)}.r-disk{--ring:var(--ch-disk)}
 :is(.ring,.legend>span).warn{--ring:var(--warn)}:is(.ring,.legend>span).bad{--ring:var(--bad)}
 .rings .fill{stroke:var(--ring)}

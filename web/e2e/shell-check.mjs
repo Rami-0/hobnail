@@ -405,6 +405,27 @@ try {
       const loops = await tab.ev(`document.getAnimations().filter((a) => a.effect?.getTiming?.().iterations === Infinity).map((a) => a.animationName + ' on ' + (a.effect.target?.className ?? ''))`);
       assert.deepEqual(loops, [], "looping animations");
     });
+    // R-02: live samples keep arriving (rings, strip, CPU line, rows), and
+    // nothing animates for them: each animated frame repaints the whole
+    // 150-row page on the main thread.
+    const started = (ms) => tab.ev(`new Promise((done) => {
+      const seen = {};
+      const h = (e) => { const t = e.target; const k = e.type + ' ' + (e.propertyName || e.animationName) + ' on ' + ((t.className?.baseVal ?? t.className ?? '') || t.tagName); seen[k] = (seen[k] || 0) + 1; };
+      for (const t of ['transitionrun', 'animationstart']) document.addEventListener(t, h, true);
+      setTimeout(() => { for (const t of ['transitionrun', 'animationstart']) document.removeEventListener(t, h, true); done(seen); }, ${ms});
+    })`, ms + 5000);
+    await step("lively: live samples start no transition or animation on the container list (R-02)", async () => {
+      const ring = await tab.ev(`document.querySelector('[data-testid=vitals] .r-cpu .fill').getAttribute('stroke-dashoffset')`);
+      const seen = await started(8000);
+      assert.notEqual(await tab.ev(`document.querySelector('[data-testid=vitals] .r-cpu .fill').getAttribute('stroke-dashoffset')`), ring, "the CPU ring followed the samples");
+      assert.deepEqual(seen, {}, "started while idle");
+    });
+    await go("/app/host", ".cores");
+    await step("lively: Host's live samples only glide core bars on the compositor (R-02)", async () => {
+      const seen = await started(8000);
+      const bad = Object.keys(seen).filter((k) => !/^transitionrun transform on glide$/.test(k));
+      assert.deepEqual(bad, [], `started while idle: ${JSON.stringify(seen)}`);
+    });
     await tab.close();
   }
 } finally {

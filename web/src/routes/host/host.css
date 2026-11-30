@@ -9,7 +9,8 @@
 .cores{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));gap:7px}
 .cores li{display:grid;gap:3px;justify-items:center}
 .core-bar{position:relative;display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:76px;border-radius:7px;background:var(--raise);overflow:hidden}
-.cores i{display:block;width:100%;background:var(--ch-cpu);opacity:.8;transition:height var(--m-3) var(--out)}
+.cores i{display:block;width:100%;height:100%;background:var(--ch-cpu);opacity:.8;transform-origin:50% 100%}
+.cores i.glide{transition:transform var(--m-3) var(--out)}
 .cores small{position:absolute;top:3px;inset-inline:0;text-align:center;font-size:10px;color:var(--text-2)}
 .cores b{font-size:11px;font-weight:600;color:var(--text-2)}
 .hx-mem .card-list.inset .kv-r{min-height:40px;padding-block:9px}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { humanDuration, level, sparkPaths, stripClass, stripRuns, stripSummary, windowLabel } from "./svg.ts";
+import { humanDuration, level, sparkPaths, stepGlide, stripClass, stripRuns, stripSummary, windowLabel } from "./svg.ts";
 
 test("sparkline: zero based, 1 px padding", () => {
   const p = sparkPaths([0, 10]);
@@ -70,4 +70,22 @@ test("durations and levels", () => {
   assert.equal(level(80), "warn");
   assert.equal(level(90), "bad");
   assert.equal(level(null), "");
+});
+
+test("live marks glide only on a change of five points or more (R-02)", () => {
+  const first = stepGlide(undefined, 41.6);
+  assert.deepEqual(first, { v: 42, glide: false });
+  // a sample's jitter lands at once
+  const small = stepGlide(first, 45.4);
+  assert.deepEqual(small, { v: 45, glide: false });
+  // a real move glides
+  const big = stepGlide(small, 51);
+  assert.deepEqual(big, { v: 51, glide: true });
+  // the same value again keeps the decision (a re-render does not cut it short)
+  assert.equal(stepGlide(big, 50.6), big);
+  assert.equal(stepGlide(big, 47).glide, false);
+  // no value, or coming from none, never glides
+  assert.equal(stepGlide(big, null).glide, false);
+  assert.equal(stepGlide({ v: null, glide: false }, 90).glide, false);
+  assert.equal(stepGlide(first, 30, 20).glide, false);
 });
