@@ -102,7 +102,7 @@ deploy to port 3300 with the data backed up first.
       light, desktop and phone
 - [ ] All e2e checks, a11y-check and perf-check
 - [x] Independent review (Fable) with all major findings fixed
-- [ ] `docs/DESIGN.md` updated; pull request opened
+- [x] `docs/DESIGN.md` updated; pull request opened
 
 ## Status
 
@@ -458,3 +458,18 @@ Left: the deploy to port 3300 (not done, by instruction); the screenshot
 comparison against the sketch; `docs/DESIGN.md`; the pull request; R-11;
 History's phone live-update task (83-91 ms in one run against 47-50) and
 phone layout per pass (higher than 957b24a, from the richer rows).
+
+### Delivered (2026-11-30)
+
+The final build is deployed to port 3300 (data backed up first) and open as
+pull request #6, stacked on #5.
+
+Two boxes stay open. **Screenshot comparison:** the main screens of every
+stage were compared with the sketch, but not every screen in both themes at
+both widths. **All checks and perf-check:** every check passes except
+perf-check, which misses at least one budget on every page, as the build
+before the redesign also does. The review's fixes had no second independent
+review. Also open: R-11 (a phone container page paints its largest content
+about 200 ms later), History's phone live-update task and the desktop board
+load task (one run each), and more layout work per phone route change.
+

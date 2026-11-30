@@ -1073,7 +1073,7 @@ animation, in tokens.css.
 | `--dur-base` / `--dur-slow` | 150 / 200 ms | colour of chosen states, fades |
 | `--m-1` | 240 ms × k | a press (buttons give to .95 and spring back), the hover pill, small marks |
 | `--m-2` | 420 ms × k | the sidebar glide, the segmented thumb, the switch thumb, folds and chevrons, menus |
-| `--m-3` | 480 ms × k | the drawer, the rail, the Settings slide, the usage rings |
+| `--m-3` | 480 ms × k | the drawer, the rail, the Settings slide |
 | `--out` | cubic-bezier(.22,1,.36,1) | arrivals |
 | `--spring` | cubic-bezier(.34,1.32,.5,1) (Calm: `--out`) | things that settle: glides, thumbs, presses |
 | `--in` | cubic-bezier(.5,0,.75,0) | leaving |
@@ -1109,12 +1109,17 @@ memory map's blocks glide only when the ranking or the shares really change
 problem cell's pulse in the Home ribbon; the board shows no motion on a live
 update.
 
+Live samples do not animate in the shell: the usage rings land on each new
+value (a glide on the main thread repainted the whole page every frame on the
+container list); their numbers tick. The opened stack tree scrolls inside its
+own area, so every page link stays in the sidebar.
+
 Everything else (stage 4): a setup step slides in from the side, the
 progress line grows; sign-in fades in and shakes on an error; theme cards
 lift on hover and the colours spread from the card pressed; banners drop in
 once; the tour card rises with a spring and rings its target in copper
 (static, no breathing loop); History's day bars grow once; Host's core bars
-change height with the value (no entrance on a live update); skeletons
+glide on the compositor, and only on a move of 5 points or more; skeletons
 shimmer (stopped by Off and reduced motion).
 
 Pages (stage 4) share one vocabulary, `web/src/styles/sheet.css`: a
