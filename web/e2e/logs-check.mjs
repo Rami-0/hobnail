@@ -269,7 +269,8 @@ try {
       await wait(`logSources.length>${previousSources} && document.querySelector('[data-testid=log-pane]').dataset.state==='live'`, "pageshow resumes the log stream");
       await load('/app/containers/svc004/logs','[data-testid="log-pane"]'); await wait('document.querySelector("[data-testid=log-pane]").dataset.state === "ended"', "stopped container ended");
       await load('/app/containers/svc001/logs','[data-testid="log-body"] [data-log-id]');
-      rec.allow(({url,status})=>url.includes('/api/v1/logs/picker')&&status===401 ? 'deliberate session removal' : false);
+      // While the cookie is gone on purpose, any request answers 401: the logs picker's, and the live stream's when it reconnects in that window.
+      rec.allow(({url,status})=>(url.includes('/api/v1/logs/picker')||url.includes('/api/v1/stream'))&&status===401 ? 'deliberate session removal' : false);
       await tab.send('Network.deleteCookies',{name:cookie.slice(0,split),url:base.origin});
       await tab.ev(`logSources.filter(s=>s.readyState===1).at(-1).dispatchEvent(new Event('error'))`);
       await wait('document.querySelector("[data-testid=log-pane]").dataset.state === "no access"', "no-access pane");
