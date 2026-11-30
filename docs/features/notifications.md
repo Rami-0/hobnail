@@ -6,10 +6,12 @@ log lines (`log_match`, see [logs.md](logs.md)).
 Dedupe (one message per incident), `for` flap guard, cooldown, recovery
 message, retries with a persisted queue (three attempts in a row, then once
 a minute; given up after 6 hours; at most 200 waiting), channel health on the
-page and in Settings → Notifications (with **Send test**).
+page (with **Send test**).
 
-In Settings → Notifications, channels and rules are lists with an add / edit
-dialog each (see [settings.md](settings.md)):
+Channels and rules are managed only on the **Alerts** page (Settings has no
+Notifications tab; `/app/settings/notifications` redirects there, keeping
+`?add=` and `?edit=`). For Admin/Owner they are lists with an add / edit
+dialog each:
 
 - **Channel:** Name, Type (Webhook, Slack, Telegram) and where the secret
   comes from: an environment variable (its name), a file in `data/secrets/`
@@ -56,11 +58,11 @@ the checked URL), name the rule that fired and show a clock time; rows about
 a container have its logs from that moment. The log is the newest 50 alert
 events. An incident held back by the cooldown is marked "cooldown" (it is
 sent if it is still open when the cooldown ends). Signed in, the page also carries
-the Notifications tab's channel and rule lists with their dialogs: "Add
+the channel and rule lists with their dialogs: "Add
 channel", "Add rule", "Send test" per channel, the rule on/off switches,
 edit and delete; a firing incident's rule name opens that rule's dialog and
 a "Not delivered" row in the log opens its channel's dialog.
-They use the same React lists and dialogs as Settings, reading authenticated
+They are the shared settings lists and dialogs, reading authenticated
 `/api/settings/notifications`. `/app/alerts?add=channel`, `?edit=rule:<name>`
 and similar parameters open the dialog. Login is required; unrestricted
 Viewers see redacted read-only rules and channel summaries. Scoped accounts

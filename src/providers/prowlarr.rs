@@ -12,6 +12,7 @@ pub const PROWLARR: Provider = Provider {
     description: "Show indexer queries, grabs and failures, and blocked indexers.",
     docs: "https://prowlarr.com/docs/api/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Prowlarr service. Public addresses require internet access.",
     fields: arr::FIELDS,
     test,

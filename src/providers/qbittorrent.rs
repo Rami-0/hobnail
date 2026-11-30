@@ -18,6 +18,7 @@ pub const QBITTORRENT: Provider = Provider {
         "Show transfer speeds, torrent counts, free space and torrents with their progress.",
     docs: "https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-(qBittorrent-5.0)",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured qBittorrent WebUI. Public addresses require internet access.",
     fields: &[
         SERVICE_URL,

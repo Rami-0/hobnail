@@ -9,7 +9,7 @@
 .feed-row:first-child{border-top:0}
 .feed-row[data-cut]{visibility:hidden}
 .feed-link,.feed-lead,.feed-hero{outline:none;border-radius:var(--r-sm)}
-.feed-link{flex:1;min-width:0;display:flex;align-items:flex-start;gap:var(--s-3);padding:7px 6px;margin:0 -6px;transition:background-color var(--dur-1,.12s) var(--ease,ease)}
+.feed-link{flex:1;min-width:0;display:flex;align-items:flex-start;gap:var(--s-3);padding:7px 6px;margin:0 -6px;transition:background-color var(--dur-fast) var(--ease)}
 .feed-link:hover{background:color-mix(in srgb,var(--foreground) 5%,transparent)}
 :is(.feed-link,.feed-lead,.feed-hero):focus-visible{outline:2px solid var(--fa);outline-offset:-2px}
 .feed-text{flex:1;min-width:0;display:grid;gap:2px;align-content:start}
@@ -17,20 +17,19 @@
 .feed-dot{display:inline-block;width:6px;height:6px;margin:0 6px 2px 0;border-radius:50%;background:var(--fa);vertical-align:middle}
 .feed-row[data-read] .feed-title{color:var(--muted-foreground)}
 .feed-sum{font-size:var(--fs-xs);line-height:1.45;color:var(--muted-foreground);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.feed-meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--fs-xs);line-height:18px;color:var(--muted-foreground);white-space:nowrap}
+.feed-meta{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--fs-xs);line-height:18px;color:var(--muted-foreground);white-space:nowrap}
 .feed-meta time{flex:none}
 .feed-by{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .feed-by+time::before{content:"·";margin-inline-end:6px}
-.feed-chip{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;padding:0 7px;border-radius:var(--r-pill);border:1px solid color-mix(in srgb,var(--fa) 38%,transparent);color:var(--fa);font-size:var(--fs-micro);line-height:16px}
-.feed-go{flex:none;width:12px;height:12px;margin-inline-start:auto;opacity:0;transition:opacity .15s,translate .15s}
-.feed-link:hover .feed-go,.feed-link:focus-visible .feed-go{opacity:.75;translate:2px -2px}
+.feed-chip{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;padding:0 7px;border-radius:var(--r-pill);border:1px solid color-mix(in srgb,var(--fa) 38%,transparent);color:var(--fa);font-size:var(--fs-xs);line-height:16px}
+.feed-go{flex:none;width:12px;height:12px;margin-inline-start:auto;opacity:0;transition:opacity var(--dur-fast) var(--ease)}
+.feed-link:hover .feed-go,.feed-link:focus-visible .feed-go{opacity:.75}
 .feed:not([data-tier="s"]) .feed-link:hover .feed-title{text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--fa) 70%,transparent);text-underline-offset:2px}
 
-/* images: space reserved, a shimmer while loading, the feed's letter on error */
+/* images: space reserved (a still muted block while loading), the feed's letter on error */
 .feed-img{flex:none;position:relative;overflow:hidden;border-radius:var(--r-sm);background:var(--muted)}
-.feed-img[data-state="load"]{background:linear-gradient(90deg,var(--muted) 30%,color-mix(in srgb,var(--muted) 70%,var(--foreground) 9%) 50%,var(--muted) 70%) 0 0/300% 100%;animation:sk 1.6s linear infinite}
 .feed-img img{display:block;width:100%;height:100%;object-fit:cover}
-.feed-img b{display:grid;place-items:center;width:100%;height:100%;font:650 var(--fs-title) var(--font);color:var(--fa);background:color-mix(in srgb,var(--fa) 12%,var(--muted))}
+.feed-img b{display:grid;place-items:center;width:100%;height:100%;font:600 var(--fs-title) var(--font);color:var(--fa);background:color-mix(in srgb,var(--fa) 12%,var(--muted))}
 .feed-thumb{width:56px;height:56px;order:2}
 .feed-thumb-wide{width:96px;height:64px}
 .feed-row:has(.feed-thumb) .feed-link,.feed-row:has(.feed-thumb-wide) .feed-link{align-items:center}
@@ -38,8 +37,10 @@
 /* the summary chevron (small and medium rows) */
 .feed-more{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:24px;margin-inline-start:2px;padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--muted-foreground);cursor:pointer}
 .feed-more:hover{background:var(--muted);color:var(--foreground)}
-@media (hover:hover){.feed-more{opacity:0;transition:opacity .15s}.feed-row:hover .feed-more,.feed-row:focus-within .feed-more,.feed-more[aria-expanded="true"]{opacity:1}}
-.feed-more svg{width:14px;height:14px;transition:rotate .15s}
+/* touch: a 44 px tap area around the 24 px chevron, as for icon buttons */
+@media (pointer:coarse),(max-width:699px){.feed-more{position:relative}.feed-more::after{content:"";position:absolute;left:50%;top:50%;width:var(--hit);height:var(--hit);translate:-50% -50%}}
+@media (hover:hover){.feed-more{opacity:0;transition:opacity var(--dur-fast) var(--ease)}.feed-row:hover .feed-more,.feed-row:focus-within .feed-more,.feed-more[aria-expanded="true"]{opacity:1}}
+.feed-more svg{width:14px;height:14px;transition:rotate var(--dur-base) var(--ease)}
 .feed-more[aria-expanded="true"] svg{rotate:180deg}
 .feed-row:has(.feed-thumb) .feed-more{order:3}
 
@@ -86,13 +87,12 @@
 /* states */
 .feed-state{flex:1;display:grid;place-content:center;justify-items:center;gap:var(--s-2);text-align:center;font-size:var(--fs-sm);color:var(--muted-foreground)}
 .feed-state p{margin:0;max-width:34ch}
-.feed-state strong{color:var(--foreground);font-weight:550}
+.feed-state strong{color:var(--foreground);font-weight:500}
 .feed-state>svg{width:20px;height:20px}
-.feed-loading{display:grid;gap:14px;padding-top:4px}
-.feed-sk{display:grid;gap:6px}
-.feed-sk i{display:block;height:10px;border-radius:var(--r-xs);background:linear-gradient(90deg,var(--muted) 30%,color-mix(in srgb,var(--muted) 70%,var(--foreground) 9%) 50%,var(--muted) 70%) 0 0/300% 100%;animation:sk 1.6s linear infinite}
+.feed-loading{display:grid;gap:var(--s-3);padding-top:4px}
+.feed-sk{display:grid;gap:var(--s-2)}
+.feed-sk i{display:block;height:10px;border-radius:var(--r-xs);background:var(--muted)}
 .feed-sk i+i{width:38%;height:8px}
 @container wbody (max-height:150px){.feed-loading .feed-sk:nth-child(n+3){display:none}}
 
 @container wbody (max-width:259px){.feed-chip{display:none}}
-@media (prefers-reduced-motion:reduce){.feed *{transition:none!important;animation:none!important}}

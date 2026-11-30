@@ -10,7 +10,8 @@ use crate::{config::Config, http::server::Body, state::AppState};
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DashboardSettings {
-    /// The board `/app` opens.
+    /// The board `/app` opens. Setting `home_board` sets it too (one "Home
+    /// board" setting); kept for older clients.
     pub default_board: Option<String>,
     /// The board the Home page shows (seeded with Hobnail's widgets).
     pub home_board: Option<String>,
@@ -153,6 +154,9 @@ pub(super) async fn route(
                     }
                 }
                 set(conn, super::home::HOME_BOARD, id.as_deref())?;
+                // One "Home board" setting: the Home page is also what `/app`
+                // opens. `default_board` stays readable for older clients.
+                set_default_board(conn, id.as_deref())?;
             }
             if let Some(theme) = input.default_theme {
                 set_theme(conn, theme.as_deref())?;

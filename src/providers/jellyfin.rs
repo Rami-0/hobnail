@@ -11,6 +11,7 @@ pub const JELLYFIN: Provider = Provider {
     description: "Show what is playing now, library counts and recently added media.",
     docs: "https://api.jellyfin.org/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Jellyfin server. Public addresses require internet access.",
     fields: &[
         SERVICE_URL,

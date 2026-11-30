@@ -1,7 +1,12 @@
-.setup-fields { border: 0; min-width: 0; margin: 0; padding: 0; }
-.setup-fields > .acts, .setup-fields > .note { margin-block: var(--s-3); }
-.setup-item { padding-block: var(--s-3); border-bottom: 1px solid var(--line); }
-.setup-item-fields { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
-.setup-actions { margin-block-start: var(--s-4); }
-.setup-actions > [role="status"] { align-self: center; }
-.setup-fields > .acts, .setup-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+/* Guided setup (V-11): an onboarding card (24 px padding) with the step,
+   its heading and its fields on the page rhythm. */
+[data-testid="guided-setup"]>.panel{padding:var(--pad-card-lg)}
+[data-testid="guided-setup"] .card-content{display:grid;gap:var(--s-1)}
+.setup-fields{display:grid;gap:var(--s-4);justify-items:start;min-width:0;margin:var(--s-3) 0 0;padding:0;border:0}
+.setup-fields>*{max-width:100%}
+.setup-fields>:is(p,.note,.setup-item,.acts,.sel,.fld,section){justify-self:stretch}
+.setup-item{padding-block:var(--s-3);border-bottom:1px solid var(--line)}
+.setup-item-fields{display:grid;gap:var(--s-3);grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.setup-actions{margin-block-start:var(--s-6)}
+.setup-actions>[role="status"]{align-self:center}
+.setup-fields>.acts,.setup-actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}

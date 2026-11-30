@@ -15,6 +15,7 @@ pub const SYNCTHING: Provider = Provider {
     description: "Show folder sync status and completion, and connected devices.",
     docs: "https://docs.syncthing.net/dev/rest.html",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Syncthing GUI and REST server.",
     fields: &[
         SERVICE_URL,

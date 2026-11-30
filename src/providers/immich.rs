@@ -16,6 +16,7 @@ pub const IMMICH: Provider = Provider {
     description: "Show photo and video totals, disk usage and background jobs.",
     docs: "https://api.immich.app/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Immich server.",
     fields: &[
         SERVICE_URL,

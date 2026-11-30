@@ -72,16 +72,13 @@ try {
   let doc = (await api("GET", `/boards/${boardId}`)).document;
   doc.sections = SHEET.map(([title]) => ({ title, position: 0, collapsed: false, items: [] }));
   await api("PUT", `/boards/${boardId}`, doc);
-  const integrations = await api("GET", "/integrations");
-  const ids = {};
-  for (const i of integrations) ids[i.kind] ??= i.id;
+  // Widget-only providers: the server finds their connection; a weather
+  // tile's location is its own option.
   for (const [s, [, provider, widget, options, sizes]] of SHEET.entries()) {
-    const integration = provider === "weather"
-      ? { kind: "weather", name: "Weather", base_url: "https://api.open-meteo.com", enabled: true, options: { latitude: "38.72", longitude: "-9.14" }, credentials: {} }
-      : { kind: provider, name: provider === "hobnail" ? "Hobnail" : "Clock and calendar", base_url: "", enabled: true, options: {}, credentials: {} };
+    const integration = { kind: provider, name: provider, base_url: "", enabled: true, options: {}, credentials: {} };
+    const values = provider === "weather" ? { latitude: "38.72", longitude: "-9.14", ...options } : options;
     for (let n = 0; n < sizes.length; n++) {
-      await api("POST", "/providers/install", { integration, integration_id: ids[provider], board_id: boardId, section: s, add: true, widgets: [{ id: widget, options }] });
-      if (!ids[provider]) ids[provider] = (await api("GET", "/integrations")).find((i) => i.kind === provider)?.id;
+      await api("POST", "/providers/install", { integration, board_id: boardId, section: s, add: true, widgets: [{ id: widget, options: values }] });
     }
   }
   doc = (await api("GET", `/boards/${boardId}`)).document;

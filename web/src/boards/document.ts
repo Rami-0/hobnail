@@ -161,6 +161,33 @@ export function origin(url: string): string | null {
 }
 export function needsSecret(savedOrigin: string | null | undefined, url: string): boolean { return !!savedOrigin && origin(url) !== savedOrigin; }
 
+/** What to save when the draft adds a section the server must place tiles
+ * into: the base document plus that one section, empty, so the save commits
+ * nothing else of the draft. Null when the section is already saved. */
+export function sectionOnly(base: BoardDocument, draft: BoardDocument, section: number): BoardDocument | null {
+  const entry = draft.sections[section];
+  if (!entry || entry.id) return null;
+  return { ...base, sections: [...base.sections, { title: entry.title, position: base.sections.length, collapsed: entry.collapsed, items: [] }] };
+}
+/** The draft rebased on `saved` (the result of saving `sectionOnly`): the
+ * new section takes the id the server gave it, the version moves on, and
+ * every other unsaved edit stays a draft. */
+export function adoptSection(base: BoardDocument, saved: BoardDocument, draft: BoardDocument, section: number): BoardDocument {
+  const known = new Set(base.sections.map((s) => s.id).filter(Boolean));
+  const stored = saved.sections.find((s) => s.id && !known.has(s.id));
+  // The server's copy, with the draft's own title, fold and items: built
+  // from the saved section so it compares equal (`dirty`) when unchanged.
+  return { ...draft, version: saved.version, sections: draft.sections.map((s, i) => i === section && stored
+    ? { ...stored, title: s.title, collapsed: s.collapsed, items: s.items } : s) };
+}
+/** The server's index of a draft section (the install API counts the saved
+ * document's sections, which the draft may have reordered or removed). */
+export function serverSection(base: BoardDocument, draft: BoardDocument, section: number): number | null {
+  const id = draft.sections[section]?.id;
+  const at = id ? base.sections.findIndex((s) => s.id === id) : -1;
+  return at >= 0 ? at : null;
+}
+
 /** A recovered stale draft has no historical base document in the API.
  * Exclude unseen server entries from its synthetic base so recovery preserves
  * additions rather than mistaking them for local deletions. */

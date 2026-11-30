@@ -11,6 +11,7 @@ pub const RADARR: Provider = Provider {
     description: "Show upcoming releases, the download queue, missing movies and health.",
     docs: "https://radarr.video/docs/api/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Radarr service. Public addresses require internet access.",
     fields: arr::FIELDS,
     test: arr::test_v3,

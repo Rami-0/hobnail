@@ -19,6 +19,7 @@ pub(super) const CLOCK: Provider = Provider {
     description: "Show local times for multiple zones and an optional month calendar.",
     docs: "https://www.iana.org/time-zones",
     public_internet: false,
+    widget_only: true,
     contacts: "None. Times and calendar are computed by your browser.",
     fields: &[ENABLED],
     test: super::local_test,

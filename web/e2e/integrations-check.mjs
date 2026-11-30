@@ -1,8 +1,9 @@
 // Integrations as API connections, with local container detection: the
-// board Add picker (Hobnail widgets, Apps, Integrations and Containers tabs, logos, "Detected on
-// this host" cards), Connect opening the provider's connect step with the
-// URL filled in and the credential focused, and the Settings integration
-// cards. At 1440 dark and light and 390 dark, against a throwaway fake
+// board Add picker (Widgets, Apps and Containers tabs, logos, "Detected on
+// this host" cards under the Widgets tab's Connect a service), Connect
+// opening the provider's connect step with the URL filled in and the
+// credential focused, and the Settings integration cards (edit, test,
+// remove; no add). At 1440 dark and light and 390 dark, against a throwaway fake
 // instance started with `fake-docker.mjs --services`:
 //   HB_PASSWORD=... E2E_ENV=INSTALLS INSTALLS='[...]' scripts/e2e.sh web/e2e/integrations-check.mjs http://127.0.0.1:3396
 // INSTALLS: as in gallery-check.mjs (fake services only). Screenshots:
@@ -109,10 +110,11 @@ try {
       await inp.click('[data-testid="board-edit"]');
       await wait('!!document.querySelector(\'[data-testid="board-editor"]\')', "editor");
       await inp.click('[data-testid="board-add-tile"]');
-      // It opens on Hobnail widgets: live widgets from Hobnail's own data,
-      // shown as gallery previews with Add.
-      await wait(`!!document.querySelector('[data-testid="picker-tab-widgets"][aria-pressed="true"]')`, "picker opens on Hobnail widgets");
-      await wait(`document.querySelectorAll('[data-testid="hobnail-widgets"] [data-testid="hobnail-add"]').length === 6`, "six Hobnail widgets");
+      // It opens on Widgets: live widgets from Hobnail's own data, shown as
+      // gallery previews with Add, then utilities and services to connect.
+      await wait(`!!document.querySelector('[data-testid="picker-tab-widgets"][aria-pressed="true"]')`, "picker opens on Widgets");
+      assert.ok(!(await tab.ev(`!!document.querySelector('[data-testid="picker-tab-integrations"]')`)), `${label}: no separate Integrations tab`);
+      await wait(`document.querySelectorAll('[data-testid="hobnail-widgets"] [data-testid="hobnail-add"]').length >= 6`, "the Hobnail widgets");
       await shot("picker-hobnail");
       if (scheme === "dark" && width === 1440) {
         // Adding one installs the built-in integration and lands it live in the edit.
@@ -121,7 +123,7 @@ try {
         await wait(`!document.querySelector('[data-testid="board-picker"][data-open]')`, "picker closes after Add");
         await wait(`document.querySelectorAll('[data-canvas="0"] .canvas-item').length > 0 && document.querySelectorAll('[data-canvas]').length === ${sections}`, "added to the first section, no new section");
         await inp.click('[data-testid="board-cancel"]');
-        await wait(`!!document.querySelector('.hobnail-widget[data-view="host"] .sw-tiles')`, "host overview draws live tiles", 30000);
+        await wait(`!!document.querySelector('.hobnail-widget[data-view="host"] [data-testid="hobnail-host"] .hw-cell')`, "host overview draws live tiles", 30000);
         await shot("board-hobnail-host");
         await inp.click('[data-testid="board-edit"]');
         await wait('!!document.querySelector(\'[data-testid="board-editor"]\')', "editor again");
@@ -139,7 +141,7 @@ try {
       assert.match(await tab.ev(`document.querySelector('[data-testid="board-picker"] :is(h1,h2)')?.textContent ?? ""`), /^Add to Homelab$/, `${label}: the dialog names the board`);
       await wait(`!!document.querySelector('[data-testid="picker-add-all"]')`, "Add all");
       await shot("picker-apps");
-      await inp.click('[data-testid="picker-tab-integrations"]');
+      await inp.click('[data-testid="picker-tab-widgets"]');
       await wait(`document.querySelectorAll('[data-testid="detected-service"]').length >= 4`, "detected cards");
       await logosLoaded('[data-testid="board-picker"] [data-testid="detected"]', 4);
       if (installs.length) await logosLoaded('[data-testid="board-picker"] [data-testid="picker-list"]', 1);
@@ -159,7 +161,7 @@ try {
       await shot("picker-containers");
 
       // Connect a detected service: its connect step, URL filled in, credential focused.
-      await inp.click('[data-testid="picker-tab-integrations"]');
+      await inp.click('[data-testid="picker-tab-widgets"]');
       if (width < 700) await inp.click('[data-testid="board-picker"] [data-testid="detected-more"]');
       await wait(`!!document.querySelector('[data-testid="detected-service"][data-provider="sonarr"] [data-testid="detected-connect"]')`, "Sonarr card");
       await inp.click('[data-testid="detected-service"][data-provider="sonarr"] [data-testid="detected-connect"]');
@@ -170,12 +172,10 @@ try {
       assert.match(hint, /Settings/, `${label}: the API key field says where to find the key`);
       await logosLoaded(dialog, 1);
       await shot("connect-prefilled");
+      // Next waits for a passing test; Back returns to the picker.
+      assert.ok(await tab.ev(`!!document.querySelector('[data-testid="provider-next"]:disabled')`), `${label}: Next needs a passing test`);
       await footer("Back");
-      await wait(`!!document.querySelector(${q(`${dialog} .catalog-grid`)})`, "catalog");
-      await wait(`!!document.querySelector(${q(`${dialog} [data-testid="detected"]`)})`, "catalog shows detected services");
-      await shot("add-integration-detected");
-      await footer("Cancel");
-      await wait(`!!document.querySelector('[data-testid="board-picker"][data-open]')`, "picker returns after cancel");
+      await wait(`!!document.querySelector('[data-testid="board-picker"][data-open]')`, "picker returns after Back");
 
       // Dismiss hides a suggestion (per browser).
       if (width < 700) { await tab.ev(`document.querySelector('[data-testid="board-picker"] [data-testid="detected-more"]')?.click()`); await frame(); }
@@ -188,23 +188,17 @@ try {
       await inp.click('[data-testid="board-cancel"]');
       await wait('!!document.querySelector(\'[data-testid="board"]\')', "editor cancelled");
 
-      // Settings → Integrations: detected cards and a branded card per integration.
-      await go("/app/settings/integrations", '!!document.querySelector(\'[data-testid="integration-create"]\')');
-      await wait(`document.querySelectorAll('[data-testid="detected-service"]').length >= 4`, "settings detected cards");
-      // Phones show two detected cards until asked for the rest.
-      const visibleCards = `[...document.querySelectorAll('[data-testid="settings-integrations"] [data-testid="detected-service"]')].filter((c) => c.offsetParent).length`;
-      if (width < 700) {
-        assert.equal(await tab.ev(visibleCards), 2, `${label}: two detected cards on a phone`);
-        await full("integrations-list-capped");
-        await inp.click('[data-testid="settings-integrations"] [data-testid="detected-more"]');
-        await wait(`${visibleCards} >= 4`, "Show more reveals the rest");
-      } else assert.ok((await tab.ev(visibleCards)) >= 4, `${label}: all detected cards on a desktop`);
+      // Settings → Integrations: a branded card per connection, no add;
+      // detected services are a one-line pointer to the board picker.
+      await go("/app/settings/integrations", '!!document.querySelector(\'[data-testid="settings-integrations"]\')');
+      await wait(`!!document.querySelector('[data-testid="integration-detected"] a[href*="add=widget"]')`, "detected services point to the picker");
+      assert.ok(!(await tab.ev(`!!document.querySelector('[data-testid="integration-create"], [data-testid="settings-integrations"] [data-testid="detected-service"]')`)), `${label}: no add or detected cards in Settings`);
       assert.ok(await tab.ev(`!document.querySelector('[data-testid="provider-contacts"]')?.open`), `${label}: provider destinations are collapsed`);
       if (installs.length) {
         await wait(`document.querySelectorAll('[data-testid="integration-row"]').length >= ${installs.length}`, "integration cards");
         await logosLoaded('[data-testid="settings-integrations"] .integration-grid', installs.length);
         const actions = await tab.ev(`[...document.querySelector('[data-testid="integration-row"] footer')?.querySelectorAll("button") ?? []].map((b) => b.textContent.trim())`);
-        assert.deepEqual(actions, ["Edit", "Test", "Add widget", "Remove"], `${label}: card actions`);
+        assert.deepEqual(actions, ["Edit", "Test", "Remove"], `${label}: card actions`);
       }
       await full("integrations-list");
       for (const kind of ["csp", "console", "exceptions", "failed"]) for (const entry of rec[kind]) failures.push(`${label} ${kind}: ${entry}`);

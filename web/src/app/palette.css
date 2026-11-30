@@ -1,7 +1,14 @@
-.dlg:has(.palette-input){width:min(620px,calc(100vw - 32px))}
+/* The palette: no title row (the title stays for screen readers), the
+   query on top with the close button inside its row. */
+.dlg:has(.palette-input){width:min(620px,calc(100vw - 2 * var(--s-4)))}
+.dlg:has(.palette-input) .dlg-h{position:absolute;top:calc(var(--s-4) + (var(--ctl-in) - var(--ctl-icon)) / 2);right:calc(var(--s-6) + var(--s-1));z-index:1;padding:0}
+.dlg:has(.palette-input) .dlg-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.dlg:has(.palette-input) .dlg-b{padding-top:var(--s-4);gap:var(--s-3)}
+.palette-input{padding-inline-end:calc(var(--ctl-icon) + var(--s-3))}
 .palette-results{max-height:55vh;overflow:auto;min-width:0}
 .palette-results .btn{width:100%;height:auto;min-height:var(--ctl-h);justify-content:flex-start;flex-wrap:wrap;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:var(--s-2)}
 .palette-results .btn[aria-selected=true]{background:var(--accent);color:var(--foreground)}
-.palette-results small{color:var(--muted-foreground)}
+.palette-results small{color:var(--muted-foreground);font-size:var(--fs-xs)}
 .palette-results small:last-child{margin-inline-start:auto}
-@media(max-width:699px){.dlg:has(.palette-input){width:100%}}
+@media (max-width:699px){.dlg:has(.palette-input){width:100%}.dlg:has(.palette-input) .dlg-h{right:calc(var(--s-4) + var(--s-1))}}
+@media (pointer:coarse),(max-width:699px){.palette-results .btn{min-height:var(--hit)}.palette-results .btn::after{display:none}}

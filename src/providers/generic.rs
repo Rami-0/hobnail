@@ -11,6 +11,7 @@ pub const HTTP: Provider = Provider {
     description: "Display values from a JSON endpoint you configure.",
     docs: "https://github.com/Rami-0/hobnail/blob/main/docs/features/integrations.md",
     public_internet: false,
+    widget_only: false,
     contacts: "The hostname and port you enter. Public addresses require internet access.",
     fields: &[
         Field {

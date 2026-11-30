@@ -66,11 +66,11 @@ try {
       if (width === 390) await tab.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       console.log(label, "picker");
       await load("/app/logs", '[data-testid="logs-picker-row"]'); await tab.shot(path.join(out, `${label}-list.png`));
-      for (const name of ['svc001','svc002','svc003','svc005']) await inp.click(`[data-testid="logs-picker-row"]:has(a[href$="/${name}/logs"]) [role="switch"]`);
+      for (const name of ['svc001','svc002','svc003','svc005']) await inp.click(`[data-testid="logs-picker-row"]:has(a[href$="/${name}/logs"]) [role="checkbox"]`);
       await wait(`new URL(location.href).searchParams.get('sel')?.split(',').length===4`, "picker ticks stay in URL");
-      assert.ok(await tab.ev(`[...document.querySelectorAll('[role=switch]')].filter(b=>b.getAttribute('aria-checked')!=='true').every(b=>b.disabled || b.getAttribute('aria-disabled')==='true')`), "fifth tick is disabled");
+      assert.ok(await tab.ev(`[...document.querySelectorAll('[role=checkbox]')].filter(b=>b.getAttribute('aria-checked')!=='true').every(b=>b.disabled || b.getAttribute('aria-disabled')==='true')`), "fifth tick is disabled");
       await inp.click('.logs-picker-toolbar .btn'); await wait('document.querySelectorAll("[data-testid=log-pane]").length===4', "ticks open side by side");
-      await tab.ev('history.back()'); await wait('document.querySelectorAll("[data-testid=logs-picker] [role=switch][aria-checked=true]").length===4', "Back restores ticks");
+      await tab.ev('history.back()'); await wait('document.querySelectorAll("[data-testid=logs-picker] [role=checkbox][aria-checked=true]").length===4', "Back restores ticks");
       await inp.key("/"); await wait('document.activeElement === document.querySelector("[data-testid=filter]")', "slash focuses picker filter"); await inp.type("svc001");
       await wait('document.querySelectorAll("[data-testid=logs-picker-row]").length === 1', "picker filter");
       assert.ok((await tab.ev("location.search")).includes("q=svc001"));

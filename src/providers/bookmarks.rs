@@ -10,27 +10,28 @@ const LINKS: Field = Field {
         "links",
         "Links",
         Kind::List,
-        "One per line: Name | https://example.com | optional icon name. Up to 16 links per group.",
+        "One per line: Name | https://example.com | optional icon name. Up to 16 links per tile.",
     )
 };
 
 pub(super) const BOOKMARKS: Provider = Provider {
     id: "bookmarks",
-    name: "Bookmarks",
+    name: "Link list",
     category: "Utilities",
     icon: "bookmark",
     color: "#8b5cf6",
     detect: None,
-    description: "Create named groups of links to the sites you use.",
+    description: "A tile of links to the sites you use, in the order you enter them.",
     docs: "https://github.com/Rami-0/hobnail/blob/main/docs/features/integrations.md#bookmarks",
     public_internet: false,
+    widget_only: true,
     contacts: "None. Hobnail does not contact the saved URLs.",
     fields: &[ENABLED],
     test: local_test,
     widgets: &[Widget {
         id: "links",
-        name: "Bookmark group",
-        description: "Shows your links in the order entered.",
+        name: "Link list",
+        description: "Your links in the order entered, with their icons.",
         recommended: true,
         default_size: size(4, 3),
         min_size: size(2, 2),

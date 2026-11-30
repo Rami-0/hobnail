@@ -486,70 +486,26 @@ overridden).
 ### 11.3 Type, space, shape, elevation, motion
 
 **Headings and the display face.** No web font. Every heading uses the
-platform UI stack (`--font`) at weight 650 with −0.01em tracking (−0.025em at
-display size). Big Shoulders Display appears only as outlines inside the
+platform UI stack (`--font`) at weight 600 with −0.01em tracking. Big Shoulders Display appears only as outlines inside the
 wordmark SVG (`docs/brand/wordmark*.svg`), which the app does not ship; the
 sidebar keeps the mark glyph plus "Hobnail" in the UI sans. Mono (`--mono`)
 is for identifiers only. A display name is a title and uses the UI sans
 (OV-39).
 
-**Type scale**, in rem so a larger browser default scales the UI (A11Y-20);
-the root is 87.5 % (14 px at the default 16 px). Line height `--lh` 1.45,
-headings `--lh-tight` 1.2, uppercase labels `--track-label` 0.06em.
+**The scale.** Type, space, control sizes, radii and motion are the
+contract in §12 (the ui-normalize pass replaced the values that stood
+here). The root stays 87.5 % (14 px at the default 16 px) and sizes are in
+rem, so a larger browser default scales the UI (A11Y-20).
 
-| Token | px at default | Use |
-|---|---|---|
-| `--fs-display` | 32 | one per page at most |
-| `--fs-value` | 24 | big numbers |
-| `--fs-h2` | 18 | dialog titles, Settings section titles |
-| `--fs-title` | 15 | top-bar title, empty-state titles |
-| `--fs-body` | 14 | body, tabs |
-| `--fs-sm` | 13 | labels, buttons, table cells |
-| `--fs-xs` | 12 | hints, errors, times, small buttons |
-| `--fs-micro` | 11 | uppercase section labels |
-| `--fs-input` | 13, **16 on phones and touch** | inputs (no iOS zoom, SET-14) |
+**Elevation**: `--shadow-xs` raised tile, `--shadow-sm` menu, toast and
+dialog. High contrast uses outlines. **Layers**: `--z-top` 20 (top bar),
+`--z-side` 30 (sidebar and drawer), `--z-pop` 40 (menus without popover
+support), `--z-toast` 70. Dialogs and popovers use the top layer.
 
-**Space**: `--s-1` 4, `--s-2` 8, `--s-3` 12, `--s-4` 16, `--s-5` 20, `--s-6`
-24, `--s-8` 32, `--s-10` 40 px.
-
-**Sizes**: `--ctl-h` 32 px and `--ctl-h-sm` 28 px (controls); `--ia` 28 px
-(icon actions in rows); `--hit` 24 px (minimum target, WCAG 2.2 AA). Under
-`(pointer:coarse)` or below 700 px: `--ctl-h` 44, `--ctl-h-sm` 36, `--ia` 36,
-`--hit` 44, and small buttons, icon actions and the Settings row name link
-get a 44 px hit area through `::after` without changing their look (A11Y-18,
-A11Y-19). This rule (44 px on coarse pointers and below 700 px, 24 px on a
-fine pointer at 700 px and up) is **accepted pending owner sign-off**: 44 px
-everywhere would redesign the desktop. Shell: `--side-w` 240 px, `--top-h` 52 px.
-
-**Radius**: `--r-xs` 4, `--r-sm` 6 (controls), `--r` 10 (panels, menus,
-toasts), `--r-lg` 14 (dialogs, sheets), `--r-pill`.
-
-**Elevation**: `--shadow-1` raised panel, `--shadow-2` menu and toast,
-`--shadow-3` dialog. High contrast uses outlines. **Layers**: `--z-top` 20
-(top bar), `--z-side` 30 (sidebar and drawer), `--z-pop` 40 (menus without
-popover support), `--z-toast` 70. Dialogs and popovers use the top layer.
-
-**Motion tokens**:
-
-| Token | Value | Used for |
-|---|---|---|
-| `--dur-1` | 90 ms | hover, press, colour changes |
-| `--dur-2` | 160 ms | toast, menu, tab underline, field error, page cross-fade |
-| `--dur-3` | 240 ms | dialog and sheet open / close, backdrop |
-| `--dur-4` | 1600 ms | the highlight that fades from a new or changed row |
-| `--ease-out` | cubic-bezier(.2,.7,.3,1) | everything that enters |
-| `--ease-in` | cubic-bezier(.5,0,.75,0) | things that leave |
-| `--ease-io` | cubic-bezier(.45,0,.25,1) | things that move from A to B |
-
-`@media (prefers-reduced-motion:reduce)` sets the four durations to 0 ms and
-keeps the global rule that stops animations, transitions and smooth
-scrolling; script-driven motion checks the same query (checked). View
-Transitions (`@view-transition{navigation:auto}`) only under
-`no-preference`; sidebar and top bar get their own `view-transition-name`.
-**Fallbacks**: without View Transitions the page simply navigates; without
-`@starting-style` an element appears without its entry motion; without
-`transition-behavior: allow-discrete` (`overlay`, `display`) the exit
-transition is dropped and the dialog or menu disappears at once.
+**Fallbacks**: without `@starting-style` an element appears without its
+entry motion; without `transition-behavior: allow-discrete` (`overlay`,
+`display`) the exit transition is dropped and the dialog or menu disappears
+at once.
 
 ### 11.4 Buttons
 
@@ -626,7 +582,7 @@ runs the primary (checked).
 | Rule | Detail |
 |---|---|
 | The URL is the dialog | Triggers are links (`href="?add=bookmark"`, `?edit=bookmark:3`; React holds row values and identity). Opening pushes the current page's URL with that `add=` / `edit=` parameter. A page loaded with the parameter opens the dialog on load (a reload, a shared link, and **Ctrl/⌘/middle click, which opens a new tab whose page opens the same dialog**; checked). The React router opens the same dialog at that URL; JavaScript is required. Closing removes the parameter: `history.back()` for an entry we pushed, `replaceState` for one we landed on. |
-| Opening | Scales in from 97 % with a slight offset toward the trigger, over `--dur-3`, with `@starting-style`. Focus goes to the first editable field, or the field named by `data-focus`, or the first focusable item of the body. Tab stays inside (native modal). |
+| Opening | Scales in from 97 % with a slight offset toward the trigger, over `--dur-slow` (§12.6), with `@starting-style`. Focus goes to the first editable field, or the field named by `data-focus`, or the first focusable item of the body. Tab stays inside (native modal). |
 | One at a time | Opening another dialog while one has unsaved input shows the guard instead and opens nothing; from a clean dialog it switches and reuses the history entry with `replaceState` (checked). |
 | Close | Esc, ×, Cancel, a backdrop click (press and release outside the box), **a native close request (`cancel` event, e.g. `requestClose()` or the Android back gesture)** and Back all go through one path: with unsaved input they show the guard, focused on "Keep editing", and Back re-pushes the dialog's URL. A `close` listener clears the state, the history entry and returns focus whatever closed it. "Unsaved" means the values differ from what was loaded (SET-04, SET-58). Esc is ignored by the form dialog while another modal (the confirm) is on top (checked). |
 | Enter | Enter in a single-line field submits with the primary; Ctrl/⌘ Enter submits from a textarea or a list (SET-31). |
@@ -993,3 +949,104 @@ design decision.
   A11Y-05, A11Y-09, A11Y-10, A11Y-14, A11Y-16, A11Y-21, ROB-06, ROB-09,
   ROB-17. (OV-31 and LG-53 do not appear: they were merged into A11Y-18 and
   OV-07 in QA.md.)
+
+## 12. Visual scale (the contract)
+
+Approved by the owner for the ui-normalize pass (audit:
+`docs/qa/ui-normalize-visual.md`). Every value lives in
+`web/src/styles/tokens.css`; CSS uses the tokens, never a raw value that
+expresses the scale. All five themes (auto, dark, light, ember, contrast)
+change colours only, never this scale.
+
+### 12.1 Space
+
+`--s-1` 4, `--s-2` 8, `--s-3` 12, `--s-4` 16, `--s-6` 24, `--s-8` 32,
+`--s-12` 48 px. Nothing else; 2 px only inside a composite control (the
+segmented track's item gap, a tool strip).
+
+| Use | Token | Value |
+|---|---|---|
+| page padding | `--page-pad` | 24 (16 under 700 px) |
+| between page sections, on every page | `--gap-page` | 24 |
+| inside a card or section | `--gap-card` | 16 |
+| heading to its body, label to field, toolbar items | `--gap-head` | 8 |
+| between toolbar groups | `--s-4` | 16 |
+| card padding | `--pad-card` | 16 |
+| sign-in, setup and empty-state cards | `--pad-card-lg` | 24 |
+| card header to content | `--s-3` | 12 |
+
+### 12.2 Controls
+
+| Size | Token | Height | Use |
+|---|---|---|---|
+| sm | `--ctl-h-sm` | 32 | toolbars, row actions, sidebar rows, menu rows |
+| default | `--ctl-h` | 36 | buttons, inputs, selects, underline tabs |
+| lg | `--ctl-h-lg` | 40 | sign-in forms; text inputs on touch |
+| icon | `--ctl-icon` | 32 × 32 | the one icon button (`Button size="icon"`, `.icon-btn`, `.ia`) |
+| segmented | `--seg-h`, `--seg-item` | 36 track, 3 px padding, 30 items | `.seg` (also the board picker tabs) |
+
+**Touch** (`(pointer:coarse)` or under 700 px): `--hit` is 44 px and is a
+tap area, never a visible size. Buttons, icon buttons and icon links get a
+centred invisible `::after` of at least 44 × 44; segmented items and stacked
+rows (nav, tree, menu, list rows) get a 44 px box with the visible part
+drawn inside; icon buttons in a cluster sit 12 px apart so their tap areas
+do not overlap. Only text inputs change size: 40 px with 16 px text
+(`--ctl-in`, `--fs-input`), drawn inside a 44 px target. On a fine pointer
+`--hit` is 24 px (WCAG 2.2 AA).
+
+Variants: one `default` (filled) action per view; `outline` for peers,
+`ghost` for row and toolbar actions, `destructive` for confirmations. Labels
+sit above fields (inline only inside toolbars). Switch is for an on/off
+setting that applies at once; Checkbox is for selecting things.
+
+### 12.3 Radius
+
+| Token | Value | Use |
+|---|---|---|
+| `--r-sm` | 6 | buttons, inputs, menu items, nav and tree rows, seg items |
+| `--r` | 8 | popovers, menus, selects, notes, inner tiles, seg track |
+| `--r-lg` | 12 | cards, tables in a card, log panes, dialogs, toasts |
+| `--r-pill` | 999 | badges, status pills, switch |
+| `--r-xs` | 4 | `kbd` and tiny marks only |
+
+### 12.4 Type
+
+| Token | Size / line height | Weight | Use |
+|---|---|---|---|
+| `--fs-xs` | 12 | 400–500 | meta, badges, table headers, captions, counts |
+| `--fs-sm` | 13 | 400–500 | buttons, labels, table cells, descriptions, tree rows |
+| `--fs-body` | 14 | 400–500 | body, inputs, nav rows |
+| `--fs-title` | 16 | 600 | card and dialog titles |
+| `--fs-h2` | 20 | 600 | the board greeting |
+| `--fs-value` | 24 | 600 | page headings (H1) **and** metric values, tabular |
+
+Weights 400, 500 and 600 only. Headings use −0.01em tracking. Mono uses the
+same sizes. `--fs-micro`, `--fs-label` and `--fs-display` remain only as
+read-only aliases for an existing `custom.css`.
+
+### 12.5 Sidebar
+
+240 px wide, 48 px rail (`--side-rail`), 280 px phone drawer. An 8 px gutter
+and 8 px item padding put every label at x = 16. Head 56 px (the top bar's
+height), brand 14/600 and site 12. Nav rows 32 px, tree rows 28 px with a
+24 px indent, 16 px icons, the logs action a 28 px ghost square, foot 48 px.
+Active row: `--accent` fill; hover: the lighter `--tint`. In the rail the
+32 px items sit centred, labels show with the Tooltip's look, and the rail
+toggle shows no pressed state. The top bar does not repeat the page title;
+container pages show a breadcrumb.
+
+### 12.6 Motion
+
+| Token | Value | Allowed for |
+|---|---|---|
+| `--dur-fast` | 100 ms | colour, background, border and opacity on hover, focus and press |
+| `--dur-base` | 150 ms | popovers, menus, toasts, chevrons, the switch thumb |
+| `--dur-slow` | 200 ms | dialogs, their backdrop, the drawer and its scrim |
+| `--ease` | cubic-bezier(.2,0,0,1) | everything |
+
+Only colour, opacity and transform move (the board editor's drag and resize
+may move a tile's box). No infinite or looping animation except the busy
+spinner; skeletons are still blocks. A highlight that fades from a row the
+user jumped to lasts 3 × `--dur-slow`. `prefers-reduced-motion: reduce` sets
+the three durations to 0 and stops every animation, once, in tokens.css.
+

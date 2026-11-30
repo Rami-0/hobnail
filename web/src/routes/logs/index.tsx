@@ -10,7 +10,7 @@ import { navigate, setSearch, useRoute } from "../../app/router.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Select } from "../../ui/Select.tsx";
-import { Switch } from "../../ui/Switch.tsx";
+import { Checkbox } from "../../ui/Checkbox.tsx";
 import { matcher, names, paneHref, permalink, searchState, type Row } from "./model.ts";
 import { copyLogText, LogPane, type PaneStatus, type ViewOptions } from "./pane.ts";
 import { ContainerContext } from "./ContainerContext.tsx";
@@ -102,7 +102,7 @@ function Picker({ data }: { data: LogsPicker }) {
       <ul className="lpick-list">{g.containers.map((c) => {
         const running = c.state === "running";
         return <li className={running ? "rl" : "rl stopped"} data-testid="logs-picker-row" key={c.name}>
-          <Switch className="lpick-cb" checked={selected.includes(c.name)} disabled={selected.length >= 4 && !selected.includes(c.name)}
+          <Checkbox className="lpick-cb" checked={selected.includes(c.name)} disabled={selected.length >= 4 && !selected.includes(c.name)}
             label={"Select " + c.title} onChange={(on) => setSearch({ sel: (on ? [...selected, c.name] : selected.filter((n) => n !== c.name)).join(",") }, { replace: true })} />
           <span className={running ? "dot ok" : "dot off"} aria-hidden="true" />
           <a className="log-picker-link" href={logsHref(c.name)} title={"Logs of " + c.name}>

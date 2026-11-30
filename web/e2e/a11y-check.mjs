@@ -58,6 +58,9 @@ try {
         await tab.send('Page.navigate',{url:new URL(route,base).href});
         assert.ok(await tab.until(`!!document.querySelector(${q(selector)})`,15000),route);
         await sleep(600);
+        // Charts below the fold mount when scrolled near (NearCharts, e.g.
+        // Home's Host charts): walk the page once so every one stages.
+        await tab.ev(`(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); } scrollTo(0, 0); })()`);
         assert.ok(await tab.until(`!document.querySelector('.ch-wait')`,20000), `all charts finish staging on ${route}`);
         await audit(route);
         if(route===`/app/boards/${fixture.board.id}`) {

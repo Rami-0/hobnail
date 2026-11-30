@@ -63,7 +63,7 @@ pub struct IntegrationView {
     pub(super) kind: String,
     origin: String,
     pub(super) has_secret: bool,
-    enabled: bool,
+    pub(super) enabled: bool,
     check: Option<IntegrationCheck>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -94,6 +94,13 @@ pub struct IntegrationDetails {
     options: providers::Values,
     /// Widgets of this integration placed on boards.
     widgets: u32,
+}
+
+impl IntegrationView {
+    /// The saved URL, read with administrator details.
+    pub(super) fn base_url(&self) -> Option<&str> {
+        self.admin.as_ref().map(|admin| admin.base_url.as_str())
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -129,6 +136,77 @@ pub struct IntegrationCheck {
 pub(crate) struct CheckSlot {
     started: Instant,
     check: Option<IntegrationCheck>,
+}
+
+/// A connection-dialog test (`POST /providers/test`): what was tested, as a
+/// digest, and how it went. Kept per account until the next test.
+pub(crate) struct DraftCheck {
+    digest: String,
+    verdict: IntegrationVerdict,
+    at: Instant,
+}
+
+/// How long a dialog test stands for the connection saved after it.
+const DRAFT_CHECK_FOR: Duration = Duration::from_secs(600);
+
+/// What a connection test depends on, as a digest: the provider, URL, pin,
+/// options, credentials as entered and the integration they update. Typed
+/// secrets are hashed, never stored.
+pub(super) fn draft_digest(input: &IntegrationInput, id: Option<&str>) -> String {
+    let material = serde_json::to_vec(&(
+        &input.kind,
+        &input.base_url,
+        input.enabled,
+        &input.secret,
+        input.clear_secret,
+        &input.credentials,
+        &input.fingerprint,
+        &input.options,
+        id,
+    ))
+    .expect("serializable draft");
+    crate::auth::sha256_hex(&material)
+}
+
+/// Remember an account's dialog test.
+pub(super) fn note_draft_check(
+    state: &AppState,
+    account: i64,
+    digest: String,
+    verdict: &IntegrationVerdict,
+) {
+    state.draft_checks.lock().unwrap().insert(
+        account,
+        DraftCheck {
+            digest,
+            verdict: verdict.clone(),
+            at: Instant::now(),
+        },
+    );
+}
+
+/// A connection was saved exactly as the account last tested it: that test
+/// is the integration's check, so its card does not read "Not tested".
+pub(super) fn adopt_draft_check(state: &AppState, account: i64, digest: &str, id: &str) {
+    let Some(draft) = state
+        .draft_checks
+        .lock()
+        .unwrap()
+        .remove(&account)
+        .filter(|draft| draft.digest == digest && draft.at.elapsed() < DRAFT_CHECK_FOR)
+    else {
+        return;
+    };
+    state
+        .integration_checks
+        .lock()
+        .unwrap()
+        .entry(id.into())
+        .or_insert(CheckSlot {
+            started: draft.at,
+            check: None,
+        })
+        .record(draft.verdict, crate::util::unix_now());
 }
 
 impl CheckSlot {
@@ -256,7 +334,7 @@ fn attach_check(state: &AppState, view: &mut IntegrationView) {
         .and_then(|slot| slot.check.clone());
 }
 
-fn get(conn: &Connection, id: &str, admin: bool) -> Result<IntegrationView, ApiError> {
+pub(super) fn get(conn: &Connection, id: &str, admin: bool) -> Result<IntegrationView, ApiError> {
     conn.query_row(&format!("{SELECT} WHERE id = ?1"), [id], |r| read(r, admin))
         .optional()?
         .ok_or_else(ApiError::not_found)
@@ -715,10 +793,11 @@ pub(super) async fn route(
     let id = id.unwrap_or_default();
     let view = match m.route.handler {
         Handler::Integrations => {
-            return Ok(super::json(
-                StatusCode::OK,
-                &db.dashboard(|c| list(state, c, user))?,
-            ))
+            // Widget-only providers' internal connections are not listed:
+            // there is nothing to edit, test or remove.
+            let mut listed = db.dashboard(|c| list(state, c, user))?;
+            listed.retain(|view| providers::get(&view.kind).is_none_or(|p| !p.widget_only));
+            return Ok(super::json(StatusCode::OK, &listed));
         }
         Handler::Integration => db.dashboard(|c| {
             let mut view = get(c, id, user.role >= Role::Admin)?;
@@ -728,15 +807,16 @@ pub(super) async fn route(
         Handler::IntegrationCreate | Handler::IntegrationUpdate => {
             let create = m.route.handler == Handler::IntegrationCreate;
             let input: IntegrationInput = super::read_json(req, 16384).await?;
+            let digest = draft_digest(&input, (!create).then_some(id));
             let saved = db.dashboard(|c| {
                 let connection_changed = !create && connection_changed(c, id, &input)?;
                 let mut view = save(c, (!create).then_some(id), input)?;
                 if connection_changed {
                     super::provider_widgets::invalidate(state, Some(id));
                     state.integration_checks.lock().unwrap().remove(id);
-                } else {
-                    attach_check(state, &mut view);
                 }
+                adopt_draft_check(state, user.id, &digest, &view.id);
+                attach_check(state, &mut view);
                 Ok::<_, ApiError>(view)
             })?;
             state.changed("reload");

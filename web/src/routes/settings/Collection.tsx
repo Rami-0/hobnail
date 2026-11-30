@@ -4,7 +4,8 @@ import { api, editingSessionRequired, getSession, refreshEditingSession } from "
 import { useRoute } from "../../app/router.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
-import { Note } from "../../ui/Note.tsx";
+import { InboxIcon } from "lucide-react";
+import { EmptyState, Note } from "../../ui/Note.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { toast } from "../../ui/toast.ts";
 import { changedFields, conflictingFields, dialogState, fieldErrors, rebaseFields, undoOnce, type Values } from "./forms.ts";
@@ -128,7 +129,7 @@ export function Collection(props: Props) {
         <Button busy={busy} disabled={orderConflict || displayed.every((item, index) => item.id === entries[index]?.id)}
           variant="default" data-testid="collection-order-save" onClick={saveOrder}>Save order</Button>
       </div>}
-      {entries.length === 0 && <p className="muted">No entries yet.</p>}
+      {entries.length === 0 && <EmptyState compact level={3} icon={<InboxIcon aria-hidden="true" />} title="No entries yet" />}
       <div className="settings-list">{displayed.map((item, index) => {
         const name = String(item.item.name ?? item.item.title ?? item.item.pattern ?? item.id);
         return <div className="settings-row" key={item.id} tabIndex={-1} ref={(element) => {

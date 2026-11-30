@@ -19,7 +19,7 @@ interface Box { fit: boolean; height: number; row: number }
 const NONE: Box = { fit: false, height: 0, row: 0 };
 
 /** A ref callback for the box, and how many of `n` rows to draw. */
-export function useFit<T extends HTMLElement>(n: number, foot = 22): [(box: T | null) => void, number] {
+export function useFit<T extends HTMLElement>(n: number, foot = 24): [(box: T | null) => void, number] {
   const [box, setBox] = useState<T | null>(null);
   const [size, setSize] = useState(NONE);
   useLayoutEffect(() => {

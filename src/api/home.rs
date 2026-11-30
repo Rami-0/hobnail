@@ -71,7 +71,8 @@ const LAYOUT: &[(&str, &[Spec])] = &[
 pub(super) const HOME_BOARD: &str = "home_board";
 const SEEDED: &str = "home_seeded";
 
-/// Seed the Home board once; logs instead of failing the start.
+/// Seed the Home board once, then move config-file bookmarks onto it once;
+/// logs instead of failing the start.
 pub fn seed(state: &AppState) {
     let config = state.config.current();
     match state
@@ -82,6 +83,166 @@ pub fn seed(state: &AppState) {
         Ok(None) => {}
         Err(e) => crate::warn!("could not create the Home board", error = e.message),
     }
+    match state
+        .db
+        .dashboard(|conn| migrate_bookmarks_in(conn, &config, crate::auth::now_s()))
+    {
+        Ok(0) => {}
+        Ok(tiles) => crate::info!("moved config bookmarks onto the Home board", tiles = tiles),
+        Err(e) => crate::warn!("could not move config bookmarks", error = e.message),
+    }
+}
+
+/// Settings key: config-file bookmarks were moved onto a board.
+const BOOKMARKS_MOVED: &str = "bookmarks_migrated";
+/// The Link list provider (formerly Bookmarks) and its widget.
+const LINK_LIST: (&str, &str) = ("bookmarks", "links");
+
+/// Put the `[[bookmarks]]` of config.toml on the Home board (else the first
+/// board) as Link list tiles, one per bookmark group in a "Bookmarks"
+/// section, once. Bookmarks that a Link list cannot show (unsafe URLs,
+/// names with `|`) are left out, and so are bookmarks whose URL is already
+/// a link tile on that board (an install seeded before this migration).
+/// Nothing is recorded while the config has no bookmarks or there is no
+/// board, so a later config is moved once too.
+/// Returns the number of tiles added. The config file is not changed.
+pub(super) fn migrate_bookmarks_in(
+    conn: &Connection,
+    config: &Config,
+    now: i64,
+) -> Result<usize, ApiError> {
+    let moved = conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key=?1",
+            [BOOKMARKS_MOVED],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some();
+    if moved || config.bookmarks.is_empty() {
+        return Ok(0);
+    }
+    let (provider, widget) = crate::providers::get(LINK_LIST.0)
+        .and_then(|p| {
+            p.widgets
+                .iter()
+                .find(|w| w.id == LINK_LIST.1)
+                .map(|w| (p, w))
+        })
+        .expect("the Link list widget");
+    let line = |bookmark: &crate::config::Bookmark| {
+        let icon = bookmark
+            .icon
+            .as_deref()
+            .filter(|icon| super::validate_icon(Some(icon)).is_ok());
+        let text = match icon {
+            Some(icon) => format!(
+                "{} | {} | {icon}",
+                bookmark.name.trim(),
+                bookmark.url.trim()
+            ),
+            None => format!("{} | {}", bookmark.name.trim(), bookmark.url.trim()),
+        };
+        let mut one = object(json!({ "links": [text] }));
+        let fits = !bookmark.name.contains('|')
+            && !bookmark.url.contains('|')
+            && crate::providers::validate(widget.fields, &mut one).is_ok()
+            && (widget.validate)(&one).is_ok();
+        fits.then_some(text)
+    };
+    let board = board(conn, |_| true)?.or(conn
+        .query_row(
+            "SELECT id FROM boards ORDER BY position, rowid LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?);
+    let Some(board) = board else {
+        return Ok(0);
+    };
+    let summary = boards::get(conn, &board)?;
+    let mut doc = boards::document(conn, &summary)?;
+    // An install from before this migration has its bookmarks on Home
+    // already, as link tiles (the old seed): those stay as they are.
+    let on_board: Vec<String> = doc
+        .sections
+        .iter()
+        .flat_map(|s| &s.items)
+        .filter_map(|item| match &item.payload {
+            BoardPayload::Link { url, .. } => Some(url.trim().to_owned()),
+            _ => None,
+        })
+        .collect();
+    // Groups in first-seen order, each split into tiles of at most 16.
+    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+    for bookmark in config.bookmarks.iter().take(256) {
+        if on_board.iter().any(|url| url == bookmark.url.trim()) {
+            continue;
+        }
+        let Some(text) = line(bookmark) else { continue };
+        let group = bookmark
+            .group
+            .as_deref()
+            .map(str::trim)
+            .filter(|g| !g.is_empty() && super::validate_label(g, "group").is_ok())
+            .unwrap_or("Bookmarks");
+        match groups.iter_mut().find(|(name, _)| name == group) {
+            Some((_, lines)) if !lines.contains(&text) => lines.push(text),
+            Some(_) => {}
+            None => groups.push((group.to_owned(), vec![text])),
+        }
+    }
+    let done = |conn: &Connection| {
+        conn.execute(
+            "INSERT INTO settings (key,value) VALUES (?1,'true')",
+            [BOOKMARKS_MOVED],
+        )
+    };
+    if groups.is_empty() {
+        done(conn)?;
+        return Ok(0);
+    }
+    if doc.sections.len() >= 32 {
+        return Ok(0);
+    }
+    let integration = super::provider_widgets::local_connection(conn, provider, "", true)?.id;
+    let mut section = BoardSection::new("Bookmarks", doc.sections.len() as u32);
+    let (w, h) = widget
+        .default_size
+        .map_or((4, 3), |size| (u16::from(size.w), u16::from(size.h)));
+    for (group, lines) in &groups {
+        for chunk in lines.chunks(16) {
+            let item = boards::next_id(conn, None)?;
+            let widget_id = format!("provider:{item}");
+            conn.execute(
+                "INSERT INTO provider_widgets (id,integration_id,board_id,widget,options)
+                 VALUES (?1,?2,?3,?4,?5)",
+                (
+                    &widget_id,
+                    &integration,
+                    &board,
+                    widget.id,
+                    json!({ "links": chunk }).to_string(),
+                ),
+            )?;
+            section.append_sized(
+                BoardPayload::Widget {
+                    widget_id,
+                    title: Some(group.clone()),
+                },
+                w,
+                h,
+            );
+            if let Some(last) = section.items.last_mut() {
+                last.id = Some(item);
+            }
+        }
+    }
+    let tiles = section.items.len();
+    doc.sections.push(section);
+    boards::store(conn, &board, doc, now)?;
+    done(conn)?;
+    Ok(tiles)
 }
 
 /// Create the Home board unless it was created before. Returns its ID.
@@ -149,27 +310,7 @@ pub(super) fn seed_in(
     if !widgets.items.is_empty() {
         sections.push(widgets);
     }
-    let mut links = BoardSection::new("Bookmarks", sections.len() as u32);
-    let mut seen = std::collections::HashSet::new();
-    for bookmark in config.bookmarks.iter().take(128) {
-        let payload = BoardPayload::Link {
-            title: bookmark.name.clone(),
-            url: bookmark.url.clone(),
-            icon: bookmark
-                .icon
-                .clone()
-                .filter(|icon| super::validate_icon(Some(icon)).is_ok()),
-        };
-        if boards::safe_link(&bookmark.url, "url").is_ok()
-            && super::validate_label(&bookmark.name, "title").is_ok()
-            && seen.insert(boards::identity(&payload))
-        {
-            links.append(payload);
-        }
-    }
-    if !links.items.is_empty() {
-        sections.push(links);
-    }
+    // Config-file bookmarks become Link list tiles: see `migrate_bookmarks_in`.
     let doc = BoardDocument {
         version: board.version,
         name: None,

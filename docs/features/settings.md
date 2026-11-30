@@ -1,13 +1,18 @@
 # Settings in the app
 
-`/app/settings`, Admin or Owner (see [login.md](login.md)). Tabs include
-General, Containers and groups, Bookmarks, Widgets, Notifications, Appearance,
-History and data, Config file, Security, Boards and Integrations; Users is
-Owner-only. Scoped Admins can edit granted boards and integrations only.
-The Settings link remembers this browser's last tab. Signed-out users see
-sign-in; Viewers receive no configuration. Notification dialogs also open on
-Alerts for unrestricted Admin/Owner; bookmarks and widgets are added to a
-board (such as Home) from the board editor's Add picker.
+`/app/settings`, Admin or Owner (see [login.md](login.md)). Tabs: General,
+Containers and groups, Appearance, Data collection, Config file, Security,
+Boards and Integrations; Users is Owner-only. Scoped Admins can edit granted
+boards and integrations only. The Settings link remembers this browser's
+last tab (a removed tab falls back to General). Signed-out users see
+sign-in; Viewers receive no configuration.
+
+One home per function: alert rules and channels are managed on **Alerts**;
+widgets, links and the connections they need are added from a board's
+**Add widget** picker; your password and sessions are on **Account**. The
+removed tabs redirect: `/app/settings/notifications` (and its `?add=` /
+`?edit=`) to `/app/alerts`, `/app/settings/widgets` (with its query) to
+Integrations, `/app/settings/bookmarks` to the Config file.
 Boards and integrations use SQLite, independently of TOML revisions; see
 [boards.md](boards.md) and [integrations.md](integrations.md).
 
@@ -72,8 +77,8 @@ atomically (temp file + rename, same mode) → add a revision → record a
   to asks first, naming the rules; saving again renames it and changes those
   rules to match (one revision).
 - A setting that is one control saves when changed: a rule's on / off in its
-  row, System tiles, the default theme, Recording on / off. Switching System
-  tiles or Recording back on removes the `enabled = false` that switching
+  row, Host metrics, the default theme, Recording on / off. Switching Host
+  metrics or Recording back on removes the `enabled = false` that switching
   it off wrote (and an emptied `[system]` / `[history]` table), so off then
   on gives back the file as it was; a key or table with a comment stays and
   is set to `true`.
@@ -137,12 +142,15 @@ atomically (temp file + rename, same mode) → add a revision → record a
   character is refused. `POST /api/settings/docker` and `/api/settings/groups`
   take one entry at a time (`{base_hash, action, id?, item?, order?}`); the
   older whole-list bodies are refused (400).
-- *Bookmarks:* Name, URL, Group, Icon, Description; one-click up / down. A
-  new or changed URL must start with `http://` or `https://`.
-- *Widgets:* the System tiles switch, the `custom-api` widgets and, read
-  only, the `command` widgets: see [widgets.md](widgets.md).
-- *Notifications:* channels and alert rules: see
-  [notifications.md](notifications.md).
+- *Integrations:* connections (edit, test, remove; see
+  [integrations.md](integrations.md)), Provider internet access, and an
+  advanced section **Custom JSON widgets from the config file**: the
+  `custom-api` widgets (`?add=widget`, `?edit=widget:<id>`) and, read only,
+  the `command` widgets: see [widgets.md](widgets.md). Config-file
+  `[[bookmarks]]` are edited in the Config file; they were moved once onto
+  the Home board as Link list tiles.
+- *Boards:* create (opens the new board), rename, order, delete, and the
+  **Home board** (also what `/app` opens). `?add=board` opens Create.
 - *Appearance:* Default theme (saves when changed; "Use the default here"
   drops this browser's own choice) and `data/custom.css` (atomic, 64 KiB
   max, event recorded, no revision; live preview, a warning for a brace,
@@ -151,17 +159,20 @@ atomically (temp file + rename, same mode) → add a revision → record a
   saved custom.css sets a retired token name (`--ctl`, `--border-2`,
   `--accent-bg`, `--glow`, `--pop`, `--fs-label`, or `--border` without
   `--line`) a note names the token to set instead (`--glow`: remove it).
-- *History and data:* Recording on / off (saves when switched), Sample
-  interval, the database figures, export, and Clear history, which asks in
-  the confirm dialog with the phrase "clear history" typed.
+- *Data collection* (`/app/settings/history`): **Host metrics** on / off
+  (`[system] enabled`: the top-bar vitals and Hobnail's host widgets; it was
+  "Host vitals" under Widgets), then Recording on / off (saves when
+  switched), Sample interval, the database figures, export, and Clear
+  history, which asks in the confirm dialog with the phrase "clear history"
+  typed.
 - *Config file:* the raw editor (Ctrl+S or Cmd+S saves; Revert; "Go to
   error"), the revisions 25 a page,
   newest first ("Newer" / "Older" links, `?rp=2` for the second page, which
   the script loads in place; a save or restore goes back to the first page),
   View (with "Open in the editor") and Diff in a dialog, Restore after a
   confirm.
-- *Security:* recent authentication events and account links. Password and
-  session management live on `/app/account`; password changes revoke sessions.
+- *Security:* recent authentication events. Password and session
+  management live on `/app/account` only; password changes revoke sessions.
 
 ### Reorder a legacy collection
 

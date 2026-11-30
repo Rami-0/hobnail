@@ -20,6 +20,7 @@ pub const TRUENAS: Provider = Provider {
         "Show pool status and use, active alerts and recent disk self-test results (REST v2.0).",
     docs: "https://www.truenas.com/docs/scale/24.10/api/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured TrueNAS SCALE server with REST v2.0.",
     fields: &[
         SERVICE_URL,

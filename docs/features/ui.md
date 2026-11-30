@@ -61,7 +61,7 @@ OS, the ◐ button overrides it per browser.
   container, the Host page, the widget, the URL), name the rule and show a
   clock time ("since …" in one right-aligned column); rows about a container
   have their logs at that moment. For Admin/Owner, channels and rules are the
-  Notifications tab's own lists and dialogs ("Add channel", "Add rule",
+  shared settings lists and dialogs (their only home) ("Add channel", "Add rule",
   "Send test", the rule switches, edit, delete) and a firing rule's name
   opens its dialog; Viewers see the read-only tables.
 - **A config change elsewhere** refetches affected data without reloading.
@@ -144,10 +144,12 @@ OS, the ◐ button overrides it per browser.
   styles in `web/src/styles/`. UI SDK is pinned exactly to 0.1.0-beta.10,
   published 2026-11-18 under the owner's sole seven-day age exception.
 
-- **Motion:** four duration tokens (`--dur-1` 90 ms hover and press,
-  `--dur-2` 160 ms toast, menu, tab underline, palette, leaving dialogs,
-  `--dur-3` 240 ms dialogs, the phone sheet, the drawer and its scrim,
-  `--dur-4` 1.6 s the highlight on a new or changed row) and three easings.
+- **Motion:** three duration tokens and one easing (DESIGN.md §12.6):
+  `--dur-fast` 100 ms colour, background, border and opacity on hover,
+  focus and press; `--dur-base` 150 ms popovers, menus, toasts, chevrons,
+  the switch thumb; `--dur-slow` 200 ms dialogs, their backdrop, the drawer
+  and its scrim; `--ease` for all. A jumped-to row's highlight fades over
+  3 × `--dur-slow`. No looping animation except the busy spinner.
   Only opacity and transform move; nothing animates per log line or per live
   tick (meters change at once). A `<details>` you open unfolds; a removed
   list row fades where it was and is out of the pointer's way at once.
@@ -207,11 +209,13 @@ no card grid); `layout = "list"` makes the flat table the default view.
 - **Board tour:** a short, skippable tour of the controls the account can use,
   offered on the first board; Replay board tour in Settings or Keyboard
   shortcuts runs it again ([boards.md](boards.md#first-board-and-tour)).
-- **Integration catalog:** Settings → Integrations → Add integration lists
-  every provider; a new integration's form links to the provider's
-  documentation (new tab). One schema-driven form per provider, a
-  connection test, optional certificate pin confirmation, and "Choose
-  widgets" to place its widgets on a board ([integrations.md](integrations.md)).
+- **Integration catalog:** a board's **Add widget** picker, under Connect a
+  service, lists every provider with a connection (detected ones first); a
+  new integration's form links to the provider's documentation (new tab).
+  One schema-driven form per provider, a connection test, optional
+  certificate pin confirmation, then its widgets, added to the picker's
+  section. Settings → Integrations edits, tests and removes connections
+  ([integrations.md](integrations.md)).
 
 ## Sizes, engines and touch targets
 

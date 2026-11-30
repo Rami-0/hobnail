@@ -167,6 +167,11 @@ pub struct Provider {
     pub description: &'static str,
     pub docs: &'static str,
     pub public_internet: bool,
+    /// Nothing to connect (Hobnail's own data, the clock, notes, link lists,
+    /// weather, feeds): a widget only. Its connection is an internal record,
+    /// not listed under Settings › Integrations, and every per-tile value
+    /// (location, feed URL, links) is a widget option.
+    pub widget_only: bool,
     pub contacts: &'static str,
     pub fields: &'static [Field],
     pub widgets: &'static [Widget],
@@ -178,6 +183,26 @@ pub struct Provider {
 impl Provider {
     pub(crate) fn has_endpoint(&self) -> bool {
         self.fields.iter().any(|field| field.id == "base_url")
+    }
+
+    /// A widget-only provider whose tiles each name the address to read
+    /// (`URL_OPTION`): its connection follows the tile's option.
+    pub(crate) fn url_per_tile(&self) -> bool {
+        self.widget_only
+            && self
+                .widgets
+                .iter()
+                .any(|widget| widget.fields.iter().any(|field| field.id == URL_OPTION))
+    }
+
+    /// The fixed address of a widget-only provider's connection (weather's
+    /// API), or empty.
+    pub(crate) fn default_url(&self) -> &'static str {
+        self.fields
+            .iter()
+            .find(|field| field.id == "base_url")
+            .and_then(|field| field.default)
+            .unwrap_or_default()
     }
 }
 
@@ -413,6 +438,14 @@ const SERVICE_URL: Field = Field {
         Kind::Url,
         "Include any reverse-proxy prefix. Use an address reachable from Hobnail.",
     )
+};
+
+/// A widget option holding the address a widget-only provider reads (a
+/// feed's URL). Its connection is found or made from it.
+pub const URL_OPTION: &str = "url";
+const SERVICE_URL_OPTION: Field = Field {
+    id: URL_OPTION,
+    ..SERVICE_URL
 };
 
 const ENABLED: Field = Field {

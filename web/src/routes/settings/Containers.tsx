@@ -4,7 +4,7 @@ import { useRoute } from "../../app/router.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
-import { Switch } from "../../ui/Switch.tsx";
+import { Checkbox } from "../../ui/Checkbox.tsx";
 import { EditDialog } from "../container/EditDialog.tsx";
 import { Collection, type Entry } from "./Collection.tsx";
 import { globMatches } from "./glob.ts";
@@ -76,10 +76,10 @@ export default function Containers() {
         <div className="settings-actions">
           <Field label="Search containers" id="settings-container-search"><TextInput type="search" value={query}
             onChange={(event) => setQuery(event.target.value)} placeholder="Name, project, image" /></Field>
-          <Switch checked={only} label="Only with overrides" onChange={setOnly} />
+          <Checkbox checked={only} label="Only with overrides" onChange={setOnly} />
         </div>
         <p role="status">{visible.length} containers</p>
-        {visible.length > 0 && <Switch label="Select visible containers" checked={visible.every((row) => selection.includes(row.name))}
+        {visible.length > 0 && <Checkbox label="Select visible containers" checked={visible.every((row) => selection.includes(row.name))}
           onChange={(checked) => setSelection((selected) => checked
             ? [...new Set([...selected, ...visible.map((row) => row.name)])]
             : selected.filter((key) => !visible.some((row) => row.name === key)))} />}
@@ -94,7 +94,7 @@ export default function Containers() {
         </div>}
         {!confirm && <FailureNote failure={error?.kind === "invalid" ? { ...error, field: undefined } : error} rebase={() => { void load(); }} />}
         <div className="settings-list">{visible.map((row) => <div className="settings-row" key={row.name}>
-          <div><Switch checked={selection.includes(row.name)} label={row.name}
+          <div><Checkbox checked={selection.includes(row.name)} label={row.name}
             onChange={(checked) => setSelection((items) => checked ? [...items, row.name] : items.filter((key) => key !== row.name))} />
             <p className="muted">{row.project || row.image} · {row.state}{row.overridden && " · Has overrides"}</p></div>
           <Button variant="ghost" onClick={() => setSearch({ add: null, edit: `override:${row.name}` })}>Edit override</Button>

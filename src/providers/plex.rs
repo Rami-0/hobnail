@@ -15,6 +15,7 @@ pub const PLEX: Provider = Provider {
     description: "Show what is playing now, library item counts and recently added media.",
     docs: "https://developer.plex.tv/pms/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Plex Media Server. Hobnail uses its local server API.",
     fields: &[
         SERVICE_URL,

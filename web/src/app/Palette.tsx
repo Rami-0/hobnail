@@ -3,8 +3,9 @@ import { settingsTabs } from "./settings-tabs.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import { signOut } from "./Account.tsx";
 import { containerHref, logsHref } from "./paths.ts";
-import { navigate } from "./router.ts";
-import { paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { navigate, useRoute } from "./router.ts";
+import { addActions, paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { homeHref } from "./home.ts";
 import { chooseTheme } from "./ThemeButton.tsx";
 import { THEMES, THEME_LABEL } from "./theme.ts";
 import { rowLink, viewerHost } from "../format/index.ts";
@@ -15,9 +16,7 @@ import { Dialog } from "../ui/Dialog.tsx";
 import "./palette.css";
 
 const page = (name: string, path: string, kind: PaletteKind = "Page"): PaletteItem => ({ name, href: `/app/${path}`, kind });
-const PAGES = [["Home", "overview"], ["Host", "host"], ["History", "history"], ["Alerts", "alerts"], ["Logs", "logs"]];
-const ADD = [["Add bookmark", "bookmarks?add=bookmark"], ["Add widget", "widgets?add=widget"],
-  ["Add channel", "notifications?add=channel"], ["Add alert rule", "notifications?add=rule"]];
+const PAGES = [["Host", "host"], ["History", "history"], ["Alerts", "alerts"], ["Logs", "logs"]];
 
 function external(href: string): boolean {
   try {
@@ -43,6 +42,10 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   const [bookmarks, setBookmarks] = useState<PaletteItem[]>([]);
   const scoped = boot?.scoped ?? true;
   const edit = boot && !scoped && boot.role !== "viewer";
+  const { route } = useRoute();
+  const home = boot?.home_board ? homeHref(boot) : null;
+  // Add widget / Add link open the picker on this board, else on Home.
+  const target = route.name === "board" ? `/app/boards/${route.id}` : home ?? (boot?.boards[0] ? `/app/boards/${boot.boards[0].id}` : null);
   useEffect(() => {
     if (scoped) return;
     const c = new AbortController();
@@ -52,13 +55,15 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
     return () => c.abort();
   }, [scoped]);
   const base: PaletteItem[] = [
+    ...(home ? [{ kind: "Page" as const, name: "Home", href: home }] : []),
     page("Containers", "containers"),
     ...(!scoped ? PAGES.map(([name, path]) => page(name ?? "", path ?? "")) : []),
     ...(boot && boot.role !== "viewer" ? [{ kind: "Page" as const, name: "Settings", href: `/app${settingsHref(localStoragePrefs(), boot.role === "owner", scoped)}` }] : []),
     ...(edit ? Object.entries(settingsTabs).filter(([path]) => path !== "users" || boot.role === "owner").map(([path, name]) => page(name, `settings/${path}`, "Settings")) : []),
     ...bookmarks,
-    ...boot?.boards.map((b) => page(b.name, `boards/${b.id}`, "Board")) ?? [],
-    ...(edit ? ADD.map(([name, path]) => ({ kind: "Action" as const, name: name ?? "", href: `/app/settings/${path}`, keywords: "new create" })) : []),
+    // Home is listed once, as the page above.
+    ...boot?.boards.filter((b) => b.id !== boot.home_board).map((b) => page(b.name, `boards/${b.id}`, "Board")) ?? [],
+    ...(edit ? addActions(target).map(({ name, href }) => ({ kind: "Action" as const, name, href, keywords: "new create" })) : []),
     ...THEMES.map((theme): PaletteItem => ({ kind: "Action", name: `Theme: ${THEME_LABEL[theme]}`, keywords: `colour color ${theme}`, run: () => chooseTheme(theme) })),
     { kind: "Action", name: "Keyboard shortcuts", run: onHelp },
     { kind: "Action", name: "Sign out", run: () => void signOut() },

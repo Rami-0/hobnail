@@ -18,6 +18,7 @@ pub const DUPLICATI: Provider = Provider {
     description: "Show recent backup completion times and source sizes.",
     docs: "https://docs.duplicati.com/",
     public_internet: false,
+    widget_only: false,
     contacts: "Your configured Duplicati server.",
     fields: &[
         SERVICE_URL,

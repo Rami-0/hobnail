@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avatar, DEFAULT_APPEARANCE, dirty, freshSuggestions, iconSource, minSize, needsSecret, payloadIdentity, rebase, recoveryBase, reduceDocument } from "./document.ts";
+import { avatar, DEFAULT_APPEARANCE, dirty, freshSuggestions, iconSource, minSize, adoptSection, needsSecret, payloadIdentity, rebase, recoveryBase, reduceDocument, sectionOnly, serverSection } from "./document.ts";
 import type { BoardDocument } from "../api/gen/BoardDocument.ts";
 const base: BoardDocument = { version: 3, name: "Home", appearance: DEFAULT_APPEARANCE, sections: [{ id: "s", title: "Services", position: 0, collapsed: false, items: [{ id: "i", x: 0, y: 0, w: 4, h: 1, payload: { kind: "link", title: "Site", url: "https://example.com" } }] }] };
 test("add entries without IDs, preserve server IDs, never mutate the input", () => {
@@ -92,4 +92,31 @@ test("concurrent moves into the same cell are compacted apart", () => {
   const current = reduceDocument(two, { type: "layout", section: 0, rects: [{ x: 0, y: 0, w: 4, h: 1 }, { x: 8, y: 0, w: 4, h: 1 }] }); current.version = 4;
   const merged = rebase(two, mine, current).sections[0]?.items ?? [];
   assert.deepEqual(merged.map((i) => [i.id, i.x, i.y]), [["i", 8, 0], ["j", 8, 1]]);
+});
+test("a new section is saved alone: other unsaved edits stay in the draft", () => {
+  // base has one section with one item; the draft removes that item and adds a section
+  const removed = reduceDocument(base, { type: "delete", section: 0, item: 0 });
+  const draft = reduceDocument(removed, { type: "section", title: "New section" });
+  assert.equal(sectionOnly(base, draft, 0), null, "a saved section needs no save");
+  const body = sectionOnly(base, draft, 1);
+  assert.ok(body);
+  assert.deepEqual(body.sections[0], base.sections[0], "the removal is not part of the save");
+  assert.deepEqual(body.sections.map((s) => s.title), [base.sections[0]?.title, "New section"]);
+  assert.equal(body.sections[1]?.items.length, 0);
+  const saved: BoardDocument = { ...structuredClone(body), version: base.version + 1, sections: [...structuredClone(base.sections), { id: "new", title: "New section", position: 1, collapsed: false, items: [] }] };
+  const next = adoptSection(base, saved, draft, 1);
+  assert.equal(next.version, saved.version);
+  assert.equal(next.sections[1]?.id, "new");
+  assert.equal(next.sections[0]?.items.length, 0, "the removal stays a draft");
+  assert.equal(dirty(saved, next), true, "the draft still has unsaved changes");
+  assert.equal(serverSection(saved, next, 1), 1);
+  // a draft that moved the new section first still points at the server's index
+  const moved = reduceDocument(next, { type: "move-section", section: 1, to: 0 });
+  assert.equal(serverSection(saved, moved, 0), 1);
+  assert.equal(serverSection(saved, draft, 1), null);
+  // With nothing else in the draft, the adopted draft is clean (the
+  // server's key order and position, not the draft's).
+  const only = reduceDocument(base, { type: "section", title: "New section" });
+  const stored: BoardDocument = { ...structuredClone(base), version: 4, sections: [...structuredClone(base.sections), { id: "new", title: "New section", position: 1, collapsed: false, items: [] }] };
+  assert.equal(dirty(stored, adoptSection(base, stored, only, 1)), false);
 });

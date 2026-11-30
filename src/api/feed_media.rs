@@ -437,15 +437,13 @@ pub(super) async fn get(state: &AppState, user: &Principal, id: &str) -> Respons
     let Some((integration, url)) = media.lookup(id) else {
         return not_found();
     };
-    if !user.can_see_integration(&integration) {
-        return not_found();
-    }
     let target = state.db.dashboard(|conn| -> Result<_, ApiError> {
         if !placed_for(conn, user, &integration)? {
             return Err(ApiError::not_found());
         }
         let (provider, target) = integrations::target(state, conn, &integration)?;
-        if provider.id != "feed" {
+        // A feed is widget-only: a granted board with its tile is enough.
+        if provider.id != "feed" || !user.can_use_connection(&integration, provider.id) {
             return Err(ApiError::not_found());
         }
         Ok(target)

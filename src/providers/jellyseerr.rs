@@ -11,6 +11,7 @@ pub const JELLYSEERR: Provider = Provider {
     description: "Show media requests by status and reported issues.",
     docs: "https://api-docs.overseerr.dev/",
     public_internet: false,
+    widget_only: false,
     contacts:
         "Your configured Jellyseerr or Overseerr service. Public addresses require internet access.",
     fields: &[

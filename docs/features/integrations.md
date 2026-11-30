@@ -1,40 +1,68 @@
 # Integrations
 
-Open **Settings → Integrations → Add integration**, or choose **Add
-integration** on a board. Search the catalog by service, category or
-description. The catalog lists registered providers with working connection
-tests and widgets: each card shows the service's logo on a faint tint of its
-brand colour, its category and how many widgets it offers. The logos are
-built into Hobnail (see [Icons](#icons)), so they show without internet
-access.
+An **integration** is a connection to a service you run or an account you
+hold: a provider, a URL and credentials. A **widget** is a tile on a board.
+Widgets are added in one place, a board's **Add widget** picker; connections
+are managed in one place, **Settings → Integrations** (edit, test, remove).
 
-Choose a provider to open its settings page: the logo and description, a
+To show a service on a board, open **Add widget** on the board (or **Edit
+board → Add**). Under **Your services** the widgets of connections you
+already have add in one click. Under **Connect a service** the catalog lists
+the registered providers, services detected on this host first: each card
+shows the service's logo on a faint tint of its brand colour, its category
+and how many widgets it offers (or "Connected as …" when you already have
+one). The logos are built into Hobnail (see [Icons](#icons)), so they show
+without internet access. Search the picker by service, category or
+description.
+
+Choosing a service opens its connect step: the logo and description, a
 **Setup guide** link to the service's own documentation, the connection
 fields with a hint on where to find each credential, and only the fields
 that apply to the chosen API version (the Pi-hole v5 token appears only for
 v5). Beside the form, **Widgets you can add** previews every widget. Give
-the instance a name and enter its connection fields.
-Use **Test connection** to test from the Hobnail server. The test reports
-problems with DNS, connectivity, TLS, credentials, timeout or the response
-format. You can correct inputs and retry in the same dialog or save the
-connection to test later. A saved link or untested connection has no health
-evidence.
+the instance a name and enter its connection fields. Use **Test connection**
+to test from the Hobnail server. The test reports problems with DNS,
+connectivity, TLS, credentials, timeout or the response format; correct the
+inputs and retry in the same dialog. **Next** follows a test (passing or
+not: a service that is down still gets tiles that show its state).
 
-After a successful test, choose a board. The **Add to board** gallery draws
-each widget with the real renderer from example data (marked "Example"),
-with its name, description, default board size (columns × rows) and a
-**Recommended** badge on the one most people want; that one starts switched
-on. Each selected widget has its own options and refresh interval. Use **Edit** on
-a saved integration to test changes, configure its widgets, or place them on
-another board. Each placement stores its own widget options and refresh
-interval. Placements share the saved connection. Open boards with identical
-fetch options share one cached result, even when their refresh intervals
-differ. Create a separate integration for different URLs or credentials.
-Remove a widget from a board in its board editor, or switch it off in the
-integration's **Choose widgets** dialog (the removal and any additions are one
-board revision). Deleting an
-integration deletes its credentials and widgets and leaves missing targets in
-existing layouts.
+The next step draws each widget with the real renderer from example data
+(marked "Example"), with its name, description, default board size (columns
+× rows) and a **Recommended** badge on the one most people want; that one
+starts switched on. Each selected widget has its own options and refresh
+interval. **Add to board** saves the connection (it then appears in
+Settings → Integrations) and puts the widgets in the section the picker was
+opened for, at once: from a board's read page there is no editor Save to
+choose. A connection saved exactly as it was last tested keeps that test as
+its check, so its card does not read "Not tested".
+
+Settings → Integrations lists the connections: status, URL, how many widgets
+use each, **Edit** (the same connection form, without the widget step),
+**Test** and **Remove**. It has no add button and no widget chooser; its
+**Add a widget** link opens the Home board's picker. Each placement stores
+its own widget options and refresh interval; configure a widget in its
+tile's **Customize** panel. Placements share the saved connection. Open
+boards with identical fetch options share one cached result, even when
+their refresh intervals differ. Create a separate integration for different
+URLs or credentials. Remove a widget from a board in its board editor.
+Deleting an integration deletes its credentials and widgets and leaves
+missing targets in existing layouts.
+
+**Widget-only providers.** Hobnail's own widgets, Clock, Markdown note, Link
+list, Weather and RSS / Atom have nothing to connect. They are widgets only:
+the picker lists them under **Utilities** (Hobnail's under **This host**),
+each tile's values are its own widget options (a weather tile's latitude
+and longitude, a feed tile's URL, a list's links, a note's text), and their
+internal connection record is never listed under Settings → Integrations, so
+nothing offers to Test or Remove Hobnail. A widget that needs a value asks
+for it in the picker before it is added. Weather, and a feed at a public
+address, need provider internet access; when it is off the picker card says
+so and offers the switch in place. The server keeps one internal connection
+per widget-only provider (for a feed, one per URL: changing a feed tile's
+URL moves the tile to that URL's connection and drops one nothing uses).
+Migration 17 copied existing weather locations and feed URLs from their
+connections onto every tile, so boards with several "Weather (Open-Meteo)"
+connections keep working; new tiles reuse the first.
 
 ## Detected on this host
 
@@ -42,9 +70,9 @@ Integrations are API connections: a provider, a URL and credentials. A
 Docker container is never an integration by itself; containers stay
 plain status tiles. Hobnail does read the container list it already has
 and suggests the integrations it recognises, as **Detected on this host**
-cards in the board **Add** picker, the **Add integration** dialog and
-**Settings → Integrations** (`GET /api/v1/providers/detected`, unscoped
-admins and the owner only).
+cards under the board **Add widget** picker's Connect a service
+(`GET /api/v1/providers/detected`, unscoped admins and the owner only).
+Settings → Integrations says how many it found and links to the picker.
 
 A running container matches a provider by, strongest first:
 
@@ -154,7 +182,7 @@ Tailscale) invert on dark themes. Widgets of a provider use its colour for
 their bars, glyphs, sparklines and the rule under the tile header.
 
 Logos come from [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons)
-(Apache License 2.0); brandless providers (Generic HTTP, Bookmarks, Clock,
+(Apache License 2.0); brandless providers (Generic HTTP, Link list, Clock,
 Markdown note, Reachability, Weather, RSS, SSL expiry) use
 [Lucide](https://lucide.dev) glyphs (ISC). Product names and logos are
 trademarks of their owners, used for identification only. Sources and
@@ -509,7 +537,8 @@ UNVERIFIED: Older pagination contracts, cluster aggregation and live reverse pro
 
 ## Tailscale
 
-Enable Provider internet access in Settings → Integrations. Leave the API
+Enable Provider internet access in Settings → Integrations (or from the
+picker card that needs it). Leave the API
 URL at https://api.tailscale.com and enter your tailnet (or `-` for the
 token’s tailnet) and an API access token. A device-read Bearer token with
 `devices:core:read` is sufficient. Replace the token when it expires.
@@ -1072,8 +1101,9 @@ uses the system lookup directly and the fixture exercises a literal address.
 
 ## RSS / Atom
 
-Enter the feed's HTTP(S) URL. Public addresses require the provider internet
-switch. **Name** is optional: left empty, the integration goes by the feed's
+A widget only: in the picker, **Feed items** asks for the feed's HTTP(S)
+URL, which is the tile's own option (change it in **Customize**). Public
+addresses require the provider internet switch. **Name** is optional: left empty, the integration goes by the feed's
 own title from its last good fetch, then by its host, on the integration
 card, the widget's head, board suggestions and the board editor. A name you
 type wins. (Stored, an unnamed feed keeps the provider's name "RSS / Atom";
@@ -1150,8 +1180,11 @@ article links are unsupported. Some CDNs refuse image requests without a
 
 ## Weather (Open-Meteo)
 
-With provider internet access enabled, enter latitude and longitude in decimal
-degrees. Hobnail contacts only `api.open-meteo.com` and uses the free API in
+A widget only. With provider internet access enabled (the picker offers the
+switch when it is off), enter latitude and longitude in decimal degrees when
+adding the tile; they are the tile's options, changed in **Customize**, so
+two tiles can show two places. A tile without a location asks for one and
+contacts nothing. Hobnail contacts only `api.open-meteo.com` and uses the free API in
 the location's own time zone: the temperature now, what it feels like, the
 conditions, humidity and wind, the next 24 hours (temperature, chance of rain
 and conditions per hour) and seven days (conditions, high, low and chance of
@@ -1193,10 +1226,15 @@ and [Intl.DateTimeFormat](https://tc39.es/ecma402/#datetimeformat-objects).
 
 UNVERIFIED: Zone availability in browser builds outside the Chromium fixture.
 
-## Bookmarks
+## Link list
 
-Make one integration per group and use its name as the group label. Enter up
-to 16 lines in the form `Name | https://example.com | optional-icon`. Only
+(Formerly Bookmarks.) A widget only: enter up to 16 lines in the form
+`Name | https://example.com | optional-icon` when adding the tile, and edit
+them in **Customize**; give the tile a title for a group label.
+Config-file `[[bookmarks]]` were moved once onto the Home board as Link list
+tiles, one per bookmark group in a "Bookmarks" section (bookmarks whose name
+or URL contains `|` are left out). The config entries are kept and still
+appear in the palette's search; Settings has no Bookmarks tab. Only
 absolute HTTP(S) URLs without credentials are accepted. An optional
 dashboard-icons slug uses the existing opt-in icon system. The widget never
 fetches or checks the saved URLs.
