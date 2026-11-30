@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 import type { StatsEvent } from "../api/gen/StatsEvent.ts";
 import { shareStrips, shareView } from "./reducer.ts";
-import { NO_STAT, StatsHub } from "./stats.ts";
+import { NO_STAT, StatsHub, TRAIL } from "./stats.ts";
 
 const view = (rows: [string, number | null][]): ContainersView =>
   ({
@@ -34,6 +34,18 @@ test("stats: only the names that changed are told; snapshots are new maps", () =
   h.seed(view([["a", 1]]));
   assert.equal(h.get("b"), NO_STAT, "gone from the list");
   assert.equal(batches.length, 3);
+});
+
+test("stats: each container keeps a short trail of its samples for sparklines", () => {
+  const h = new StatsHub();
+  for (let i = 0; i < TRAIL + 5; i++) h.applyEvent({ at: i, containers: { a: { cpu_pct: i, mem_bytes: 2 } } } as unknown as StatsEvent);
+  const t = h.trail("a");
+  assert.equal(t.cpu.length, TRAIL);
+  assert.equal(t.cpu.at(-1), TRAIL + 4);
+  assert.equal(t.mem.at(0), 2);
+  assert.deepEqual(h.trail("none"), { cpu: [], mem: [] });
+  h.seed(view([["b", 1]]));
+  assert.deepEqual(h.trail("a").cpu, [], "a removed container's trail goes with it");
 });
 
 const row = (name: string, o: Record<string, unknown> = {}) => ({

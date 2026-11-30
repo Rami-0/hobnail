@@ -15,6 +15,11 @@
 # hobnail-p0-h-<port> on 127.0.0.1:<port> with RH_DOCKER_SOCKET and
 # RH_HOST_SYS pointing at the fake. The checks onboard the owner or sign in.
 # stop: removes both containers and the temp dir. Refuses port 3200.
+# FEED_FIXTURES=1 also serves web/e2e/fake-providers.mjs (feeds, images,
+# provider APIs) on 127.0.0.1:8082 inside the instance's network, and allows
+# it, the BBC's feed and image hosts and Open-Meteo in [http] allow_hosts
+# (loopback is otherwise a restricted address), for feed-check and
+# widget-sizes.
 set -eu
 dir=$(cd "$(dirname "$0")/../.." && pwd)
 cmd=${1:-}; port=${3:-${2:-}}
@@ -37,20 +42,56 @@ stop() {
 if [ "$cmd" = stop ]; then stop; echo "stopped $hb, $fd"; exit 0; fi
 
 stop
+m2=0; socket=/fake/docker.sock
+for option in "$@"; do
+  [ "$option" != --m2-fixtures ] || m2=1
+  [ "$option" != --docker-unavailable ] || socket=/fake/unavailable.sock
+done
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/hobnail-fake.XXXXXX")
 mkdir -p "$tmp/data" "$tmp/fake"
 uid="$(id -u):$(id -g)"
+fixture_port=""
+if [ "$m2" = 1 ]; then
+  fixture_port="-p 127.0.0.1::8081"
+  cat >"$tmp/data/config.toml" <<'TOML'
+[http]
+allow_hosts = ["127.0.0.1"]
+
+[[widgets]]
+id = "m2-reading"
+type = "custom-api"
+title = "Fixture reading"
+url = "http://127.0.0.1:8081/fixture/m2/reading"
+refresh = "1s"
+template = "{{reading}}"
+fields = { reading = "$.reading" }
+status = { field = "_status", ok = [200] }
+TOML
+fi
+if [ "${FEED_FIXTURES:-}" = 1 ] && [ "$m2" != 1 ]; then
+  cat >"$tmp/data/config.toml" <<'TOML'
+[http]
+allow_hosts = ["127.0.0.1", "*.bbci.co.uk", "*.bbcimg.co.uk", "*.bbc.co.uk", "www.bbc.com", "api.open-meteo.com"]
+TOML
+fi
 docker run -d --name "$fd" --label "io.hobnail.e2e.dir=$tmp" -u "$uid" --init \
-  -p "127.0.0.1:$port:8080" \
+  -p "127.0.0.1:$port:8080" $fixture_port \
   -v "$dir":/repo:ro -v "$tmp/fake":/fake \
   node:26-alpine node /repo/web/e2e/fake-docker.mjs /fake/docker.sock --sys /fake/sys --quiet "$@" >/dev/null
 i=0; until [ -S "$tmp/fake/docker.sock" ]; do i=$((i+1)); [ $i -lt 100 ] || { docker logs "$fd" >&2; stop; echo "fake docker did not start" >&2; exit 1; }; sleep 0.1; done
 docker logs "$fd"
+if [ "${FEED_FIXTURES:-}" = 1 ]; then
+  docker exec -d "$fd" node /repo/web/e2e/fake-providers.mjs 8082
+fi
 docker run -d --name "$hb" -u "$uid" --network "container:$fd" \
   -v "$tmp/data":/data -v "$tmp/fake":/fake:ro \
   -e RH_LISTEN=0.0.0.0:8080 -e RH_HOSTNAME=homelab -e RH_DATA_DIR=/data \
-  -e RH_DOCKER_SOCKET=/fake/docker.sock -e RH_HOST_SYS=/fake/sys -e RH_HOST_PROC=/proc \
+  -e RH_DOCKER_SOCKET="$socket" -e RH_HOST_SYS=/fake/sys -e RH_HOST_PROC=/proc \
   "$image" serve >/dev/null
 i=0; until curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 100 ] || { docker logs "$hb" >&2; echo "hobnail did not start" >&2; exit 1; }; sleep 0.1; done
 
 echo "hobnail $image on http://127.0.0.1:$port (fake docker $fd, files in $tmp)"
+
+if [ "$m2" = 1 ]; then
+  echo "M2 fixture control: http://$(docker port "$fd" 8081/tcp)"
+fi

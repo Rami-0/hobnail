@@ -194,7 +194,12 @@ server draft endpoint. Never put credentials in drafts, URLs or storage.
 | `[data-testid="board-picker"]`, `form[data-testid="board-link-form"]` | searchable suggestions and manual link form |
 | `[data-testid="board-suggestion"]` | one filtered suggestion action |
 | `[data-testid="board-leave"]` | unsaved-navigation prompt; Keep editing / Leave and keep draft |
-| `[data-section="<index>"][data-item="<index>"] .drag-handle` | item Move / Resize controls; Alt+arrows moves, Shift+arrows resizes |
+| `[data-section="<index>"][data-item="<index>"] .drag-handle` | a tile's grip: arrows (or Alt+arrows) move it one cell, Shift+arrows resize it; the live region announces each step |
+| `.canvas-item` with `--x --y --w --h` style properties, inside `[data-canvas="<section>"]` | a tile's rectangle on its section's 12-column canvas (editor and read page) |
+| `.resize-handle`, `.canvas-placeholder` | a tile's corner resize handle; where a dragged tile will land |
+| `.tile-tools`, `[data-testid="tile-customize"]` | a tile's tool strip (Move earlier/later on phones, Customize, Remove) |
+| `[data-testid="board-item-editor"]`, `[data-testid="board-panel"]`, `button[data-testid="board-style"]` | the tile Customize side panel, the board Style panel and its toggle |
+| `button[data-testid="board-undo"]`, `button[data-testid="board-redo"]`, `button[data-testid="board-add-tile"]` | edit bar undo / redo (also Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) and Add |
 | `[data-testid="draft-status"]` | pending / saved / failed server draft status |
 | `[data-testid="board-draft"]`, `[data-testid="draft-resume"]`, `[data-testid="draft-discard"]` | draft recovery choices |
 | `[data-testid="board-conflict"]`, `[data-testid="board-rebase"]` | explicit conflict recovery |
@@ -205,9 +210,18 @@ server draft endpoint. Never put credentials in drafts, URLs or storage.
 | `[data-testid="sort-select"] button`, `[role="option"][data-value="cpu"]` | SDK sort trigger and option |
 
 `web/e2e/board-check.mjs` runs with `scripts/e2e.sh` against throwaway ports
-3395–3399, like app-check and slice-check. It writes screenshots and recorder
+3395–3399 (after it, `web/e2e/widget-sizes.mjs` draws every board widget at
+its minimum, a middle and a large size, with real scrollbars), like app-check and slice-check. It writes screenshots and recorder
 data to OUT. Saved link metadata never counts as health evidence. Widget tiles render
 the structured widget read model and subscribe to its live updates.
+
+`web/e2e/feed-check.mjs` runs the feed tile against the fixture feeds of
+`web/e2e/fake-providers.mjs` (start the instance with `FEED_FIXTURES=1
+web/e2e/fake-instance.sh start …`, which serves them on 127.0.0.1:8082 inside
+the instance's network and allows that host): naming, the proxied icon and
+thumbnails, every size tier, read state, refresh, keyboard, the error state,
+no CSP violation, dark and light screenshots. `E2E_ENV=LIVE LIVE=1` adds the
+BBC's world feed.
 
 When resuming a stale draft, the API supplies its document but no historical
 base document. Recovery therefore preserves server additions and asks the
@@ -221,7 +235,18 @@ same-session conflicts use the original document for a three-way rebase.
 | `#ev-<id>` | Timeline row opened by a chart marker |
 | `[data-testid="palette-open"]` | Open the command palette |
 | `[data-testid="palette"] [role="combobox"]` | Palette query and active option |
-| `[data-testid="overview"]` | Overview page |
+| `[data-testid="hobnail-attention"]`, `.hobnail-widget[data-view="<view>"]` | Needs attention, and any Hobnail widget, on a board (the Home board replaced the Overview page; `/app/overview` opens it) |
+| `[data-testid="hobnail-activity"]`, `[data-testid="hobnail-host"] .hw-cell`, `[data-testid="hobnail-strips"]`, `[data-testid="hobnail-charts"]`, `[data-testid="hobnail-events"]`, `.hw-rows > li` | Since you last looked, the host's eight cells, stack strips, host charts, recent events, linked rows of Top containers and Stacks |
+| `button[data-testid="board-add-widget"]` | read page (Admin/Owner): opens the editor with the picker on Hobnail widgets |
+| `[data-testid="hobnail-widgets"] .widget-preview[data-live]`, `button[data-testid="hobnail-add"][data-widget]`, `button[data-testid="widget-add"][data-widget="<provider>:<widget>"]` | the picker's live gallery; one-click add of a Hobnail widget, or of a local one (clock) |
+| `[data-testid="widget-options"]`, `[data-testid="widget-options-status"]` | a widget's own options in its Customize panel, and Saving… / Saved / Not saved |
+| `.clock .clock-hm`, `.clock-zones li`, `.clock-cal` | the clock's large time, its further zones, its calendar |
+| `.canvas-item .fit [data-row]`, `.hw-more` | a list that draws only the rows that fit its tile (ui/fit.ts), and its "+N more" link |
+| `.trend`, `.trend-now`, `.pips` | the shared data marks (ui/trend.ts): a value over time with its "now" dot, N of M as segments |
+| `.wx`, `.wx-hours`, `.wx-days [data-row]` | the weather card, its next-24-hours curve, its week |
+| `[data-feed] .feed[data-tier="xs\|s\|m\|l\|tall\|wide"]`, `.feed[data-cards]`, `.feed-hero` | a feed tile's body, its size tier, its card grid and lead story (ui/FeedWidget.tsx, ui/feedTier.ts) |
+| `.feed-row[data-row]`, `.feed-row[data-read]`, `.feed-dot`, `.feed-more[aria-expanded]`, `.feed [data-i]` | a whole feed row, one read in this browser, the unread dot, the summary chevron, the roving-tabindex entries |
+| `img.feed-avatar`, `.feed-letter`, `.feed-img img`, `.tile-refresh[data-busy]`, `.feed-state`, `.feed-stale`, `.feed-foot` | the feed's proxied icon or its letter (head and integration card), a proxied thumbnail, the refresh button while it runs, the loading/empty/error state, "Showing last update", "+N more" |
 | `[data-testid="alerts"]` | Alerts read page |
 | `[data-testid="host-sample"][data-sampled-at]` | Timestamp of the current Host sample |
 | `[data-testid="host-disclosure"]` | A Host facts disclosure |
