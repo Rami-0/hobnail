@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from "react";
-import { AppWindowIcon, ArrowDownIcon, ArrowUpIcon, BoxIcon, ChevronDownIcon, GripVerticalIcon, LayoutDashboardIcon, Link2Icon, PaletteIcon, PlugIcon, PlusIcon, Redo2Icon, SlidersHorizontalIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from "react";
+import { AppWindowIcon, ArrowDownIcon, ArrowUpIcon, BoxIcon, ChevronDownIcon, GripVerticalIcon, LayoutDashboardIcon, Link2Icon, PaletteIcon, PlugIcon, PlusIcon, Redo2Icon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { SchemaForm } from "../../configuration/SchemaForm.tsx";
 import { schemaValues, type Values } from "../../configuration/schema.ts";
 import { connectable, connectedNames, inputFields, mayNeedInternet, NATIVE, oneClick, services, utilities } from "../../boards/picker.ts";
@@ -33,12 +33,11 @@ import { useBootstrap, useContainers } from "../../live/index.ts";
 import { HobnailWidget } from "../../boards/HobnailWidget.tsx";
 import { viewOptions } from "../../boards/hobnail.ts";
 import { initial as fieldDefaults } from "../../configuration/schema.ts";
-import { Tile } from "./Tile.tsx";
 import { BoardPanel, TilePanel } from "./Inspector.tsx";
 import { canvasVars, cellVars } from "./look.ts";
 import { SegThumb } from "../../ui/SegThumb.tsx";
 import { useFlip } from "../../boards/flip.ts";
-import { shrinkOut } from "../../ui/motion.ts";
+import { EditorItem, type ItemActions } from "./EditorItem.tsx";
 
 const ProviderDialog = lazy(() => import("../settings/ProviderDialog.tsx"));
 
@@ -76,8 +75,14 @@ type Drag = {
   target: number; preview: Rect[]; placeholder: Rect;
   /** The source section without the tile, when it is moving elsewhere. */
   source: Rect[] | null;
-  dx: number; dy: number;
+  /** How far the pointer has carried the tile: one object per gesture,
+   * updated in place, because following the pointer is not a redraw. */
+  offset: { dx: number; dy: number };
 };
+const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+const sameRects = (a: Rect[] | null, b: Rect[] | null) => a === b || (!!a && !!b && a.length === b.length && a.every((r, i) => sameRect(r, b[i] ?? ZERO)));
+/** Whether two moments of a gesture draw the same canvas. */
+const sameLayout = (a: Drag, b: Drag) => a.target === b.target && sameRect(a.placeholder, b.placeholder) && sameRects(a.preview, b.preview) && sameRects(a.source, b.source);
 type Panel = { kind: "tile"; s: number; i: number } | { kind: "board" } | null;
 
 function metrics(canvas: HTMLElement) {
@@ -148,7 +153,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const boot = useBootstrap();
   const live = useContainers();
   const keyOf = (s: number, i: number) => { const item = doc.sections[s]?.items[i]; return item ? item.id ?? `item-${i}` : ""; };
-  useFlip(root, drag ? { key: keyOf(drag.s, drag.i), dx: drag.mode === "move" ? drag.dx : 0, dy: drag.mode === "move" ? drag.dy : 0 } : null);
+  useFlip(root, drag ? { key: keyOf(drag.s, drag.i), offset: drag.offset } : null);
   useEffect(() => { if (!initialPicker) root.current?.querySelector<HTMLButtonElement>(".editor-fields button")?.focus({ preventScroll: true }); }, [initialPicker]);
   const path = `/api/v1/boards/${view.board.id}`;
   const modified = dirty(base, doc);
@@ -277,7 +282,15 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     const x0 = event.clientX; const y0 = event.clientY;
     const grab = { x: x0 - box.left, y: y0 - box.top };
     const pointer = event.pointerId;
-    let started = false; let frame = 0; let current: Drag | null = null; let last = { x: x0, y: y0 };
+    let started = false; let frame = 0; let current: Drag | null = null; let shown: Drag | null = null; let last = { x: x0, y: y0 };
+    const offset = { dx: 0, dy: 0 };
+    // The tile in hand follows the pointer with its own transform: no state,
+    // no style variable (which would restyle everything inside the tile).
+    const hold = () => {
+      if (mode !== "move") return;
+      offset.dx = last.x - x0; offset.dy = last.y - y0;
+      cell.style.transform = `translate(${offset.dx}px,${offset.dy}px)`;
+    };
     let press: ReturnType<typeof setTimeout> | null = null;
     const block = (e: TouchEvent) => { if (started) e.preventDefault(); };
     const compute = (cx: number, cy: number): Drag | null => {
@@ -286,7 +299,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
         const w = Math.min(COLS - origin.x, Math.round(origin.w + (cx - x0) / col));
         const h = Math.round(origin.h + (cy - y0) / row);
         const preview = resizeTo(rectsOf(section), i, w, h, minOf(s, i));
-        return { mode, s, i, origin, target: s, preview, placeholder: preview[i] ?? origin, source: null, dx: 0, dy: 0 };
+        return { mode, s, i, origin, target: s, preview, placeholder: preview[i] ?? origin, source: null, offset };
       }
       const under = document.elementsFromPoint(cx, cy).map((el) => el.closest<HTMLElement>("[data-canvas]")).find((el) => el && el !== null);
       const target = under ? Number(under.dataset.canvas) : current?.target ?? s;
@@ -294,29 +307,37 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
       const { box: area, col, row } = metrics(targetCanvas);
       const x = Math.round((cx - grab.x - area.left) / col);
       const y = Math.max(0, Math.round((cy - grab.y - area.top) / row));
-      const dx = cx - x0; const dy = cy - y0;
       if (target === s) {
         const preview = moveTo(rectsOf(section), i, x, y);
-        return { mode, s, i, origin, target, preview, placeholder: preview[i] ?? origin, source: null, dx, dy };
+        return { mode, s, i, origin, target, preview, placeholder: preview[i] ?? origin, source: null, offset };
       }
       const into = [...rectsOf(doc.sections[target]), { ...origin, x, y }];
       const preview = moveTo(into, into.length - 1, x, y);
       const rest = rectsOf(section).filter((_, j) => j !== i);
       const packed = compact(rest);
       const source = rectsOf(section).map((r, j) => j === i ? r : packed[j < i ? j : j - 1] ?? r);
-      return { mode, s, i, origin, target, preview, placeholder: preview.at(-1) ?? origin, source, dx, dy };
+      return { mode, s, i, origin, target, preview, placeholder: preview.at(-1) ?? origin, source, offset };
+    };
+    /** Redraw only when the canvas would differ: most pointer moves stay in the same cell. */
+    const draw = (next: Drag | null) => {
+      current = next;
+      if (next && (!shown || !sameLayout(shown, next))) { shown = next; setDrag(next); }
     };
     const update = (cx: number, cy: number) => {
       last = { x: cx, y: cy };
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { current = compute(cx, cy); setDrag(current); });
+      // Read the canvas first, then move the tile: the other order lays the page out twice.
+      frame = requestAnimationFrame(() => { draw(compute(cx, cy)); hold(); });
     };
     const start = (cx: number, cy: number) => {
       started = true;
       cell.setPointerCapture?.(pointer);
       if (touch) navigator.vibrate?.(8);
       setAnnouncement(mode === "move" ? `Moving ${titleOf(s, i)}. Release to drop, Escape to cancel.` : `Resizing ${titleOf(s, i)}.`);
-      current = compute(cx, cy); setDrag(current);
+      last = { x: cx, y: cy };
+      // A tile grabbed while still gliding would otherwise finish the glide first.
+      for (const animation of cell.getAnimations?.() ?? []) animation.cancel();
+      draw(compute(cx, cy)); hold();
     };
     const finish = (drop: boolean) => {
       if (press) clearTimeout(press);
@@ -325,7 +346,10 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
       window.removeEventListener("keydown", escape, true); document.removeEventListener("touchmove", block);
       // The last move may still be waiting for its frame: place the drop
       // where the pointer was released.
-      const result = drop && started ? compute(last.x, last.y) : current; setDrag(null);
+      const result = drop && started ? compute(last.x, last.y) : current;
+      // The glide that settles the tile starts from where it was let go.
+      if (started) { hold(); cell.style.transform = ""; }
+      setDrag(null);
       if (!drop || !started || !result) { if (started) setAnnouncement("Move cancelled"); return; }
       const label = titleOf(s, i);
       if (result.mode === "resize") commitLayout(s, result.preview, `${label} resized to ${result.placeholder.w} by ${result.placeholder.h}`);
@@ -357,6 +381,17 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     if ((event.target as Element).closest("button:not(.drag-handle), a, input, .resize-handle")) return;
     begin(event, s, i, "move");
   };
+
+  const removeTile = (s: number, i: number) => {
+    change({ type: "delete", section: s, item: i }, `${titleOf(s, i)} removed`);
+    if (panel?.kind === "tile" && panel.s === s && panel.i === i) setPanel(null);
+    focusItem(s, Math.max(0, i - 1));
+  };
+  const actions = useRef<ItemActions | null>(null);
+  useLayoutEffect(() => {
+    actions.current = { grab: grabTile, begin, key, reorder, remove: removeTile, dragging: () => !!drag,
+      customize: (s, i, open) => setPanel(open ? { kind: "tile", s, i } : null) };
+  });
 
   // ---- picker ----
   const openPicker = (section: number, start: PickerTab = "widgets") => { setPicker(section); setQuery(""); setLink(""); setTab(start); };
@@ -676,7 +711,10 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
         if (drag.target === s) { rects = drag.s === s ? drag.preview : drag.preview.slice(0, -1); placeholder = drag.placeholder; }
         else if (drag.s === s && drag.source) rects = drag.source;
       }
-      const height = Math.max(rows(rects), placeholder ? placeholder.y + placeholder.h : 0) + (drag ? 2 : 1);
+      // The same one spare row whether or not a drag is on: a row added as a
+      // drag began pushed the sections below it down under the pointer, and
+      // the tile landed in another section.
+      const height = Math.max(rows(rects), placeholder ? placeholder.y + placeholder.h : 0) + 1;
       const order = readingOrder(saved);
       return <section key={section.id ?? `section-${s}`} data-section={s} className="board-section editor-section" data-collapsed={section.collapsed ? "" : undefined} data-drop={drag?.mode === "move" && drag.target === s ? "" : undefined}>
       <div className="editor-section-head"><h2 className="sr">{section.title}</h2>
@@ -702,27 +740,9 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
           const moving = drag?.mode === "move" && drag.s === s && drag.i === i;
           const resizing = drag?.mode === "resize" && drag.s === s && drag.i === i;
           const rect = moving ? at : rects[i] ?? at;
-          const style = moving ? { ...cellVars(rect), "--dx": `${drag.dx}px`, "--dy": `${drag.dy}px` } : cellVars(rect);
-          const selected = tilePanel?.s === s && tilePanel.i === i;
-          return <div key={item.id ?? `item-${i}`} data-key={item.id ?? `item-${i}`} className="canvas-item editable" data-section={s} data-item={i} style={style}
-            data-moving={moving ? "" : undefined} data-resizing={resizing ? "" : undefined} data-selected={selected ? "" : undefined} data-added={added === `${s}:${i}` ? "" : undefined}
-            onPointerDown={(e) => grabTile(e, s, i)} onContextMenu={(e) => { if (drag) e.preventDefault(); }}>
-            <Tile inert item={item} resolved={view.resolved.find((r) => r.id === item.id)} />
-            <Button variant="ghost" size="icon" className="drag-handle" onKeyDown={(e) => key(e, s, i)} onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "move"); }}
-              aria-label={`Move ${label}`} aria-describedby="board-move-help" title="Drag to move; arrows move, Shift+arrows resize"><GripVerticalIcon aria-hidden="true" /></Button>
-            <div className="tile-tools">
-              <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} earlier`} title="Move earlier" disabled={order[0] === i} onClick={() => reorder(s, i, -1)}><ArrowUpIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} later`} title="Move later" disabled={order[order.length - 1] === i} onClick={() => reorder(s, i, 1)}><ArrowDownIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" data-testid="tile-customize" aria-label={`Customize ${label}`} aria-pressed={selected} title="Customize" onClick={() => setPanel(selected ? null : { kind: "tile", s, i })}><SlidersHorizontalIcon aria-hidden="true" /></Button>
-              <Button variant="ghost" size="icon" className="tool-remove" aria-label={`Remove ${label}`} title="Remove" onClick={(e) => {
-                shrinkOut(e.currentTarget.closest<HTMLElement>(".canvas-item"), () => {
-                  change({ type: "delete", section: s, item: i }, `${label} removed`); if (selected) setPanel(null); focusItem(s, Math.max(0, i - 1));
-                });
-              }}><Trash2Icon aria-hidden="true" /></Button>
-            </div>
-            <span className="resize-handle" aria-hidden="true" title="Drag to resize" onPointerDown={(e) => { e.stopPropagation(); begin(e, s, i, "resize"); }} />
-            {resizing && <span className="size-badge" aria-hidden="true">{rect.w} × {rect.h}</span>}
-          </div>;
+          return <EditorItem key={item.id ?? `item-${i}`} actions={actions} item={item} resolved={view.resolved.find((r) => r.id === item.id)} s={s} i={i}
+            x={rect.x} y={rect.y} w={rect.w} h={rect.h} label={label} first={order[0] === i} last={order[order.length - 1] === i}
+            moving={moving} resizing={resizing} selected={tilePanel?.s === s && tilePanel.i === i} added={added === `${s}:${i}`} />;
         })}
       </div></div></div>
     </section>; })}

@@ -84,7 +84,16 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 .board-section[data-collapsed]>.fold{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--m-2) var(--out),visibility 0s var(--m-2)}
 .board-section[data-collapsed]>.fold>div{padding-block:0}
 
-/* ---- the canvas: 12 columns, fixed rows; items from --x --y --w --h ---- */
+/* ---- the canvas: 12 columns, fixed rows; items from --x --y --w --h ----
+   Each of these is read only by the element that sets it. Not inherited, so
+   moving a tile or growing a canvas during a drag restyles that box and not
+   everything inside it. */
+@property --x{syntax:"*";inherits:false}
+@property --y{syntax:"*";inherits:false}
+@property --w{syntax:"*";inherits:false}
+@property --h{syntax:"*";inherits:false}
+@property --rows{syntax:"*";inherits:false}
+@property --dot{syntax:"*";inherits:false}
 .canvas{position:relative;min-width:0;height:calc(var(--rows,1) * (var(--cv-row) + var(--cv-gap)) - var(--cv-gap))}
 .canvas-item{position:absolute;display:flex;min-width:0;
   left:calc((100% + var(--cv-gap)) * var(--x) / 12);top:calc(var(--y) * (var(--cv-row) + var(--cv-gap)));
@@ -233,8 +242,11 @@ p.tile-foot{justify-content:flex-start}
   background-image:radial-gradient(var(--dot) 1px,transparent 1.4px);
   background-size:calc((100% + var(--cv-gap)) / 12) calc(var(--cv-row) + var(--cv-gap));background-position:calc(var(--cv-gap) / -2 - .5px) calc(var(--cv-gap) / -2 - .5px)}
 [data-dragging] .canvas.editing{--dot:color-mix(in srgb,var(--board-accent) 70%,transparent)}
-[data-dragging],[data-dragging] *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
-[data-dragging="resize"],[data-dragging="resize"] *{cursor:nwse-resize!important}
+/* Named boxes only: a "*" here restyled the whole editor as a drag began and
+   ended. The pointer is captured by the canvas item, whose cursor shows. */
+[data-dragging]{-webkit-user-select:none;user-select:none}
+[data-dragging],[data-dragging] :is(.canvas-item,.resize-handle,.drag-handle){cursor:grabbing!important}
+[data-dragging="resize"],[data-dragging="resize"] :is(.canvas-item,.resize-handle,.drag-handle){cursor:nwse-resize!important}
 .canvas-item.editable{cursor:grab;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;border-radius:var(--r-lg)}
 .canvas-item.editable .board-tile{pointer-events:none;transform:scale(.975);box-shadow:var(--shadow-xs),0 0 0 1.5px color-mix(in srgb,var(--board-accent) 55%,transparent)}
 .canvas-item.editable .board-tile>:not(.board-tile-head){opacity:.55;transition:opacity var(--m-2) var(--ease)}
@@ -242,7 +254,11 @@ p.tile-foot{justify-content:flex-start}
 .canvas-item.editable[data-selected] .board-tile,.canvas-item.editable:focus-within .board-tile{transform:scale(.99);box-shadow:var(--shadow-xs),0 0 0 2px var(--board-accent),0 0 0 6px color-mix(in srgb,var(--board-accent) 18%,transparent)}
 /* the tile in your hand floats above the others; where it will land is dashed */
 .canvas-item[data-moving] :is(.tile-tools,.drag-handle,.resize-handle){visibility:hidden}
-.canvas-item[data-moving]{z-index:5;transform:translate(var(--dx),var(--dy));pointer-events:none}
+/* the editor moves it with an inline transform; its own layer spares the rest a repaint */
+.canvas-item[data-moving]{z-index:5;will-change:transform;pointer-events:none}
+/* No blur behind glass tiles while editing: every frame of a drag would blur
+   the background again behind each of them. */
+.board-page[data-surface] .canvas-item.editable .board-tile{-webkit-backdrop-filter:none;backdrop-filter:none}
 .canvas-item[data-moving] .board-tile{transform:rotate(1.6deg) scale(1.03);box-shadow:var(--shadow-sm),0 0 0 2px var(--board-accent);opacity:.96}
 .canvas-item[data-resizing]{z-index:4}
 .canvas-item[data-leaving]{pointer-events:none}

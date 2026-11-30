@@ -13,8 +13,9 @@ import { flipFrom, glide, popIn, still, type Move, type Rect } from "../ui/motio
 interface Running { a: Animation; m: Move }
 
 /** The tile being dragged follows the pointer: skip it, and when it is
- * dropped glide it from where the pointer left it (`dx`, `dy`). */
-export interface Dragged { key: string; dx: number; dy: number }
+ * dropped glide it from where the pointer left it. `offset` is updated in
+ * place while the pointer moves, so it is read at the drop. */
+export interface Dragged { key: string; offset: { dx: number; dy: number } }
 
 export function useFlip(root: RefObject<HTMLElement | null>, dragged: Dragged | null): void {
   const seen = useRef(new Map<string, Rect>());
@@ -54,7 +55,7 @@ export function useFlip(root: RefObject<HTMLElement | null>, dragged: Dragged | 
           const q = 1 - Number(run.a.effect?.getComputedTiming().progress ?? 1);
           from = { left: was.left + run.m.dx * q, top: was.top + run.m.dy * q, width: was.width * (1 + (run.m.sx - 1) * q), height: was.height * (1 + (run.m.sy - 1) * q) };
         }
-        if (drop?.key === key) from = { ...from, left: from.left + drop.dx, top: from.top + drop.dy };
+        if (drop?.key === key) from = { ...from, left: from.left + drop.offset.dx, top: from.top + drop.offset.dy };
         const m = flipFrom(from, at);
         if (!m) continue;
         run?.a.cancel();
