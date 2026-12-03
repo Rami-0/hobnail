@@ -5,6 +5,40 @@ The older tables below are historical and refer to deleted UI paths and tools.
 Do not use `scripts/measure.sh` against a running production instance for this
 method; use a throwaway instance on ports 3395–3399.
 
+## Redesign and phone fit (build `8188076`, 2026-12-03)
+
+`perf-check` on a fake instance (150 containers), one run, every route;
+1440 x 900 desktop at 1x CPU, 390 x 844 phone at 4x. Caps: LCP 400 desktop /
+1,200 phone, load task 200, live-update task 50, INP 200, CLS 0.1. ms.
+
+| Route | Profile | LCP | Load task (trace / observer) | Live task | INP | CLS |
+|---|---|---:|---:|---:|---:|---:|
+| containers | phone | 1444 | 32 / 225 | 56 | 152 | 0.070 |
+| containers | desktop | 540 | 45 / 87 | 34 | 208 | 0.000 |
+| container chart | phone | 1560 | 326 / 326 | 14 | 128 | 0.002 |
+| container chart | desktop | 684 | 62 / 79 | 14 | 16 | 0.001 |
+| overview | phone | 1876 | 299 / 294 | 48 | 256 | 0 |
+| overview | desktop | 908 | 78 / 76 | 25 | 96 | 0.002 |
+| history | phone | 984 | 267 / 267 | 51 | 256 | 0.009 |
+| history | desktop | 412 | 58 / 57 | 18 | 48 | 0.000 |
+| host | phone | 1472 | 280 / 279 | 43 | 88 | 0.002 |
+| host | desktop | 580 | 75 / 74 | 23 | 48 | 0.000 |
+| board (40 tiles) | phone | 1728 | 235 / 200 | 52 | 64 | 0.002 |
+| board (40 tiles) | desktop | 836 | 184 / 183 | 28 | 144 | 0 |
+| logs | phone | 1996 | 74 / 214 | 22 | 136 | 0.002 |
+| logs | desktop | 760 | 31 / 66 | 14 | 152 | 0.005 |
+| settings | phone | 1120 | 102 / 213 | 35 | 64 | 0.002 |
+| settings | desktop | 708 | 43 / 113 | 13 | 72 | 0 |
+
+Every desktop LCP misses 400 (412 to 908); phone LCP misses on six of eight
+routes. The phone load tasks over 200 ms are the first chart mount (the
+trace ties them to `chart-cpu`; Recharts evaluating and drawing in one
+task) on chart, overview, history and host. Compared with the M7 gate the
+containers table and History are within run-to-run noise (table LCP 492 to
+540 desktop, 1,196 to 1,456 phone; History load task 253 to 343). Not fixed
+here: splitting the chart's first mount is a separate piece of work.
+CLS and the INP of most routes pass. Raw run kept outside the repo.
+
 ## Finish-hobnail final gate (M7, 2026-11-23)
 
 Measured on the final code (image `hobnail-m7:5572231`, content hash

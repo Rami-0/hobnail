@@ -24,11 +24,17 @@ export function saved(result: Save) {
 export function useSettings<T>(path: string) {
   const [data, setData] = useState<T>();
   const [failure, setFailure] = useState<Failure>();
-  const latest = useRef(0);
+  const started = useRef(0);
+  const applied = useRef(0);
   const load = useCallback(async (signal?: AbortSignal) => {
-    const request = ++latest.current;
+    const request = ++started.current;
     const result = await api.get<T>(endpoint(path), { signal });
-    if (!signal?.aborted && request === latest.current) {
+    // Apply unless a later request has already been applied. Dropping every
+    // reply but the newest one lost a caller's own reload whenever a config
+    // change event started another load meanwhile (Save order showed the old
+    // order until that one landed).
+    if (!signal?.aborted && request > applied.current) {
+      applied.current = request;
       if (result.kind === "ok") {
         setData(result.data);
         setFailure(undefined);
