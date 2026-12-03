@@ -15,7 +15,12 @@
 .pulse-name{font:inherit;color:inherit;letter-spacing:inherit;padding:0;border:0;background:none;cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);transition:text-decoration-color var(--dur-slow) var(--ease)}
 .pulse-name:hover{text-decoration-color:currentColor}
 .pulse-sub{color:var(--muted-foreground)}
-@media (max-width:699px){.pulse-h{font-size:calc(24rem/14)}}
+/* As a tile: the sentence scales with the tile's width, the ribbon sits at the bottom. */
+.hobnail-widget[data-view="pulse"]{container-type:inline-size}
+.hw-pulse{height:100%;min-height:0;align-content:space-between;gap:var(--s-2);padding:0}
+.hw-pulse .pulse-h{font-size:clamp(calc(16rem/14),3.4cqi,calc(28rem/14));max-width:34ch}
+.board-greet h1{text-wrap:balance}
+@media (max-width:699px){.pulse:not(.hw-pulse) .pulse-h{font-size:calc(24rem/14)}}
 /* the ribbon: every container, a cell as wide as the memory it uses */
 .rb-wrap{position:relative;min-width:0}
 .rb{position:relative;display:flex;gap:3px;height:44px;align-items:flex-end;min-width:0;cursor:pointer;border-radius:6px}
@@ -78,11 +83,12 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 [aria-expanded="false"]>.section-chevron{transform:rotate(-90deg)}
 .section-count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--raise);color:var(--foreground);font-size:var(--fs-xs);font-weight:600}
 .section-summary{font-size:var(--fs-sm);color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-/* the fold: the row grows from nothing to its content and back */
+/* the fold: the row grows from nothing to its content and back; folded, the
+   content fades and loses its clip margin, so no tile edge shows under the heading */
 .board-section>.fold{display:grid;grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--m-2) var(--out),visibility 0s}
-.board-section>.fold>div{min-height:0;overflow:clip;overflow-clip-margin:20px;padding:4px 0 10px}
+.board-section>.fold>div{min-height:0;overflow:clip;overflow-clip-margin:20px;padding:4px 0 10px;transition:padding var(--m-2) var(--out),opacity var(--m-2) var(--out)}
 .board-section[data-collapsed]>.fold{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--m-2) var(--out),visibility 0s var(--m-2)}
-.board-section[data-collapsed]>.fold>div{padding-block:0}
+.board-section[data-collapsed]>.fold>div{padding-block:0;overflow:hidden;opacity:0}
 
 /* ---- the canvas: 12 columns, fixed rows; items from --x --y --w --h ----
    Each of these is read only by the element that sets it. Not inherited, so
@@ -316,9 +322,9 @@ p.tile-foot{justify-content:flex-start}
 .add-section:hover{color:var(--foreground);border-color:var(--muted-foreground)!important}
 /* an editor section folds like the read page's */
 .editor-section>.fold{display:grid;grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--m-2) var(--out),visibility 0s}
-.editor-section>.fold>div{min-height:0;overflow:clip;overflow-clip-margin:24px;padding:4px 0 10px}
+.editor-section>.fold>div{min-height:0;overflow:clip;overflow-clip-margin:24px;padding:4px 0 10px;transition:padding var(--m-2) var(--out),opacity var(--m-2) var(--out)}
 .editor-section[data-collapsed]>.fold{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--m-2) var(--out),visibility 0s var(--m-2)}
-.editor-section[data-collapsed]>.fold>div{padding-block:0}
+.editor-section[data-collapsed]>.fold>div{padding-block:0;overflow:hidden;opacity:0}
 
 /* ---- the side panel (Customize, Board style): a sheet beside the canvas ---- */
 .inspector{position:sticky;top:calc(var(--top-h) + 84px);display:grid;grid-template-rows:auto minmax(0,1fr);max-height:calc(100dvh - var(--top-h) - 100px);border:0;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--shadow-sm)}

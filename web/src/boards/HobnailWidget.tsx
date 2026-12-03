@@ -3,13 +3,12 @@
 // and overview reads and the log download. Builders are in hobnail.ts.
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  ActivityIcon, ArrowDownUpIcon, ChartBarDecreasingIcon, ChartGanttIcon, ChartLineIcon, ChartSplineIcon, CheckIcon, ClockIcon, CpuIcon, HardDriveIcon,
+  ActivityIcon, ArrowDownUpIcon, BoxesIcon, ChartBarDecreasingIcon, ChartGanttIcon, ChartLineIcon, ChartSplineIcon, CheckIcon, ClockIcon, CpuIcon, HardDriveIcon,
   ChevronDownIcon, HistoryIcon, LayersIcon, ListClockIcon, MemoryStickIcon, ScrollTextIcon, ServerIcon, ThermometerIcon, TriangleAlertIcon, type LucideIcon,
 } from "lucide-react";
 import { logsHref } from "../app/paths.ts";
 import { navigate } from "../app/router.ts";
 import { local } from "../app/prefs.ts";
-import { useSession } from "../api/session.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { HistoryView } from "../api/gen/HistoryView.ts";
 import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
@@ -23,7 +22,7 @@ import { HealthStrip, Meter } from "../ui/Sparkline.tsx";
 import { Pips, Trend } from "../ui/trend.ts";
 import { CardButton } from "../ui/CardButton.tsx";
 import { MemoryMap } from "./MemoryMap.tsx";
-import { greet } from "./greeting.ts";
+import { PulseWidget } from "./Pulse.tsx";
 import { openPeek } from "./peek.ts";
 import {
   activityWindow, allAttention, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
@@ -32,7 +31,7 @@ import {
 
 /** One glyph per view: the tile's avatar, in Hobnail's brand colour. */
 export const VIEW_GLYPH: Record<string, LucideIcon> = {
-  activity: HistoryIcon, attention: TriangleAlertIcon, host: ServerIcon, strips: ChartGanttIcon, memory: MemoryStickIcon,
+  pulse: BoxesIcon, activity: HistoryIcon, attention: TriangleAlertIcon, host: ServerIcon, strips: ChartGanttIcon, memory: MemoryStickIcon,
   charts: ChartLineIcon, containers: ChartBarDecreasingIcon, stacks: LayersIcon, events: ListClockIcon, logs: ScrollTextIcon,
   history: ChartSplineIcon,
 };
@@ -242,10 +241,11 @@ function Activity({ preview }: { preview: boolean }) {
     document.addEventListener("visibilitychange", hidden);
     return () => { mark(); removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", hidden); };
   }, [preview]);
-  const user = useSession().session?.user?.name;
   if (scoped) return waiting("Activity is not available with board-scoped access.");
   const date = new Date(now * 1000);
-  const greeting = data?.greeting || greet({ now: date, name: user, crashes: data?.crashes_since });
+  // The board heading greets by the time of day; the tile leads with a
+  // configured greeting, or else the date, so the line is not said twice.
+  const day = date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
   const cells = data ? [
     { n: data.starts_since, label: data.starts_since === 1 ? "start" : "starts", href: "/app/history#events", hot: false },
     { n: data.crashes_since, label: data.crashes_since === 1 ? "crash" : "crashes", href: "/app/history#events", hot: data.crashes_since > 0 },
@@ -253,8 +253,8 @@ function Activity({ preview }: { preview: boolean }) {
   ] : [];
   return <div className="hw-activity" data-testid="hobnail-activity">
     <div className="hw-hello">
-      <strong className="hw-greeting">{greeting}</strong>
-      <span className="hw-today num">{date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })} · {date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+      <strong className="hw-greeting">{data?.greeting || day}</strong>
+      <span className="hw-today num">{data?.greeting ? `${day} · ` : ""}{date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
     </div>
     <p className="hw-window">{win.lastVisit ? <>Since you last looked, <RelativeTime at={win.since} /></> : "In the last 24 hours"}</p>
     {data ? <ul className="hw-counts hw-counts-3" aria-label="Since then">{cells.map(({ n, label, href, hot }) =>
@@ -420,6 +420,7 @@ function Attention({ expanded }: { expanded: boolean }) {
 export function HobnailWidget({ view, options, preview = false, expanded = false }: { view: string; options: HobnailOptions; preview?: boolean; expanded?: boolean }) {
   let body: ReactNode;
   switch (view) {
+    case "pulse": body = <PulseWidget />; break;
     case "activity": body = <Activity preview={preview} />; break;
     case "attention": body = <Attention expanded={expanded} />; break;
     case "host": body = <Host />; break;

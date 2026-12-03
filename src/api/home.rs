@@ -45,8 +45,9 @@ const LAYOUT: &[(&str, &[Spec])] = &[
     (
         "Now",
         &[
-            ("activity", "Since you last looked", none, [0, 0, 4, 4]),
-            ("attention", "Needs attention", none, [4, 0, 8, 4]),
+            ("pulse", "Containers at a glance", none, [0, 0, 12, 3]),
+            ("activity", "Since you last looked", none, [0, 3, 4, 4]),
+            ("attention", "Needs attention", none, [4, 3, 8, 4]),
         ],
     ),
     (
