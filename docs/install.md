@@ -47,6 +47,10 @@ PORT=3395 scripts/bench-mem.sh hobnail-rp:m5 /tmp/hobnail-bench # throwaway imag
 scripts/cargo.sh test    # run cargo in the dev container (also: clippy, fmt, build)
 ```
 
+CI (`.github/workflows/ci.yml`) runs `cargo test`, `cargo clippy --all-targets -- -D warnings`,
+and in `web/` `npm test` and `npm run check` on every PR into `main` and every push to `main`.
+The browser checks in `web/e2e/` are not part of CI; run them with `scripts/e2e.sh`.
+
 `deploy.sh` uses Docker BuildKit and the local Unix-socket connection
 described above. It builds `hobnail:<git sha>`, checks the 13,500,000-byte
 image limit, and promotes the image to `hobnail:latest` only if the gate passes.

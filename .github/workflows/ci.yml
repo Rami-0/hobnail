@@ -1,0 +1,58 @@
+# Checks for every PR into main and every push to main. Mirrors the checks
+# run by hand (scripts/cargo.sh, scripts/web.sh); the browser checks in
+# web/e2e/ need Docker and throwaway instances and are not run here.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# A newer push to the same PR or branch cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # Same toolchain as the dev image (deploy/dev/Dockerfile: FROM rust:X-alpine).
+      - name: Install Rust
+        run: |
+          v=$(sed -n 's/^FROM rust:\([0-9.]*\)-alpine.*/\1/p' deploy/dev/Dockerfile)
+          rustup toolchain install "$v" --profile minimal --component clippy
+          rustup default "$v"
+      - uses: Swatinem/rust-cache@v2.9.3
+      # No web/dist is needed: build.rs embeds an empty asset table without it.
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # Same Node major as the Dockerfile's web stage (FROM ... node:X-alpine).
+      - name: Read Node version
+        id: node
+        working-directory: .
+        run: echo "major=$(sed -n 's/^FROM .*node:\([0-9]*\)-alpine.*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # web/.npmrc applies: no install scripts, 7-day release age.
+      - run: npm ci
+      - run: npm test
+      - run: npm run check   # tsc + oxlint + scripts/guard.mjs
