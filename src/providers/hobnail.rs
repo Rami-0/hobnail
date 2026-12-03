@@ -76,9 +76,21 @@ pub(super) const HOBNAIL: Provider = Provider {
     test: super::local_test,
     widgets: &[
         Widget {
+            id: "pulse",
+            name: "Containers at a glance",
+            description: "What needs you, in a sentence, over a ribbon of every container: one block each, wider for more memory, grouped into needs you, running fine and stopped.",
+            recommended: false,
+            default_size: size(12, 3),
+            min_size: size(6, 2),
+            sample: r#"{"kind":"rows","rows":[{"title":"database and worker need you","secondary":"Everything else is fine · 17 of 20 running","status":"warn"}]}"#,
+            fields: &[],
+            fetch: pulse,
+            validate: no_widget_options,
+        },
+        Widget {
             id: "activity",
             name: "Since you last looked",
-            description: "The greeting, today's date and time, and the starts, crashes and alerts since your last visit (the last 24 hours on a first visit).",
+            description: "Today's date and time (or the configured greeting), and the starts, crashes and alerts since your last visit (the last 24 hours on a first visit).",
             recommended: false,
             default_size: size(4, 3),
             min_size: size(3, 2),
@@ -244,7 +256,7 @@ fn flag(options: &Values, field: &Field) -> Option<bool> {
 /// Nothing is fetched, so boards show it at once.
 pub(super) fn body(widget: &str, options: &Values) -> Option<StructuredBody> {
     let options = match widget {
-        "activity" | "attention" | "host" | "strips" | "memory" | "charts" | "stacks" => {
+        "pulse" | "activity" | "attention" | "host" | "strips" | "memory" | "charts" | "stacks" => {
             HobnailOptions::default()
         }
         "containers" => HobnailOptions {
@@ -280,6 +292,9 @@ fn job<'a>(widget: &'static str, options: &Values) -> Job<'a, StructuredBody> {
     Box::pin(async move { Ok(body?) })
 }
 
+fn pulse<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("pulse", options)
+}
 fn activity<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
     job("activity", options)
 }
@@ -358,7 +373,7 @@ mod tests {
                     get("events", json!({})).await,
                     json!({"kind":"hobnail","view":"events","options":{"count":8,"clean":true}})
                 );
-                for view in ["activity", "strips", "memory", "charts"] {
+                for view in ["pulse", "activity", "strips", "memory", "charts"] {
                     assert_eq!(
                         get(view, json!({})).await,
                         json!({"kind":"hobnail","view":view,"options":{}})

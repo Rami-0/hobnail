@@ -102,7 +102,8 @@ puts it on the board at once.
 
 | Widget | Shows | Data |
 |---|---|---|
-| Since you last looked (4x3) | the greeting, the local date and time, and the starts, crashes and alerts since your last visit to a page showing it (the last 24 h on a first visit, or one under five minutes ago); it says which window it counts | `/api/v1/overview?since=` and `localStorage["rh-seen"]` |
+| Containers at a glance (12x3) | what needs you in a sentence over a ribbon of every container (one block each, wider for more memory; needs you, running fine, stopped); names and blocks open the container | containers and stats |
+| Since you last looked (4x3) | the greeting set in Settings › General (else the local date) and the time, and the starts, crashes and alerts since your last visit to a page showing it (the last 24 h on a first visit, or one under five minutes ago); it says which window it counts | `/api/v1/overview?since=` and `localStorage["rh-seen"]` |
 | Needs attention (8x4) | running, stopped, problem and firing-alert counts, the containers that need you and firing alerts, clean stops, alerts of the last 24 h | `/api/v1/overview` (refreshed on alerts and every 15 s) |
 | Host overview (6x3) | eight equal cells: CPU, memory, the fullest disk with what is free, network, then swap, load, uptime and temperature (or "No sensor"); every value over time has its live trend, the disk a meter | the `system` stream |
 | Stack health, last 24 h (12x4) | each stack's running of total and its 24 h strip (15-minute cells: running, restarted, problem, stopped) | `/api/v1/strips` and the container list |
@@ -228,7 +229,7 @@ created once when the server starts (new and upgraded installs alike):
 
 | Section | Tiles (12-column canvas) |
 |---|---|
-| Now | Since you last looked (4x4), Needs attention (8x4) |
+| Now | Containers at a glance (12x3), Since you last looked (4x4), Needs attention (8x4) |
 | This host | Host overview (7x3), Memory by container (5x7), Stack health, last 24 h (7x4), Host charts, last hour (12x4) |
 | Containers | Top 5 containers by CPU (4x4), Stacks (4x4), Recent events (4x4) |
 | Widgets | the config file's `[[widgets]]`, when there are any |
