@@ -35,7 +35,9 @@ pub(super) struct OverviewConsumer {
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(super) struct OverviewView {
-    greeting: String,
+    /// The configured greeting; null lets the client greet by its own
+    /// clock (the server cannot know the viewer's time of day).
+    greeting: Option<String>,
     now: i64,
     known: bool,
     running: u32,
@@ -191,11 +193,7 @@ fn read(state: &AppState, role: Role, since: Option<i64>, probes: bool) -> Overv
         .collect();
     let unseen = || filtered.iter().filter(|e| since.is_some_and(|t| e.ts > t));
     OverviewView {
-        greeting: config
-            .page
-            .greeting
-            .clone()
-            .unwrap_or_else(|| "Hello".into()),
+        greeting: config.page.greeting.clone(),
         now,
         known: snapshot.fetched_at > 0 && snapshot.error.is_none(),
         running: containers.groups.iter().map(|g| g.running).sum(),

@@ -9,6 +9,7 @@ import {
 import { logsHref } from "../app/paths.ts";
 import { navigate } from "../app/router.ts";
 import { local } from "../app/prefs.ts";
+import { useSession } from "../api/session.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { HistoryView } from "../api/gen/HistoryView.ts";
 import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
@@ -22,6 +23,7 @@ import { HealthStrip, Meter } from "../ui/Sparkline.tsx";
 import { Pips, Trend } from "../ui/trend.ts";
 import { CardButton } from "../ui/CardButton.tsx";
 import { MemoryMap } from "./MemoryMap.tsx";
+import { greet } from "./greeting.ts";
 import { openPeek } from "./peek.ts";
 import {
   activityWindow, allAttention, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
@@ -240,8 +242,10 @@ function Activity({ preview }: { preview: boolean }) {
     document.addEventListener("visibilitychange", hidden);
     return () => { mark(); removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", hidden); };
   }, [preview]);
+  const user = useSession().session?.user?.name;
   if (scoped) return waiting("Activity is not available with board-scoped access.");
   const date = new Date(now * 1000);
+  const greeting = data?.greeting || greet({ now: date, name: user, crashes: data?.crashes_since });
   const cells = data ? [
     { n: data.starts_since, label: data.starts_since === 1 ? "start" : "starts", href: "/app/history#events", hot: false },
     { n: data.crashes_since, label: data.crashes_since === 1 ? "crash" : "crashes", href: "/app/history#events", hot: data.crashes_since > 0 },
@@ -249,7 +253,7 @@ function Activity({ preview }: { preview: boolean }) {
   ] : [];
   return <div className="hw-activity" data-testid="hobnail-activity">
     <div className="hw-hello">
-      <strong className="hw-greeting">{data?.greeting ?? "Hello"}</strong>
+      <strong className="hw-greeting">{greeting}</strong>
       <span className="hw-today num">{date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })} · {date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
     </div>
     <p className="hw-window">{win.lastVisit ? <>Since you last looked, <RelativeTime at={win.since} /></> : "In the last 24 hours"}</p>
