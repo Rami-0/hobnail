@@ -472,16 +472,9 @@ async fn dispatch(
 
 fn not_found(path: &str) -> Response<Body> {
     if path == "/" {
-        let mut response = full(
-            StatusCode::NOT_FOUND,
-            r#"<!doctype html><html lang="en"><meta charset="utf-8"><title>Hobnail</title><h1>Hobnail</h1><p><a href="/app">Open Hobnail</a></p></html>"#,
-        );
-        set(&mut response, CONTENT_TYPE, "text/html; charset=utf-8");
-        set(
-            &mut response,
-            hyper::header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-        );
+        // The app lives under /app: send the root there.
+        let mut response = full(StatusCode::FOUND, "");
+        set(&mut response, hyper::header::LOCATION, "/app");
         return response;
     }
     if path == "/api" || path.starts_with("/api/") {

@@ -1607,7 +1607,7 @@ async fn anonymous_known_handlers_require_a_session_but_unknown_reads_are_404() 
         for method in ["GET", "HEAD"] {
             assert_eq!(
                 req_bounded(addr, method, path, &[]).await.status,
-                404,
+                if path == "/" { 302 } else { 404 },
                 "{method} {path}"
             );
         }
@@ -1621,8 +1621,11 @@ async fn retired_routes_are_gone_with_or_without_a_session() {
     let addr = start(st).await;
     let (cookie, _) = login(addr).await;
     for headers in [&[][..], &[("Cookie", cookie.as_str())][..]] {
+        // The root sends everyone to the app.
+        let r = req_bounded(addr, "GET", "/", headers).await;
+        assert_eq!(r.status, 302);
+        assert_eq!(header(&r.head, "location").as_deref(), Some("/app"));
         for path in [
-            "/",
             "/containers",
             "/containers/",
             "/containers/web",
@@ -1665,12 +1668,7 @@ async fn retired_routes_are_gone_with_or_without_a_session() {
             let r = req_bounded(addr, "GET", path, headers).await;
             assert_eq!(r.status, 404, "{path}: {}", r.body);
             assert!(header(&r.head, "location").is_none(), "{path}");
-            if path == "/" {
-                assert!(r.body.contains("Hobnail") && r.body.contains("href=\"/app\""));
-                assert!(header(&r.head, "content-security-policy")
-                    .unwrap()
-                    .contains("default-src 'none'"));
-            } else if path.starts_with("/api/") {
+            if path.starts_with("/api/") {
                 assert_eq!(
                     header(&r.head, "content-type").as_deref(),
                     Some("application/json")

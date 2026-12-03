@@ -137,7 +137,8 @@
 @keyframes lhist-grow{from{transform:scaleY(0)}}
 
 /* the container logs' header */
-.log-container-context{display:grid;gap:var(--s-4);min-width:0}
+/* minmax(0,1fr): WebKit otherwise sizes the column to the unscrolled tab strip and the page scrolls sideways on iPhone */
+.log-container-context{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-4);min-width:0}
 .log-container-head .cd-acts{min-height:var(--ctl-h)}
 
 ::highlight(rh-log-search){background:var(--warn);color:var(--sheet)}
@@ -152,7 +153,7 @@
 
 /* ---- the picker page (/app/logs with nothing chosen) ---- */
 .lpick{display:grid;gap:var(--gap-page)}
-.logs-picker-toolbar{position:sticky;top:var(--top-h);z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) 10px;padding:var(--s-2) 0;background:var(--bg)}
+.logs-picker-toolbar{position:sticky;top:var(--top-h);z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) 10px;padding:var(--s-2) 0;background:var(--bg)}
 .lpick-f{flex:1 1 300px;display:flex;align-items:center;gap:var(--s-2);min-width:0}
 .lpick-f .search-in{flex:1 1 240px;max-width:440px}
 .lpick-f .search-in>.in{border-radius:12px;background:var(--card)}
@@ -160,7 +161,7 @@
 .lpick-n{font-size:var(--fs-sm)}
 .logs-picker-toolbar>.btn{margin-left:auto}
 .lpick-hint{margin:calc(-1 * var(--s-2)) 0 0;font-size:var(--fs-sm)}
-.lpick-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;align-items:start}
+.lpick-cards{isolation:isolate;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;align-items:start}
 .lpick-g{padding:4px 10px 10px;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift);min-width:0}
 .lpick-h{display:flex;align-items:center;gap:var(--s-2);min-height:40px;margin:0;padding:6px 6px 2px;font-size:var(--fs-sm);font-weight:600;color:var(--text-2)}
 .lpick-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
@@ -192,3 +193,9 @@
  .log-body{height:max(280px,calc(100dvh - 340px))}
 }
 @media (pointer:coarse),(max-width:699px){.searchbox{height:auto;min-height:calc(var(--hit) + 2px);gap:14px}.searchbox>.in{height:var(--hit)}.logs-page .log-row summary{min-height:var(--hit);line-height:var(--hit);margin-block:0}.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}}
+/* phones: the picker's toolbar and a pane's head take less height */
+@media (max-width:699px){
+ .logs-picker-toolbar{padding-block:var(--s-1)}
+ .logs-picker-toolbar>.btn{--button-height:var(--ctl-h-sm)}
+ .log-pane-head{padding:2px 4px 2px 12px;gap:0 var(--s-3)}
+}

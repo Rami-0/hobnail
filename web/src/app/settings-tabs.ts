@@ -12,6 +12,13 @@ export const settingsTabs = {
 
 export type SettingsTab = keyof typeof settingsTabs;
 
+/** The pages' names in the tab strip (settings/index.tsx): short enough
+ * that a phone shows three or four at once. */
+export const settingsShort: Record<SettingsTab, string> = {
+  general: "General", containers: "Containers", appearance: "Appearance", history: "Data", config: "Config file",
+  security: "Security", boards: "Boards", integrations: "Integrations", users: "Users",
+};
+
 /** Each Settings page's line under its title (the sketch's). */
 export const settingsDescriptions: Record<SettingsTab, string> = {
   general: "Title, greeting, search and what the dashboard shows.",

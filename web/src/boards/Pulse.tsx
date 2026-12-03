@@ -1,4 +1,4 @@
-// The Home board's headline and container ribbon (the sketch's `pulse()`):
+// The "Containers at a glance" widget (the sketch's `pulse()`):
 // what needs you, in words, over every container this account can see, each
 // a cell sized by the memory it uses, grouped (needs you, running fine,
 // stopped) with a key that says so. Names and cells open the container's
@@ -113,21 +113,21 @@ function Ribbon({ rows }: { rows: ContainerRow[] }) {
   </div>;
 }
 
-/** The headline and ribbon; the board's name for an account that sees no containers. */
-export function Pulse({ name, sub }: { name: string; sub: string }) {
+/** The headline and ribbon, as a board tile. */
+export function PulseWidget() {
   const b = useBootstrap();
   const { data, error } = useContainers();
   const system = useSystem();
   const rows = data ? data.groups.flatMap((g) => g.containers) : null;
   const scoped = !!b?.scoped;
-  if (scoped && rows && rows.length === 0) return <header className="board-head"><h1>{name}</h1>{sub && <p className="board-sub">{sub}</p>}</header>;
+  if (scoped && rows && rows.length === 0) return <p className="hw-empty">No containers are shared with this account.</p>;
   const h = headline(rows, { error, docker: data?.docker_error ?? null });
   const uptime = !scoped && system ? duration(system.uptime_secs) : null;
-  return <div className="pulse" data-testid="pulse" data-tone={h.tone}>
+  return <div className="pulse hw-pulse" data-testid="pulse" data-tone={h.tone}>
     <div className="pulse-copy">
-      <h1 className="pulse-h" data-testid="headline">{h.parts.map((part) => "text" in part ? <span key={`t:${part.text}`}>{part.text}</span>
-        : <CardButton key={`n:${part.name}`} type="button" className="pulse-name" onClick={() => openPeek(part.name)}>{part.title}</CardButton>)}</h1>
-      <p className="pulse-sub">{rows ? subline(rows, b?.hostname ?? "", uptime) : sub || name}</p>
+      <p className="pulse-h" data-testid="headline">{h.parts.map((part) => "text" in part ? <span key={`t:${part.text}`}>{part.text}</span>
+        : <CardButton key={`n:${part.name}`} type="button" className="pulse-name" onClick={() => openPeek(part.name)}>{part.title}</CardButton>)}</p>
+      {rows && <p className="pulse-sub">{subline(rows, b?.hostname ?? "", uptime)}</p>}
     </div>
     {rows && rows.length > 0 ? <Ribbon rows={rows} /> : !rows && !error && <div className="rb rb-wait" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
   </div>;

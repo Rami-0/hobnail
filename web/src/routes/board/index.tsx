@@ -15,7 +15,7 @@ import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopi
 import { useRoute } from "../../app/router.ts";
 import { Button } from "../../ui/Button.tsx";
 import { TopTools } from "../../app/TopTools.tsx";
-import { Pulse } from "../../boards/Pulse.tsx";
+import { greet } from "../../boards/greeting.ts";
 import { Peek } from "../../boards/Peek.tsx";
 import type { BoardItem } from "../../api/gen/BoardItem.ts";
 import type { ResolvedItem } from "../../api/gen/ResolvedItem.ts";
@@ -202,8 +202,8 @@ export default function BoardPage() {
       <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
       <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>
     </TopTools>}
-    {home ? <Pulse name={view.board.name} sub={sub} /> : null}
-    {!home || !b ? <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header> : null}
+    {home ? <HomeHead name={session?.user?.name} board={view.board.name} sub={sub} />
+      : <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header>}
     <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setLite(false); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
     {!draft && (tourReplay || (!tourClosed && session?.board_tour_pending && tourBoard(b) === id)) &&
       // A missing tour chunk leaves the board as it is.
@@ -222,4 +222,18 @@ export default function BoardPage() {
     <BoardFocus focus={focus} onClose={() => setFocus(null)} />
     <Peek />
   </div>{editor}</>;
+}
+
+/** The Home board greets the viewer by their own clock; the line moves on
+ * with the time of day (checked each minute, it changes at most per slot). */
+function HomeHead({ name, board, sub }: { name?: string | null; board: string; sub: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <header className="board-head board-greet" data-testid="board-greeting">
+    <h1>{greet({ now, name })}</h1>
+    <p className="board-sub">{sub ? `${board} · ${sub}` : board}</p>
+  </header>;
 }

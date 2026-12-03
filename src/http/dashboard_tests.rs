@@ -651,7 +651,7 @@ async fn scoped_viewers_only_read_containers_on_their_boards() {
         ("/api/palette", 404),
         ("/api/v1/stream?topics=system", 403),
         ("/api/stream", 404),
-        ("/", 404),
+        ("/", 302),
         ("/containers/web", 404),
     ] {
         assert_eq!(
@@ -3420,6 +3420,7 @@ async fn the_home_board_is_seeded_once_and_respects_existing_boards() {
     assert_eq!(
         views,
         [
+            "Containers at a glance",
             "Since you last looked",
             "Needs attention",
             "Host",
@@ -3542,7 +3543,7 @@ async fn guided_setup_adds_the_chosen_services_to_the_home_board() {
     assert_eq!(
         sections,
         [
-            ("Now".to_owned(), 2),
+            ("Now".to_owned(), 3),
             ("Apps".to_owned(), 1),
             ("This host".to_owned(), 4),
             ("Containers".to_owned(), 3)

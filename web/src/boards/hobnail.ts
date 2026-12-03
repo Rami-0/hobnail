@@ -354,14 +354,16 @@ export function stateWhy(label: string, reason: string | null | undefined): stri
 /**
  * Whether a view has more to show expanded than in its tile (R-06). "Since
  * you last looked" is three counts and a greeting at any size: it has no
- * larger view.
+ * larger view; nor has the at-a-glance ribbon, which already shows every
+ * container.
  */
 export function expands(view: string): boolean {
-  return view !== "activity";
+  return view !== "activity" && view !== "pulse";
 }
 
 export function viewMeta(view: string, options: HobnailOptions): { caption: string; href: string } {
   switch (view) {
+    case "pulse": return { caption: "Every container, what needs you", href: "/app/containers" };
     case "activity": return { caption: "Starts, crashes and alerts", href: "/app/history#events" };
     case "attention": return { caption: "Containers and alerts now", href: "/app/containers?state=problem" };
     case "host": return { caption: "This host, live", href: "/app/host" };

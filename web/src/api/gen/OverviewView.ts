@@ -4,4 +4,9 @@ import type { HistoryMetric } from "./HistoryMetric.ts";
 import type { OverviewAttention } from "./OverviewAttention.ts";
 import type { OverviewConsumer } from "./OverviewConsumer.ts";
 
-export type OverviewView = { greeting: string, now: number, known: boolean, running: number, stopped: number, problems: number, firing: number, attention: Array<OverviewAttention>, consumers: Array<OverviewConsumer>, events: Array<EventRow>, markers: Array<EventRow>, hour: Array<HistoryMetric>, starts_since: number, crashes_since: number, alerts_since: number, };
+export type OverviewView = {
+/**
+ * The configured greeting; null lets the client greet by its own
+ * clock (the server cannot know the viewer's time of day).
+ */
+greeting: string | null, now: number, known: boolean, running: number, stopped: number, problems: number, firing: number, attention: Array<OverviewAttention>, consumers: Array<OverviewConsumer>, events: Array<EventRow>, markers: Array<EventRow>, hour: Array<HistoryMetric>, starts_since: number, crashes_since: number, alerts_since: number, };

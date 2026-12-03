@@ -16,9 +16,8 @@
 /* ---- sidebar ---- */
 /* (will-change: the sidebar is its own layer, so a live number elsewhere
    does not repaint the 150-item tree) */
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:10px;min-width:0;width:var(--side-w);padding:12px 10px 10px;background:var(--canvas);z-index:var(--z-side);will-change:transform;transition:width var(--m-3) var(--out)}
+.side{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:10px;min-width:0;width:var(--side-w);padding:12px 10px 10px;background:var(--canvas);z-index:var(--z-side);will-change:transform;transition:width var(--m-3) var(--out)}
 /* short windows (200 % zoom): the sidebar scrolls so its foot stays reachable */
-@media (max-height:520px){.side{overflow-y:auto}.deck{flex:none;min-height:240px}.tree{max-height:50vh}}
 .side-head{display:flex;align-items:center;gap:var(--s-2);height:40px;padding:0 0 0 6px;flex:none}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;color:var(--text);font:700 calc(16rem/14)/1.15 var(--font);letter-spacing:-.01em;white-space:nowrap;overflow:hidden}
 .brand:hover{text-decoration:none}
@@ -39,6 +38,10 @@
 .track{display:flex;width:200%;height:100%;transition:transform var(--m-3) var(--out)}
 .track.deep{transform:translateX(-50%)}
 .pane{position:relative;width:50%;height:100%;overflow:hidden auto;overscroll-behavior:contain;padding:0 2px 8px;scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent;transition:opacity calc(var(--m-3) * .7) var(--out),visibility 0s linear var(--m-3)}
+/* short windows (200 % zoom, a phone on its side): the whole sidebar scrolls
+   as one list, so every link and its foot stay reachable (after .deck and
+   .pane, which it overrides) */
+@media (max-height:520px){.side{overflow-y:auto;overscroll-behavior:contain}.deck{flex:none;overflow-x:clip;overflow-y:visible}.track,.pane{height:auto}.pane{overflow:visible}.tree{max-height:50vh}}
 .track:not(.deep) .set-pane,.track.deep .main-pane{opacity:0;visibility:hidden}
 .track.deep .set-pane,.track:not(.deep) .main-pane{transition-delay:0s}
 .pane-in{position:relative;display:flex;flex-direction:column}
@@ -283,6 +286,10 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 .acct{position:relative;display:flex;align-items:center;gap:var(--s-2);min-width:0}
 .account-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--raise);color:var(--foreground);font:700 var(--fs-xs)/1 var(--font);transition:transform var(--m-1) var(--spring)}
 .acct :hover>.account-avatar{transform:scale(1.08)}
+
+/* A touch screen has no hover: a tapped rail item would keep its label
+   stuck beside the rail. Keyboard focus still shows it. */
+@media (hover:none){[data-rtip]:hover:not(:focus-visible)::after{display:none!important}}
 
 /* ---- page frame: one rhythm (24 between sections) ---- */
 main{padding:4px var(--page-pad) var(--s-12);min-width:0;outline:none}

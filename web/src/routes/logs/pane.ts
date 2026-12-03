@@ -408,6 +408,17 @@ export class LogPane {
     for (let sibling = this.box.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
       if (getComputedStyle(sibling).position !== "absolute") below += (sibling as HTMLElement).offsetHeight;
     }
+    // A phone (upright or on its side) cannot fit the header, the tabs and a
+    // useful window on one screen: the window takes the screen between the
+    // top and bottom bars (with its pane's head and foot) and the header
+    // scrolls away above it.
+    if (innerWidth < 700 || innerHeight < 520) {
+      const pane = this.box.closest<HTMLElement>(".log-pane");
+      const chrome = pane ? pane.offsetHeight - this.box.offsetHeight : 0;
+      const top = document.querySelector<HTMLElement>(".top")?.offsetHeight ?? 52;
+      this.box.style.height = `${Math.floor(Math.max(240, innerHeight - top - bottom - chrome - 16))}px`;
+      return;
+    }
     const height = Math.max(240, innerHeight - (this.box.getBoundingClientRect().top + scrollY) - below - after - bottom - 32);
     this.box.style.height = `${Math.floor(height)}px`;
   }

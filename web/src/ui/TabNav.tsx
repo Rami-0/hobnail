@@ -21,7 +21,8 @@ export interface TabNavProps {
   current: string;
   testId?: string;
   variant?: "underline" | "segmented";
-  layout?: "settings" | "container";
+  /** settings: the sidebar list; container and strip: one row that scrolls sideways on a narrow screen. */
+  layout?: "settings" | "container" | "strip";
 }
 
 const move = (event: KeyboardEvent<HTMLAnchorElement>) => {
@@ -54,7 +55,7 @@ export function TabNav({ label, items, current, testId, layout, variant = "under
     </a>
   ));
   return (
-    <nav ref={ref} className={`tab-nav ${variant === "segmented" ? "seg" : "tabs"} ${layout === "settings" ? "set-nav" : layout === "container" ? "cd-tabs" : ""}`} aria-label={label} data-testid={testId}>
+    <nav ref={ref} className={`tab-nav ${variant === "segmented" ? "seg" : "tabs"} ${layout === "settings" ? "set-nav" : layout === "container" ? "cd-tabs strip" : layout === "strip" ? "strip" : ""}`} aria-label={label} data-testid={testId}>
       {variant === "segmented" && <SegThumb />}
       {layout === "settings" ? <ul>{links.map((link) => <li key={link.key}>{link}</li>)}</ul> : links}
     </nav>

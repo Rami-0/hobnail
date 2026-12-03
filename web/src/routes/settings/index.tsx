@@ -14,7 +14,8 @@ import { useDetected } from "../../integrations/Detected.tsx";
 import { visibleDetected } from "../../integrations/detected.ts";
 import { homeHref } from "../../app/home.ts";
 import { local, rememberSettingsTab } from "../../app/prefs.ts";
-import { availableTabs, settingsDescriptions, settingsTabs } from "../../app/settings-tabs.ts";
+import { availableTabs, settingsDescriptions, settingsShort, settingsTabs } from "../../app/settings-tabs.ts";
+import { TabNav } from "../../ui/TabNav.tsx";
 import { navigate, useRoute } from "../../app/router.ts";
 import { fetchBootstrap, onConfigChange, useBootstrap } from "../../live/index.ts";
 import { tourHref } from "../../boards/tour.ts";
@@ -61,11 +62,11 @@ export default function SettingsPage() {
   const Panel = tab !== "boards" && tab !== "integrations" ? panels[tab] : null;
   useEffect(() => { if (allowed) rememberSettingsTab(local(), tab); }, [allowed, tab]);
   // The sidebar is the Settings menu; where it cannot show it (the rail, a
-  // phone with its drawer closed) this picker takes its place (shell.css).
+  // phone with its drawer closed) this strip of tabs takes its place (settings.css).
   return <div className={available.length > 0 ? "page set" : "page set locked"}>
     {available.length > 0 && <div className="set-pick" data-testid="settings-pick">
-      <Select label="Settings page" value={allowed ? tab : ""} options={[...(allowed ? [] : [{ value: "", label: "Choose a page" }]), ...available.map((id) => ({ value: id, label: settingsTabs[id] }))]}
-        onChange={(value) => { if (value) navigate(`/app/settings/${value}`); }} />
+      <TabNav variant="segmented" layout="strip" label="Settings pages" current={allowed ? tab : ""}
+        items={available.map((id) => ({ id, label: settingsShort[id], href: `/app/settings/${id}` }))} />
     </div>}
     <PageHeader title={settingsTabs[tab]} description={settingsDescriptions[tab]}
       actions={allowed && tour && <a className="btn btn-ghost sm" href={tour}>Replay board tour</a>} />

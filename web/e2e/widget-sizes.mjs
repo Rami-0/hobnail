@@ -6,6 +6,9 @@
 // onboards the owner) against a throwaway fake-instance, through
 // scripts/e2e.sh, on 3395–3399:
 //   HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/widget-sizes.mjs http://127.0.0.1:3396
+// SURFACE (solid, glass or outline; default the board's own) sets the tile
+// surface, WIDTH (default 1440) the viewport width; pass them with
+// E2E_ENV="SURFACE WIDTH".
 // The weather tiles read api.open-meteo.com (public; fixed coordinates).
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +19,7 @@ const target = new URL(base);
 if (!/^339[5-9]$/.test(target.port) || !process.env.HB_PASSWORD || !process.env.OUT) {
   throw new Error("usage: HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/widget-sizes.mjs http://127.0.0.1:3396");
 }
+const WIDTH = Number(process.env.WIDTH || 1440);
 const PW = process.env.HB_PASSWORD, OUT = process.env.OUT, origin = target.origin;
 fs.mkdirSync(OUT, { recursive: true });
 let checks = 0, failed = 0, boardId;
@@ -83,11 +87,12 @@ try {
   }
   doc = (await api("GET", `/boards/${boardId}`)).document;
   doc.sections.forEach((section, s) => { const rects = pack(SHEET[s][4]); section.items.forEach((item, i) => Object.assign(item, rects[i])); });
+  if (process.env.SURFACE) doc.appearance = { ...doc.appearance, surface: process.env.SURFACE };
   await api("PUT", `/boards/${boardId}`, doc);
 
   const split = owner.cookie.indexOf("=");
   await tab.send("Network.setCookie", { name: owner.cookie.slice(0, split), value: owner.cookie.slice(split + 1), url: base, httpOnly: true, sameSite: "Strict", path: "/" });
-  await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: WIDTH < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: WIDTH < 700 });
   await tab.send("Page.navigate", { url: `${base}/app/boards/${boardId}` });
   check(await tab.until(`document.querySelectorAll('[data-testid="board-tile"]').length === ${SHEET.reduce((n, s) => n + s[4].length, 0)}`, 20000), "every sized tile is on the board");
   if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
@@ -120,10 +125,25 @@ try {
   check(weather === 5, `the weather tiles draw the forecast card (${weather} of 5; needs api.open-meteo.com)`);
 
   const sections = await tab.ev(`[...document.querySelectorAll('.board-section')].map((s) => s.querySelector('h2')?.textContent)`);
+  // The app scrolls inside its main pane, so captureBeyondViewport paints
+  // what lies outside the pane black (and a resized viewport does not
+  // repaint in time): scroll the section through the window and save each
+  // visible slice, -a, -b, ... for a section taller than the pane. Clips are
+  // in document coordinates, hence the scroll offsets.
   const shoot = async (file, i) => {
-    const box = await tab.ev(`(() => { const r = document.querySelectorAll('.board-section')[${i}].getBoundingClientRect(); return { x: r.left + scrollX - 8, y: r.top + scrollY - 8, width: r.width + 16, height: r.height + 16 }; })()`);
-    const r = await tab.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...box, scale: 1 } });
-    if (r.result?.data) fs.writeFileSync(path.join(OUT, file), Buffer.from(r.result.data, "base64"));
+    const section = `document.querySelectorAll('.board-section')[${i}]`;
+    const scroller = `((el) => { for (let n = el.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === "auto" || o === "scroll") && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; })(${section})`;
+    await tab.ev(`${section}.scrollIntoView({ block: "start" })`); await sleep(500);
+    for (let slice = 0; slice < 8; slice++) {
+      const box = await tab.ev(`(() => { const r = ${section}.getBoundingClientRect(); const pane = ${scroller}; const p = pane === document.scrollingElement ? { top: 0, bottom: innerHeight } : pane.getBoundingClientRect();
+        const top = Math.max(r.top - 8, p.top, 0), bottom = Math.min(r.bottom + 8, p.bottom, innerHeight);
+        return { x: Math.max(0, r.left - 8) + scrollX, y: top + scrollY, width: Math.min(r.width + 16, innerWidth), height: Math.max(1, bottom - top), more: r.bottom > bottom + 1, step: Math.max(100, bottom - Math.max(p.top, 0) - 40) }; })()`);
+      const r = await tab.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
+      const name = box.more || slice ? file.replace(/\.png$/, `-${"abcdefgh"[slice]}.png`) : file;
+      if (r.result?.data) fs.writeFileSync(path.join(OUT, name), Buffer.from(r.result.data, "base64"));
+      if (!box.more) break;
+      await tab.ev(`${scroller}.scrollBy(0, ${box.step})`); await sleep(400);
+    }
   };
   for (const theme of ["dark", "light"]) {
     await tab.ev(`document.documentElement.dataset.theme = ${q(theme)}`); await sleep(500);
