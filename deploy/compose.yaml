@@ -1,16 +1,20 @@
 # Hobnail: a tiny home for your homelab.
 # Read-only Docker socket; the app only ever sends GET requests.
-# Build and (re)deploy with scripts/deploy.sh. Machine-specific settings
+# Install from a release with scripts/install.sh (it pins the image to that
+# release and writes DOCKER_GID to .env); scripts/deploy.sh deploys a local
+# build instead (it swaps the image for hobnail:latest). Machine-specific settings
 # (extra published addresses, host name) belong in deploy/compose.local.yaml,
 # which is not tracked: see docs/install.md.
 services:
   hobnail:
-    image: hobnail:latest
+    image: ghcr.io/rami-0/hobnail:latest
     container_name: hobnail
     restart: unless-stopped
     user: "1000:1000"
     group_add:
-      - "${DOCKER_GID:-982}"   # host "docker" group id (getent group docker), needed to read the socket
+      # Group id of the host's Docker socket (stat -c %g /var/run/docker.sock),
+      # needed to read it. install.sh writes it to .env next to this file.
+      - "${DOCKER_GID:-982}"
     ports:
       # Loopback only. Add your LAN or VPN address to open it to your network.
       - 127.0.0.1:3200:3200
@@ -58,7 +62,7 @@ services:
   #   docker compose --profile test up -d mock
   # Inspect what it received: curl -s http://127.0.0.1:3299/_received
   mock:
-    image: hobnail:latest
+    image: ghcr.io/rami-0/hobnail:latest
     container_name: hobnail-mock
     profiles: ["test"]
     command: ["mock-receiver", "0.0.0.0:9999"]

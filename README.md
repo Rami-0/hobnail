@@ -18,22 +18,42 @@ Warm-cache idle median: **1,722,368 B** of cgroup memory.current (1.642578125 Mi
 browser. Login hashing can exceed the 20 MiB peak budget; bundle and browser
 budgets also have misses. Methods and limits: [React results](docs/plans/react-port-phase-2-5.md).
 
-## Quick start
+## Install
 
-You need Docker with Compose.
+Hobnail runs on Linux, x86_64 or 64-bit ARM (Raspberry Pi 4/5 with a 64-bit
+OS). Every release ships a multi-arch image on
+[ghcr.io](https://github.com/Rami-0/hobnail/pkgs/container/hobnail) and static
+binaries for a native install with systemd. The installer verifies every
+download against the release's `SHA256SUMS`; read it before you run it:
 
 ```sh
-git clone https://github.com/Rami-0/hobnail.git
-cd hobnail
-docker build -t hobnail:latest .
-docker compose -f deploy/compose.yaml up -d
+curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh -o install.sh
+less install.sh
+sh install.sh            # Docker if Docker Compose is installed, otherwise native
+sh install.sh docker     # or choose: container in /opt/hobnail
+sh install.sh native     # or choose: /usr/local/bin/hobnail + a hardened systemd service
 ```
 
-Open <http://127.0.0.1:3200/app> and set the owner username and password
-in the browser. Use a fresh writable data directory for a new installation;
-no console setup is needed. The first visitor claims the instance, so restrict
-access during setup. The Owner invites Admin and Viewer accounts and can scope
-their access to boards and integrations.
+Run it again to upgrade; `sh install.sh uninstall` removes Hobnail and keeps
+your data. Without the script, with Docker Compose:
+
+```sh
+mkdir hobnail && cd hobnail
+curl -fsSLO https://github.com/Rami-0/hobnail/releases/latest/download/compose.yaml
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
+mkdir data && sudo chown 1000:1000 data
+docker compose up -d
+```
+
+Then open <http://127.0.0.1:3200/app> **from the same machine** and set the
+owner username and password. The first visitor claims the instance, so do this
+before you open the port to your network. It listens on 127.0.0.1 only until
+you add an address: [install](docs/install.md#open-it-to-your-network).
+The Owner invites Admin and Viewer accounts and can scope their access to
+boards and integrations.
+
+To check where a download came from: `gh attestation verify <file> -R Rami-0/hobnail`
+(or `oci://ghcr.io/rami-0/hobnail:<version>` for the image).
 
 A new board is empty. Create and arrange it in Settings → Boards and edit mode,
 then Save. Containers remain available as discovery suggestions. There is no
@@ -66,3 +86,7 @@ recovery notes in [install](docs/install.md) before upgrading.
 | Binding React client and dashboard decisions | [docs/decisions/react-client-and-dashboard.md](docs/decisions/react-client-and-dashboard.md) |
 
 Each topic has one page. The README only points to them.
+
+## License
+
+[MIT](LICENSE)

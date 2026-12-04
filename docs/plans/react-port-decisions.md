@@ -99,7 +99,7 @@ finish-hobnail, not owner approvals. Numbers are from the M7 gate
 | D9 gzip for JSON | Done (M1) | Over 1 KiB up to 256 KiB, API only, never the event stream. |
 | D19 first providers | Done (M3, M4) | All 37 ticked lines of [integrations-candidates.md](integrations-candidates.md). |
 | D21 (b) pinned fingerprint | Done (M3) | Per integration, confirmed on first use; a pin change needs the credentials again. |
-| 13.5 MB image gate | Done (M1); **missed by the final image** | `scripts/check-image-size.py`: 13,548,510 B against 13,500,000 B (48,510 B over, already at `2257256`). `scripts/deploy.sh` stops on it. Needs a size reduction or an owner decision on the gate. |
+| 13.5 MB image gate | Done (M1); **missed by the final image** | `scripts/check-image-size.py`: 13,548,510 B against 13,500,000 B (48,510 B over, already at `2257256`). `scripts/deploy.sh` stops on it. Needs a size reduction or an owner decision on the gate. **2026-12-04: owner raised the gate to 16,000,000 B** (amd64 image 15,428,560 B after the alerts and email work). |
 | Cross-device testing | Emulated done (M6, M7); real devices **not done** | Chromium, Firefox and WebKit matrix at 360 to 2560 px, tablets and 200% zoom. Real iPhone Safari, Android, tablets and screen readers need the owner. |
 | Touch targets | Accepted | 44 px on coarse pointers and below 700 px, 24 px on a fine pointer at 700 px and up (44 px everywhere would redesign the desktop). |
 | Matrix reduction | Accepted | Flows run at four sizes (390 px, tablet portrait and landscape, 1440 px); the page sweep runs at all ten sizes. 200% zoom is emulated as 720 × 450 at device pixel ratio 2 (no engine lets Playwright set browser zoom). See [web/e2e/matrix/README.md](../../web/e2e/matrix/README.md). |

@@ -59,6 +59,8 @@ RUN --mount=type=cache,id=rh-cargo-registry,target=/usr/local/cargo/registry \
 FROM scratch
 LABEL org.opencontainers.image.title="Hobnail" \
       org.opencontainers.image.description="Hobnail: a tiny home for your homelab" \
+      org.opencontainers.image.source="https://github.com/Rami-0/hobnail" \
+      org.opencontainers.image.licenses="MIT" \
       io.hobnail.build="1"
 COPY --from=build /rootfs/ /
 ENV PATH=/bin RH_DATA_DIR=/data RH_HOST_PROC=/host/proc RH_HOST_SYS=/host/sys
