@@ -414,10 +414,9 @@ function useGlide(pane: RefObject<HTMLDivElement | null>, shown: boolean) {
       mark.style.width = `${r.width}px`;
       mark.style.height = `${r.height}px`;
       mark.dataset.on = "1";
-      if (jump) {
-        void mark.offsetWidth;
-        mark.style.transition = "";
-      }
+      // A jump is not animated: the transition comes back next frame
+      // (forcing a layout here to restart it cost a full-page reflow).
+      if (jump) requestAnimationFrame(() => { mark.style.transition = ""; });
     };
     const place = () => {
       const on = inner.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
@@ -448,8 +447,8 @@ function useGlide(pane: RefObject<HTMLDivElement | null>, shown: boolean) {
       h.dataset.on = "";
       hovering = null;
     };
-    place();
-    // Measured once per frame, never from inside a live update's commit.
+    // Measured once per frame, never from inside a commit: not even the
+    // first placement, which used to lay the page out during the first render.
     let frame = 0;
     const later = () => {
       if (frame) return;
@@ -459,6 +458,7 @@ function useGlide(pane: RefObject<HTMLDivElement | null>, shown: boolean) {
         if (hovering) at(hovering, h, false);
       });
     };
+    later();
     const ro = new ResizeObserver(later);
     ro.observe(inner);
     ro.observe(p);

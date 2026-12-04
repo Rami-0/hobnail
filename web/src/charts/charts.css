@@ -17,7 +17,7 @@
 .lg[aria-pressed=false]::before{opacity:.25}
 .ch-canvas{position:relative;height:180px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
 .ch-canvas .recharts-wrapper,.ch-canvas svg{overflow:visible}
-.ch-canvas .recharts-cartesian-axis-tick-value{fill:var(--text-3);font:var(--fs-xs) var(--font)}
+.ch-canvas .ch-tick,.ch-canvas .recharts-cartesian-axis-tick-value{fill:var(--text-3);font:var(--fs-xs) var(--font)}
 .ch-canvas .recharts-cartesian-axis-line{stroke:var(--line)}
 .ch-area{fill-opacity:.13}
 .ch-line path,.ch-canvas .recharts-line-curve{stroke-linejoin:round;stroke-linecap:round}

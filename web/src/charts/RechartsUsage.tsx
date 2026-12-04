@@ -341,6 +341,7 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
               ticks={axis.marks}
               tickFormatter={axis.label}
               tickLine={false}
+              tick={<Tick format={axis.label} />}
               // Our ticks are spaced already: no collision check (it measures
               // every label in the DOM), and no "nice" tick search.
               interval={0}
@@ -351,6 +352,7 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
               allowDataOverflow
               ticks={yAxis}
               tickFormatter={(v: number) => v === 0 ? "0" : format(unit, v)}
+              tick={<Tick format={(v) => v === 0 ? "0" : format(unit, v)} />}
               interval={0}
               niceTicks="none"
               width={Y_AXIS_WIDTH}
@@ -406,6 +408,19 @@ const OneChart = memo(function OneChart({ kind, title, rows, series, markers, ax
     </figure>
   );
 });
+
+/**
+ * An axis label as plain SVG text. Recharts' own tick draws a <Text> that
+ * measures every label in the DOM to wrap it (a forced layout each, most of
+ * a chart's first draw on a phone); ours never wrap, so nothing is measured.
+ */
+function Tick(props: { format: (v: number) => string; x?: number | string; y?: number | string; payload?: { value: number }; textAnchor?: string; verticalAnchor?: string }) {
+  const { format: label, x, y, payload, textAnchor, verticalAnchor } = props;
+  if (payload === undefined) return null;
+  const dy = verticalAnchor === "start" ? "0.71em" : verticalAnchor === "middle" ? "0.355em" : undefined;
+  return <text className="ch-tick" x={x} y={y} dy={dy}
+    textAnchor={textAnchor as "start" | "middle" | "end" | undefined}>{label(payload.value)}</text>;
+}
 
 function PlotGrid({ values }: { values: number[] }) {
   const plot = usePlotArea();

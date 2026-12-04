@@ -5,6 +5,44 @@ The older tables below are historical and refer to deleted UI paths and tools.
 Do not use `scripts/measure.sh` against a running production instance for this
 method; use a throwaway instance on ports 3395–3399.
 
+## Faster first paint (branch `fast-paint`, 2026-12-03)
+
+Main `5daca3e` against this branch, two fake instances (150 containers) side
+by side, `perf-check` run alternately main, fast, main, fast; mean of the two
+runs. Phone 390 x 844 at 4x CPU, desktop 1440 x 900. ms.
+
+| Route | Profile | LCP main / fast | Load task, trace (main / fast) | Load task, observer | INP main / fast |
+|---|---|---:|---:|---:|---:|
+| containers | phone | 2108 / 1650 | 55 / 41 | 310 / 284 | 228 / 116 |
+| containers | desktop | 556 / 500 | 73 / 39 | 85 / 71 | 232 / 208 |
+| container chart | phone | 1584 / 1510 | **305 / 199** | 305 / 228 | 52 / 48 |
+| container chart | desktop | 760 / 634 | 61 / 46 | 88 / 57 | 16 / 16 |
+| overview | phone | 2124 / 1924 | 464 / 276 | 462 / 274 | 484 / 272 |
+| overview | desktop | 984 / 754 | 107 / 97 | 106 / 95 | 120 / 96 |
+| history | phone | 1038 / 990 | **272 / 194** | 272 / 199 | 200 / 56 |
+| history | desktop | 410 / 396 | 57 / 43 | 56 / 26 | 32 / 32 |
+| host | phone | 1470 / 1470 | **282 / 185** | 282 / 190 | 80 / 88 |
+| host | desktop | 566 / 620 | 76 / 56 | 75 / 69 | 48 / 56 |
+| board (40 tiles) | phone | 1788 / 1752 | 245 / 261 | 206 / 209 | 56 / 60 |
+| board (40 tiles) | desktop | 936 / 866 | 186 / 198 | 184 / 196 | 132 / 128 |
+| logs | phone | 1952 / 1926 | 77 / 68 | 222 / 218 | 132 / 136 |
+| logs | desktop | 726 / 766 | 22 / 31 | 63 / 59 | 136 / 136 |
+| settings | phone | 1110 / 1130 | 110 / 97 | 226 / 221 | 64 / 56 |
+| settings | desktop | 448 / 498 | 33 / 34 | 70 / 74 | 44 / 64 |
+
+What changed: the segmented-control thumb and the sidebar marker measured
+themselves inside the first commit (read, write, read: a full layout per
+control), and Recharts measured every axis label with a hidden span and
+`getBoundingClientRect`. Thumbs are now measured together in one frame
+(all reads, then all writes), the sidebar marker waits for the next frame,
+and axis labels are plain SVG `<text>` (same position and look). The phone
+chart mount fell from ~280 to 305 ms to ~185 to 200 ms on chart, history and
+host, now at or under the 200 ms cap in both runs. Overview phone (276,
+two charts), board (~200 to 260, 40 tiles mounting) and every LCP cap are
+still missed; the observer's ~210 to 280 ms first task on phone is the
+280 KB entry bundle (React) evaluating. Single runs vary by up to 30 %
+with other work on the host; only the side-by-side numbers are comparable.
+
 ## Redesign and phone fit (build `8188076`, 2026-12-03)
 
 `perf-check` on a fake instance (150 containers), one run, every route;
