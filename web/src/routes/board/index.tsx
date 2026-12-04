@@ -79,31 +79,6 @@ function BoardFocus({ focus, onClose }: { focus: Focus | null; onClose: () => vo
   </Dialog>;
 }
 
-/** The light that follows the pointer over a tile (the sketch's .tile::after),
- * one listener for the page, at most once a frame. */
-function useTileLight(page: HTMLElement | null) {
-  useEffect(() => {
-    if (!page || !matchMedia("(hover:hover)").matches) return;
-    let frame = 0;
-    let last: { el: HTMLElement; x: number; y: number } | null = null;
-    const move = (e: PointerEvent) => {
-      const el = (e.target as Element).closest<HTMLElement>(".board-tile");
-      if (!el) return;
-      last = { el, x: e.clientX, y: e.clientY };
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (!last) return;
-        const r = last.el.getBoundingClientRect();
-        last.el.style.setProperty("--mx", `${Math.round(last.x - r.left)}px`);
-        last.el.style.setProperty("--my", `${Math.round(last.y - r.top)}px`);
-      });
-    };
-    page.addEventListener("pointermove", move, { passive: true });
-    return () => { page.removeEventListener("pointermove", move); cancelAnimationFrame(frame); };
-  }, [page]);
-}
-
 export { Tile } from "./Tile.tsx";
 export default function BoardPage() {
   const { route, search, setSearch } = useRoute();
@@ -130,8 +105,6 @@ export default function BoardPage() {
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [focus, setFocus] = useState<Focus | null>(null);
-  const [page, setPage] = useState<HTMLDivElement | null>(null);
-  useTileLight(page);
   const load = useCallback(async () => {
     const result = await api.get<BoardView>(`/api/v1/boards/${id}`);
     if (result.kind === "ok") { setView(result.data); setWidgetUpdates({}); setError(""); }
@@ -197,7 +170,7 @@ export default function BoardPage() {
   if (editing && !lite) return <>{null}{editor}</>;
   const home = !!b && b.home_board === id;
   const sub = itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "tile" : "tiles"} in ${shown.length} ${shown.length === 1 ? "section" : "sections"}` : "";
-  return <><div className="page board-page" data-testid="board" ref={setPage} {...boardLook(view.document.appearance)}>
+  return <><div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
     {admin && <TopTools>
       <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
       <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>

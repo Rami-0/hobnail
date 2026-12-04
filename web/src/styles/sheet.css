@@ -110,7 +110,7 @@ details.line-fold>summary:hover{background:var(--tint);color:var(--text)}
 /* ---- theme cards (app/ThemeCards.tsx; the sketch's .theme-card) ---- */
 .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
 .btn.theme-card{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;width:100%;align-content:start;gap:3px;height:auto;min-height:0;padding:7px 7px 9px;border-radius:14px;border:1.5px solid var(--line);background:none;color:var(--text);text-align:left;white-space:normal;transition:transform var(--m-2) var(--spring),border-color var(--dur-base) var(--ease),box-shadow var(--dur-base) var(--ease)}
-.btn.theme-card:hover{background:none;transform:translateY(-3px)}
+.btn.theme-card:hover{background:none}
 .btn.theme-card:active{transform:scale(.97)}
 .btn.theme-card[aria-pressed=true]{border-color:var(--copper);box-shadow:0 0 0 3px color-mix(in srgb,var(--copper) 22%,transparent)}
 .theme-card :is(b,small){justify-self:start}
