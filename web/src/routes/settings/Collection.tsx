@@ -184,7 +184,9 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
     setErrors(result.errors);
     setFailure(undefined);
     if (Object.keys(result.errors).length) {
-      document.getElementsByName(Object.keys(result.errors)[0] ?? "")[0]?.focus();
+      // After the render: the field may sit in "More options", which the error opens.
+      const first = Object.keys(result.errors)[0] ?? "";
+      window.setTimeout(() => document.getElementsByName(first)[0]?.focus(), 0);
       return undefined;
     }
     return result.values;
@@ -262,9 +264,10 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
       {props.afterSave && <Button busy={busy} onClick={() => { void save(true); }}>{props.afterSave.label}</Button>}
       <Button type="submit" variant="default" form={formId} busy={busy} disabled={base.entry?.locked}>{rename ? "Rename and update rules" : "Save"}</Button>
     </>}>
-    <form id={formId} className="settings-form" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <Controls fields={fields} input={input} base={base.entry?.item ?? {}} errors={errors} onChange={(values) => { setInput(values); setRename(false); }} />
-      {props.renderDetails?.(input)}
+    <form id={formId} className="settings-form form-cols" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <Controls fields={fields} input={input} base={base.entry?.item ?? {}} errors={errors} onChange={(values) => { setInput(values); setRename(false); }}>
+        {props.renderDetails?.(input)}
+      </Controls>
       {rename && base.entry && <Note kind="warn">The rename also updates these rules: {props.renameRules?.(base.entry.id).join(", ")}</Note>}
       {errors.form && failure?.kind !== "invalid" && <Note kind="bad">{errors.form}</Note>}
       <FailureNote failure={failure} busy={busy} retry={() => { void refreshEditingSession().then((session) => { if (session?.user) void save(); else setFailure({ kind: "sign_in", status: 401, message: editingSessionRequired }); }); }} rebase={() => { void rebase(); }} />

@@ -154,7 +154,12 @@ export default defineConfig(({ command }) => {
       rolldownOptions: { input: ["index.html", entryReads], output: {
         chunkFileNames: ({ name }) => /^(?:charts-vendor|RechartsUsage|GuidedSetup|ProviderDialog|SchemaForm)/.test(name) ? "assets/[name]-[hash].js" : "assets/[hash].js",
         codeSplitting: { groups: [
-        { name: "settings-pages", test: /\/src\/routes\/settings\/(?!ProviderDialog\.tsx$)[^/]+\.tsx$/, includeDependenciesRecursively: false },
+        // The settings pages and their helper modules (.ts) together: a
+        // helper left out lands in the page's lazy entry chunk, which
+        // imports this group and so runs after it, and a page that reads
+        // the helper's constants while loading finds them undefined.
+        // ProviderDialog and its helper are also loaded by the board editor.
+        { name: "settings-pages", test: /\/src\/routes\/settings\/(?!ProviderDialog\.tsx$|connection-test\.ts$)[^/]+\.tsx?$/, includeDependenciesRecursively: false },
         { name: "icons", test: /node_modules\/lucide-react\/dist\/[^/]+\/icons\//, includeDependenciesRecursively: false },
         { name: "charts-vendor-deps", test: /node_modules\/(?:d3-[^/]+|internmap|clsx|eventemitter3|reselect|redux(?:-thunk)?|react-redux|immer|use-sync-external-store|es-toolkit|decimal\.js-light|victory-vendor|@reduxjs\/toolkit|@standard-schema\/[^/]+)\//, includeDependenciesRecursively: false },
         { name: "charts-vendor", test: /node_modules\/recharts\//, includeDependenciesRecursively: false },

@@ -120,7 +120,13 @@ fn secret_files(t: &toml::Table) -> Vec<String> {
     }
     if let Some(T::Table(chans)) = t.get("channels") {
         for c in chans.values().filter_map(T::as_table) {
-            for k in ["url_file", "webhook_url_file", "token_file"] {
+            for k in [
+                "url_file",
+                "webhook_url_file",
+                "token_file",
+                "password_file",
+                "api_key_file",
+            ] {
                 if let Some(p) = c.get(k).and_then(T::as_str) {
                     out.push(p.to_string());
                 }
@@ -202,8 +208,15 @@ pub fn check_secret_files(
 // the file. Otherwise a stolen session could add `headers_env = {X =
 // "RH_TELEGRAM_TOKEN"}` to a widget pointing at its own server.
 //
+// Bound pairs: Telegram with a custom `api_base`; a webhook with secret
+// headers (`url_*` + `headers_*`); an SMTP channel with a password, whose
+// server (`host`, `port`, `security`) and sign-in (`username`,
+// `password_*`) are bound together, so a password can neither be attached
+// to a new server nor follow its channel to another one.
+//
 // Not bound (safe): Slack `webhook_url_*` and webhook `url_*` (the secret IS
-// the destination), Telegram with the default `api_base` (fixed host).
+// the destination), Telegram with the default `api_base` and Resend (fixed
+// host), SMTP without a password (no secret).
 
 fn opt<'a>(t: &'a toml::Table, k: &str) -> Option<&'a T> {
     t.get(k)
@@ -235,6 +248,16 @@ fn channel_binding(c: &toml::Table) -> Option<Vec<Option<&T>>> {
             opt(c, "token_file"),
             opt(c, "chat_id_env"),
         ]),
+        Some("smtp") if c.contains_key("password_env") || c.contains_key("password_file") => {
+            Some(vec![
+                opt(c, "host"),
+                opt(c, "port"),
+                opt(c, "security"),
+                opt(c, "username"),
+                opt(c, "password_env"),
+                opt(c, "password_file"),
+            ])
+        }
         Some("webhook")
             if nonempty_table(c, "headers_env") || nonempty_table(c, "headers_file") =>
         {
@@ -289,7 +312,8 @@ pub fn check_secret_bindings(old: &str, new: &str) -> Result<(), Denied> {
                 if !old_c.contains(&b) {
                     return Err(Denied(format!(
                         "refused: channel {name:?} would send its secrets to a new destination \
-                         (api_base / url with secret headers); {SECRET_BINDING_RULE}"
+                         (api_base / url with secret headers / SMTP server with a password); \
+                         {SECRET_BINDING_RULE}"
                     )));
                 }
             }

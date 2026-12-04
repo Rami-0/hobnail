@@ -880,29 +880,7 @@ fn basic_input(user: &str, password: &str) -> Result<String, Fault> {
 }
 
 pub(super) fn base64(raw: &str) -> String {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(raw.len().div_ceil(3) * 4);
-    for chunk in raw.as_bytes().chunks(3) {
-        let a = chunk[0];
-        let b = *chunk.get(1).unwrap_or(&0);
-        let c = *chunk.get(2).unwrap_or(&0);
-        for (position, digit) in [
-            a >> 2,
-            (a << 4 | b >> 4) & 63,
-            (b << 2 | c >> 6) & 63,
-            c & 63,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            out.push(if position > chunk.len() {
-                '='
-            } else {
-                ALPHABET[usize::from(digit)] as char
-            });
-        }
-    }
-    out
+    crate::util::base64(raw)
 }
 
 #[cfg(test)]
