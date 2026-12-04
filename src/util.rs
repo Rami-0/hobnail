@@ -23,6 +23,54 @@ pub fn fmt_utc(unix: u64) -> String {
     )
 }
 
+/// Format a unix timestamp as an RFC 5322 date in UTC:
+/// `Fri, 04 Dec 2026 12:00:00 +0000`.
+pub fn fmt_rfc5322(unix: u64) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let days = (unix / 86_400) as i64;
+    let secs = unix % 86_400;
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "{}, {d:02} {} {y:04} {:02}:{:02}:{:02} +0000",
+        DAYS[(days % 7) as usize],
+        MONTHS[(m - 1) as usize],
+        secs / 3600,
+        (secs / 60) % 60,
+        secs % 60
+    )
+}
+
+/// Standard base64 (RFC 4648, with padding).
+pub fn base64(raw: impl AsRef<[u8]>) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let raw = raw.as_ref();
+    let mut out = String::with_capacity(raw.len().div_ceil(3) * 4);
+    for chunk in raw.chunks(3) {
+        let a = chunk[0];
+        let b = *chunk.get(1).unwrap_or(&0);
+        let c = *chunk.get(2).unwrap_or(&0);
+        for (position, digit) in [
+            a >> 2,
+            (a << 4 | b >> 4) & 63,
+            (b << 2 | c >> 6) & 63,
+            c & 63,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            out.push(if position > chunk.len() {
+                '='
+            } else {
+                ALPHABET[usize::from(digit)] as char
+            });
+        }
+    }
+    out
+}
+
 /// Howard Hinnant's days-from-civil inverse.
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;

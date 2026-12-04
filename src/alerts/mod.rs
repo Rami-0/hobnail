@@ -1,4 +1,5 @@
-//! Notifications: channels (generic webhook, Slack, Telegram), rules
+//! Notifications: channels (generic webhook, Slack, Telegram, email over
+//! SMTP or through Resend), rules
 //! (container, http, host, widget), dedupe, `for`, cooldown, recovery
 //! messages, retries and a small persisted state file.
 //!
@@ -26,6 +27,22 @@
 //! token_env = "RH_TELEGRAM_TOKEN"   # or token_file
 //! chat_id = "123456"                # number or "@channel"; or chat_id_env
 //! # api_base = "https://api.telegram.org"
+//!
+//! [channels.mail]
+//! type = "smtp"                     # plain-text email; subject = {{title}}, body = {{message}}
+//! host = "smtp.example.com"         # name or IP, no scheme or port
+//! # port = 587                      # default: 465 with security "tls", 25 with "none", else 587
+//! # security = "starttls"           # starttls | tls | none; default "tls" on port 465, else "starttls"
+//! username = "alerts@example.com"   # optional; needs exactly one of:
+//! password_env = "RH_SMTP_PASSWORD" # or password_file = "/data/secrets/smtp"
+//! from = "Hobnail <alerts@example.com>"
+//! to = ["me@example.com"]           # 1 to 20 addresses
+//!
+//! [channels.resend]
+//! type = "resend"                   # https://api.resend.com/emails
+//! api_key_env = "RH_RESEND_API_KEY" # or api_key_file
+//! to = ["me@example.com"]
+//! # from = "Hobnail <onboarding@resend.dev>"   # default; use a verified domain of yours
 //!
 //! # ---- rules -------------------------------------------------------------
 //! [[alerts]]
@@ -106,6 +123,7 @@
 mod channels;
 mod engine;
 mod rules;
+mod smtp;
 mod template;
 #[cfg(test)]
 mod tests;

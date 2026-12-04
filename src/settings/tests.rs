@@ -504,6 +504,76 @@ fn history_section_is_patched_generically() {
 }
 
 #[test]
+fn email_channels_through_the_form() {
+    let add = |item: J| {
+        let req = list_req("add", None, Some(item), None);
+        ops::channel_action(&cur(FIXTURE), &req)
+    };
+    let smtp = json!({
+        "name": "mail", "type": "smtp", "host": "smtp.example.com", "port": 587,
+        "security": "starttls", "username": "u@example.com", "password_env": "RH_SMTP_PASSWORD",
+        "from": "Hobnail <u@example.com>", "to": ["me@example.com", "ops@example.com"],
+        "timeout": "15s",
+    });
+    let d = ops::precheck(add(smtp.clone()).unwrap()).unwrap();
+    let c = parse_ok(&d.text);
+    let m = &c.channels["mail"];
+    assert_eq!(m.kind, crate::alerts::ChannelKind::Smtp);
+    assert_eq!(m.port, Some(587));
+    assert_eq!(
+        m.to.as_deref().unwrap(),
+        ["me@example.com", "ops@example.com"]
+    );
+    let d = ops::precheck(
+        add(json!({"name": "r", "type": "resend", "api_key_file": "/data/secrets/resend", "to": ["me@example.com"]}))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        parse_ok(&d.text).channels["r"].kind,
+        crate::alerts::ChannelKind::Resend
+    );
+
+    // Each check lands on its field.
+    let with = |patch: J| {
+        let mut item = smtp.clone();
+        for (k, v) in patch.as_object().unwrap() {
+            item[k] = v.clone();
+        }
+        match add(item) {
+            Ok(d) => ops::precheck(d).unwrap_err(),
+            Err(e) => e,
+        }
+    };
+    for (patch, field) in [
+        (json!({"to": []}), "to"),
+        (json!({"to": ["nope"]}), "to"),
+        (json!({"host": "smtp://x"}), "host"),
+        (json!({"host": null}), "host"),
+        (json!({"port": 0}), "port"),
+        (json!({"from": "nope"}), "from"),
+        (json!({"from": null}), "from"),
+        (json!({"security": "none"}), "security"),
+        (json!({"password_env": null}), "password_env"),
+        (json!({"username": null}), "username"),
+        (json!({"password_env": "hunter2"}), "password_env"),
+        (json!({"password_file": "relative"}), "password_file"),
+    ] {
+        let e = with(patch.clone());
+        assert_eq!(e.body["field"], field, "{patch} -> {}", e.body);
+    }
+    // No inline secret keys, no unknown security values.
+    for patch in [
+        json!({"password": "x"}),
+        json!({"security": "ssl"}),
+        json!({"port": 70000}),
+    ] {
+        let e = with(patch.clone());
+        assert!(e.status.is_client_error(), "{patch} -> {}", e.status);
+    }
+}
+
+#[test]
 fn channels_take_env_names_never_values() {
     let add = |text: &str, item: J| {
         let req = list_req("add", None, Some(item), None);
@@ -797,6 +867,134 @@ fn guard_binds_secrets_to_their_destination() {
     // Slack: the secret is the destination, nothing to steer.
     let sl = "[channels.s]\ntype = \"slack\"\nwebhook_url_env = \"RH_SLACK_WEBHOOK_URL\"\n";
     assert!(guard::check("", sl, sec()).is_ok());
+}
+
+#[test]
+fn guard_binds_an_smtp_password_to_its_server() {
+    let smtp = "[channels.mail]\ntype = \"smtp\"\nhost = \"smtp.example.com\"\nport = 587\n\
+                username = \"alerts@example.com\"\npassword_env = \"RH_SMTP_PASSWORD\"\n\
+                from = \"Hobnail <alerts@example.com>\"\nto = [\"me@example.com\"]\n";
+    // Adding an SMTP channel with a password reference from the app: refused,
+    // with either kind of reference.
+    let e = guard::check("", smtp, sec()).unwrap_err().0;
+    assert!(
+        e.contains("channel \"mail\"") && e.contains("SMTP server with a password"),
+        "{e}"
+    );
+    let file = smtp.replace(
+        "password_env = \"RH_SMTP_PASSWORD\"",
+        "password_file = \"/data/secrets/smtp\"",
+    );
+    assert!(guard::check("", &file, sec()).is_err());
+    // Already in the file: recipients, sender and timeout may change.
+    let edited = smtp
+        .replace("me@example.com", "ops@example.com")
+        .replace("Hobnail <", "Alerts <")
+        + "timeout = \"20s\"\n";
+    assert!(guard::check(smtp, &edited, sec()).is_ok());
+    // Moving the password: another host, port, security or username, or
+    // another (more valuable) variable.
+    for (a, b) in [
+        ("smtp.example.com", "evil.example"),
+        ("port = 587", "port = 2525"),
+        ("port = 587", "port = 587\nsecurity = \"tls\""),
+        ("username = \"alerts@", "username = \"other@"),
+        ("RH_SMTP_PASSWORD", "RH_TELEGRAM_TOKEN"),
+    ] {
+        assert!(
+            guard::check(smtp, &smtp.replace(a, b), sec()).is_err(),
+            "{b}"
+        );
+    }
+    // Adding a password reference to an existing password-less channel.
+    let open = "[channels.mail]\ntype = \"smtp\"\nhost = \"smtp.example.com\"\n\
+                from = \"a@example.com\"\nto = [\"me@example.com\"]\n";
+    assert!(guard::check("", open, sec()).is_ok(), "no secret: free");
+    assert!(guard::check(
+        open,
+        &open.replace("smtp.example.com", "other.example"),
+        sec()
+    )
+    .is_ok());
+    let with_pw = open.replace(
+        "from =",
+        "username = \"u\"\npassword_env = \"RH_SMTP_PASSWORD\"\nfrom =",
+    );
+    assert!(guard::check(open, &with_pw, sec()).is_err());
+    // Dropping the password: allowed.
+    assert!(guard::check(smtp, open, sec()).is_ok());
+    // Resend posts to a fixed host: not bound.
+    let resend = "[channels.r]\ntype = \"resend\"\napi_key_env = \"RH_RESEND_API_KEY\"\nto = [\"me@example.com\"]\n";
+    assert!(guard::check("", resend, sec()).is_ok());
+    // Secret files added from the app must be in the secrets dir.
+    let rf = resend.replace(
+        "api_key_env = \"RH_RESEND_API_KEY\"",
+        "api_key_file = \"/run/secrets/resend\"",
+    );
+    assert!(guard::check("", &rf, sec()).is_err());
+    assert!(guard::check("", &rf.replace("/run/secrets/", "/data/secrets/"), sec()).is_ok());
+    assert!(
+        guard::check(&rf, &rf, sec()).is_ok(),
+        "set on the host: kept"
+    );
+    let open_file = with_pw.replace(
+        "password_env = \"RH_SMTP_PASSWORD\"",
+        "password_file = \"/proc/self/environ\"",
+    );
+    let e = guard::check(
+        &open_file.replace("/proc/self/environ", "/data/secrets/x"),
+        &open_file,
+        sec(),
+    )
+    .unwrap_err()
+    .0;
+    assert!(e.contains("/proc/self/environ"), "{e}");
+}
+
+#[tokio::test]
+async fn notifications_list_email_channels_with_secret_refs() {
+    let text = format!(
+        "{FIXTURE}\n[channels.mail]\ntype = \"smtp\"\nhost = \"smtp.example.com\"\nport = 465\n\
+         security = \"tls\"\nusername = \"alerts@example.com\"\n\
+         password_file = \"/nonexistent/rh-smtp\"\nfrom = \"Hobnail <alerts@example.com>\"\n\
+         to = [\"me@example.com\", \"ops@example.com\"]\n\n\
+         [channels.resend]\ntype = \"resend\"\napi_key_env = \"RH_SETTINGS_TEST_UNSET_KEY\"\n\
+         to = [\"me@example.com\"]\n"
+    );
+    let (_, st) = state_with(Some(&text));
+    let (s, n) = get(&st, "notifications").await;
+    assert_eq!(s, StatusCode::OK, "{n}");
+    let find = |id: &str| {
+        n["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let mail = find("mail");
+    assert_eq!(mail["type"], "smtp");
+    assert_eq!(mail["item"]["host"], "smtp.example.com");
+    assert_eq!(mail["item"]["port"], 465);
+    assert_eq!(mail["item"]["security"], "tls");
+    assert_eq!(mail["item"]["username"], "alerts@example.com");
+    assert_eq!(mail["item"]["from"], "Hobnail <alerts@example.com>");
+    assert_eq!(
+        mail["item"]["to"],
+        json!(["me@example.com", "ops@example.com"])
+    );
+    assert_eq!(
+        mail["secrets"],
+        json!([{"field": "password_file", "kind": "file", "path": "/nonexistent/rh-smtp", "exists": false}])
+    );
+    let resend = find("resend");
+    assert_eq!(resend["type"], "resend");
+    assert_eq!(
+        resend["secrets"],
+        json!([{"field": "api_key_env", "kind": "env", "name": "RH_SETTINGS_TEST_UNSET_KEY", "set": false}])
+    );
+    assert_eq!(resend["item"]["to"], json!(["me@example.com"]));
 }
 
 #[tokio::test]

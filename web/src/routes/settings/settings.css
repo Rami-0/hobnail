@@ -50,6 +50,22 @@
 .settings-pair{display:grid;grid-template-columns:1fr 1fr auto;gap:var(--s-2);align-items:end}
 @media (max-width:519px){.settings-pair{grid-template-columns:1fr}}
 .settings-section>.sel{justify-self:start}
+
+/* ---- an entry's dialog (Collection): two columns, a field spans both
+   unless it is a half; what has a good default folds under "More options" ---- */
+.form-cols,.form-more-b{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4);align-items:start}
+:is(.form-cols,.form-more-b)>*{grid-column:1/-1;min-width:0}
+:is(.form-cols,.form-more-b)>.form-half{grid-column:auto}
+@media (max-width:519px){:is(.form-cols,.form-more-b)>.form-half{grid-column:1/-1}}
+.form-more{border-top:1px solid var(--line)}
+.form-more>summary{display:flex;align-items:center;gap:var(--s-2);min-height:44px;cursor:pointer;list-style:none;color:var(--text-2);font:500 var(--fs-sm)/var(--lh) var(--font)}
+.form-more>summary::-webkit-details-marker{display:none}
+.form-more>summary::after{content:"";width:7px;height:7px;margin-left:auto;margin-right:3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px;transition:rotate var(--m-2) var(--spring)}
+.form-more[open]>summary::after{rotate:225deg;translate:0 2px}
+.form-more>summary:hover{color:var(--text)}
+.form-more>summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:var(--r-sm)}
+.form-more-b{padding:var(--s-1) 0 var(--s-2)}
+.form-snippet{margin:var(--s-2) 0 0;padding:var(--s-2) var(--s-3);border-radius:var(--r-sm);background:var(--tint);font-size:var(--fs-xs);color:var(--text);white-space:pre-wrap}
 /* touch: icon buttons 12 apart so their 44 px tap areas do not overlap (DESIGN 12.2) */
 @media (pointer:coarse),(max-width:699px){.settings-row .settings-actions{gap:var(--s-3)}}
 

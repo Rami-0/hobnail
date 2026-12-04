@@ -25,6 +25,9 @@ use tokio::net::TcpStream;
 use super::pin::{self, Fingerprint, Leaf};
 use crate::config::HttpPolicy;
 
+/// Sent with every outbound request unless the caller sets its own.
+pub const USER_AGENT: &str = concat!("hobnail/", env!("CARGO_PKG_VERSION"));
+
 /// Largest response body we read (widgets, notification replies).
 pub const MAX_BODY: usize = 2 * 1024 * 1024;
 
@@ -388,7 +391,7 @@ fn restricted_integration_ip(ip: IpAddr) -> bool {
 
 const MAX_BOUND_ADDRESSES: usize = 64;
 
-pub(super) struct Destination<'a> {
+pub(crate) struct Destination<'a> {
     pub host: &'a str,
     pub port: u16,
     pub tls: bool,
@@ -610,8 +613,13 @@ fn http_request(
     let mut b = HRequest::builder()
         .method(method)
         .uri(path_and_query)
-        .header("host", host_header)
-        .header("user-agent", concat!("hobnail/", env!("CARGO_PKG_VERSION")));
+        .header("host", host_header);
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+    {
+        b = b.header("user-agent", USER_AGENT);
+    }
     if !headers
         .iter()
         .any(|(name, _)| name.eq_ignore_ascii_case("accept"))
@@ -669,7 +677,7 @@ pub(super) fn roots() -> Arc<rustls::RootCertStore> {
         .clone()
 }
 
-fn tls_config() -> Arc<rustls::ClientConfig> {
+pub(crate) fn tls_config() -> Arc<rustls::ClientConfig> {
     static CFG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     CFG.get_or_init(|| {
         let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(

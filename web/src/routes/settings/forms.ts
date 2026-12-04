@@ -4,6 +4,36 @@ export function changedFields(base: Values, input: Values): Values {
   return Object.fromEntries(Object.entries(input).filter(([key, value]) => JSON.stringify(base[key]) !== JSON.stringify(value)));
 }
 
+type Option = string | { value: string };
+type Choosing = {
+  key: string;
+  format?: string;
+  default?: unknown;
+  options?: readonly Option[] | ((values: Values) => readonly Option[]);
+  show?: (values: Values) => boolean;
+};
+
+/**
+ * A single choice must be one of its options. When another field's change
+ * takes the chosen one off the list (a host rule cannot compare "equal
+ * to"; Slack has no plain URL), it moves to the field's default if that is
+ * offered, else to the first option. Hidden fields are left alone.
+ */
+export function settleChoices(fields: readonly Choosing[], values: Values): Values {
+  // Copied on the first change only: an unchanged form keeps its object.
+  let changed: Values | undefined;
+  for (const field of fields) {
+    const now = changed ?? values;
+    if (!field.options || field.format === "choices" || (field.show && !field.show(now))) continue;
+    const offered = (typeof field.options === "function" ? field.options(now) : field.options)
+      .map((option) => typeof option === "string" ? option : option.value);
+    if (!offered.length || offered.includes(String(now[field.key] ?? ""))) continue;
+    changed ??= { ...values };
+    changed[field.key] = typeof field.default === "string" && offered.includes(field.default) ? field.default : offered[0];
+  }
+  return changed ?? values;
+}
+
 export function rebaseFields(base: Values, input: Values, latest: Values): Values {
   return { ...latest, ...changedFields(base, input) };
 }

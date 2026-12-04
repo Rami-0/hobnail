@@ -17,6 +17,12 @@
 //! Point channels at it, e.g. `url = "http://127.0.0.1:9999/hook"`,
 //! `webhook_url_env` = `http://127.0.0.1:9999/slack/T/B/x`, or
 //! `api_base = "http://127.0.0.1:9999"` for Telegram.
+//!
+//! It speaks HTTP only: `smtp` channels need a real or local SMTP server
+//! (e.g. Mailpit on port 1025 with `security = "none"` and no username),
+//! and `resend` always posts to api.resend.com. Their dialogue and request
+//! are covered by the unit tests in `src/alerts/smtp.rs` and
+//! `src/alerts/channels.rs`.
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
