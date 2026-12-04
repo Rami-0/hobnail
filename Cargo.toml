@@ -1,8 +1,10 @@
 [package]
 name = "hobnail"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 description = "Hobnail: a tiny home for your homelab"
+license = "MIT"
+repository = "https://github.com/Rami-0/hobnail"
 publish = false
 # Embeds the React client (web/dist) and the content hash; see build.rs.
 build = "build.rs"

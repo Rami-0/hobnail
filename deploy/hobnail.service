@@ -1,0 +1,63 @@
+# Hobnail as a native systemd service. scripts/install.sh installs it as
+# /etc/systemd/system/hobnail.service; keep your changes in a drop-in
+# (systemctl edit hobnail) so a reinstall does not overwrite them.
+#
+# It runs as the unprivileged "hobnail" user. The installer adds that user to
+# the "docker" group so it can read the Docker socket; the app only sends GET
+# requests to it. Data (database, config.toml, icons) lives in
+# /var/lib/hobnail. Host stats come from /proc and /sys, read-only.
+[Unit]
+Description=Hobnail: a tiny home for your homelab
+Documentation=https://github.com/Rami-0/hobnail
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hobnail
+Group=hobnail
+ExecStart=/usr/local/bin/hobnail serve
+Restart=on-failure
+RestartSec=5s
+
+# Loopback only. To open it to your network, override with your LAN or VPN
+# address (comma-separated), e.g. in `systemctl edit hobnail`:
+#   [Service]
+#   Environment=RH_LISTEN=127.0.0.1:3200,192.168.1.10:3200
+Environment=RH_LISTEN=127.0.0.1:3200
+Environment=RH_DATA_DIR=/var/lib/hobnail
+# Channel secrets (Slack webhook URL, Telegram bot token, ...). Optional.
+EnvironmentFile=-/etc/hobnail/secrets.env
+
+StateDirectory=hobnail
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/hobnail
+UMask=0027
+
+# Hardening. Everything is read-only except /var/lib/hobnail and a private
+# /tmp; the service gets no capabilities and cannot gain any.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target

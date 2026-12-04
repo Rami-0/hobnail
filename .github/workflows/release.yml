@@ -1,0 +1,264 @@
+# Publishes a release when a version tag is pushed:
+#   git tag v0.1.0 && git push origin v0.1.0
+# The tag must match the version in Cargo.toml.
+#
+# Each architecture is built natively (no emulation) with the production
+# Dockerfile, so fmt, clippy, the Rust and web tests and the image-size gate
+# run on both. Then, per architecture: the static binary is smoke-tested
+# outside Docker and packaged for native installs, the image is smoke-tested
+# and pushed by digest. The publish job joins the two images into one
+# multi-arch image on ghcr.io (exact version, major.minor and latest), signs
+# provenance for the image and every file, and creates the GitHub Release with
+# the binaries, compose.yaml, install.sh and SHA256SUMS.
+#
+# On a pull request that touches the release files it runs as a dry run:
+# everything except the push, the attestations and the release.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - .dockerignore
+      - deploy/compose.yaml
+      - deploy/hobnail.service
+      - scripts/install.sh
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/rami-0/hobnail
+  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: v
+        name: Check the tag against Cargo.toml
+        run: |
+          cargo_v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$PUBLISH" = true ]; then
+            tag=${GITHUB_REF_NAME}
+            if [ "$tag" != "v$cargo_v" ]; then
+              echo "::error::tag $tag does not match Cargo.toml version $cargo_v"
+              exit 1
+            fi
+          else
+            tag=v$cargo_v-dryrun
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - id: meta
+        run: |
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "built=$(date -u +%Y-%m-%dT%H:%MZ)" >> "$GITHUB_OUTPUT"
+
+      # fmt, clippy, cargo test, the web checks and tests and the bundle
+      # budgets all run inside this build.
+      - name: Build and test
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            RH_GIT_SHA=${{ steps.meta.outputs.sha }}
+            RH_BUILD_TIME=${{ steps.meta.outputs.built }}
+          load: true
+          tags: hobnail:candidate
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      - name: Image size gate
+        run: scripts/check-image-size.py hobnail:candidate
+
+      - name: Version
+        run: |
+          v=$(docker run --rm hobnail:candidate version)
+          echo "$v"
+          want=${TAG%-dryrun}
+          case "$v" in *"${want#v}"*) ;; *) echo "::error::binary reports '$v', expected ${want#v}"; exit 1 ;; esac
+
+      - name: Smoke test the image
+        run: |
+          docker run -d --name smoke --user 1000:1000 --read-only \
+            --tmpfs /data:uid=1000,gid=1000 --tmpfs /tmp \
+            -e RH_LISTEN=0.0.0.0:3200 -p 127.0.0.1:3200:3200 hobnail:candidate
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3200/healthz && break; sleep 1; done
+          docker exec smoke /hobnail healthcheck
+          curl -fsS -o /dev/null http://127.0.0.1:3200/app
+          docker rm -f smoke
+
+      - name: Package the native binary
+        run: |
+          mkdir -p pkg dist
+          id=$(docker create hobnail:candidate)
+          docker cp "$id:/hobnail" pkg/hobnail
+          docker rm "$id"
+          cp LICENSE README.md deploy/hobnail.service pkg/
+          tar -czf "dist/hobnail-$TAG-${{ matrix.arch }}-linux.tar.gz" -C pkg .
+          ls -l pkg dist
+
+      # The same binary, run directly on the runner as a native install would.
+      - name: Smoke test the native binary
+        run: |
+          data=$(mktemp -d)
+          RH_DATA_DIR=$data RH_LISTEN=127.0.0.1:3201 pkg/hobnail serve &
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3201/healthz && break; sleep 1; done
+          RH_LISTEN=127.0.0.1:3201 pkg/hobnail healthcheck
+          curl -fsS -o /dev/null http://127.0.0.1:3201/app
+          kill %1
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: binary-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same inputs as the tested build, so every layer comes from its cache.
+      - if: env.PUBLISH == 'true'
+        id: push
+        name: Push by digest
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            RH_GIT_SHA=${{ steps.meta.outputs.sha }}
+            RH_BUILD_TIME=${{ steps.meta.outputs.built }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+
+      - if: env.PUBLISH == 'true'
+        run: |
+          mkdir -p digests
+          d='${{ steps.push.outputs.digest }}'
+          touch "digests/${d#sha256:}"
+
+      - if: env.PUBLISH == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: binary-*
+          path: dist
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 1.2.3 and 1.2 always; latest only for a final (non pre-release) tag.
+      - id: tags
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: latest=auto
+
+      - id: manifest
+        name: Join the architectures into one image
+        working-directory: digests
+        run: |
+          tags=$(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          docker buildx imagetools create $tags $(printf "$IMAGE@sha256:%s " *)
+          v=${TAG#v}
+          docker buildx imagetools inspect "$IMAGE:$v"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$v" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true
+
+      - name: Release files
+        run: |
+          v=${TAG#v}
+          sed "s|image: ghcr.io/rami-0/hobnail:.*|image: $IMAGE:$v|" deploy/compose.yaml > dist/compose.yaml
+          sed "s|^PINNED=\"\"$|PINNED=\"$TAG\"|" scripts/install.sh > dist/install.sh
+          grep -q "^PINNED=\"$TAG\"$" dist/install.sh
+          grep -q "image: $IMAGE:$v$" dist/compose.yaml
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pre=""
+          case "$TAG" in *-*) pre=--prerelease ;; esac
+          gh release create "$TAG" dist/* --verify-tag --generate-notes $pre --title "Hobnail $TAG"

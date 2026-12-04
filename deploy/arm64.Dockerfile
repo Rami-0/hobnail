@@ -67,6 +67,8 @@ RUN ["/bin/sh", "-c", "read -r h < /content-hash && v=\"$(/hobnail version)\" &&
 FROM scratch
 LABEL org.opencontainers.image.title="Hobnail" \
       org.opencontainers.image.description="Hobnail: a tiny home for your homelab" \
+      org.opencontainers.image.source="https://github.com/Rami-0/hobnail" \
+      org.opencontainers.image.licenses="MIT" \
       io.hobnail.build="1"
 COPY --from=verified /hobnail /hobnail
 COPY --from=verified /bin /bin

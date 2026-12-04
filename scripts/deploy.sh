@@ -29,7 +29,8 @@ echo "==> $(docker run --rm --entrypoint /hobnail "hobnail:$sha" version)"
 docker tag "hobnail:$sha" hobnail:latest
 echo "==> deploying to $STACK"
 mkdir -p "$STACK/data"
-cp deploy/compose.yaml "$STACK/compose.yaml"
+# The tracked file names the published image; this deploys the local build.
+sed 's|image: ghcr.io/rami-0/hobnail:.*|image: hobnail:latest|' deploy/compose.yaml > "$STACK/compose.yaml"
 set -- -f "$STACK/compose.yaml"
 # Machine-specific overrides (published addresses, host name), kept out of git.
 if [ -f deploy/compose.local.yaml ]; then

@@ -1,30 +1,100 @@
 # Install, run and redeploy
 
-Hobnail runs as one container next to the ones it watches. You need Docker with
-Compose. Building and deploying also requires Python 3.9 or newer, curl with
-Unix socket support, and access to a local Docker daemon over a Unix socket
-for the image-size gate.
+Hobnail runs on Linux, x86_64 or aarch64 (64-bit ARM). Each
+[release](https://github.com/Rami-0/hobnail/releases) publishes:
+
+| File | What it is |
+|---|---|
+| `ghcr.io/rami-0/hobnail:<version>` | multi-arch image; also tagged `<major>.<minor>` and `latest` |
+| `hobnail-<tag>-<arch>-linux.tar.gz` | static binary, `LICENSE`, `README.md`, `hobnail.service` |
+| `compose.yaml` | the Compose file, pinned to that release's image |
+| `install.sh` | the installer, pinned to that release |
+| `SHA256SUMS` | checksums of every file above |
+
+Every file and the image carry a signed build-provenance attestation: check
+one with `gh attestation verify <file> -R Rami-0/hobnail`, or the image with
+`gh attestation verify oci://ghcr.io/rami-0/hobnail:<version> -R Rami-0/hobnail`.
 
 ## First run
 
 ```sh
-git clone https://github.com/Rami-0/hobnail.git
-cd hobnail
-docker build -t hobnail:candidate . &&
-  scripts/check-image-size.py hobnail:candidate &&
-  docker tag hobnail:candidate hobnail:latest &&
-  docker compose -f deploy/compose.yaml up -d
+curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh -o install.sh
+less install.sh
+sh install.sh [docker|native] [--version vX.Y.Z] [--dir /opt/hobnail]
 ```
 
-Open <http://127.0.0.1:3200/app> and set the owner username and password in
-the browser. No console step is required for a fresh instance. The first visitor
-claims it, so keep access restricted while setting up. New boards start empty;
-choose their contents in Settings → Boards and edit mode. Discovery is available
-on the Containers page, subject to account scopes.
+Without a mode it uses Docker when Docker Compose is installed, otherwise the
+native install. It downloads only from this repository's releases, checks each
+file against `SHA256SUMS` before installing it, and uses `sudo` for the steps
+that need root. Run it again to upgrade in place; data and settings are kept.
+`sh install.sh uninstall` stops and removes Hobnail and keeps the data;
+add `--purge` to delete the data too.
+
+Then open <http://127.0.0.1:3200/app> **on that machine** (or through
+`ssh -L 3200:127.0.0.1:3200 <host>`) and set the owner username and password
+in the browser. No console step is required for a fresh instance. The first
+visitor claims it, so keep access restricted until the owner is set. New boards
+start empty; choose their contents in Settings → Boards and edit mode.
+Discovery is available on the Containers page, subject to account scopes.
 
 Use a fresh, writable data directory for a new installation or a throwaway test.
-Do not reuse a production database for experiments. Build-time Node/Rust tools
-are containerized; neither runs on the host or as a production sidecar.
+Do not reuse a production database for experiments.
+
+### Docker
+
+`sh install.sh docker` writes `/opt/hobnail/compose.yaml` (the previous one is
+kept as `compose.yaml.bak`), sets `DOCKER_GID` in `/opt/hobnail/.env` to the
+group of `/var/run/docker.sock`, creates `/opt/hobnail/data` owned by uid
+1000, pulls the image and starts it. By hand:
+
+```sh
+mkdir hobnail && cd hobnail
+curl -fsSLO https://github.com/Rami-0/hobnail/releases/latest/download/compose.yaml
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
+mkdir data && sudo chown 1000:1000 data
+docker compose up -d
+```
+
+Upgrade: run the installer again, or change the image tag in `compose.yaml` and
+`docker compose up -d`.
+
+### Native (systemd)
+
+`sh install.sh native` installs the static binary as `/usr/local/bin/hobnail`
+and `deploy/hobnail.service` as `/etc/systemd/system/hobnail.service`, creates
+the system user `hobnail` (no login shell, added to the `docker` group if it
+exists) and starts the service. Docker is optional: without it the container
+pages are empty and everything else works.
+
+| Path | What |
+|---|---|
+| `/var/lib/hobnail` | data directory (`RH_DATA_DIR`): database, `config.toml`, icons |
+| `/etc/hobnail/secrets.env` | optional channel secrets, read as an environment file |
+| `systemctl edit hobnail` | your overrides (listen address, environment), kept across upgrades |
+| `journalctl -u hobnail` | logs |
+
+The unit is hardened: no capabilities, a read-only system (`ProtectSystem=strict`)
+apart from `/var/lib/hobnail`, a private `/tmp`, no device access and a system
+call filter. Commands run as the service user:
+`sudo -u hobnail RH_DATA_DIR=/var/lib/hobnail hobnail reset-password <name>`.
+
+Membership of the `docker` group lets a process control Docker, not only read
+it. Hobnail only sends `GET` requests, but if you want that enforced, use a
+socket proxy (below) and set `RH_DOCKER_SOCKET` instead of joining the group.
+
+### Open it to your network
+
+Both installs listen on 127.0.0.1 only. Add your LAN or VPN address, never
+`0.0.0.0` unless the host is firewalled. Docker: under `ports:` in
+`compose.yaml` (see below). Native: `sudo systemctl edit hobnail`, then
+
+```ini
+[Service]
+Environment=RH_LISTEN=127.0.0.1:3200,192.168.1.10:3200
+Environment=RH_ALLOWED_HOSTS=homelab.*.ts.net
+```
+
+and `sudo systemctl restart hobnail`.
 
 ## Where things live
 
@@ -37,7 +107,7 @@ Everything Hobnail stores is in the `data/` folder next to the compose file.
 | `custom.css`, `icons/` | Theming and icons: [configuration.md](configuration.md#icons-and-theming) |
 | `secrets/`, `../secrets.env` | Tokens for notification channels: [features/notifications.md](features/notifications.md) |
 
-## Build and redeploy
+## Build from source and redeploy
 
 No Rust or Node toolchain is needed on the host; everything builds in Docker. The build needs network access to crates.io and the npm registry.
 
@@ -240,8 +310,20 @@ problems were found. Not done: a native arm64 build of the production
 `Dockerfile` (multi-hour under emulation) and any run on real arm64 hardware,
 so arm64 memory figures are not measured.
 
-## Not built yet
+## Releasing
 
-The native systemd package and installer described in the planning documents
-are not shipped. The container build above is the supported procedure; the
-arm64 image is built by the separate recipe above.
+1. Set `version` in `Cargo.toml` (and `web/package.json`), update `Cargo.lock`
+   (`scripts/cargo.sh check`), merge to `main`.
+2. `git tag v0.2.0 && git push origin v0.2.0`. A tag with a suffix
+   (`v0.2.0-rc.1`) makes a pre-release and does not move `latest`.
+
+`.github/workflows/release.yml` refuses a tag that differs from
+`Cargo.toml`. It builds each architecture natively with the production
+`Dockerfile` (fmt, clippy, all tests, bundle budgets, image-size gate),
+smoke-tests the image and the bare binary, pushes the multi-arch image,
+attests everything and creates the GitHub Release with generated notes. A pull
+request that changes the release files runs the same build as a dry run.
+
+The first time the image is published, open the package settings on GitHub
+(Your profile → Packages → hobnail → Package settings) and set its visibility
+to **Public**; packages start private.
