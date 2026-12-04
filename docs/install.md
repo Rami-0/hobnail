@@ -131,7 +131,7 @@ and in `web/` `npm test` and `npm run check` on every PR into `main` and every p
 The browser checks in `web/e2e/` are not part of CI; run them with `scripts/e2e.sh`.
 
 `deploy.sh` uses Docker BuildKit and the local Unix-socket connection
-described above. It builds `hobnail:<git sha>`, checks the 13,500,000-byte
+described above. It builds `hobnail:<git sha>`, checks the 16,000,000-byte
 image limit, and promotes the image to `hobnail:latest` only if the gate passes.
 It needs write access to the stack folder. It then copies `deploy/compose.yaml` to the stack folder (`STACK`, default
 `/opt/stacks/hobnail`), runs `docker compose up -d`, waits for the healthcheck

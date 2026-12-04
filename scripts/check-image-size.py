@@ -6,7 +6,9 @@ import os
 import subprocess
 import sys
 
-LIMIT = 13_500_000
+# Raised from 13,500,000 by the owner on 2026-12-04: features since the
+# 2026-11-20 sign-off grew the executable by about 18% (15.43 MB on amd64).
+LIMIT = 16_000_000
 
 
 def main():
