@@ -3,7 +3,7 @@ import { PageHeader } from "../../ui/PageHeader.tsx";
 import { eventLabel, levelClass } from "../container/events.ts";
 import { LayerChips } from "../container/LayerChips.tsx";
 import { EmptyState, Note } from "../../ui/Note.tsx";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
 import type { HistoryView } from "../../api/gen/HistoryView.ts";
 import { useRead } from "../../live/read.ts";
@@ -78,6 +78,9 @@ export default function History() {
   // Starts per day over every container, oldest day first (the API lists newest first).
   const totals = Array.from({ length: 7 }, (_, i) => starts.reduce((sum, [, days]) => sum + (days[6 - i] ?? 0), 0));
   const most = Math.max(1, ...totals);
+  // Busiest first: the few lines shown before the fold are the ones worth reading.
+  const busiest = starts.toSorted((a, b) => sum(b[1]) - sum(a[1]));
+  const events = data ? [...(extra ? [extra] : []), ...data.events] : [];
   const dayName = (i: number) => new Date(((data?.now ?? 0) - (6 - i) * 86400) * 1000).toLocaleDateString(undefined, { weekday: "short" });
   return <div className="page" data-testid="history">
     <PageHeader title="History" description="What changed while you were away: host metrics and incidents from the local history database." />
@@ -112,10 +115,10 @@ export default function History() {
         {starts.length === 0 ? <div className="card-list"><p className="line muted">No container starts recorded in the last seven days.</p></div> : <div className="card-list">
           <div className="daybars" aria-hidden="true">{totals.map((n, i) => <span key={dayName(i)} title={`${dayName(i)}: ${n} starts`}>
             <i style={{ height: `${Math.max(2, (n / most) * 100)}%` }} /><small>{dayName(i)}</small></span>)}</div>
-          <ul className="history-starts">{starts.map(([name, days]) => <li className="line" key={name}>
+          <Folded className="history-starts" rows={busiest} keep={KEEP_STARTS} what="containers" render={([name, days]) => <li className="line" key={name}>
             <span className="grow">{names.has(name) ? <a href={containerHref(name)}>{name}</a> : name}</span>
             <span className="dim" aria-label="Starts per day, newest first">{days.join(" · ")}</span>
-          </li>)}</ul>
+          </li>} />
         </div>}
       </section>
       <section className="sec" id="events" aria-label="Incident timeline">
@@ -123,17 +126,18 @@ export default function History() {
         <div className="chips" role="group" aria-label="Incident severity" data-testid="history-severity">
           {["incidents", "all", "info", "warn", "error"].map((item) => <Button key={item} className="chip" aria-pressed={level === item} onClick={() => { if (item !== level || search.has("before")) setSearch({ level: item, before: null }); }}>{item === "all" ? "All events" : item}</Button>)}
         </div>
-        {data.events.length === 0 && !extra && <div className="card-list"><p className="line muted">No matching events in this window.</p></div>}
-        {(data.events.length > 0 || extra) && <ul className="card-list history-events">
-          {[...(extra ? [extra] : []), ...data.events].map((event) => <li key={event.id} id={`ev-${event.id}`} className="line ev" data-selected={event.id === selected || undefined}>
+        {events.length === 0 && <div className="card-list"><p className="line muted">No matching events in this window.</p></div>}
+        {events.length > 0 && <div className="card-list">
+          <Folded className="history-events" rows={events} keep={KEEP_EVENTS} what="events"
+            open={events.findIndex((event) => event.id === selected) >= KEEP_EVENTS} render={(event) => <li key={event.id} id={`ev-${event.id}`} className="line ev" data-selected={event.id === selected || undefined}>
             <span className={`dot ${levelClass(event.level) || "ok"}`} aria-hidden="true" />
             <span className="grow ev-t"><span className="ev-k">{eventLabel(event.kind)}</span>
               {names.has(event.subject) ? <a href={containerHref(event.subject)}>{event.subject}</a> : <span>{event.subject}</span>}
               {event.message && <span className="ev-s">{event.message}</span>}</span>
             <span className="when"><RelativeTime at={event.at} /></span>
             {names.has(event.subject) ? <a className="btn sm ghost" href={logsHref(event.subject, event.at)} aria-label={`Logs of ${event.subject} at that moment`}>Logs</a> : <span className="ev-pad" aria-hidden="true" />}
-          </li>)}
-        </ul>}
+          </li>} />
+        </div>}
         <div className="toolbar-tight">
           {data.older !== null && <Button size="sm" variant="ghost" onClick={() => setSearch({ before: String(data.older) })}>Older events</Button>}
           {search.has("before") && <Button size="sm" variant="ghost" onClick={() => setSearch({ before: null })}>Back to newest</Button>}
@@ -141,6 +145,28 @@ export default function History() {
       </section>
     </>}
   </div>;
+}
+
+const sum = (days: number[]) => days.reduce((a, b) => a + b, 0);
+
+/** Rows shown before the fold. */
+const KEEP_STARTS = 5;
+const KEEP_EVENTS = 8;
+
+/** A long list as its first `keep` rows, the rest behind a closed
+ *  "N more" line of the card (`open` when something past the fold is
+ *  selected). Seven days of starts or a busy timeline run to 100+ lines. */
+function Folded<T>({ rows, keep, what, open = false, className, render }: {
+  rows: T[]; keep: number; what: string; open?: boolean; className: string; render: (row: T) => ReactNode;
+}) {
+  const head = rows.slice(0, keep), rest = rows.slice(keep);
+  return <>
+    <ul className={className}>{head.map(render)}</ul>
+    {rest.length > 0 && <details className="line-fold" open={open || undefined} data-testid={`more-${what}`}>
+      <summary>{rest.length} more {what}</summary>
+      <ul className={className}>{rest.map(render)}</ul>
+    </details>}
+  </>;
 }
 
 const HistoryCharts = memo(function HistoryCharts({ data }: { data: HistoryView }) {
