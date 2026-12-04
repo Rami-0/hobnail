@@ -6,7 +6,7 @@ import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import {
-  activityWindow, allAttention, attentionCounts, expands, stateWhy, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, metricValue,
+  activityWindow, allAttention, attentionCounts, expands, stateWhy, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, lookAgain, metricValue,
   overviewPath, stackRows, withLive, stripRows, thin, topContainers, viewMeta, viewOptions,
 } from "./hobnail.ts";
 
@@ -170,4 +170,11 @@ test("history charts end with the live sample, so now ticks between reads", () =
   assert.deepEqual(withLive(points, "cpu", system({ at: 20 })), points, "not older than the read");
   assert.deepEqual(withLive(points, "disk", system({ at: 30 })), points, "disk has no live value");
   assert.deepEqual(withLive(points, "load1", null), points);
+});
+
+test("a tab shown again is a new look only after a while away", () => {
+  const look = { seen: 1000, at: 10_000 };
+  assert.equal(lookAgain(look, 19_900, 20_000), look, "hidden for a moment: the same look");
+  assert.deepEqual(lookAgain(look, 20_000, 30_000), { seen: 20_000, at: 30_000 });
+  assert.equal(lookAgain(look, 0, 30_000), look, "nothing remembered: the same look");
 });

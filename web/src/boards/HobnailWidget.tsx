@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { logsHref } from "../app/paths.ts";
 import { navigate } from "../app/router.ts";
-import { local } from "../app/prefs.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { HistoryView } from "../api/gen/HistoryView.ts";
 import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
@@ -24,6 +23,7 @@ import { CardButton } from "../ui/CardButton.tsx";
 import { MemoryMap } from "./MemoryMap.tsx";
 import { PulseWidget } from "./Pulse.tsx";
 import { openPeek } from "./peek.ts";
+import { useLook } from "./visit.ts";
 import {
   activityWindow, allAttention, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
   stackRows, stripRows, topContainers, withLive, type HostTile, type Live,
@@ -44,20 +44,8 @@ const TOP_COLOR = { cpu: "--ch-cpu", memory: "--ch-mem" } as const;
 const HOST_GLYPH: Record<string, LucideIcon> = {
   cpu: CpuIcon, memory: MemoryStickIcon, swap: ArrowDownUpIcon, disk: HardDriveIcon, network: ActivityIcon, load: ServerIcon, uptime: ClockIcon, temp: ThermometerIcon,
 };
-/** Where the last visit is remembered (the old Overview's key). */
-const SEEN = "rh-seen";
-
 const waiting = (text: string) => <p className="tile-note">{text}</p>;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-function readSeen(): number {
-  try {
-    const value = Number(local()?.getItem(SEEN));
-    return Number.isSafeInteger(value) && value > 0 ? value : 0;
-  } catch {
-    return 0;
-  }
-}
 
 function useLive(): (row: ContainerRow) => Live {
   const map = useStatsMap(true);
@@ -229,18 +217,10 @@ function Charts() {
  * last visit (the last day on a first visit). */
 function Activity({ preview }: { preview: boolean }) {
   const now = useNow();
-  const [win] = useState(() => activityWindow(readSeen(), Math.floor(Date.now() / 1000)));
+  // Leaving is remembered as the visit the next look counts from (not from a picker preview).
+  const look = useLook(!preview);
+  const win = activityWindow(look.seen, look.at);
   const { data, error, scoped } = useOverview(win.since, useContainers().data);
-  useEffect(() => {
-    if (preview) return;
-    const mark = () => {
-      try { local()?.setItem(SEEN, String(Math.floor(Date.now() / 1000))); } catch { /* storage disabled */ }
-    };
-    const hidden = () => { if (document.hidden) mark(); };
-    addEventListener("pagehide", mark);
-    document.addEventListener("visibilitychange", hidden);
-    return () => { mark(); removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", hidden); };
-  }, [preview]);
   if (scoped) return waiting("Activity is not available with board-scoped access.");
   const date = new Date(now * 1000);
   // The board heading greets by the time of day; the tile leads with a

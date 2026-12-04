@@ -323,6 +323,17 @@ export function activityWindow(seen: number, now: number): { since: number; last
   return seen > 0 && now - seen >= RECENT ? { since: seen, lastVisit: true } : { since: Math.floor(now) - DAY, lastVisit: false };
 }
 
+/** One look at a page that says what changed "since you last looked":
+ * the visit before it (0 when there was none) and when the look began, in
+ * seconds. */
+export interface Look { seen: number; at: number }
+
+/** The tab is shown again: a new look when the viewer was gone long enough
+ * for it to count as a visit, else the same look goes on. */
+export function lookAgain(look: Look, seen: number, now: number): Look {
+  return activityWindow(seen, now).lastVisit ? { seen, at: now } : look;
+}
+
 /** The overview read the attention and activity views use. */
 export function overviewPath(since: number, admin: boolean): string {
   return `/api/v1/overview?since=${since}${admin ? "&probes=1" : ""}`;
