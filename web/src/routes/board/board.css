@@ -114,9 +114,6 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 
 /* ---- the tile: a surface, a quiet title, the body ---- */
 .board-tile{position:relative;display:flex;flex-direction:column;gap:var(--s-2);min-width:0;height:100%;padding:13px 16px 16px;border:0;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--shadow-xs);overflow:hidden;transition:transform var(--m-2) var(--spring),box-shadow var(--m-2) var(--ease)}
-/* a soft light follows the pointer (index.tsx sets --mx --my) */
-.board-tile::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .35s var(--ease);background:radial-gradient(320px circle at var(--mx,50%) var(--my,0%),color-mix(in srgb,var(--foreground) 7%,transparent),transparent 65%)}
-@media (hover:hover){.board-tile:hover::after{opacity:1}}
 .board-tile[data-missing]{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--warning) 45%,var(--border))}
 .board-tile[data-linked]:has(.tile-link:focus-visible){outline:2px solid var(--ring);outline-offset:2px}
 .board-tile-head{position:relative;display:flex;align-items:center;gap:var(--s-2);min-width:0;min-height:24px}
@@ -163,8 +160,7 @@ p.tile-foot{justify-content:flex-start}
 .statg .tile-trend{flex:1;height:14px;min-width:16px}
 /* a link: its icon large, its name and where it goes, centred */
 .bigl{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;gap:4px;height:100%;min-width:0;text-align:center;padding:4px 8px}
-.bigl .bigl-icon{width:46px;height:46px;border-radius:15px;font-size:16px;transition:transform var(--m-2) var(--spring)}
-.board-tile:hover .bigl-icon{transform:translateY(-5px) rotate(-6deg) scale(1.1)}
+.bigl .bigl-icon{width:46px;height:46px;border-radius:15px;font-size:16px}
 .bigl h3{flex:none;max-width:100%}
 .bigl-host{max-width:100%;font-size:var(--fs-sm);color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bigl-go{width:14px;height:14px;color:var(--muted-foreground)}
@@ -181,11 +177,10 @@ p.tile-foot{justify-content:flex-start}
 /* the weather's sky: blue to dusk, a sun, white type */
 .board-tile[data-look="sky"]{color:#fff;background:linear-gradient(165deg,#274b8f 0%,#4a79bd 55%,#d99a73 125%);--muted-foreground:rgb(255 255 255/.82);--border:rgb(255 255 255/.2);--foreground:#fff;--card:#3a63a6;--wx-line:#fff;--ring:#fff}
 .board-tile[data-look="sky"] .tile-expand{color:#fff}
-.board-tile[data-look="sky"]::before{content:"";position:absolute;right:26px;top:36px;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 40% 36%,#fff7dc,#ffcc6e 62%,#ff9f52);box-shadow:0 0 46px 8px rgb(255 190 100/.45);transition:transform calc(1.2s * var(--k)) var(--out);pointer-events:none}
+.board-tile[data-look="sky"]::before{content:"";position:absolute;right:26px;top:36px;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 40% 36%,#fff7dc,#ffcc6e 62%,#ff9f52);box-shadow:0 0 46px 8px rgb(255 190 100/.45);pointer-events:none}
 .board-tile[data-look="sky"]:has(.wx[data-sky="moon"])::before{background:radial-gradient(circle at 40% 36%,#fff,#dfe6ff 62%,#b8c4f0);box-shadow:0 0 40px 6px rgb(200 210 255/.35)}
 .board-tile[data-look="sky"]:has(.wx:is([data-sky="cloud"],[data-sky="fog"],[data-sky="rain"],[data-sky="snow"],[data-sky="storm"])){background:linear-gradient(165deg,#3a4a66 0%,#5b6f8f 60%,#8c95a8 125%)}
 .board-tile[data-look="sky"]:has(.wx:is([data-sky="cloud"],[data-sky="fog"],[data-sky="rain"],[data-sky="snow"],[data-sky="storm"]))::before{opacity:.35;filter:grayscale(.6)}
-.board-tile[data-look="sky"]:hover::before{transform:translate(-8px,-6px) scale(1.1)}
 .board-tile[data-look="sky"] .wx-glyph{color:#fff}
 .board-tile[data-look="sky"] .wx-big{display:none}
 .board-tile[data-look="sky"] .wx-range{background:rgb(255 255 255/.2)}
@@ -256,7 +251,6 @@ p.tile-foot{justify-content:flex-start}
 .canvas-item.editable{cursor:grab;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;border-radius:var(--r-lg)}
 .canvas-item.editable .board-tile{pointer-events:none;transform:scale(.975);box-shadow:var(--shadow-xs),0 0 0 1.5px color-mix(in srgb,var(--board-accent) 55%,transparent)}
 .canvas-item.editable .board-tile>:not(.board-tile-head){opacity:.55;transition:opacity var(--m-2) var(--ease)}
-.canvas-item.editable:hover .board-tile{transform:scale(.99)}
 .canvas-item.editable[data-selected] .board-tile,.canvas-item.editable:focus-within .board-tile{transform:scale(.99);box-shadow:var(--shadow-xs),0 0 0 2px var(--board-accent),0 0 0 6px color-mix(in srgb,var(--board-accent) 18%,transparent)}
 /* the tile in your hand floats above the others; where it will land is dashed */
 .canvas-item[data-moving] :is(.tile-tools,.drag-handle,.resize-handle){visibility:hidden}
@@ -368,8 +362,6 @@ p.tile-foot{justify-content:flex-start}
 .suggestion-brand{--brand-c:var(--brand,var(--border));border-color:color-mix(in oklab,var(--brand-c) 26%,var(--border));background:linear-gradient(150deg,color-mix(in oklab,var(--brand-c) 9%,var(--card)),var(--card) 60%)}
 .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:var(--s-2);max-height:min(320px,40dvh);overflow:auto;padding:2px}
 .suggestion{display:flex;align-items:center;gap:var(--s-3);min-width:0;width:100%;min-height:56px;padding:var(--s-2) var(--s-3);border:1px solid var(--border);border-radius:var(--r);background:var(--card);color:inherit;font:inherit;text-align:start;cursor:pointer;transition:border-color var(--dur-fast) var(--ease),background-color var(--dur-fast) var(--ease)}
-.suggestion{transition:transform var(--m-2) var(--spring),border-color var(--dur-slow) var(--ease),background-color var(--dur-fast) var(--ease)}
-.suggestion:hover{transform:translateY(-3px);border-color:var(--copper);background:var(--card)}
 .suggestion .board-avatar{width:32px;height:32px;font-size:var(--fs-xs)}
 .suggestion-copy{display:grid;min-width:0;flex:1}
 .suggestion-copy strong{font-weight:600;font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -438,9 +430,7 @@ p.tile-foot{justify-content:flex-start}
   .bigl .bigl-icon{grid-area:i;align-self:center;width:40px;height:40px;border-radius:12px;font-size:14px}
   .bigl h3{grid-area:n}
   .bigl-host{grid-area:h;font-size:var(--fs-xs)}
-  .bigl-go{grid-area:g;align-self:center;transition:color var(--dur-slow) var(--ease),translate var(--m-1) var(--spring)}
-  .board-tile:hover .bigl-icon{transform:rotate(-6deg) scale(1.06)}
-  .board-tile:hover .bigl-go{color:var(--foreground);translate:2px -2px}
+  .bigl-go{grid-area:g;align-self:center}
 }
 @container tile (max-height:119px) and (max-width:219px){
   .bigl{grid-template:"i n" auto "i h" auto/auto minmax(0,1fr);column-gap:10px}
@@ -826,8 +816,7 @@ p.tile-foot{justify-content:flex-start}
 @container wbody (min-width:500px) and (min-height:150px) and (max-height:219px){.wx-week{align-self:stretch}}
 
 .native-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
-.native-gallery .widget-preview{gap:8px;padding:10px;border-radius:14px;background:var(--sheet);transition:transform var(--m-2) var(--spring),border-color var(--dur-slow) var(--ease),box-shadow var(--m-2) var(--ease)}
-.native-gallery .widget-preview:hover{transform:translateY(-4px);border-color:var(--copper);box-shadow:var(--shadow-xs)}
+.native-gallery .widget-preview{gap:8px;padding:10px;border-radius:14px;background:var(--sheet)}
 .native-gallery .widget-preview-frame{border:0;border-radius:9px;background:var(--card)}
 .native-gallery .widget-preview-frame::after{background:linear-gradient(transparent,var(--card))}
 .native-gallery .widget-preview[data-live] .widget-preview-frame{height:200px;max-height:none;align-content:start;grid-template-rows:auto minmax(0,1fr)}

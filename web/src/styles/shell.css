@@ -142,8 +142,8 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 :is(.tree,.sh) .ia.logs svg{width:14px;height:14px}
 
 /* the host's usage: three rings and their numbers */
-.machine{flex:none;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--card);box-shadow:var(--shadow-xs);color:var(--text);white-space:nowrap;overflow:hidden;transition:transform var(--m-1) var(--spring)}
-.machine:hover{text-decoration:none;transform:translateY(-2px)}
+.machine{flex:none;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--card);box-shadow:var(--shadow-xs);color:var(--text);white-space:nowrap;overflow:hidden}
+.machine:hover{text-decoration:none}
 .rings{width:52px;height:52px;transform:rotate(-90deg)}
 .rings circle{fill:none;stroke-width:3.6;stroke-linecap:round}
 .rings .track{stroke:var(--line)}
