@@ -23,6 +23,10 @@
 //                    container standing for Hobnail itself (its id starts with
 //                    this host name, which a Hobnail sharing this network
 //                    namespace also has), so shared-network URLs are proposed
+//   --demo           a small, believable homelab for screenshots
+//                    (web/e2e/readme-shots.mjs): 19 named containers in five
+//                    compose projects, one stopped, one unhealthy. Use with
+//                    --n 0.
 //   --quiet          no request log
 // Names: svc001..svcNNN, service = name, project stackMM (round robin).
 // About 1 in 7 is stopped (exit codes 0 / 1 / 137 / 143 / 2), a few are
@@ -60,6 +64,7 @@ const CHURN = Number(opt("churn", 0));
 const HOSTILE = flag("hostile");
 const SERVICES = flag("services");
 const LOG_FIXTURES = flag("log-fixtures");
+const DEMO = flag("demo");
 const QUIET = flag("quiet");
 
 const T0 = Math.floor(Date.now() / 1000);
@@ -143,6 +148,42 @@ if (SERVICES) {
   s.forEach(([name, image, ports, networks], k) => {
     const c = make(N + 10 + k);
     Object.assign(c, { name, image, ports, networks, project: null, labels: {}, state: "running", health: k % 2 ? "healthy" : null, exit: null });
+    c.id = name === "hobnail" ? (os.hostname() + hex("self")).slice(0, 64) : hex("fake-container-" + name);
+    containers.push(c);
+  });
+}
+if (DEMO) {
+  // [project, name, image, public port, state?, health?]
+  const lan = "192.168.1.50";
+  const d = [
+    ["media", "jellyfin", "jellyfin/jellyfin:10.10.3", 8096, , "healthy"],
+    ["media", "sonarr", "lscr.io/linuxserver/sonarr:latest", 8989],
+    ["media", "radarr", "lscr.io/linuxserver/radarr:latest", 7878],
+    ["media", "prowlarr", "lscr.io/linuxserver/prowlarr:latest", 9696],
+    ["media", "qbittorrent", "lscr.io/linuxserver/qbittorrent:latest", 8080, "exited"],
+    ["home", "homeassistant", "ghcr.io/home-assistant/home-assistant:stable", 8123, , "healthy"],
+    ["home", "mosquitto", "eclipse-mosquitto:2", 1883],
+    ["home", "zigbee2mqtt", "koenkk/zigbee2mqtt:2", 8099],
+    ["network", "pihole", "pihole/pihole:2024.07.0", 8053, , "healthy"],
+    ["network", "traefik", "traefik:v3.2", 443],
+    ["network", "tailscale", "tailscale/tailscale:stable"],
+    ["cloud", "nextcloud", "nextcloud:30-apache", 8443, , "healthy"],
+    ["cloud", "immich-server", "ghcr.io/immich-app/immich-server:release", 2283, , "unhealthy"],
+    ["cloud", "vaultwarden", "vaultwarden/server:1.32.5", 8222, , "healthy"],
+    ["cloud", "postgres", "postgres:16-alpine"],
+    ["cloud", "redis", "redis:7.4"],
+    ["monitoring", "hobnail", "ghcr.io/rami-0/hobnail:0.1.0", 3200, , "healthy"],
+    ["monitoring", "uptime-kuma", "louislam/uptime-kuma:1", 3001, , "healthy"],
+    ["monitoring", "grafana", "grafana/grafana:11.3.0", 3000],
+  ];
+  d.forEach(([project, name, image, port, state = "running", health = null], k) => {
+    const c = make(N + 50 + k);
+    Object.assign(c, { name, image, project, state, health, exit: state === "exited" ? 137 : null,
+      ports: port ? [[lan, port, port, "tcp"]] : [],
+      labels: { "com.docker.compose.project": project, "com.docker.compose.service": name, "com.docker.compose.oneoff": "False",
+        "com.docker.compose.container-number": "1", "com.docker.compose.project.working_dir": `/srv/${project}` },
+      cpuBase: [9, 1.2, 0.8, 0.4, 0, 3.1, 0.2, 0.6, 1.1, 0.9, 0.3, 4.2, 6.5, 0.4, 2.2, 0.5, 0.3, 0.7, 1.4][k],
+      memBase: [612, 188, 174, 96, 0, 498, 12, 84, 62, 48, 31, 356, 720, 58, 142, 18, 4, 92, 164][k] * 1024 * 1024 });
     c.id = name === "hobnail" ? (os.hostname() + hex("self")).slice(0, 64) : hex("fake-container-" + name);
     containers.push(c);
   });
@@ -274,7 +315,13 @@ if (CHURN > 0) {
 // ---- logs ----
 const LEVELS = ["INFO", "INFO", "INFO", "DEBUG", "WARN", "INFO", "ERROR"];
 const logLine = (c, unix, k) => {
-  const sample = k % 10 === 4 ? '<script id="hostile-log">globalThis.logPwned=1</script><img id="hostile-img" src=x onerror=alert(1)> & hostile text'
+  // --demo: plain service logs, mostly INFO, no hostile or escape fixtures.
+  const DEMO_LINES = ["INFO GET /health 200 in 3 ms", "INFO GET /api/items?limit=50 200 in 41 ms", "INFO scheduled task Library scan finished in 2.4 s",
+    "DEBUG cache hit for session 7f3a", "INFO POST /api/sessions 201 in 18 ms", "WARN slow query (812 ms): select items by library", "INFO GET /web/index.html 200 in 2 ms",
+    "INFO websocket client connected from 192.168.1.23", "INFO GET /api/images/poster/418 200 in 27 ms", "ERROR transcode job 9 failed: source file not found",
+    "INFO retrying transcode job 9 from backup path", "INFO transcode job 9 completed in 6.1 s", "INFO GET /api/users/me 200 in 5 ms"];
+  const sample = DEMO ? DEMO_LINES[k % DEMO_LINES.length]
+    : k % 10 === 4 ? '<script id="hostile-log">globalThis.logPwned=1</script><img id="hostile-img" src=x onerror=alert(1)> & hostile text'
     : k % 10 === 5 ? '\x1b[1;31mERROR ANSI red\x1b[0m plain https://example.com/log'
     : k % 10 === 6 ? JSON.stringify({msg: "JSON request", request: k, ok: true, nested: {safe: "<b>text</b>"}})
     : `${LEVELS[k % LEVELS.length]} ${c.name}: request ${k} handled in ${(k * 37) % 900} ms`;

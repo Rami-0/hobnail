@@ -6,17 +6,37 @@
 
 **A tiny home for your homelab.**
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/board-light.png">
+    <img src="docs/screenshots/board-dark.png" alt="A Hobnail board: host overview, a CPU history chart, what needs attention, and one tile per service with its health, CPU and memory" width="900">
+  </picture>
+</p>
+
 Hobnail is a home-server dashboard with a Rust server and an embedded React
 client. One static binary runs in one `scratch` container; Node is build-time
 only. It discovers Docker containers, shows host stats and history, tails logs,
 fetches configured JSON widgets and sends notifications. Boards are curated in
 the browser. Application data requires login.
 
-The M5 image is **13.3 MB** (`docker images`; compressed content 4,578,941 B).
-Warm-cache idle median: **1,722,368 B** of cgroup memory.current (1.642578125 MiB),
-180 samples over 90 seconds on a fresh database/config. This excludes the
-browser. Login hashing can exceed the 20 MiB peak budget; bundle and browser
+The v0.1.0 image is **15.6 MB** on amd64 (`docker images`; the arm64 one is
+about 1 MB smaller). Idle memory was last measured on the earlier M5 build:
+a warm-cache median of **1,722,368 B** of cgroup memory.current (1.64 MiB),
+180 samples over 90 seconds on a fresh database/config; it has not been
+measured again for v0.1.0. This excludes the browser. Login hashing can exceed the 20 MiB peak budget; bundle and browser
 budgets also have misses. Methods and limits: [React results](docs/plans/react-port-phase-2-5.md).
+
+## Screenshots
+
+The pictures show a demo homelab (`web/e2e/readme-shots.mjs`), not a real one.
+
+| Containers, grouped by stack | Live logs with levels and search |
+|---|---|
+| ![The containers table: state, uptime, a 24-hour strip, CPU, memory and ports for each container, grouped by Compose stack](docs/screenshots/containers-dark.png) | ![A container's log view: live lines with error and warning rows marked, level filters and search](docs/screenshots/logs-dark.png) |
+
+| Host stats | On a phone |
+|---|---|
+| ![The host page: CPU per core, memory breakdown and pressure stall figures](docs/screenshots/host-light.png) | <img src="docs/screenshots/board-phone-dark.png" alt="The same board on a phone, with bottom navigation" width="260"> |
 
 ## Install
 
