@@ -79,6 +79,31 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 :is(.bar,.sortctl,.log-view-options,.log-filter-controls) .sel-l{color:var(--muted-foreground);white-space:nowrap}
 .cb{display:inline-flex;align-items:center;gap:var(--s-2);min-height:var(--hit);font-size:var(--fs-sm);color:var(--text);cursor:pointer}
 .cb:has(:disabled){opacity:.5;cursor:not-allowed}
+/* A group of controls under one caption (choices, a segmented control). */
+.fld-l,.choices>legend,.picks>legend{padding:0;font:500 var(--fs-sm)/var(--lh-tight) var(--font);color:var(--foreground)}
+.choices,.picks{display:grid;gap:var(--s-2);min-width:0;margin:0;padding:0;border:0}
+:is(.choices,.picks)>legend{float:left;width:100%}
+/* any number of a few: ticks in a row that wraps */
+.choices-row{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-4);clear:both}
+/* one of a few, each explained (ChoiceCards): the card is the radio's label */
+.picks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:var(--s-2);clear:both}
+.pick{position:relative;display:flex;align-items:flex-start;gap:var(--s-3);min-width:0;padding:10px var(--s-3);border:1px solid var(--line);border-radius:var(--r);cursor:pointer;transition:border-color var(--dur-fast) var(--ease),background-color var(--dur-fast) var(--ease)}
+/* an odd one out at the end takes the whole row instead of leaving a hole */
+.pick:last-child:nth-child(odd){grid-column:1/-1}
+.pick>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.pick-ic{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--r-sm);background:var(--tint);color:var(--muted-foreground)}
+.pick-ic svg{width:16px;height:16px}
+.pick-t{display:grid;gap:2px;min-width:0}
+.pick-t b{font:600 var(--fs-sm)/var(--lh-tight) var(--font);color:var(--foreground)}
+.pick-t small{font-size:var(--fs-xs);line-height:1.35;color:var(--muted-foreground)}
+.pick:has(input:checked){border-color:var(--copper);background:color-mix(in srgb,var(--copper) 8%,transparent)}
+.pick:has(input:checked) .pick-ic{background:color-mix(in srgb,var(--copper) 18%,transparent);color:var(--copper)}
+.pick:has(input:focus-visible){outline:2px solid var(--ring);outline-offset:2px}
+.picks:disabled .pick{opacity:.5;cursor:not-allowed}
+/* an input with its unit after it */
+.in-unit{display:flex;align-items:center;gap:var(--s-2);min-width:0}
+.in-unit>.in{flex:1}
+.in-unit>span{flex:none;min-width:1.5em;font-size:var(--fs-sm);color:var(--muted-foreground)}
 .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4)}
 .grid-2>.wide{grid-column:1/-1}
 @media (max-width:699px){.grid-2{grid-template-columns:minmax(0,1fr)}}

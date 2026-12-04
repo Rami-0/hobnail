@@ -7,8 +7,9 @@
 // At 1440 dark, as the owner:
 //   - a webhook channel is added in the channel editor ("Save and send
 //     test": the test arrives), and "Send test" on its row arrives again;
-//   - an HTTP rule is added in the rule editor (the reading, checked every
-//     5 s, sent to that channel); with the reading failing it fires: Alerts
+//   - an HTTP rule is added in the rule editor (the "Website check" card,
+//     the reading, checked every 5 s under More options, the channel
+//     already ticked); with the reading failing it fires: Alerts
 //     shows it firing (the count, the incident with its rule) and the
 //     channel receives the firing message;
 //   - with the reading good again it resolves: Alerts shows nothing firing
@@ -78,12 +79,19 @@ const button = async (scope, caption) => {
   await inp.click("[data-alerts-check]");
   await tab.ev(`document.querySelectorAll("[data-alerts-check]").forEach((el) => el.removeAttribute("data-alerts-check"))`);
 };
+// A select shows its options' labels ("Plain URL (not secret)"), not their values.
 const choose = async (label, value) => {
   await inp.click(`${editor} button[aria-label=${q(label)}]`);
   await wait(present(`[role="option"][data-value=${q(value)}]`), `${label}: option ${value}`);
+  const caption = await tab.ev(`document.querySelector(${q(`[role="option"][data-value=${q(value)}]`)}).textContent.trim()`);
   await inp.click(`[role="option"][data-value=${q(value)}]`);
-  await wait(`document.querySelector(${q(`${editor} button[aria-label=${q(label)}]`)})?.textContent.includes(${q(value)})`, `${label}: ${value} chosen`);
+  await wait(`document.querySelector(${q(`${editor} button[aria-label=${q(label)}]`)})?.textContent.includes(${q(caption)})`, `${label}: ${caption} chosen`);
   await sleep(400);
+};
+// "More options" holds what has a default (timing, the check's interval).
+const more = async () => {
+  if (await tab.ev(`document.querySelector(${q(editor + " .form-more")})?.open === false`)) await inp.click(`${editor} .form-more > summary`);
+  await wait(`document.querySelector(${q(editor + " .form-more")})?.open === true`, "More options is open");
 };
 const rowOf = (list, name) => `[...document.querySelectorAll('[data-testid=${q(list).slice(1, -1)}] .settings-row')].find((row) => row.querySelector('h3')?.textContent === ${q(name)})`;
 const config = async () => (await call("/api/settings/notifications", "GET", undefined, owner)).data;
@@ -126,15 +134,16 @@ try {
     await fetch(new URL("/fixture/hook", fixture), { method: "DELETE" });
     await go("/app/alerts?add=rule", present(editor));
     await fill(`${editor} input[name="name"]`, RULE);
-    await choose("Type", "http");
+    // The kind is a card; a new rule already sends to every channel.
+    await inp.click(`${editor} .pick[data-value="http"]`);
+    await wait(`document.querySelector(${q(editor + ' input[name="type"][value="http"]')})?.checked === true`, "Website check is chosen");
     await wait(present(`${editor} input[name="url"]`), "the URL field of an HTTP rule");
     await fill(`${editor} input[name="url"]`, READING);
+    await wait(`[...document.querySelectorAll(${q(editor + " .choices label")})].find((l) => l.textContent.trim() === ${q(CHANNEL)})?.querySelector('[role="checkbox"]')?.getAttribute("aria-checked") === "true"`, "the channel is ticked from the start");
+    await more();
     await fill(`${editor} input[name="interval"]`, "5s");
     await fill(`${editor} input[name="failures"]`, "1");
     await fill(`${editor} input[name="for"]`, "0s");
-    await tab.ev(`[...document.querySelectorAll(${q(editor + ' [role="switch"]')})].find((s) => (s.closest("label")?.textContent ?? s.getAttribute("aria-label") ?? "").includes(${q(CHANNEL)}))?.setAttribute("data-channel-switch", "")`);
-    await inp.click("[data-channel-switch]");
-    await wait(`document.querySelector("[data-channel-switch]")?.getAttribute("aria-checked") === "true"`, "the channel is chosen");
     await inp.click(`${editor} button[type="submit"]`);
     await wait(`!${present(editor)} && !!(${rowOf('"settings-rule-list"', RULE)})`, "the rule is listed");
     const rule = (await config()).rules.find((r) => r.id === RULE || r.item?.name === RULE);

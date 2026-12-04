@@ -27,6 +27,7 @@ once; the global layer declaration and CSP meta tag remain in place.
 | Select | SDK Select, Trigger, Content and Item |
 | Switch | SDK Switch; button semantics and controlled checked value |
 | Checkbox | SDK Checkbox with an explicit check indicator |
+| ChoiceCards | Platform: native radios drawn as cards, one explained choice out of a few (an alert rule's kind) |
 | Tooltip | SDK Tooltip with its trigger and content |
 | Badge / Card / PageHeader / Separator / Skeleton | Shared dashboard presentation |
 | Menu | SDK Menu, Trigger, Content and Item |

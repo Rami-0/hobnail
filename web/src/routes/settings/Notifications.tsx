@@ -1,97 +1,190 @@
-import { useState } from "react";
+import { BoxIcon, CpuIcon, GlobeIcon, LayoutGridIcon, ScrollTextIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { api } from "../../api/session.ts";
 import { Button } from "../../ui/Button.tsx";
 import { toast } from "../../ui/toast.ts";
 import { Note } from "../../ui/Note.tsx";
 import { Collection, type Entry } from "./Collection.tsx";
 import type { Values } from "./forms.ts";
-import { endpoint, FailureNote, useSettings, type Control } from "./shared.tsx";
+import { compareChoices, CONDITIONS, DEFAULT_ON, METRICS, RULE_TYPES, ruleDelivery, ruleErrors, ruleForm, ruleRequest, ruleSummary, unitOf } from "./rules.ts";
+import { endpoint, FailureNote, useSettings, type Choice, type Control } from "./shared.tsx";
 
 type Channel = Entry & { secrets: { field: string; kind: "plain" | "env" | "file"; name?: string; path?: string; set?: boolean; exists?: boolean }[]; warnings: string[] };
 type Data = { hash: string; channels: Channel[]; rules: Entry[] };
 const envName = (value: string) => /^[A-Z_][A-Z0-9_]*$/.test(value) ? undefined : "Enter an environment variable name.";
 const named = (value: string) => /^[\w-]{1,64}$/.test(value) ? undefined : "Use 1–64 letters, digits, hyphens or underscores.";
-const sourceKeys = ["url_env", "url_file", "url", "webhook_url_env", "webhook_url_file", "token_env", "token_file"];
+const CHANNEL_TYPES: Choice[] = [
+  { value: "webhook", label: "Webhook", hint: "Posts JSON to a URL: ntfy, Gotify, Discord, your own endpoint." },
+  { value: "slack", label: "Slack", hint: "A Slack incoming webhook." },
+  { value: "telegram", label: "Telegram", hint: "A bot posts to a chat." },
+  { value: "resend", label: "Email (Resend)", hint: "Mail through Resend: an API key and where to send." },
+  { value: "smtp", label: "Email (SMTP)", hint: "Mail through any mail server." },
+];
+const SOURCES: Record<string, Choice> = {
+  env: { value: "env", label: "Environment variable" },
+  file: { value: "file", label: "File in data/secrets" },
+  plain: { value: "plain", label: "Plain URL (not secret)" },
+};
+const typeLabel = (type: unknown) => CHANNEL_TYPES.find((entry) => entry.value === type)?.label ?? String(type);
+const sourceKeys = ["url_env", "url_file", "url", "webhook_url_env", "webhook_url_file", "token_env", "token_file", "api_key_env", "api_key_file"];
+/** What each type keeps secret, and a variable name to suggest for it. */
+const SECRET: Record<string, { what: string; env: string }> = {
+  webhook: { what: "webhook URL", env: "RH_WEBHOOK_URL" },
+  slack: { what: "webhook URL", env: "RH_SLACK_WEBHOOK_URL" },
+  telegram: { what: "bot token", env: "RH_TELEGRAM_TOKEN" },
+  resend: { what: "API key", env: "RH_RESEND_API_KEY" },
+};
+/** The variable each type's form starts with, so a quick setup is a name and an address. */
+const ENV_DEFAULT: Record<string, string> = {
+  url_env: "RH_WEBHOOK_URL", webhook_url_env: "RH_SLACK_WEBHOOK_URL", token_env: "RH_TELEGRAM_TOKEN", api_key_env: "RH_RESEND_API_KEY",
+};
 const bound = (item: Values) => item.bound === true;
+const mail = (input: Values) => input.type === "smtp" || input.type === "resend";
+const smtp = (input: Values) => input.type === "smtp";
+/** The key that holds a channel's secret reference; SMTP has none in the form. */
 const activeSource = (item: Values) => {
+  if (item.type === "smtp") return undefined;
   if (item.type === "slack") return item.source === "file" ? "webhook_url_file" : "webhook_url_env";
   if (item.type === "telegram") return item.source === "file" ? "token_file" : "token_env";
+  if (item.type === "resend") return item.source === "file" ? "api_key_file" : "api_key_env";
   return item.source === "plain" ? "url" : item.source === "file" ? "url_file" : "url_env";
 };
+const secretOf = (input: Values) => SECRET[String(input.type)] ?? { what: "secret", env: "RH_SECRET" };
+const addresses = (value: string) => value.split(",").every((entry) => /^[^\s@<>,;"]+@[^\s@<>,;"]+$/.test(entry.trim()))
+  ? undefined : "Enter email addresses, separated by commas.";
+const sender = (value: string) => /^(?:[^<>"]*<[^\s@<>,;"]+@[^\s@<>,;"]+>|[^\s@<>,;"]+@[^\s@<>,;"]+)$/.test(value)
+  ? undefined : "Enter an address, or a name and an address: Hobnail <alerts@example.com>.";
 const channelFields: Control[] = [
   { key: "name", label: "Name", required: true, validate: named },
-  { key: "type", label: "Type", default: "webhook", options: ["webhook", "slack", "telegram"], locked: bound },
-  { key: "source", label: "Secret source", default: "env", options: (input) => input.type === "webhook" ? ["env", "file", "plain"] : ["env", "file"], locked: bound,
-    validate: (value) => ["env", "file", "plain"].includes(value) ? undefined : "Select a secret source." },
+  { key: "type", label: "Type", default: "webhook", options: CHANNEL_TYPES, locked: bound,
+    hint: (input) => CHANNEL_TYPES.find((entry) => entry.value === input.type)?.hint },
+  { key: "source", label: "Secret source", default: "env", show: (input) => !smtp(input), locked: bound,
+    options: (input) => (input.type === "webhook" ? ["env", "file", "plain"] : ["env", "file"]).map((key) => SOURCES[key] ?? key),
+    hint: (input) => input.source === "plain" ? undefined
+      : `The ${secretOf(input).what} stays on the host. Hobnail is told where to read it, never the value.` },
   ...sourceKeys.map((key): Control => ({
     key, label: key.endsWith("_env") ? "Environment variable name" : key.endsWith("_file") ? "Secret file path" : "Plain URL",
+    default: ENV_DEFAULT[key],
     show: (input) => activeSource(input) === key, required: key !== "url", locked: bound,
     format: key === "url" ? "url" : undefined, validate: key.endsWith("_env") ? envName : undefined,
-    hint: key === "url" ? "Stored as plain text. Use a variable or file for credentials. Leave blank to keep an existing URL." : undefined,
+    placeholder: (input) => key.endsWith("_env") ? secretOf(input).env : key.endsWith("_file") ? "/data/secrets/…" : undefined,
+    hint: (input) => key === "url" ? "Stored as plain text. Use a variable or file for credentials. Leave blank to keep an existing URL."
+      : key.endsWith("_env") ? `Set ${String(input[key] || secretOf(input).env)}=… in secrets.env on the host, then restart the container.`
+      : `A one-line file with the ${secretOf(input).what}.`,
   })),
   { key: "chat_id", label: "Chat ID", show: (input) => input.type === "telegram", locked: (input) => !!input.chat_id_env },
-  { key: "timeout", format: "duration", label: "Timeout", placeholder: "10s" },
+  { key: "host", label: "Server", required: true, half: true, show: smtp, locked: bound, placeholder: "smtp.example.com",
+    validate: (value) => /^[^\s/@:]+$/.test(value) ? undefined : "Enter the server's name, without a scheme or port." },
+  { key: "port", label: "Port", format: "number", half: true, show: smtp, locked: bound,
+    validate: (value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? undefined : "Enter a port from 1 to 65535.",
+    placeholder: (input) => input.security === "tls" ? "465" : input.security === "none" ? "25" : "587" },
+  { key: "security", label: "Encryption", default: "starttls", show: smtp, locked: bound,
+    options: [{ value: "starttls", label: "STARTTLS" }, { value: "tls", label: "TLS" }, { value: "none", label: "None" }],
+    hint: (input) => input.security === "none" ? "Mail travels unencrypted: only for a relay on your own network."
+      : input.security === "tls" ? "Encrypted from the first byte, usually on port 465." : "Starts plain and switches to TLS, usually on port 587." },
+  { key: "username", label: "Username", show: (input) => smtp(input) && !!input.username, locked: bound,
+    hint: "The sign-in and its password are set in the config file on the host." },
+  { key: "from", label: "From", show: mail, required: smtp, validate: sender,
+    placeholder: (input) => input.type === "resend" ? "Hobnail <onboarding@resend.dev>" : "Hobnail <alerts@example.com>",
+    hint: (input) => input.type === "resend"
+      ? "Empty sends from Resend's test address, which only reaches your own Resend account email. To mail anyone else, use an address on a domain you verified in Resend."
+      : undefined },
+  { key: "to", label: "To", format: "list", show: mail, required: true, placeholder: "you@example.com", validate: addresses,
+    hint: "One or more addresses, separated by commas." },
+  { key: "timeout", format: "duration", label: "Timeout", placeholder: "10s", more: true },
 ];
+
+const SMTP_KEYS = ["host", "port", "security", "username", "password_env", "password_file"];
 
 function channelBody(patch: Values, input: Values, original?: Values) {
   const { source, ...changes } = patch;
   const key = activeSource(input);
   if (source !== undefined || changes.type !== undefined) {
     for (const candidate of sourceKeys) if (candidate !== key) changes[candidate] = null;
-    if (input[key]) changes[key] = input[key];
+    if (key && input[key]) changes[key] = input[key];
   }
   if (original && input.type !== original.type) {
     for (const obsolete of ["chat_id_env", "api_base", "headers", "headers_env", "body"]) changes[obsolete] = null;
     if (input.type !== "telegram") changes.chat_id = null;
+    if (!smtp(input)) for (const obsolete of SMTP_KEYS) changes[obsolete] = null;
+    if (!mail(input)) for (const obsolete of ["from", "to"]) changes[obsolete] = null;
   }
+  // The form always shows an encryption; the file may leave it to the port.
+  // Say it, except where the server and its password are fixed on the host.
+  if (smtp(input) && !bound(original ?? {})) changes.security = input.security;
   if (changes.url === null && key === "url") delete changes.url;
   return { name: input.name, type: input.type, ...changes };
 }
 
 function newChannel(input: Values) {
   const key = activeSource(input);
-  return { name: input.name, type: input.type, [key]: input[key], timeout: input.timeout,
-    ...(input.type === "telegram" ? { chat_id: input.chat_id } : {}) };
+  return { name: input.name, type: input.type, timeout: input.timeout,
+    ...(key ? { [key]: input[key] } : {}),
+    ...(input.type === "telegram" ? { chat_id: input.chat_id } : {}),
+    ...(smtp(input) ? { host: input.host, port: input.port, security: input.security } : {}),
+    ...(mail(input) ? { from: input.from, to: input.to } : {}) };
 }
 
 const ofType = (...types: string[]) => (input: Values) => types.includes(String(input.type));
+const RULE_ICONS: Record<string, ReactNode> = {
+  container: <BoxIcon />, host: <CpuIcon />, http: <GlobeIcon />, log_match: <ScrollTextIcon />, widget: <LayoutGridIcon />,
+};
+/** `on` is a list in a request and its text in the form. */
+const loops = (input: Values) => input.type === "container" && String(input.on ?? "").includes("restarting");
+const TEMPLATE_HINT = "Empty uses the default. Variables: {{subject}}, {{state}}, {{rule}}, {{host}}, {{time}}.";
 const ruleFields: Control[] = [
-  { key: "name", label: "Name", required: true, max: 80 },
-  { key: "type", label: "Type", default: "container", options: ["container", "log_match", "http", "host", "widget"] },
-  { key: "enabled", label: "Enabled", format: "switch", default: true },
-  { key: "containers", label: "Containers", format: "list", show: ofType("container", "log_match") },
-  { key: "exclude", label: "Except", format: "list", show: ofType("container", "log_match") },
-  { key: "on", label: "Fire on", format: "choices", show: ofType("container"),
-    options: ["stopped", "exit_nonzero", "unhealthy", "restarting"], default: ["stopped", "unhealthy", "restarting"] },
-  { key: "restarts", label: "Restarts", format: "number", show: ofType("container") },
-  { key: "window", format: "duration", label: "Window", show: ofType("container", "log_match") },
-  { key: "pattern", label: "Pattern", required: true, show: ofType("log_match") },
-  { key: "stack", label: "Compose stack", show: ofType("log_match") },
-  { key: "count", label: "Matching lines", format: "number", show: ofType("log_match") },
-  { key: "url", label: "URL", format: "url", required: true, show: ofType("http") },
-  { key: "expect_status", label: "Expected status", format: "number", show: ofType("http") },
-  { key: "contains", label: "Body contains", show: ofType("http") },
-  { key: "failures", label: "Failures in a row", format: "number", show: ofType("http") },
-  { key: "timeout", format: "duration", label: "Timeout", show: ofType("http") },
-  { key: "interval", format: "duration", label: "Check every", show: ofType("http", "host") },
-  { key: "metric", label: "Metric", options: ["disk", "memory", "cpu", "temp"], default: "disk", show: ofType("host") },
-  { key: "disk", label: "Disk label or glob", show: (input) => input.type === "host" && input.metric === "disk" },
-  { key: "widget", label: "Widget ID", required: true, show: ofType("widget") },
-  { key: "field", label: "Widget field", required: true, show: ofType("widget") },
-  { key: "above", label: "Above", format: "number", show: ofType("host", "widget") },
-  { key: "below", label: "Below", format: "number", show: ofType("host", "widget") },
-  { key: "equals", label: "Equals", show: ofType("widget") },
-  { key: "not_equals", label: "Does not equal", show: ofType("widget") },
-  { key: "on_error", label: "Fire when the widget fails", format: "switch", show: ofType("widget") },
-  { key: "channels", label: "Channels", format: "choices" },
-  { key: "for", format: "duration", label: "For" },
-  { key: "cooldown", format: "duration", label: "Cooldown" },
-  { key: "message", label: "Message" },
-  { key: "recovery", label: "Recovery message" },
+  { key: "name", label: "Name", required: true, max: 80, placeholder: "disk-full" },
+  { key: "type", label: "What to watch", format: "cards", default: "container",
+    options: RULE_TYPES.map(({ value, label, hint }) => ({ value, label, hint, icon: RULE_ICONS[value] })) },
+  // what it watches, by kind
+  { key: "on", label: "Alert when a container", format: "choices", show: ofType("container"), options: CONDITIONS, default: DEFAULT_ON },
+  { key: "pattern", label: "Pattern", required: true, show: ofType("log_match"), placeholder: "error|panic",
+    hint: "A regular expression, tried on every new log line." },
+  { key: "containers", label: "Containers", format: "list", show: ofType("container", "log_match"), placeholder: "All containers",
+    hint: "Names or patterns such as web-*, separated by commas." },
+  { key: "stack", label: "Compose stack", show: ofType("log_match"), hint: "Watch every container of one stack instead." },
+  { key: "url", label: "URL", format: "url", required: true, show: ofType("http"), placeholder: "https://example.com/health" },
+  { key: "metric", label: "Metric", format: "segmented", options: METRICS, default: "disk", show: ofType("host") },
+  { key: "widget", label: "Widget ID", required: true, half: true, show: ofType("widget") },
+  { key: "field", label: "Widget field", required: true, half: true, show: ofType("widget") },
+  { key: "compare", label: "Alert when it is", default: "above", half: true, show: ofType("host", "widget"),
+    options: (input) => compareChoices(input.type) },
+  { key: "limit", label: "Value", half: true, show: ofType("host", "widget"),
+    unit: (input) => input.type === "host" ? unitOf(input.metric) : undefined,
+    placeholder: (input) => input.type === "host" ? (input.metric === "temp" ? "80" : "90") : undefined },
+  { key: "disk", label: "Disk", show: (input) => input.type === "host" && input.metric === "disk", placeholder: "All disks",
+    hint: "A disk's label, or a pattern such as /mnt/*." },
+  { key: "on_error", label: "Also alert when the widget fails", format: "switch", show: ofType("widget") },
+  // where it goes
+  { key: "channels", label: "Send to", format: "choices",
+    empty: "No channels yet, so this alert will only show on this page. Add a channel to be notified." },
+  // fine tuning, each with a default
+  { key: "exclude", label: "Except", format: "list", more: true, show: ofType("container", "log_match"), placeholder: "*-test",
+    hint: "Containers to leave out." },
+  { key: "restarts", label: "Restarts", format: "number", more: true, half: true, show: loops, placeholder: "3",
+    hint: "How many restarts make a loop." },
+  { key: "count", label: "Matching lines", format: "number", more: true, half: true, show: ofType("log_match"), placeholder: "1" },
+  { key: "window", format: "duration", label: "Window", more: true, half: true,
+    placeholder: (input) => input.type === "log_match" ? "5m" : "10m",
+    show: (input) => input.type === "log_match" || loops(input), hint: "They are counted within this time." },
+  { key: "expect_status", label: "Expected status", format: "number", more: true, half: true, show: ofType("http"), placeholder: "Any 2xx or 3xx" },
+  { key: "failures", label: "Failures in a row", format: "number", more: true, half: true, show: ofType("http"), placeholder: "1" },
+  { key: "contains", label: "Body contains", more: true, show: ofType("http"), hint: "Text the answer must include." },
+  { key: "interval", format: "duration", label: "Check every", more: true, half: true, show: ofType("http", "host"),
+    placeholder: (input) => input.type === "host" ? "30s" : "60s" },
+  { key: "timeout", format: "duration", label: "Timeout", more: true, half: true, show: ofType("http"), placeholder: "5s" },
+  { key: "for", format: "duration", label: "For", more: true, half: true,
+    placeholder: (input) => input.type === "container" ? "30s" : "0s", hint: "It must last this long before the alert fires." },
+  { key: "cooldown", format: "duration", label: "Cooldown", more: true, half: true, placeholder: "15m",
+    hint: "The shortest time between two alerts about the same thing." },
+  { key: "message", label: "Message", more: true, placeholder: "🔴 {{subject}}: {{state}} ({{rule}} on {{host}}, {{time}})", hint: TEMPLATE_HINT },
+  { key: "recovery", label: "Recovery message", more: true,
+    placeholder: "✅ {{subject}}: {{state}} after {{duration}} ({{rule}} on {{host}}, {{time}})", hint: `${TEMPLATE_HINT.slice(0, -1)}, {{duration}}.` },
+  { key: "enabled", label: "Enabled", format: "switch", default: true, more: true },
 ];
 
 function ruleRow(entry: Entry) {
-  return <p className="muted">{String(entry.item.type)}{Array.isArray(entry.item.channels) && ` · ${entry.item.channels.join(", ")}`}</p>;
+  return <p className="muted">{ruleSummary(entry.item)} · {ruleDelivery(entry.item)}</p>;
 }
 
 function channels(data: Data): Entry[] {
@@ -99,23 +192,42 @@ function channels(data: Data): Entry[] {
     const { item } = entry;
     const plain = (key: string) => entry.secrets.some(({ field, kind }) => field === key && kind === "plain");
     const source = sourceKeys.some((key) => key.endsWith("_file") && item[key]) ? "file" : plain("url") ? "plain" : "env";
+    // Bound: the secret goes to a destination chosen apart from it, so both
+    // are fixed in the config file on the host (settings/guard.rs).
     const boundDestination = item.type === "telegram" && plain("api_base")
-      || item.type === "webhook" && entry.secrets.some(({ field }) => field.startsWith("headers_") || field === "headers");
-    return { ...entry, item: { ...item, name: entry.id, source, bound: boundDestination } };
+      || item.type === "webhook" && entry.secrets.some(({ field }) => field.startsWith("headers_") || field === "headers")
+      || item.type === "smtp" && !!(item.password_env || item.password_file);
+    const security = item.type === "smtp" ? { security: item.security ?? (item.port === 465 ? "tls" : "starttls") } : {};
+    return { ...entry, item: { ...item, ...security, name: entry.id, source, bound: boundDestination } };
   });
 }
 
 function rules(data: Data): Entry[] {
-  return data.rules.map((entry) => ({ ...entry, enabled: entry.item.enabled !== false }));
+  // An absent `channels` is none: only a new rule starts with every channel.
+  return data.rules.map((entry) => ({ ...entry, enabled: entry.item.enabled !== false,
+    item: ruleForm({ ...entry.item, channels: entry.item.channels ?? [] }) }));
 }
 
 function ChannelDetails({ channel }: { channel: Channel }) {
+  const { item } = channel;
+  const to = Array.isArray(item.to) && item.to.length ? ` → ${item.to.join(", ")}` : "";
+  const where = item.type === "smtp" && item.host ? ` · ${String(item.host)}${item.port ? `:${String(item.port)}` : ""}` : "";
   return <>
-    <p>{String(channel.item.type)}</p>
-    {bound(channel.item) && <p>Secret references and their destination are set on the host.</p>}
+    <p>{typeLabel(item.type)}{where}{to}</p>
+    {bound(item) && <p>Secret references and their destination are set on the host.</p>}
     {channel.secrets.map((secret) => <p key={secret.field}><code>{secret.name ?? secret.path ?? secret.field}</code> · {secret.set || secret.exists ? "Available" : "Missing"}</p>)}
     {channel.warnings.map((warning) => <p key={warning}>{warning}</p>)}
   </>;
+}
+
+/** An SMTP server that wants a password cannot be given one from the app: say how. */
+function channelNotes(input: Values) {
+  if (input.type !== "smtp" || input.username) return null;
+  return <Note kind="info">
+    <strong>Does the server need a password?</strong> Save this channel, then add the sign-in to it in the config file on the host.
+    Hobnail never attaches a secret to a server from the browser.
+    <pre className="mono form-snippet">{'username = "you@example.com"\npassword_env = "RH_SMTP_PASSWORD"'}</pre>
+  </Note>;
 }
 
 async function testDelivery(name: string) {
@@ -155,39 +267,23 @@ export default function Notifications({ editorOnly }: { editorOnly?: boolean }) 
       <Collection secondaryAction kind="channel" title="Notification channels" path="channels" fields={channelFields} hash={data.hash}
         entries={channels(data)} editorOnly={editorOnly} renameKey="name" body={channelBody} create={newChannel} afterSave={saveAndTest}
         renameRules={(id) => data.rules.filter((rule) => Array.isArray(rule.item.channels) && rule.item.channels.includes(id)).map((rule) => String(rule.id))}
-        row={channelDetails}
+        row={channelDetails} renderDetails={channelNotes}
         extra={sendTest} refresh={refresh(channels)} />
-      <Collection kind="rule" title="Alert rules" path="alerts" fields={ruleFields.map((field) => field.key === "channels" ? { ...field, options: data.channels.map((channel) => String(channel.id)) } : field)}
+      <Collection kind="rule" title="Alert rules" path="alerts" fields={ruleFieldsFor(data.channels.map((channel) => String(channel.id)))}
         hash={data.hash} entries={rules(data)}
-        editorOnly={editorOnly} reorder body={ruleBody} create={newRule} validate={validateRule} renameKey="name" row={ruleRow} refresh={refresh(rules)} />
+        editorOnly={editorOnly} reorder body={ruleBody} create={newRule} validate={ruleErrors} renameKey="name" row={ruleRow} refresh={refresh(rules)} />
     </>}
   </>;
 }
 
 function channelDetails(entry: Entry) { return <ChannelDetails channel={entry as Channel} />; }
 function sendTest(entry: Entry) { return <SendTest name={String(entry.id)} />; }
-function comparisonValue(value: unknown) {
-  if (typeof value !== "string") return value;
-  try { return JSON.parse(value) as unknown; } catch { return value; }
+/** The rule form with the channels there are; a new rule starts with all of them. */
+function ruleFieldsFor(names: string[]): Control[] {
+  return ruleFields.map((field) => field.key === "channels" ? { ...field, options: names, default: names } : field);
 }
 function ruleBody(changes: Values, input: Values, original?: Values) {
-  const result: Values = { name: input.name, type: input.type, ...changes };
-  if (original) for (const field of ruleFields) {
-    if (field.show && !field.show(input) && original[field.key] !== undefined) result[field.key] = null;
-  }
-  for (const key of ["equals", "not_equals"]) if (key in result) result[key] = comparisonValue(result[key]);
-  return result;
-}
-function validateRule(input: Values): Record<string, string> {
-  const errors: Record<string, string> = {};
-  const count = (keys: string[]) => keys.filter((key) => input[key] !== null && input[key] !== undefined).length;
-  if (input.type === "host" && count(["above", "below"]) !== 1) errors.above = "Set exactly one of Above and Below.";
-  if (input.type === "widget" && count(["above", "below", "equals", "not_equals"]) !== 1) {
-    errors.above = "Set exactly one of Above, Below, Equals and Does not equal.";
-  }
-  if (input.type === "container" && !input.on) errors.on = "Pick at least one condition.";
-  if (input.type === "log_match" && !input.containers && !input.stack) errors.containers = "Set Containers, Compose stack, or both.";
-  return errors;
+  return ruleRequest(changes, input, ruleFields.filter((field) => field.show && !field.show(input)).map((field) => field.key), original);
 }
 function newRule(input: Values) {
   return ruleBody(Object.fromEntries(ruleFields.filter((field) => !field.show || field.show(input)).map((field) => [field.key, input[field.key]])), input);

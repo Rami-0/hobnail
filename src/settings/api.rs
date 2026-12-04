@@ -276,8 +276,19 @@ fn get_json(d: &toml_edit::DocumentMut, key: &str) -> J {
     d.get(key).map(doc::item_json).unwrap_or(J::Null)
 }
 
-const CHANNEL_PLAIN_FIELDS: &[&str] =
-    &["url", "headers", "body", "api_base", "token", "webhook_url"];
+/// Channel keys whose values are never returned. `token`, `webhook_url`,
+/// `password` and `api_key` are refused by the config parser; they are
+/// listed so a value typed by hand in the file is still not shown.
+const CHANNEL_PLAIN_FIELDS: &[&str] = &[
+    "url",
+    "headers",
+    "body",
+    "api_base",
+    "token",
+    "webhook_url",
+    "password",
+    "api_key",
+];
 const CHANNEL_VALUE_HIDDEN: &str = "<set on host>";
 
 fn channel_tables(doc: &mut toml_edit::DocumentMut) -> Option<&mut dyn toml_edit::TableLike> {

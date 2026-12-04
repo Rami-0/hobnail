@@ -1,6 +1,7 @@
 # Notifications
 
-Channels: generic webhook, Slack, Telegram. Rules: container (stopped, exit
+Channels: generic webhook, Slack, Telegram, email through Resend, email over
+SMTP. Rules: container (stopped, exit
 non-zero, unhealthy, restart loop), HTTP check, host thresholds, widget values,
 log lines (`log_match`, see [logs.md](logs.md)).
 Dedupe (one message per incident), `for` flap guard, cooldown, recovery
@@ -13,18 +14,36 @@ Notifications tab; `/app/settings/notifications` redirects there, keeping
 `?add=` and `?edit=`). For Admin/Owner they are lists with an add / edit
 dialog each:
 
-- **Channel:** Name, Type (Webhook, Slack, Telegram) and where the secret
-  comes from: an environment variable (its name), a file in `data/secrets/`
+- **Channel:** Name, Type (Webhook, Slack, Telegram, Email (Resend), Email
+  (SMTP); the chosen one is explained under the select) and where the secret
+  comes from: an environment variable (its name, filled in with the usual
+  one for the type, such as `RH_RESEND_API_KEY`), a file in `data/secrets/`
   (its path), or, for a webhook only, a plain URL stored in the file (with a
-  warning). Telegram adds the chat id; Timeout is under "More options". Values
+  warning). Telegram adds the chat id; the mail types add From and To;
+  SMTP adds Server, Port and Encryption instead of a secret source (see
+  [Email](#email)); Timeout is under "More options". Values
   set in the file that the form does not handle (`chat_id_env`, `api_base`,
-  headers, a body template) are listed read-only by name and kept on save;
+  headers, a body template, an SMTP sign-in) are listed read-only by name and
+  kept on save;
   their values never reach the page. **Save and send test** saves, then sends
   a test to the saved channel and shows the result in the dialog. Each row
   has a one-click **Send test** too.
-- **Rule:** the type chooses its condition fields; a new rule notifies every
-  channel (untick to exclude); For, Cooldown and the messages are under "More
-  options". The row's switch turns a rule on or off at once.
+- **Rule:** Name, then **What to watch** as five cards, each saying what it
+  is for (Container problem, Host resource, Website check, Log line, Widget
+  value). The card chooses the fields under it, in the words of the thing
+  watched: a container rule ticks what counts (Stops, Exits with an error,
+  Turns unhealthy, Keeps restarting); a host rule picks the metric (Disk,
+  Memory, CPU, Temperature) and then "Alert when it is *above / below*" a
+  value with its unit (%, °C) on one line, so the two limits cannot both be
+  set; a widget rule adds "equal to" and "not equal to". **Send to** ticks
+  the channels: a new rule starts with every channel, and with no channel it
+  says the alert only shows on the page. Everything with a default (Except,
+  Restarts, Window, the check's interval, timeout and expected answer, For,
+  Cooldown, the two messages, Enabled) is under "More options", each field
+  showing its default; the fold starts open when the rule sets one of them.
+  In the list a rule reads as a sentence with where it goes: "When disk
+  usage goes above 90% for 5m · Sent to slack". The row's switch turns a
+  rule on or off at once.
 - Renaming a channel that rules send to asks first and then renames it in
   those rules too; deleting one that a rule uses says which rule.
 
@@ -109,6 +128,55 @@ content, trimmed; keep it to one line). Then check each channel without waiting 
 docker exec hobnail /hobnail notify-test telegram
 ```
 
+## Email
+
+Two ways to get mail. Both send plain text: the subject is the alert's title
+("🔴 odoo: stopped"), the body its message.
+
+**Resend** is the quick one: an API key and an address.
+
+1. Create an API key at <https://resend.com/api-keys>.
+2. Put it on the host: `RH_RESEND_API_KEY=re_...` in `secrets.env`, then
+   `docker compose up -d`.
+3. Alerts › Add channel › Email (Resend): a name and **To**. **Save and send
+   test**.
+
+Without **From**, mail comes from Resend's test sender
+(`onboarding@resend.dev`), which Resend delivers only to the address of your
+own Resend account. To reach anyone else, verify a domain in Resend and set
+From to an address on it.
+
+**SMTP** works with any mail server. A relay that needs no sign-in (a local
+Postfix, Mailpit, a provider that trusts your address) is added in the app:
+Server, Port, Encryption, From, To. Encryption is STARTTLS (port 587, the
+default), TLS from the first byte (port 465) or none (port 25, only for a
+relay on your own network). STARTTLS is required once chosen: a server that
+does not offer it is an error, never a silent fall back to plain text.
+
+A server that needs a **password** gets its sign-in in `config.toml` on the
+host, not in the app:
+
+```toml
+[channels.mail]
+type = "smtp"
+host = "smtp.example.com"
+port = 587
+username = "alerts@example.com"
+password_env = "RH_SMTP_PASSWORD"     # or password_file = "/data/secrets/smtp"
+from = "Hobnail <alerts@example.com>"
+to = ["me@example.com"]
+```
+
+Why: with SMTP the server and the password are two separate values, so a
+stolen session could otherwise point a channel at its own server and name
+another secret's variable as the password. The app therefore never attaches
+a password to a server, nor moves a channel that has one to another server
+(the same rule as Telegram's `api_base` and a webhook's secret headers). You
+can add the channel in the app first and then add `username` and
+`password_env` to it in the file; after that the app still edits its name,
+From, To and Timeout, and sends tests. A password is never sent without TLS.
+Resend has no such limit because its key only ever goes to `api.resend.com`.
+
 ## Add a channel / rule (reference)
 
 ```toml
@@ -132,6 +200,23 @@ type = "telegram"                 # plain text, no parse_mode; cut at 4,000 char
 token_env = "RH_TELEGRAM_TOKEN"   # or token_file
 chat_id = "123456"                # number or "@channel"; or chat_id_env
 # api_base = "https://api.telegram.org"
+
+[channels.resend]
+type = "resend"                   # email through Resend's API (api.resend.com)
+api_key_env = "RH_RESEND_API_KEY" # or api_key_file
+to = ["me@example.com"]           # 1 to 20 addresses
+# from = "Hobnail <alerts@example.com>"   # default: Hobnail <onboarding@resend.dev>, Resend's test
+#                                 # sender, delivered only to your own Resend account address
+
+[channels.mail]
+type = "smtp"                     # email over SMTP, plain text
+host = "smtp.example.com"
+# port = 587                      # default 587; 465 with security = "tls", 25 with "none"
+# security = "starttls"           # starttls | tls | none; default tls on port 465, else starttls
+# username = "alerts@example.com" # with password_env or password_file; host file only (see Email)
+# password_env = "RH_SMTP_PASSWORD"
+from = "Hobnail <alerts@example.com>"
+to = ["me@example.com"]           # 1 to 20 addresses
 
 # ---- rules -------------------------------------------------------------
 [[alerts]]
