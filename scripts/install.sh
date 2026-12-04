@@ -13,13 +13,17 @@
 #                              the latest release when run from the repo)
 #          --dir PATH        (docker mode; default /opt/hobnail)
 #          --purge           (uninstall: also delete the data)
+#          --docker-access / --no-docker-access
+#                            (native: let the service read the Docker socket,
+#                             which is root-equivalent; asked when omitted)
 # Running it again upgrades in place and keeps your data and settings.
 #
 # What it touches. Docker: <dir>/compose.yaml, <dir>/.env (DOCKER_GID only),
-# <dir>/data. Native: /usr/local/bin/hobnail, /etc/systemd/system/hobnail.service,
-# /etc/hobnail/, /var/lib/hobnail/, and a system user "hobnail" (added to the
-# "docker" group when it exists). Every download is checked against the
-# release's SHA256SUMS before anything is installed. Root is needed for
+# <dir>/data. Native: /usr/local/bin/hobnail, /etc/systemd/system/hobnail.service
+# (plus hobnail.service.d/10-docker-access.conf only if you allow Docker
+# access), /etc/hobnail/, /var/lib/hobnail/, and a system user "hobnail".
+# Every download is checked against the release's SHA256SUMS before anything
+# is installed. Root is needed for
 # native mode and for docker mode in /opt; sudo is used when available.
 set -eu
 
@@ -137,6 +141,7 @@ install_docker() {
   $mk chown 1000:1000 "$DIR/data" 2>/dev/null || as_root chown 1000:1000 "$DIR/data"
   $mk chmod 0750 "$DIR/data"
 
+  say "the container gets the Docker socket (read-only mount, but root-equivalent; see docs/install.md)"
   say "starting $IMAGE_DESC in $DIR"
   (cd "$DIR" && $run docker compose pull hobnail && $run docker compose up -d --remove-orphans hobnail)
   if wait_healthy container_healthy; then
@@ -162,6 +167,52 @@ uninstall_docker() {
 
 # ---------------------------------------------------------------- native
 
+DOCKER_DROPIN=/etc/systemd/system/hobnail.service.d/10-docker-access.conf
+
+# Ask a yes/no question on the terminal, even when stdin is a pipe.
+# No terminal means no.
+confirm() { # question
+  if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+    printf '%s [y/N] ' "$1" > /dev/tty
+    read -r reply < /dev/tty || return 1
+    case $reply in y | Y | yes | YES) return 0 ;; esac
+  fi
+  return 1
+}
+
+# Docker access is opt-in for the native service. Any process that can use
+# the Docker socket can start a privileged container, so it is as good as
+# root. Hobnail only sends GET requests, but the group cannot enforce that.
+# The grant is a drop-in for this service only (SupplementaryGroups), not a
+# change to the hobnail account, and it is one file to delete.
+native_docker_access() {
+  if [ -f "$DOCKER_DROPIN" ]; then
+    say "keeping Docker access ($DOCKER_DROPIN)"
+    return
+  fi
+  if ! getent group docker >/dev/null 2>&1; then
+    say "Docker not found: container pages stay empty (everything else works)"
+    return
+  fi
+  if [ "$DOCKER_ACCESS" != yes ]; then
+    cat <<'EOF'
+
+Hobnail can list your containers by reading the Docker socket. Access to
+that socket is equivalent to root on this machine: Hobnail only sends read
+requests, but the docker group does not enforce that. Safer alternative: run
+a read-only socket proxy and set RH_DOCKER_SOCKET (see docs/install.md).
+EOF
+    if [ "$DOCKER_ACCESS" = no ] || ! confirm "Give the hobnail service access to the Docker socket?"; then
+      say "no Docker access; enable later with: sh install.sh native --docker-access"
+      return
+    fi
+  fi
+  printf '[Service]\nSupplementaryGroups=docker\n' > "$TMP/docker.conf"
+  as_root install -d -m 0755 /etc/systemd/system/hobnail.service.d
+  as_root install -m 0644 "$TMP/docker.conf" "$DOCKER_DROPIN"
+  say "Docker access granted to the service ($DOCKER_DROPIN; delete it to revoke)"
+}
+
 install_native() {
   [ "$(uname -s)" = Linux ] || die "native install supports Linux only"
   [ -d /run/systemd/system ] || die "native install needs systemd; use: sh install.sh docker"
@@ -182,15 +233,10 @@ install_native() {
       --home-dir /var/lib/hobnail --shell "$nologin" hobnail
     say "created system user hobnail"
   fi
-  if getent group docker >/dev/null 2>&1; then
-    as_root usermod -aG docker hobnail
-    say "hobnail may read the Docker socket (group docker)"
-  else
-    say "no docker group: container pages stay empty until Docker is installed"
-  fi
 
   as_root install -m 0755 "$TMP/pkg/hobnail" /usr/local/bin/hobnail
   as_root install -m 0644 "$TMP/pkg/hobnail.service" /etc/systemd/system/hobnail.service
+  native_docker_access
   as_root install -d -m 0750 -o root -g hobnail /etc/hobnail
   as_root systemctl daemon-reload
   as_root systemctl enable hobnail.service >/dev/null 2>&1
@@ -208,7 +254,8 @@ install_native() {
 uninstall_native() {
   if [ -f /etc/systemd/system/hobnail.service ]; then
     as_root systemctl disable --now hobnail.service >/dev/null 2>&1 || true
-    as_root rm -f /etc/systemd/system/hobnail.service
+    as_root rm -f /etc/systemd/system/hobnail.service "$DOCKER_DROPIN"
+    as_root rmdir /etc/systemd/system/hobnail.service.d 2>/dev/null || true
     as_root systemctl daemon-reload
   fi
   as_root rm -f /usr/local/bin/hobnail
@@ -224,14 +271,16 @@ uninstall_native() {
 # ---------------------------------------------------------------- main
 
 main() {
-  MODE="" VERSION=${HOBNAIL_VERSION:-$PINNED} DIR=${HOBNAIL_DIR:-/opt/hobnail} PURGE=0
+  MODE="" VERSION=${HOBNAIL_VERSION:-$PINNED} DIR=${HOBNAIL_DIR:-/opt/hobnail} PURGE=0 DOCKER_ACCESS=ask
   while [ $# -gt 0 ]; do
     case $1 in
       docker | native | uninstall) MODE=$1 ;;
       --version) [ $# -ge 2 ] || die "--version needs a value"; VERSION=$2; shift ;;
       --dir) [ $# -ge 2 ] || die "--dir needs a value"; DIR=$2; shift ;;
       --purge) PURGE=1 ;;
-      -h | --help) sed -n '2,23p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+      --docker-access) DOCKER_ACCESS=yes ;;
+      --no-docker-access) DOCKER_ACCESS=no ;;
+      -h | --help) sed -n '2,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) die "unknown argument: $1 (try --help)" ;;
     esac
     shift

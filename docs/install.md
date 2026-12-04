@@ -62,9 +62,17 @@ Upgrade: run the installer again, or change the image tag in `compose.yaml` and
 
 `sh install.sh native` installs the static binary as `/usr/local/bin/hobnail`
 and `deploy/hobnail.service` as `/etc/systemd/system/hobnail.service`, creates
-the system user `hobnail` (no login shell, added to the `docker` group if it
-exists) and starts the service. Docker is optional: without it the container
-pages are empty and everything else works.
+the system user `hobnail` (no login shell) and starts the service. Docker is
+optional: without it the container pages are empty and everything else works.
+
+Docker access is **opt-in**. Whoever can use the Docker socket can start a
+privileged container, so it is as good as root, and the `docker` group cannot
+limit it to the read requests Hobnail sends. The installer explains this and
+asks (`--docker-access` or `--no-docker-access` skip the question; without a
+terminal the answer is no). A yes adds the `docker` group to this service only,
+not to the `hobnail` account, through
+`/etc/systemd/system/hobnail.service.d/10-docker-access.conf`; delete that
+file and restart to revoke it. A read-only socket proxy (below) is safer.
 
 | Path | What |
 |---|---|
@@ -78,9 +86,10 @@ apart from `/var/lib/hobnail`, a private `/tmp`, no device access and a system
 call filter. Commands run as the service user:
 `sudo -u hobnail RH_DATA_DIR=/var/lib/hobnail hobnail reset-password <name>`.
 
-Membership of the `docker` group lets a process control Docker, not only read
-it. Hobnail only sends `GET` requests, but if you want that enforced, use a
-socket proxy (below) and set `RH_DOCKER_SOCKET` instead of joining the group.
+The Docker install has the same trade-off: the socket is mounted read-only,
+but that only protects the socket file, not the API behind it. To enforce
+read-only access in either install, run a socket proxy (below) and point
+`RH_DOCKER_SOCKET` at it instead.
 
 ### Open it to your network
 

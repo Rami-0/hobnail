@@ -2,9 +2,10 @@
 # /etc/systemd/system/hobnail.service; keep your changes in a drop-in
 # (systemctl edit hobnail) so a reinstall does not overwrite them.
 #
-# It runs as the unprivileged "hobnail" user. The installer adds that user to
-# the "docker" group so it can read the Docker socket; the app only sends GET
-# requests to it. Data (database, config.toml, icons) lives in
+# It runs as the unprivileged "hobnail" user, without Docker access unless you
+# allow it: the installer then adds hobnail.service.d/10-docker-access.conf
+# (SupplementaryGroups=docker). Socket access is root-equivalent even though
+# the app only sends GET requests. Data (database, config.toml, icons) lives in
 # /var/lib/hobnail. Host stats come from /proc and /sys, read-only.
 [Unit]
 Description=Hobnail: a tiny home for your homelab
