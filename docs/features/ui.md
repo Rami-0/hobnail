@@ -197,18 +197,15 @@ OS, the ◐ button overrides it per browser.
 `page.columns` and per-group `columns` from v1 no longer have an effect (there is
 no card grid); `layout = "list"` makes the flat table the default view.
 
-## Setup, tour and catalog
+## Setup and catalog
 
 - **Guided setup:** after the owner account is created, four named steps
   (Look, Services, Connections, Finish; Connections only when something
   chosen needs an address) add the chosen services to the Home board,
   under its host widgets. The draft is saved in SQLite and resumes in
-  another browser; Review lists incomplete items; one commit saves the
+  another browser; Finish lists incomplete items; one commit saves the
   board. If setup cannot load or save, it offers Retry and
   Sign in. Details: [login.md](login.md#guided-setup).
-- **Board tour:** a short, skippable tour of the controls the account can use,
-  offered on the first board; Replay board tour in Settings or Keyboard
-  shortcuts runs it again ([boards.md](boards.md#first-board-and-tour)).
 - **Integration catalog:** a board's **Add widget** picker, under Connect a
   service, lists every provider with a connection (detected ones first); a
   new integration's form links to the provider's documentation (new tab).

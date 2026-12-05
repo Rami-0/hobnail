@@ -266,21 +266,15 @@ export async function harness(page, { engine, profileName, profile, out, unit, m
         return own && own !== t && +own.tagName[1] >= +t.tagName[1] ? [`empty state "${t.textContent}" is an ${t.tagName.toLowerCase()} beside its section's ${own.tagName.toLowerCase()} "${own.textContent.trim().slice(0, 40)}"`] : [];
       })).catch((e) => [`heading check failed: ${e}`]);
       for (const d of headings) problems.push({ kind: "heading", detail: d });
-      // Once onboarding has finished the board tour, it must not open again
-      // (except as the replay a user asks for with ?tour=1).
-      if (ctx.tourDone && !/[?&]tour=1/.test(page.url())) {
-        const tour = await page.evaluate(() => { const t = document.querySelector('[data-testid="board-tour"]'); return t?.getClientRects().length ? t.querySelector("h2")?.textContent ?? "shown" : null; }).catch(() => null);
-        if (tour) problems.push({ kind: "tour", detail: `board tour open again after onboarding finished it: ${tour}` });
-      }
       // With a dialog or menu open, the page behind it is inert or covered:
       // measure the open layer's own controls.
       const layer = await page.evaluate(() => {
         document.querySelectorAll("[data-hb-layer]").forEach((e) => e.removeAttribute("data-hb-layer"));
-        const open = [...document.querySelectorAll('[role="dialog"][data-open], [role="menu"], [role="listbox"], [data-testid="board-tour"]')].filter((e) => e.getClientRects().length);
+        const open = [...document.querySelectorAll('[role="dialog"][data-open], [role="menu"], [role="listbox"]')].filter((e) => e.getClientRects().length);
         const top = open.at(-1);
         if (!top) return null;
         top.setAttribute("data-hb-layer", "");
-        return { kind: top.getAttribute("role") || "tour", modal: top.getAttribute("role") === "dialog" };
+        return { kind: top.getAttribute("role"), modal: top.getAttribute("role") === "dialog" };
       }).catch((e) => ({ error: String(e) }));
       if (layer?.error) problems.push({ kind: "harness", detail: `layer: ${layer.error}` });
       const scope = layer && !layer.error ? "[data-hb-layer]" : null;

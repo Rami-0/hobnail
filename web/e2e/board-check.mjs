@@ -63,7 +63,6 @@ try {
   owner = await login();
   // The Home board: everything the old Overview showed, as Hobnail widgets.
   await go("/app/overview", visible("board"));
-  if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
   for (const view of ["activity", "attention", "host", "memory", "strips", "charts", "containers", "stacks", "events"]) {
     await wait(`!!document.querySelector('.hobnail-widget[data-view="${view}"]')`, `Home shows the ${view} widget`);
   }

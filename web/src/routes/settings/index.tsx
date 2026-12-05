@@ -18,7 +18,6 @@ import { availableTabs, settingsDescriptions, settingsShort, settingsTabs } from
 import { TabNav } from "../../ui/TabNav.tsx";
 import { navigate, useRoute } from "../../app/router.ts";
 import { fetchBootstrap, onConfigChange, useBootstrap } from "../../live/index.ts";
-import { tourHref } from "../../boards/tour.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import { Switch } from "../../ui/Switch.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -58,7 +57,6 @@ export default function SettingsPage() {
   const manage = admin && !boot?.scoped;
   const available = availableTabs(boot?.role, !!boot?.scoped);
   const allowed = available.includes(tab);
-  const tour = tourHref(boot);
   const Panel = tab !== "boards" && tab !== "integrations" ? panels[tab] : null;
   useEffect(() => { if (allowed) rememberSettingsTab(local(), tab); }, [allowed, tab]);
   // The sidebar is the Settings menu; where it cannot show it (the rail, a
@@ -68,8 +66,7 @@ export default function SettingsPage() {
       <TabNav variant="segmented" layout="strip" label="Settings pages" current={allowed ? tab : ""}
         items={available.map((id) => ({ id, label: settingsShort[id], href: `/app/settings/${id}` }))} />
     </div>}
-    <PageHeader title={settingsTabs[tab]} description={settingsDescriptions[tab]}
-      actions={allowed && tour && <a className="btn btn-ghost sm" href={tour}>Replay board tour</a>} />
+    <PageHeader title={settingsTabs[tab]} description={settingsDescriptions[tab]} />
     <div className="set-main">
       {boot && !allowed && <Note kind="warn" testId="settings-locked">
         {tab === "users" ? "Only the owner can manage users." : "These settings require an administrator with access to everything."}

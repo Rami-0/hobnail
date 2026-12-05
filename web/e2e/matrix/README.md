@@ -47,8 +47,7 @@ takes 5-7 minutes, each sweep 2-3.
   than 127.0.0.1 or localhost and reports it as a `network` problem.
 - **Units:** `flows` (fresh instance; onboarding through every step with a
   tested Pi-hole connection, then every flow below), `skip` (fresh
-  instance; onboarding skipping every step, then "tour stays closed" and
-  login and logout), and
+  instance; onboarding with Skip setup, then login and logout), and
   `sweep` (owner and a board created through the API, then every route of
   `../sweep-fixture.mjs` (27 pages: Home (`/app/overview`), containers, the five container
   tabs, host, history, alerts, four logs views, a board, the 12 settings
@@ -56,11 +55,9 @@ takes 5-7 minutes, each sweep 2-3.
 
 ### Flows (`flows.mjs`)
 
-onboarding (every step / skip, including the board tour, which must
-appear on the first board visit and be saved as seen; both end on the Home
-board: with the selection under its host widgets, or with those widgets only) · tour stays closed
-(straight after onboarding: revisit the board, save an edit, leave for
-Containers and come back in the app, reload; the tour must not open again) · login and logout
+onboarding (every step / Skip setup; both end on the Home board: with the
+selection under its host widgets, or with those widgets only; there is no
+board tour since the first-run rework) · login and logout
 (the account button names its visible initials, wrong password, the
 rate-limit pause, sign in again) · home (`/app/overview` opens the Home
 board with every seeded Hobnail widget and the Home entry current), host,
@@ -96,12 +93,10 @@ Chromium (measured: the status stayed "live" for 20 s), hence the restart.
 | network | no request to anything but the throwaway instance |
 | sideways scroll | `scrollWidth` of the document and body ≤ viewport + 1 px |
 | clipped controls | no visible control cut by a non-scrolling ancestor, outside the viewport, or with its own text cut without an ellipsis (designed truncation: an ellipsis, with the control still at the page's target size wide) |
-| targets | `../hit-targets.mjs` (the whole target must be the control's own): 44 px where the design promises it (`pointer:coarse` or under 700 px, `shell.css` A11Y-18), 24 px (WCAG 2.5.8) for a fine pointer; with a dialog, menu, listbox or the tour open, its own controls; toasts as a scope of their own. A measurement that throws, or none on a page with visible controls, is a `harness` problem |
+| targets | `../hit-targets.mjs` (the whole target must be the control's own): 44 px where the design promises it (`pointer:coarse` or under 700 px, `shell.css` A11Y-18), 24 px (WCAG 2.5.8) for a fine pointer; with a dialog, menu or listbox open, its own controls; toasts as a scope of their own. A measurement that throws, or none on a page with visible controls, is a `harness` problem |
 | focus | two key presses (Tab; arrows in a menu or listbox), on the page or inside the open layer (focus goes back where it was): each focused control matches `:focus-visible`, is on screen, stays inside a modal dialog, and shows a ring: its outline (visible, not transparent) or box shadow, or a near ancestor's, differs from its blurred look |
 | reduced motion | under `prefers-reduced-motion: reduce`, no running transition or animation |
 | axe | `axe.run(document)` with axe-core's default rules (WCAG 2.0-2.2 A/AA and best practice): zero violations |
-| tour | once onboarding has finished the board tour, it is not open on any later state (a `?tour=1` replay excepted) |
-| tour-position | on every board-tour step: the card is `position:fixed` and its box is where `Tour.tsx` put it in viewport pixels (within 1 px) and inside the viewport, although it sits in `.page`, a size container (`container-type:inline-size`). Counted as the `tour position` check in the summary, with how many ran inside an offset container |
 | heading | an empty state's title is deeper than its section's own heading |
 
 ### Profiles and modes
@@ -220,8 +215,8 @@ media queries and container queries see exactly what they would at 200 %.
     change", and when the cut chunks leave the page without the element
     the harness waits for (run of image dfeaa1c, Chromium 1440 sweep:
     Settings never showed its tabs).
-- **Transient overlays.** Toasts are measured as a scope of their own; the
-  board tour, an open dialog, menu or listbox limits the target check and
+- **Transient overlays.** Toasts are measured as a scope of their own; an
+  open dialog, menu or listbox limits the target check and
   the focus check to its own controls; the focused skip link covers the
   brand by design.
 - **Firefox and `console.error(object)`.** Firefox prints an Error

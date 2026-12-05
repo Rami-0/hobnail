@@ -27,7 +27,6 @@ const el = (selector) => `document.querySelector(${q(selector)})`;
 const text = (selector, value) => `${el(selector)}?.textContent.includes(${q(value)})`;
 const wizard = attr("guided-setup");
 const board = attr("board");
-const tour = attr("board-tour");
 const stale = attr("stale-badge");
 const steps = ["Pick a look", "Choose what goes on your board", "Connect your services", "Create your board"];
 const shots = ["appearance", "services", "connections", "review"];
@@ -130,30 +129,6 @@ async function move(action, index, shot) {
 }
 async function fixtureState(state) {
   assert.equal((await fetch(new URL(`/fixture/m2/${state}`, fixture), { method: "PUT" })).status, 204);
-}
-async function sessionPending(expected) {
-  await require(`tour pending is ${expected} for the login`, `fetch('/api/v1/session').then(r => r.json()).then(s => s.board_tour_pending === ${expected})`);
-}
-async function finishTour(count, screenshotIndex) {
-  const next = attr("tour-next");
-  await require("tour opens with focus on Next", `document.activeElement === ${el(next)}`);
-  await user.key("Tab");
-  await require("Tab reaches Skip tour", `document.activeElement === ${el(attr("tour-skip"))}`);
-  await user.key("Tab", { modifiers: 8 });
-  for (let index = 1; index <= count; index++) {
-    await require(`tour step ${index} of ${count} focuses Next or Finish`, `${text(tour, `${index} of ${count}`)} && document.activeElement === ${el(next)} && ${el(next)}.matches(':focus-visible') && getComputedStyle(${el(next)}).outlineStyle !== 'none'`);
-    const anchor = "[data-board-tour-anchor]";
-    await require("real tour control remains clickable", `(() => {
-      const a = ${el(anchor)};
-      if (!a?.getAttribute('aria-describedby')?.includes('board-tour-description')) return false;
-      const r = a.getBoundingClientRect();
-      return a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-    })()`);
-    if (index === screenshotIndex) await capture("tour", tour);
-    await user.key("Enter");
-  }
-  await require("Finish closes the tour", `!${el(tour)}`);
-  await sessionPending(false);
 }
 
 try {
@@ -293,54 +268,19 @@ try {
   await click(attr("setup-create"));
   await require("first board opens in the requested theme", `location.pathname.startsWith("/app/boards/") && !!${el(board)} && document.documentElement.dataset.theme === ${q(theme)}`);
   const route = await tab.ev("location.pathname");
-  await require("new accounts are offered the tour", `!!${el(tour)}`);
   if (empty) {
     // Nothing chosen: the first board is the built-in Home board with
     // Hobnail's own widgets and the config file's (as at 957b24a): no
     // container, link or connection, and Add widget is offered.
     await require("first board holds only widgets, none chosen in the wizard, and offers Add widget", `!!${el(attr("board-add-widget"))} && document.querySelectorAll(${q(attr("board-tile"))}).length > 0 && [...document.querySelectorAll(${q(attr("board-tile"))})].every((t) => t.dataset.kind === "widget")`);
-    let dismissalRequest;
-    let dismissalAttempts = 0;
-    contexts.at(-1).events.allow(({ url, status }) =>
-      status === 503 && new URL(url).pathname === "/api/v1/account/board-tour" && "simulated tour save failure");
-    tab.on("Fetch.requestPaused", ({ requestId }) => {
-      dismissalAttempts++;
-      if (dismissalAttempts === 1) dismissalRequest = requestId;
-      else void tab.send("Fetch.continueRequest", { requestId });
-    });
-    await tab.send("Fetch.enable", { patterns: [{ urlPattern: "*/api/v1/account/board-tour" }] });
-    await click(attr("tour-skip"));
-    await require("Skip tour closes before the save responds", `!${el(tour)}`);
-    for (let index = 0; index < 30 && !dismissalRequest; index++) await sleep(50);
-    assert.ok(dismissalRequest, "tour dismissal request is pending");
-    await tab.send("Fetch.fulfillRequest", { requestId: dismissalRequest, responseCode: 503 });
-    await sessionPending(false);
-    assert.equal(dismissalAttempts, 2, "the transient failure is retried");
-    await require("the failed save did not reopen the tour", `!${el(tour)}`);
-    await tab.send("Fetch.disable");
-    await navigate(route + "?tour=1");
-    await require("replayed tour opens with focus on Next", `document.activeElement === ${el(attr("tour-next"))}`);
-    await user.key("Tab");
-    await require("Tab reaches Skip tour", `document.activeElement === ${el(attr("tour-skip"))}`);
-    for (let index = 0; index < 4 && await tab.ev(`${el(tour)}.contains(document.activeElement) || document.activeElement === document.body`); index++) {
-      await user.key("Tab");
-    }
-    await require("Tab can move focus to a control outside the tour", `!${el(tour)}.contains(document.activeElement) && document.activeElement !== document.body`);
-    await tab.ev("void (window.__m2OutsideTour = document.activeElement)");
-    await user.key("Escape");
-    await require("Escape from outside closes the tour without moving focus", `!${el(tour)} && document.activeElement === window.__m2OutsideTour`);
     await capture("first-board", board);
     await click(attr("board-add-widget"));
     await require("the real Add widget button opens the normal board picker", `!!${el(attr("board-picker") + "[data-open]")}`);
     await user.key("Escape");
-    await require("Escape returns to the board, nothing added", `!!${el(board)} && !${el(attr("board-picker") + "[data-open]")} && !${el(attr("board-editor"))} && !${el(tour)}`);
-    await navigate(route + "?tour=1");
-    // The first board is not empty (Home holds widgets): the tour has three steps.
-    await finishTour(3, 2);
+    await require("Escape returns to the board, nothing added", `!!${el(board)} && !${el(attr("board-picker") + "[data-open]")} && !${el(attr("board-editor"))}`);
   } else {
     const tile = attr("board-tile");
     const widget = `${tile}:has(.board-tile-head h3):not(:has(a))`;
-    await finishTour(3, 2);
     // The wizard adds to the built-in Home board, which already holds
     // Hobnail's own widgets: the chosen items are the other tiles. The four
     // chosen (the reading widget, the renamed container, the link and the new
@@ -359,7 +299,7 @@ try {
     await require("only the error is a live region, not the ticking age", `!${el(stale)}.closest('[role="status"]') && ${el(stale)}.parentElement.querySelector('[role="status"]')?.textContent.includes("HTTP 503")`);
     await capture("widget-stale", board, stale);
     await tab.send("Page.reload");
-    await require("widget stale data survives board reload", `${text(board, "42 units")} && ${text(stale, "stale · ")} && !${el(tour)}`);
+    await require("widget stale data survives board reload", `${text(board, "42 units")} && ${text(stale, "stale · ")}`);
     await fixtureState("recover");
     await require("widget recovery updates the reading and clears the badge", `${text(board, "73 units")} && !${el(stale)}`);
     await capture("widget-recovered", board);
@@ -390,16 +330,10 @@ try {
     await capture("integration-stale", board, integrationTile);
     await navigate(settings);
     await test("recover", "integration recovery clears the stale badge", `${text(integration, "Connection succeeded")} && !${el(stale)}`);
-    await click('a[href$="?tour=1"]');
-    await require("Settings replays the tour", `!!${el(tour)}`);
-    await click(attr("tour-next"));
-    await require("tour can be skipped after advancing", text(tour, "2 of 3"));
-    await user.key("Escape");
-    await require("Escape dismisses and restores focus to the real palette control", `!${el(tour)} && document.activeElement === ${el(attr("palette-open"))}`);
+    await navigate(route);
   }
   await tab.send("Page.reload");
-  await require("completed or skipped tour stays closed after reload", `!!${el(board)} && !${el(tour)}`);
-  await sessionPending(false);
+  await require("the board opens again after reload", `!!${el(board)}`);
   for (const { events } of contexts) {
     for (const kind of ["csp", "console", "exceptions", "failed"]) {
       assert.deepEqual(events[kind], [], `Unexpected ${kind} in ${prefix}`);

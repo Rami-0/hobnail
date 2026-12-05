@@ -375,18 +375,6 @@ p.tile-foot{justify-content:flex-start}
 .picker-link-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:var(--s-3);align-items:start}
 .picker-link .btn[type=submit]{justify-self:start}
 
-/* docked bottom-right like the toasts, above the phone bottom bar: never over the page header */
-.board-tour{position:fixed;z-index:var(--z-pop);inset:auto var(--s-4) var(--s-4) auto;width:min(320px,calc(100vw - 2 * var(--s-4)));max-height:calc(100dvh - 2 * var(--s-4));overflow:auto;display:grid;gap:var(--s-2);box-shadow:var(--shadow-2);background:var(--raised);border:1px solid var(--copper);border-radius:var(--r-lg);padding:var(--s-4);animation:tour-in calc(480ms * var(--k)) var(--spring)}
-@keyframes tour-in{from{opacity:0;transform:translateY(30px) scale(.9)}}
-.board-tour h2{font-size:var(--fs-body)}
-/* Next first for focus (it is focused when a step opens), drawn at the end */
-.board-tour .acts{display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-1)}
-@media (max-width:699px){.board-tour{inset:auto var(--s-3) calc(var(--bbar-h) + var(--s-3) + env(safe-area-inset-bottom)) var(--s-3);width:auto;max-height:calc(100dvh - var(--bbar-h) - 2 * var(--s-3))}}
-/* the control the tour talks about wears the sketch's copper ring (no loop: GOAL motion rules) */
-[data-board-tour-anchor]{outline:2px solid var(--copper);outline-offset:2px;box-shadow:0 0 0 7px color-mix(in srgb,var(--copper) 28%,transparent);border-radius:12px;transition:box-shadow var(--m-2) var(--out)}
-/* while the tour runs, its Next is the only filled action (V-39) */
-:root.side-open .board-tour{visibility:hidden}
-
 .provider-table{overflow-x:auto}
 
 /* ---- empty board ---- */

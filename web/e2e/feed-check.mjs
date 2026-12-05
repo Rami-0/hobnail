@@ -84,7 +84,6 @@ try {
   const open = async () => {
     await tab.send("Page.navigate", { url: `${base}/app/boards/${boardId}` });
     await tab.until(`document.querySelectorAll('[data-testid="board-tile"]').length === ${SHEET.reduce((n, s) => n + s[2].length, 0)}`, 20000);
-    if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
   };
   await open();
   const loaded = Date.now();
@@ -210,7 +209,6 @@ try {
   // The Home board at 1440, dark: compact headers to review.
   await tab.send("Page.navigate", { url: `${base}/app` });
   await tab.until(`document.querySelectorAll('[data-testid="board-tile"]').length > 0`, 15000);
-  if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
   await tab.ev(`document.documentElement.dataset.theme = "dark"`);
   for (let y = 0; y < 4000; y += 600) { await tab.ev(`scrollTo(0, ${y})`); await sleep(400); }
   await tab.ev(`scrollTo(0, 0)`); await sleep(4000);
