@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question, idea or feedback
+    url: https://github.com/Rami-0/hobnail/discussions
+    about: Ask how to do something, share your setup or tell us what you think.
+  - name: Security problem
+    url: https://github.com/Rami-0/hobnail/security/advisories/new
+    about: Report a vulnerability privately. Please do not open a public issue.

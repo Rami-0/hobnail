@@ -225,7 +225,6 @@ install_native() {
   get_asset "$name"
   mkdir "$TMP/pkg"
   tar -xzf "$TMP/$name" -C "$TMP/pkg"
-  "$TMP/pkg/hobnail" version >/dev/null || die "the downloaded binary does not run on this machine"
 
   if ! id hobnail >/dev/null 2>&1; then
     nologin=$(command -v nologin || echo /usr/sbin/nologin)
@@ -234,7 +233,14 @@ install_native() {
     say "created system user hobnail"
   fi
 
-  as_root install -m 0755 "$TMP/pkg/hobnail" /usr/local/bin/hobnail
+  # Checked from its final directory (/tmp is often mounted noexec), under a
+  # temporary name, then renamed over the old binary in one step.
+  as_root install -m 0755 "$TMP/pkg/hobnail" /usr/local/bin/hobnail.new
+  if ! /usr/local/bin/hobnail.new version >/dev/null 2>&1; then
+    as_root rm -f /usr/local/bin/hobnail.new
+    die "the downloaded binary does not run on this machine ($(uname -m)); nothing was changed"
+  fi
+  as_root mv -f /usr/local/bin/hobnail.new /usr/local/bin/hobnail
   as_root install -m 0644 "$TMP/pkg/hobnail.service" /etc/systemd/system/hobnail.service
   native_docker_access
   as_root install -d -m 0750 -o root -g hobnail /etc/hobnail

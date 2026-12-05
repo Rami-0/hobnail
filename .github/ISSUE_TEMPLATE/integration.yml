@@ -1,0 +1,33 @@
+name: Integration or widget request
+description: Ask for a service Hobnail should show data from
+labels: [integration]
+body:
+  - type: input
+    id: service
+    attributes:
+      label: Service
+      description: Name and link to the project.
+    validations:
+      required: true
+  - type: textarea
+    id: show
+    attributes:
+      label: What should the tile show?
+      description: The two or three numbers or states you look at most.
+    validations:
+      required: true
+  - type: input
+    id: api
+    attributes:
+      label: API documentation
+      description: A link, if you know it. Read-only endpoints are preferred.
+  - type: dropdown
+    id: today
+    attributes:
+      label: Where do you see this today?
+      options:
+        - Homepage
+        - Homarr
+        - Another dashboard
+        - The service's own page
+        - Nowhere
