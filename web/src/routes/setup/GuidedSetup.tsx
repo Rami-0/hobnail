@@ -89,8 +89,8 @@ function foundItem({ provider, url, label, source }: Found): SetupItem {
 }
 
 // `draft`: a failed draft save, holding the step it was saving, which
-// "Retry save" saves again.
-type Failure = { message: string; stale?: boolean; draft?: SetupDocument["step"]; item?: string; field?: string };
+// "Retry save" saves again (`signIn`: with the typed sign-in details).
+type Failure = { message: string; stale?: boolean; draft?: SetupDocument["step"]; signIn?: boolean; item?: string; field?: string };
 type Failed = Exclude<ApiResult<unknown>, { kind: "ok" }>;
 
 function setupFailure(result: Failed, draft?: SetupDocument["step"]): Failure {
@@ -222,7 +222,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     savingRef.current = false;
     setSaving(false);
     if (response.kind !== "ok") {
-      setFailure(setupFailure(response, next.step));
+      setFailure({ ...setupFailure(response, next.step), signIn: changes.length > 0 });
       return null;
     }
     setDraft(response.data);
@@ -336,12 +336,14 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   }
 
   async function go(action: "back" | "continue" | "finish") {
-    await goTo(move(doc, action));
+    // Continue saves the sign-in details typed on the connections step with
+    // it; Back and Skip leave them as typed.
+    await goTo(move(doc, action), action === "continue" && step === "connections");
   }
 
-  async function goTo(next: SetupDocument) {
+  async function goTo(next: SetupDocument, signIn = false) {
     setBusy(true);
-    await persist(next);
+    await persist(next, signIn ? Object.values(credentials) : []);
     setBusy(false);
   }
 
@@ -659,7 +661,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
           </>}
         </fieldset>
         {failure && (!failure.item || !shown) && <Note kind="bad" action={failure.stale ? <Button onClick={() => window.location.reload()}>Reload saved draft</Button>
-          : retryStep ? <Button disabled={controlsDisabled} onClick={() => void goTo({ ...doc, step: retryStep })}>Retry save</Button>
+          : retryStep ? <Button disabled={controlsDisabled} onClick={() => void goTo({ ...doc, step: retryStep }, failure.signIn)}>Retry save</Button>
           // Otherwise board creation failed (the commit is safe to repeat).
           : <Button disabled={controlsDisabled || dirty} onClick={() => void create()}>Retry</Button>}>{failure.message}</Note>}
         <div className="setup-actions">

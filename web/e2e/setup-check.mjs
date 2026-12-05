@@ -289,6 +289,13 @@ try {
         && s.textContent.includes(${q(`Found in the container ${detectedApp.container}. Check the address, then test.`)})
         && s.querySelector('input[name="base_url"]')?.value === ${q(detectedApp.address)})`);
     }
+    // Continue saves a typed sign-in with it; one that cannot be saved (no
+    // address to keep it for) stays on the step, with the reason at the field.
+    await fill(credential, "typed-before-its-address");
+    events.allow(({ url, status }) => new URL(url).pathname === "/api/v1/onboarding/draft" && status === 400 && "a sign-in refused for its missing address");
+    await nav("continue");
+    await require("Continue with a sign-in it cannot save says why at the address", `${el(http)}?.textContent.includes("Enter an HTTP or HTTPS service URL")`);
+    await step("Connect your services");
     await fill(linkUrl, "http://127.0.0.1:1/");
     await fill(httpUrl, blocked);
     await fill(credential, "invalid fixture");
@@ -327,8 +334,11 @@ try {
     await nav("continue");
     await step("Connect your services");
     await require("URL survived Back and Continue", `${el(httpUrl)}?.value === ${q(good)}`);
+    await fill(credential, "guided-fixture-bearer");
+    await require("a typed sign-in is not saved until asked", 'document.querySelector(".setup-status").textContent.includes("Credential not saved")');
     await nav("continue");
     await step("Create your board");
+    await require("Continue saved the typed sign-in", '!document.body.textContent.includes("Only saved credentials are included") && !document.querySelector(".setup-status").textContent.includes("Credential not saved")');
   }
   await require("the last step says the board starts with Hobnail's own widgets", 'document.querySelector(".setup-fields").textContent.includes("Hobnail’s own widgets")');
   await require("Skip setup is gone on the last step", `!${el(attr("setup-skip"))}`);
