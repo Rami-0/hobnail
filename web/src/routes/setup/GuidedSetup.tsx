@@ -2,6 +2,7 @@ import { Link2Icon, PlugIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BoardSuggestion } from "../../api/gen/BoardSuggestion.ts";
 import type { ApiResult } from "../../api/client.ts";
+import type { DetectedService } from "../../api/gen/DetectedService.ts";
 import { api } from "../../api/session.ts";
 import type { IntegrationVerdict } from "../../api/gen/IntegrationVerdict.ts";
 import type { SetupCredentialChange } from "../../api/gen/SetupCredentialChange.ts";
@@ -32,8 +33,8 @@ import { SchemaForm, pinField } from "../../configuration/SchemaForm.tsx";
 import { connectionValues, hasEndpoint, initial as defaults } from "../../configuration/schema.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import { ThemeCards } from "../../app/ThemeCards.tsx";
-import { groupSuggestions, hasConnection, incompleteField, kindLabel, move, selectedGroups, shownStep, STEP_NAMES,
-  stepsShown, STEPS, suggestedGroup } from "./model.ts";
+import { chooseFound, foundLine, foundNote, foundServices, groupSuggestions, hasConnection, incompleteField, kindLabel, matchFound, move, onlyPick,
+  selectedGroups, shownStep, STEP_NAMES, stepsShown, STEPS, suggestedGroup, tickedSources, type Found } from "./model.ts";
 import "../../styles/sheet.css";
 import "./setup.css";
 
@@ -80,6 +81,13 @@ function newItem(target: SetupTarget, name: string, group = ""): SetupItem {
   return { id, name, group, target, included: true };
 }
 
+/** A detected app as a service item: its proposed address (maybe none yet),
+ * the provider's defaults, and where it was found. */
+function foundItem({ provider, url, label, source }: Found): SetupItem {
+  const { enabled, options } = connectionValues(provider.fields, defaults(provider.fields));
+  return { ...newItem({ kind: "provider", provider: provider.id, base_url: url, enabled, options }, label), source };
+}
+
 // `draft`: a failed draft save, holding the step it was saving, which
 // "Retry save" saves again.
 type Failure = { message: string; stale?: boolean; draft?: SetupDocument["step"]; item?: string; field?: string };
@@ -110,6 +118,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   const [credentials, setCredentials] = useState<Record<string, SetupCredentialChange>>({});
   const [discovery, setDiscovery] = useState<SetupDiscovery>();
   const [discoveryError, setDiscoveryError] = useState("");
+  const [detections, setDetections] = useState<DetectedService[]>([]);
   const [scan, setScan] = useState(0);
   const [checking, setChecking] = useState(false);
   const [query, setQuery] = useState("");
@@ -175,6 +184,11 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         setDiscovery(response.data);
         setDiscoveryError("");
       } else setDiscoveryError(response.message);
+    });
+    // Apps Hobnail can read among the containers (unscoped admins only); a
+    // failed or refused answer just means none to offer.
+    void api.get<DetectedService[]>("/api/v1/providers/detected", { signal: controller.signal }).then((response) => {
+      if (!controller.signal.aborted) setDetections(response.kind === "ok" ? response.data : []);
     });
     return () => controller.abort();
   }, [showDiscovery, scan]);
@@ -281,11 +295,27 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     });
   }
 
+  function closeConnect() {
+    setConnectOpen(false);
+    setProviderQuery("");
+  }
+
   function addProvider(provider: Provider) {
     const { base_url, enabled, options } = connectionValues(provider.fields, defaults(provider.fields));
     add(newItem({ kind: "provider", provider: provider.id, base_url, enabled, options }, provider.name), true);
-    setConnectOpen(false);
-    setProviderQuery("");
+    closeConnect();
+  }
+
+  /** Ticks or unticks detected apps; an unticked one's unsaved credentials go with it. */
+  function chooseDetected(list: readonly Found[], on: boolean) {
+    const gone = new Set(on ? [] : doc.items.flatMap((item) => list.some(({ source }) => source === item.source) ? [item.id] : []));
+    setDoc((previous) => ({ ...previous, items: chooseFound(previous.items, list, on, foundItem, ITEM_LIMIT) }));
+    if (gone.size) setCredentials((latest) => Object.fromEntries(Object.entries(latest).filter(([, entry]) => !gone.has(entry.item_id))));
+  }
+
+  function pickFound(entry: Found) {
+    chooseDetected([entry], true);
+    closeConnect();
   }
 
   function changeTarget(item: SetupItem, target: SetupTarget) {
@@ -363,6 +393,10 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   const connectable = providers.filter((p) => !p.widget_only && p.fields.some((f) => f.id === "base_url"));
   const providerNeedle = providerQuery.trim().toLowerCase();
   const providerMatches = connectable.filter((p) => !providerNeedle || `${p.name} ${p.category}`.toLowerCase().includes(providerNeedle));
+  const found = foundServices(detections, connectable);
+  const foundOn = tickedSources(doc.items);
+  const offered = found.filter(({ source }) => !foundOn.has(source));
+  const offeredMatches = matchFound(offered, providerQuery);
   /** A service's own kind ("Pi-hole") when its name does not already say it. */
   const serviceKind = (item: SetupItem) => {
     const { target } = item;
@@ -421,9 +455,11 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         content = <p className="muted">This service uses a saved integration. You can edit it in Settings.</p>;
       } else return null;
     }
+    const where = foundNote(item.source, detections);
     return <section className={target.kind === "board" ? "setup-item setup-item-inline" : "setup-item"} key={id} aria-labelledby={`${id}-title`}>
       <header className="setup-item-h"><h3 id={`${id}-title`}>{item.name || "Unnamed service"}</h3>
         <span className="setup-kind">{serviceKind(item)}</span></header>
+      {where && <p className="muted setup-help">{where}</p>}
       {content}
       <div className="setup-item-acts"><Button data-testid="setup-test" disabled={controlsDisabled || !canTest} onClick={() => void test(item)}>{changes.length ? "Save and test connection" : "Test connection"}</Button></div>
       {result && <Note kind={typeof result !== "string" && result.ok ? "ok" : "warn"} testId="setup-verdict">
@@ -443,7 +479,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   function discoveryStatus() {
     if (discoveryError) return <Note kind="info" action={checkAgain}>Hobnail couldn’t look for services just now ({discoveryError}). You can add them by hand below.</Note>;
     if (!discovery) return <p className="muted setup-help" role="status">Looking for services on this server…</p>;
-    const some = discovery.suggestions.length > 0;
+    const some = discovery.suggestions.length > 0 || found.length > 0;
     if (discovery.docker === "unavailable") return <Note kind="info" action={<>
       <a className="btn btn-link btn-sm" href={DOCKER_DOCS} target="_blank" rel="noreferrer">How to connect Docker<span className="sr"> (opens in a new tab)</span></a>{checkAgain}</>}>
       Hobnail can’t see Docker here, so it has {some ? "no containers" : "nothing"} to suggest. You can add links and services by hand now and connect Docker later.
@@ -457,17 +493,34 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   function suggestionList(suggestions: BoardSuggestion[]) {
     const needle = query.trim().toLowerCase();
     const matching = needle ? suggestions.filter(({ title }) => title.toLowerCase().includes(needle)) : suggestions;
-    const ticked = matching.filter(({ payload }) => onBoard.has(payloadIdentity(payload))).length;
+    const apps = matchFound(found, query);
+    const total = suggestions.length + found.length;
+    const ticked = matching.filter(({ payload }) => onBoard.has(payloadIdentity(payload))).length + apps.filter(({ source }) => foundOn.has(source)).length;
     return <section className="setup-sec" aria-labelledby="setup-found">
       <div className="setup-sec-h">
-        <h3 id="setup-found">Found on this server <span className="setup-count">{suggestions.length}</span></h3>
-        {suggestions.length > 6 && <span className="setup-bulk">
-          <Button size="sm" variant="ghost" disabled={itemLimit || ticked === matching.length} onClick={() => choose(matching, true)}>Select all</Button>
-          <Button size="sm" variant="ghost" disabled={ticked === 0} onClick={() => choose(matching, false)}>Clear</Button>
+        <h3 id="setup-found">Found on this server <span className="setup-count">{total}</span></h3>
+        {total > 6 && <span className="setup-bulk">
+          <Button size="sm" variant="ghost" disabled={itemLimit || ticked === matching.length + apps.length} onClick={() => {
+            chooseDetected(apps, true);
+            choose(matching, true);
+          }}>Select all</Button>
+          <Button size="sm" variant="ghost" disabled={ticked === 0} onClick={() => {
+            chooseDetected(apps, false);
+            choose(matching, false);
+          }}>Clear</Button>
         </span>}
       </div>
-      {suggestions.length > 12 && <Field id="setup-search" label={<span className="sr">Search what Hobnail found</span>}>
+      {total > 12 && <Field id="setup-search" label={<span className="sr">Search what Hobnail found</span>}>
         <TextInput type="search" value={query} placeholder="Search" onChange={(e) => setQuery(e.target.value)} /></Field>}
+      {apps.length > 0 && <div className="setup-group" data-testid="setup-detected">
+        <h4>Apps Hobnail can read</h4>
+        <p className="muted setup-help">Hobnail shows these apps’ own data. You’ll check the address and sign in on the next step.</p>
+        <div className="suggestions">{apps.map((entry) => {
+          const on = foundOn.has(entry.source);
+          return <Checkbox key={entry.source} checked={on} disabled={!on && itemLimit} label={entry.label}
+            onChange={(checked) => chooseDetected([entry], checked)} />;
+        })}</div>
+      </div>}
       {groupSuggestions(matching).map(([title, list]) => <div className="setup-group" key={title}>
         <h4>{title}</h4>
         <div className="suggestions">{list.map((suggestion) => {
@@ -476,7 +529,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
             onChange={(checked) => choose([suggestion], checked)} />;
         })}</div>
       </div>)}
-      {needle && !matching.length && <p className="muted setup-help">Nothing found matches “{query.trim()}”.</p>}
+      {needle && !matching.length && !apps.length && <p className="muted setup-help">Nothing found matches “{query.trim()}”.</p>}
     </section>;
   }
 
@@ -530,9 +583,9 @@ function Wizard({ initial }: { initial: SetupDraft }) {
             <p>Pick what you want on your Home board. You can change all of it later on the board itself.</p>
             {discoveryStatus()}
             {discovery?.config_stale && <p className="muted setup-help">Bookmarks and widgets come from the last configuration that worked.</p>}
-            {!!discovery?.suggestions.length && suggestionList(discovery.suggestions)}
+            {(!!discovery?.suggestions.length || found.length > 0) && suggestionList(discovery?.suggestions ?? [])}
             <section className="setup-sec" aria-labelledby="setup-add">
-              <div className="setup-sec-h"><h3 id="setup-add">{discovery?.suggestions.length ? "Add something else" : "Add your own"}</h3></div>
+              <div className="setup-sec-h"><h3 id="setup-add">{discovery?.suggestions.length || found.length ? "Add something else" : "Add your own"}</h3></div>
               <div className="setup-add">
                 <Button disabled={itemLimit} icon={<Link2Icon aria-hidden="true" />}
                   onClick={() => add(newItem({ kind: "board", payload: { kind: "link", title: "", url: "" } }, "New link"), true)}>Add a link</Button>
@@ -603,22 +656,38 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         </div>
       </CardContent>
     </Card>
-    <Dialog open={connectOpen} testId="setup-providers" title="Connect a service" onClose={() => { setConnectOpen(false); setProviderQuery(""); }}
+    <Dialog open={connectOpen} testId="setup-providers" title="Connect a service" onClose={closeConnect}
       description="Pick the app. You’ll enter its address on the next step.">
       <form className="setup-pick" onSubmit={(e) => {
         e.preventDefault();
-        const [only] = providerMatches;
-        if (only && providerMatches.length === 1) addProvider(only);
+        const only = onlyPick(offeredMatches, providerMatches);
+        if (only && "found" in only) pickFound(only.found);
+        else if (only) addProvider(only.provider);
       }}>
         <Field id="setup-provider-search" label={<span className="sr">Search services</span>}>
           <TextInput type="search" value={providerQuery} placeholder="Search services" onChange={(e) => setProviderQuery(e.target.value)} /></Field>
-        <ul className="setup-providers" aria-label="Services">{providerMatches.map((provider) => <li key={provider.id}>
-          <CardButton className="setup-provider" data-testid="setup-provider" data-provider={provider.id} onClick={() => addProvider(provider)}>
-            <ServiceIcon tint name={provider.icon} title={provider.name} enabled={false} />
-            <span><strong>{provider.name}</strong><small>{provider.category}</small></span>
-          </CardButton>
-        </li>)}</ul>
-        {!providerMatches.length && <p className="muted setup-help">No service matches “{providerQuery.trim()}”. Generic HTTP reads most JSON APIs.</p>}
+        <div className="setup-pick-list" data-found={offered.length ? "" : undefined}>
+          {offeredMatches.length > 0 && <>
+            <h3 className="setup-pick-h" id="setup-pick-found">Found on this server</h3>
+            <ul className="setup-providers" aria-labelledby="setup-pick-found">{offeredMatches.map((entry) => <li key={entry.source}>
+              <CardButton className="setup-provider" data-testid="setup-provider-found" data-provider={entry.provider.id}
+                data-container={entry.service.container} onClick={() => pickFound(entry)}>
+                <ServiceIcon tint name={entry.provider.icon} title={entry.provider.name} enabled={false} />
+                <span><strong>{entry.provider.name}</strong>
+                  <small title={foundLine(entry)}>{foundLine(entry)}</small></span>
+              </CardButton>
+            </li>)}</ul>
+          </>}
+          {offered.length > 0 && providerMatches.length > 0 && <h3 className="setup-pick-h" id="setup-pick-all">All services</h3>}
+          <ul className="setup-providers" aria-label={offered.length ? undefined : "Services"} aria-labelledby={offered.length ? "setup-pick-all" : undefined}>
+            {providerMatches.map((provider) => <li key={provider.id}>
+              <CardButton className="setup-provider" data-testid="setup-provider" data-provider={provider.id} onClick={() => addProvider(provider)}>
+                <ServiceIcon tint name={provider.icon} title={provider.name} enabled={false} />
+                <span><strong>{provider.name}</strong><small>{provider.category}</small></span>
+              </CardButton>
+            </li>)}</ul>
+        </div>
+        {!providerMatches.length && !offeredMatches.length && <p className="muted setup-help">No service matches “{providerQuery.trim()}”. Generic HTTP reads most JSON APIs.</p>}
       </form>
     </Dialog>
     <Dialog open={departure !== undefined} testId="setup-leave" title="Discard unsaved credential changes?"

@@ -116,6 +116,14 @@ async function addProvider(id) {
   await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")}`);
 }
 const rows = () => tab.ev(`document.querySelectorAll(${q(attr("setup-selection"))}).length`);
+// An app Hobnail detected among the containers (fake-docker --demo), picked
+// on the services step; null when the fake offers none.
+let detectedApp = null;
+const found = attr("setup-provider-found");
+async function closeProviders() {
+  await user.key("Escape");
+  await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")}`);
+}
 try {
   for (const domain of ["Page", "Runtime", "Log"]) await tab.send(`${domain}.enable`);
   await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: user.touch });
@@ -205,6 +213,41 @@ try {
     await click(`${selected}:last-child button[aria-label^="Remove"]`);
     await require("Remove takes the row away", `document.querySelectorAll(${q(selected)}).length === 4`);
     await require("both provider choices are selected", `[...document.querySelectorAll(${q(selected)})].slice(-2).every((item, i) => item.querySelector('input[id$="-name"]').value === ["Generic HTTP", "Pi-hole"][i]) && document.querySelectorAll(${q(selected)}).length === 4`);
+    // Detected apps (fake-docker --demo has sonarr, radarr, jellyfin, …):
+    // the first group of "Found on this server", ticked into a Service row,
+    // offered in "Connect a service" until added.
+    if (await tab.ev(`!!${el(attr("setup-detected"))}`)) {
+      await require("detected apps are the first group of Found on this server", `(() => {
+        const group = document.querySelector(".setup-sec .setup-group");
+        return group?.matches(${q(attr("setup-detected"))}) && group.querySelector("h4")?.textContent === "Apps Hobnail can read" && group.querySelectorAll(".cb").length > 0;
+      })()`);
+      await click(attr("setup-connect"));
+      await require("the dialog lists the detected apps first, then all services", `(() => {
+        const headings = [...document.querySelectorAll(${q(attr("setup-providers") + " .setup-pick-h")})].map((h) => h.textContent);
+        return headings.join() === "Found on this server,All services"
+          && document.querySelectorAll(${q(found)}).length === document.querySelectorAll(${q(attr("setup-detected") + " .cb")}).length;
+      })()`);
+      detectedApp = await tab.ev(`(() => {
+        const cards = [...document.querySelectorAll(${q(found)})];
+        const card = ["sonarr", "radarr", "prowlarr", "jellyfin"].map((id) => cards.find((c) => c.dataset.provider === id)).find(Boolean);
+        if (!card) return null;
+        const name = card.querySelector("strong").textContent, container = card.dataset.container;
+        const label = [...document.querySelectorAll(${q(attr("setup-detected") + " .cb > span")})].map((s) => s.textContent).find((t) => t === name || t === name + " (" + container + ")");
+        return { provider: card.dataset.provider, container, label, address: card.querySelector("small").textContent.split(" · ")[1] };
+      })()`);
+      assert.ok(detectedApp?.label, "a detected *arr or Jellyfin app with its checkbox");
+      assert.ok(detectedApp.address.startsWith("http"), `the detected app has an address (${detectedApp.address})`);
+      await closeProviders();
+      await checkbox(detectedApp.label);
+      await require("ticking a detected app adds a Service row with its name", `(() => {
+        const row = [...document.querySelectorAll(${q(selected)})].at(-1);
+        return row?.querySelector(".setup-kind")?.textContent === "Service" && row.querySelector('input[id$="-name"]').value === ${q(detectedApp.label)};
+      })()`);
+      await click(attr("setup-connect"));
+      await require("the dialog no longer offers a detected app once it is added", `!!${el(attr("setup-providers") + "[data-open]")}
+        && !document.querySelector(${q(`${found}[data-provider="${detectedApp.provider}"][data-container="${detectedApp.container}"]`)})`);
+      await closeProviders();
+    } else console.log("note: no detected apps on this instance; detection checks skipped");
     await shot("selection");
     if (process.env.SETUP_CATALOG_RETRY === "1") {
       await require("provider selection autosaved", 'document.querySelector(".setup-actions [role=status]")?.textContent === "Draft saved"');
@@ -238,6 +281,12 @@ try {
     const good = "http://127.0.0.1:8081/fixture/http";
     await require("both provider connection forms loaded", `!!${el(httpUrl)} && !!${el(piHole + ' input[name="base_url"]')}`);
     await require("manual link URL field is available", `${el(linkUrl)}?.closest(".setup-item").querySelector("h3").textContent === "New link"`);
+    if (detectedApp) {
+      await require("the detected app's block says where it was found and holds its address", `[...document.querySelectorAll(".setup-item")].some((s) =>
+        s.querySelector("h3")?.textContent === ${q(detectedApp.label)}
+        && s.textContent.includes(${q(`Found in the container ${detectedApp.container}. Check the address, then test.`)})
+        && s.querySelector('input[name="base_url"]')?.value === ${q(detectedApp.address)})`);
+    }
     await fill(linkUrl, "http://127.0.0.1:1/");
     await fill(httpUrl, blocked);
     await fill(credential, "invalid fixture");
@@ -265,6 +314,11 @@ try {
     await shot("configure");
     await nav("back");
     await step("Choose what goes on your board");
+    if (detectedApp) {
+      // Unticked again, so the board is the one the rest of this check expects.
+      await checkbox(detectedApp.label);
+      await require("unticking a detected app removes its row", `document.querySelectorAll(${q(attr("setup-selection"))}).length === 4`);
+    }
     await nav("continue");
     await step("Connect your services");
     await require("URL survived Back and Continue", `${el(httpUrl)}?.value === ${q(good)}`);

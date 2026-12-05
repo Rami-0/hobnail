@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BoardSuggestion } from "../../api/gen/BoardSuggestion.ts";
+import type { DetectedService } from "../../api/gen/DetectedService.ts";
+import type { Provider } from "../../api/gen/Provider.ts";
 import type { SetupDocument } from "../../api/gen/SetupDocument.ts";
 import type { SetupItem } from "../../api/gen/SetupItem.ts";
 import { payloadIdentity } from "../../boards/document.ts";
-import { groupSuggestions, kindLabel, move, needsConnections, selectedGroups, shownStep, stepsShown, suggestedGroup } from "./model.ts";
+import { chooseFound, detectedSource, foundLine, foundNote, foundServices, groupSuggestions, kindLabel, matchFound, move, needsConnections, onlyPick,
+  selectedGroups, shownStep, stepsShown, suggestedGroup, tickedSources, type Found } from "./model.ts";
 
 const link: SetupItem = {
   id: "saved-link", included: true, name: "My service", group: " Tools ",
@@ -105,4 +108,76 @@ test("link identity normalizes authority while preserving the exact suffix", () 
   for (const path of ["/Path", "/path", "/?a=1&b=2", "/?b=2&a=1", "/#first", "/#second"]) {
     assert.equal(key(`https://example.test${path}`), `link:https://example.test${path}`);
   }
+});
+
+const provider = (id: string, name: string, category = "Media"): Provider => ({ id, name, category, icon: id, color: "#000000", detect: null,
+  description: "", docs: "", public_internet: false, widget_only: false, contacts: "", fields: [], widgets: [] });
+const detected = (id: string, container: string, url?: string, matched = "image"): DetectedService => ({ provider: id, container,
+  image: `example/${id}:1`, matched, port: 80, candidates: url ? [{ url, via: "published" }] : [] });
+const sonarr = provider("sonarr", "Sonarr"), pihole = provider("pihole", "Pi-hole", "Network"), tailscale = provider("tailscale", "Tailscale", "Network");
+
+test("found apps: only connectable providers, labelled by provider, the container named only when a provider repeats", () => {
+  const found = foundServices([
+    detected("sonarr", "sonarr", "http://192.168.1.5:8989"), detected("plex", "plex"), detected("sonarr", "sonarr-4k"),
+    detected("pihole", "pihole", "http://192.168.1.5:8053"), detected("tailscale", "tailnet", undefined, "tailnet"),
+  ], [sonarr, pihole, tailscale]);
+  assert.deepEqual(found.map(({ label, source, url }) => [label, source, url]), [
+    ["Sonarr (sonarr)", "detected:sonarr:sonarr", "http://192.168.1.5:8989"],
+    ["Sonarr (sonarr-4k)", "detected:sonarr:sonarr-4k", ""],
+    ["Pi-hole", "detected:pihole:pihole", "http://192.168.1.5:8053"],
+    ["Tailscale", "detected:tailscale:tailnet", ""],
+  ]);
+  assert.equal(detectedSource({ provider: "pihole", container: "dns" }), "detected:pihole:dns");
+  assert.deepEqual(found.map(foundLine), ["sonarr · http://192.168.1.5:8989", "sonarr-4k · Address needed",
+    "pihole · http://192.168.1.5:8053", "This host · Address needed"]);
+  assert.deepEqual(foundServices([detected("plex", "plex")], [sonarr]), []);
+});
+
+test("found apps match the search by provider name, category or container", () => {
+  const found = foundServices([detected("sonarr", "tv-shows"), detected("pihole", "dns")], [sonarr, pihole]);
+  const labels = (query: string) => matchFound(found, query).map(({ label }) => label);
+  assert.deepEqual(labels(""), ["Sonarr", "Pi-hole"]);
+  assert.deepEqual(labels(" SON "), ["Sonarr"]);
+  assert.deepEqual(labels("network"), ["Pi-hole"]);
+  assert.deepEqual(labels("tv-sh"), ["Sonarr"]);
+  assert.deepEqual(labels("jellyfin"), []);
+});
+
+test("ticking a found app adds one service item, unticking removes it, and the tick survives edits", () => {
+  const [entry] = foundServices([detected("sonarr", "sonarr", "http://h:8989")], [sonarr]) as [Found];
+  let made = 0;
+  const make = ({ source }: Found): SetupItem => ({ id: `n${++made}`, source, included: true, name: entry.label, group: "",
+    target: { kind: "provider", provider: "sonarr", base_url: entry.url, enabled: true } });
+  const on = chooseFound([link], [entry], true, make, 512);
+  assert.deepEqual(on.map(({ id }) => id), ["saved-link", "n1"]);
+  assert.equal(chooseFound(on, [entry], true, make, 512).length, 2, "ticking twice adds nothing");
+  const [, added] = on as [SetupItem, SetupItem];
+  const renamed: SetupItem = { ...added, name: "TV", target: { kind: "provider", provider: "sonarr", base_url: "http://other:1", enabled: true } };
+  const edited = [link, renamed];
+  assert.ok(tickedSources(edited).has(entry.source));
+  const excluded = [link, { ...renamed, included: false }];
+  assert.ok(!tickedSources(excluded).has(entry.source));
+  assert.deepEqual(chooseFound(edited, [entry], false, make, 512), [link]);
+  assert.deepEqual(chooseFound(excluded, [entry], true, make, 512).map(({ id, included }) => [id, included]), [["saved-link", true], ["n1", true]], "an excluded copy is ticked again");
+  assert.equal(chooseFound([link], [entry], true, make, 1).length, 1, "the item limit holds");
+});
+
+test("Enter picks the one found app, or the one catalogue service when no found app matches", () => {
+  const [found] = foundServices([detected("sonarr", "sonarr")], [sonarr]) as [Found];
+  assert.deepEqual(onlyPick([found], [sonarr]), { found });
+  assert.deepEqual(onlyPick([found], []), { found });
+  assert.equal(onlyPick([found], [sonarr, pihole]), undefined);
+  assert.equal(onlyPick([found, found], [sonarr]), undefined);
+  assert.deepEqual(onlyPick([], [pihole]), { provider: pihole });
+  assert.equal(onlyPick([], [pihole, sonarr]), undefined);
+});
+
+test("the connections step names where a found app was found", () => {
+  const services = [detected("sonarr", "sonarr"), detected("tailscale", "tailnet", undefined, "tailnet")];
+  assert.equal(foundNote("detected:sonarr:sonarr", services), "Found in the container sonarr. Check the address, then test.");
+  assert.equal(foundNote("detected:tailscale:tailnet", services), "Found on this host.");
+  assert.equal(foundNote("detected:sonarr:sonarr-4k", []), "Found in the container sonarr-4k. Check the address, then test.");
+  assert.equal(foundNote("detected:tailscale:tailnet", []), "Found on this host.");
+  assert.equal(foundNote(undefined, services), undefined);
+  assert.equal(foundNote("other", services), undefined);
 });

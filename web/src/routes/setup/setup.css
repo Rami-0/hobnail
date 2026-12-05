@@ -26,6 +26,8 @@ p.muted.setup-help{color:var(--text-3)}
 .setup-sec>.fld{max-width:320px}
 .setup-group{display:grid;gap:var(--s-1)}
 .setup-group h4{font:600 var(--fs-xs)/var(--lh-tight) var(--font);color:var(--text-2);letter-spacing:.02em}
+/* The detected apps' one help line sits under its heading, not apart. */
+.setup-group>h4+.setup-help{margin:calc(-1 * var(--s-3)) 0 var(--s-1)}
 /* Suggestions: a grid of fixed cells, each box beside its own name. */
 .setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:0 var(--s-4);justify-self:stretch}
 .setup .suggestions>.cb{min-width:0}
@@ -78,15 +80,22 @@ p.muted.setup-help{color:var(--text-3)}
 .setup-status{margin-inline-start:auto;font-size:var(--fs-xs);line-height:1;color:var(--text-3)}
 @media (max-width:640px){.setup-top,.setup-body{padding-inline:var(--s-4)}.setup-actions{margin-inline:calc(-1 * var(--s-4));padding-inline:var(--s-4)}}
 
-/* Connect a service: a searchable list of the apps Hobnail reads. */
+/* Connect a service: a searchable list of the apps Hobnail reads; the
+   ones found on this server first, under their own small heading. */
 .setup-pick{display:grid;gap:var(--s-3)}
-.setup-providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:var(--s-2);max-height:min(52vh,420px);overflow:auto;margin:0;padding:2px;list-style:none}
+.setup-pick-list{display:grid;gap:var(--s-2);max-height:min(52vh,420px);overflow:auto;padding:2px}
+/* With apps found the catalogue starts lower: a taller list keeps part of
+   it in view, so it reads as continuing below. */
+.setup-pick-list[data-found]{max-height:min(60vh,520px)}
+.setup-pick-h{font:600 var(--fs-xs)/var(--lh-tight) var(--font);color:var(--text-2);letter-spacing:.02em}
+.setup-providers+.setup-pick-h{margin-top:var(--s-2)}
+.setup-providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:var(--s-2);margin:0;padding:0;list-style:none}
 .setup-provider{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:var(--ctl-h-lg);padding:var(--s-2);border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--text);text-align:start;transition:background-color var(--m-1) var(--out),border-color var(--m-1) var(--out)}
 .setup-provider:hover{background:var(--raise);border-color:var(--border)}
 .setup-provider .service-icon{width:32px;height:32px;font-size:var(--fs-xs)}
 .setup-provider>span{display:grid;min-width:0}
 .setup-provider strong{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.setup-provider small{font-size:var(--fs-xs);color:var(--text-2)}
+.setup-provider small{font-size:var(--fs-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .setup-row .in::placeholder{color:var(--text-3)}
 .setup .setup-review li>button.btn-link{text-decoration:underline;text-underline-offset:3px}
 /* A phone names only the current step; the others keep their names for
