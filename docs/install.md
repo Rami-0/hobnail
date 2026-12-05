@@ -20,21 +20,23 @@ one with `gh attestation verify <file> -R Rami-0/hobnail`, or the image with
 ```sh
 curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh -o install.sh
 less install.sh
-sh install.sh [docker|native] [--version vX.Y.Z] [--dir /opt/hobnail]
+sh install.sh docker # use "sh install.sh native" for systemd
 ```
 
 Without a mode it uses Docker when Docker Compose is installed, otherwise the
 native install. It downloads only from this repository's releases, checks each
 file against `SHA256SUMS` before installing it, and uses `sudo` for the steps
-that need root. Run it again to upgrade in place; data and settings are kept.
-`sh install.sh uninstall` stops and removes Hobnail and keeps the data;
-add `--purge` to delete the data too.
+that need root. Use `--version vX.Y.Z` to select a release or `--dir /path/to/hobnail`
+to set a custom Docker installation directory.
 
-Then open <http://127.0.0.1:3200/app> **on that machine** (or through
-`ssh -L 3200:127.0.0.1:3200 <host>`) and set the owner username and password
-in the browser. No console step is required for a fresh instance. The first
-visitor claims it, so keep access restricted until the owner is set. New boards
-start empty; choose their contents in Settings → Boards and edit mode.
+Download the latest installer before upgrading in place. The upgrade keeps
+your data. To remove the service while keeping data, run
+`sh install.sh uninstall`. Add `--purge` to delete the data too.
+
+Open <http://127.0.0.1:3200/app> on the server or follow the
+[SSH instructions](../README.md#first-sign-in) from your workstation. Set the
+owner username and password in the browser before allowing network access.
+Use Settings → Boards to create a board and choose what to display.
 Discovery is available on the Containers page, subject to account scopes.
 
 Use a fresh, writable data directory for a new installation or a throwaway test.
@@ -55,8 +57,10 @@ mkdir data && sudo chown 1000:1000 data
 docker compose up -d
 ```
 
-Upgrade: run the installer again, or change the image tag in `compose.yaml` and
-`docker compose up -d`.
+Upgrade: download and run the latest installer, or change the image tag in
+`compose.yaml` and run `docker compose up -d`. The installer backs up the old
+Compose file as `compose.yaml.bak`. Reapply any custom ports or environment
+settings from that file after upgrading, then run `docker compose up -d` again.
 
 ### Native (systemd)
 
@@ -90,6 +94,17 @@ The Docker install has the same trade-off: the socket is mounted read-only,
 but that only protects the socket file, not the API behind it. To enforce
 read-only access in either install, run a socket proxy (below) and point
 `RH_DOCKER_SOCKET` at it instead.
+
+#### Native installer on a noexec /tmp
+
+The v0.1.0 installer tests the downloaded binary in a temporary directory.
+If that filesystem is mounted with `noexec`, the installer reports that the
+binary does not run. Set `TMPDIR` to a writable location on a filesystem
+that allows execution, such as your home directory if it has that setting.
+
+```sh
+TMPDIR="$HOME" sh install.sh native
+```
 
 ### Open it to your network
 
