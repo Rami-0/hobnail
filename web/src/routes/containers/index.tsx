@@ -43,6 +43,7 @@ import { bytes, imageLabel, pct, portLinks, rowLink, statusText, viewerHost, dur
 import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips } from "../../live/index.ts";
 import { Button } from "../../ui/Button.tsx";
 import { EmptyState } from "../../ui/Note.tsx";
+import { DOCKER_DOCS } from "../../app/docs.ts";
 import { HealthStrip, Sparkline } from "../../ui/Sparkline.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { CHEVRON_DOWN_ICON, EXTERNAL_ICON, LOGS_ICON } from "../../app/glyphs.tsx";
@@ -308,8 +309,10 @@ export default function ContainersPage() {
     );
   } else if (total === 0 && data.docker_error) {
     body = (
-      <EmptyState icon={<CircleAlertIcon aria-hidden="true" />} title="No containers to show" tone="bad" testId="docker-unreachable">
-        Docker cannot be reached ({data.docker_error}) and no earlier list is known.
+      // Docker has never answered: a setup step, and the banner above has the raw error.
+      <EmptyState icon={<BoxIcon aria-hidden="true" />} title="No containers yet" testId="docker-unreachable"
+        actions={<a className="btn btn-outline" href={DOCKER_DOCS} target="_blank" rel="noreferrer">How to connect Docker<span className="sr"> (opens in a new tab)</span></a>}>
+        Containers appear here once Hobnail can read the Docker socket.
       </EmptyState>
     );
   } else if (total === 0) {

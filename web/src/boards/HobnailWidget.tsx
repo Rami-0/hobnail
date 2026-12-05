@@ -386,7 +386,7 @@ function Attention({ expanded }: { expanded: boolean }) {
         </div></div>
       </li>;
     })}
-    </ul></div> : !data.known ? waiting("Container state unknown: Docker cannot be read right now.")
+    </ul></div> : !data.known ? waiting("Nothing to check yet: Docker isn’t connected.")
       : <p className="hw-ok"><CheckIcon aria-hidden="true" />{total ? <>All clear <span>· {plural(total, "container")}, nothing needs you</span></> : "No containers yet"}</p>}
     <p className="hw-attn-foot">
       {extra > 0 && <a href="/app/containers?state=problem">{plural(extra, "more problem")}</a>}
