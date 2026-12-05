@@ -172,21 +172,24 @@ at 20 MiB with no OOM kills. See the
 
 ## Guided setup
 
-After browser owner creation, setup opens Appearance → Discover services →
-Select what to include → Configure connections → Review dashboard.
-Use Back, Continue or Skip to move through the optional steps. The draft lives
+After browser owner creation, setup opens four named steps: Look (the theme),
+Services, Connections and Finish. Connections is skipped when nothing chosen
+has an address to set. Use Back and Continue to move through them, or Skip
+setup to go straight to Finish. The draft lives
 in SQLite, so signing in as the same owner in another browser resumes the
 saved step and choices. The selected theme previews during setup and applies
 as the dashboard default on creation.
 
-Discovery suggests Docker services, bookmarks, widgets and saved integrations.
-When Docker is unavailable, use the remaining suggestions or add links and HTTP
-integrations manually. Include, exclude, rename and group the items before
-reviewing them. Connection tests run from Hobnail. You can continue after a
+The Services step lists what discovery found (Docker services grouped by
+compose stack, bookmarks, widgets and saved integrations) as checkboxes, and
+everything chosen in one "On your board" list where each item can be renamed,
+given a section or removed. When Docker is unavailable it says so once, links
+to the install guide, and you can add links and services (Connect a service)
+by hand. Connection tests run from Hobnail. You can continue after a
 failed test. Save a credential explicitly to include it with the connection.
 Draft responses show the origin of each saved credential.
 
 Creating the board saves the reviewed selection once, even if the request is
 retried: it joins the Home board under its host section (or makes a Home
 board when there is none), which opens immediately. Its Add and Discover
-actions and first-use tour are described in [Boards](boards.md#the-home-board).
+actions are described in [Boards](boards.md#the-home-board).

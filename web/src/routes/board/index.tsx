@@ -3,7 +3,6 @@ import { ChevronDownIcon, LayoutGridIcon, PencilIcon, PlusIcon } from "lucide-re
 import { itemCount as countItems, rectOf, reduceDocument } from "../../boards/document.ts";
 import { readingOrder, rows as rowCount } from "../../boards/grid.ts";
 import type { BoardSection } from "../../api/gen/BoardSection.ts";
-import { tourBoard } from "../../boards/tour.ts";
 import { api, useSession } from "../../api/session.ts";
 import type { BoardDocument } from "../../api/gen/BoardDocument.ts";
 import type { BoardDraft } from "../../api/gen/BoardDraft.ts";
@@ -22,14 +21,12 @@ import { Peek } from "../../boards/Peek.tsx";
 import type { BoardItem } from "../../api/gen/BoardItem.ts";
 import type { ResolvedItem } from "../../api/gen/ResolvedItem.ts";
 import { EmptyState, Note } from "../../ui/Note.tsx";
-import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
 import { NotFound } from "../NotFound.tsx";
 import { Tile } from "./Tile.tsx";
 import { boardLook, canvasVars, cellVars } from "./look.ts";
 import "./board.css";
 import { CardButton } from "../../ui/CardButton.tsx";
 
-const Tour = lazy(() => import("./Tour.tsx"));
 const Editor = lazy(() => import("./Editor.tsx"));
 
 /** "6 running · 1 stopped" for a section's containers. */
@@ -92,8 +89,6 @@ export default function BoardPage() {
   const admin = b?.role === "admin" || b?.role === "owner";
   // Asked alongside the board, so the greeting usually knows before it is first drawn.
   const back = useReturn(!!b && b.home_board === id);
-  const [tourClosed, setTourClosed] = useState(false);
-  const tourReplay = search.get("tour") === "1";
   const [editing, setEditing] = useState<BoardDocument | null>(null);
   const [picker, setPicker] = useState<"add" | "discover" | "widgets" | "links">();
   /** The editor was opened only to add one thing (Add widget, `?add=`). */
@@ -182,12 +177,6 @@ export default function BoardPage() {
     {home ? <HomeHead name={session?.user?.name} board={view.board.name} sub={sub} look={back.look} crashes={back.crashes} />
       : <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header>}
     <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setLite(false); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
-    {!draft && (tourReplay || (!tourClosed && session?.board_tour_pending && tourBoard(b) === id)) &&
-      // A missing tour chunk leaves the board as it is.
-      <LoadBoundary fallback={null} failed={null}><Tour admin={admin} empty={view.document.sections.length === 0} onClose={() => {
-        setTourClosed(true);
-        if (tourReplay) setSearch({ tour: null }, { replace: true });
-      }} /></LoadBoundary>}
     {error && <Note kind="bad">{error}</Note>}
     {shown.length === 0 ? <div className="board-empty-card"><EmptyState icon={<LayoutGridIcon aria-hidden="true" />} title={admin ? "Add your first service" : "This board is empty"} testId="board-empty"
       actions={admin && <>

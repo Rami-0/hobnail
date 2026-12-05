@@ -1,30 +1,110 @@
-/* Guided setup (the sketch's .setup): one card with the step count and a
-   copper progress line on top, the step's heading and fields, the actions
-   at its foot. A new step slides in. */
-.page.setup{max-width:720px;margin:clamp(var(--s-4),6vh,72px) auto 0}
+/* Guided setup: one card with the named steps on top, the step's heading
+   and fields, the actions at its foot. A new step fades in. */
+.page.setup{max-width:760px;margin:clamp(var(--s-4),6vh,72px) auto 0}
 .setup-card.panel{padding:0;overflow:hidden}
-.setup-top{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-4) var(--s-6)}
-.setup-top b{flex:1;font-size:var(--fs-title)}
-.setup-top .muted{font-size:var(--fs-sm);color:var(--text-2)}
-.setup-progress{height:3px;background:var(--raise)}
-.setup-progress i{display:block;height:100%;background:var(--copper);transition:width calc(600ms * var(--k)) var(--out)}
-.setup-body{display:grid;gap:var(--s-1);padding:var(--s-6);min-height:340px;animation:setup-step calc(440ms * var(--k)) var(--out)}
-@keyframes setup-step{from{opacity:0;transform:translateX(28px)}}
+.setup-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-3) var(--s-6);padding:var(--s-4) var(--s-6);border-bottom:1px solid var(--line)}
+.setup-brand{display:flex;align-items:center;gap:var(--s-3)}
+.setup-brand b{font-size:var(--fs-title)}
+.setup-top .steps{gap:var(--s-2) var(--s-3)}
+.setup-top .step{font-size:var(--fs-sm)}
+.setup-body{display:grid;gap:var(--s-1);padding:var(--s-6);min-height:340px;animation:setup-step calc(200ms * var(--k)) var(--out)}
+@keyframes setup-step{from{opacity:0;transform:translateY(4px)}}
 .setup-body>h2{font-size:calc(22rem/14);font-weight:700;letter-spacing:-.02em}
-.setup-fields{display:grid;gap:var(--s-4);justify-items:start;min-width:0;margin:var(--s-3) 0 0;padding:0;border:0}
+.setup-fields{display:grid;gap:var(--s-6);justify-items:start;min-width:0;margin:var(--s-3) 0 0;padding:0;border:0}
 .setup-fields>*{max-width:100%}
-.setup-fields>:is(p,.note,.setup-item,.acts,.sel,.fld,section,.themes){justify-self:stretch}
-.setup-item{padding-block:var(--s-3);border-bottom:1px solid var(--line)}
-.setup-item-fields{display:grid;gap:var(--s-3);grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
-.setup-actions{margin:var(--s-6) calc(-1 * var(--s-6)) calc(-1 * var(--s-6));padding:var(--s-4) var(--s-6);border-top:1px solid var(--line)}
-.setup-actions>[role="status"]{align-self:center;font-size:var(--fs-sm)}
-.setup-fields>.acts,.setup-actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}
-@media (max-width:640px){.setup-top,.setup-body{padding-inline:var(--s-4)}.setup-actions{margin-inline:calc(-1 * var(--s-4));padding-inline:var(--s-4)}}
-/* Suggestions to include: a grid of fixed cells, each box beside its own
-   name (R-12: as a run of inline labels a box touched the previous name). */
-.setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:0 var(--s-4);justify-self:stretch}
+.setup-fields>:is(p,.note,.setup-item,.setup-sec,.sel,.fld,section,.themes){justify-self:stretch}
+.setup-fields>p+p{margin-top:calc(-1 * var(--s-4))}
+.setup-help{font-size:var(--fs-sm);color:var(--text-2)}
+p.muted.setup-help{color:var(--text-3)}
+
+/* A section of the services step: a small heading, its count, its tools. */
+.setup-sec{display:grid;gap:var(--s-3);min-width:0}
+.setup-sec-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2);min-height:var(--ctl-h-sm)}
+.setup-sec-h h3{display:flex;align-items:center;gap:var(--s-2);font:600 var(--fs-body)/var(--lh-tight) var(--font)}
+.setup-count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:var(--r-pill);background:var(--muted);color:var(--text-2);font-size:var(--fs-xs);font-weight:600}
+.setup-bulk{display:flex;gap:var(--s-1)}
+.setup-sec>.fld{max-width:320px}
+.setup-group{display:grid;gap:var(--s-1)}
+.setup-group h4{font:600 var(--fs-xs)/var(--lh-tight) var(--font);color:var(--text-2);letter-spacing:.02em}
+/* The detected apps' one help line sits under its heading, not apart. */
+.setup-group>h4+.setup-help{margin:calc(-1 * var(--s-3)) 0 var(--s-1)}
+/* Suggestions: a grid of fixed cells, each box beside its own name. */
+.setup .suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:0 var(--s-4);justify-self:stretch}
 .setup .suggestions>.cb{min-width:0}
 .setup .suggestions>.cb>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* Review: each "Fix …" link on its own line under its item, whatever the
-   name's length (R-19: a long one wrapped, a short one sat inline). */
-.setup .setup-fields li>button.btn-link{display:flex;width:fit-content;margin-top:2px}
+.setup-add{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+
+/* "On your board": one row per item, the column names once above them. */
+.setup-rows{display:grid;gap:var(--s-2)}
+.setup-row{display:grid;grid-template-columns:6rem minmax(0,1fr) minmax(0,1fr) var(--ctl-h);align-items:start;gap:var(--s-2) var(--s-3)}
+.setup-row>.setup-kind{align-self:center}
+.setup-row>.btn{align-self:center}
+.setup-row-h{margin-bottom:calc(-1 * var(--s-1));align-items:end;font-size:var(--fs-xs);font-weight:500;color:var(--text-2)}
+.setup-row .fld{gap:var(--s-1)}
+.setup-row .fld>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.setup-row-err{grid-column:2 / -1;font-size:var(--fs-sm)}
+.setup-kind{justify-self:start;display:inline-flex;align-items:center;min-height:22px;padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--muted);color:var(--text-2);font-size:var(--fs-xs);font-weight:500;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){
+  .setup-row-h{display:none}
+  .setup-row{grid-template-columns:minmax(0,1fr) var(--ctl-h);grid-template-areas:"kind remove" "name name" "group group" "err err";padding-bottom:var(--s-3);border-bottom:1px solid var(--line)}
+  .setup-row>.setup-kind{grid-area:kind}
+  .setup-row>.btn{grid-area:remove}
+  .setup-row>.fld:nth-of-type(1){grid-area:name}
+  .setup-row>.fld:nth-of-type(2){grid-area:group}
+  .setup-row-err{grid-area:err}
+  .setup-row .fld>label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+}
+
+/* Connections: each service in its own block, named, with its type. */
+.setup-item{display:grid;gap:var(--s-3);justify-items:start;padding:var(--s-4);border:1px solid var(--line);border-radius:var(--r-lg)}
+.setup-item>*{max-width:100%}
+.setup-item>:is(.fld,.note,form,.form,.sf){justify-self:stretch}
+.setup-item-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);justify-self:stretch}
+.setup-item-h h3{font:600 var(--fs-body)/var(--lh-tight) var(--font)}
+.setup-item-acts{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+
+/* Finish: what goes on the board, by section. */
+.setup-review{display:grid;gap:var(--s-2)}
+.setup-review h3{font:600 var(--fs-sm)/var(--lh-tight) var(--font);color:var(--text-2)}
+.setup-review ul{display:grid;gap:var(--s-2);margin:0;padding:0;list-style:none}
+.setup-review li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-2)}
+.setup-review li>.fld,.setup-review li>p{flex-basis:100%}
+.setup-review-name{font-weight:500}
+.setup-review-note{font-size:var(--fs-sm);color:var(--warn-fg,var(--text-2))}
+.setup .setup-review li>button.btn-link{flex-basis:100%;justify-content:flex-start;width:fit-content;height:auto;padding:0}
+
+/* The foot: Back, the one filled action, Skip setup as a quiet link, and
+   the draft's state at the far end, all on one centre line. */
+.setup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:var(--s-6) calc(-1 * var(--s-6)) calc(-1 * var(--s-6));padding:var(--s-4) var(--s-6);border-top:1px solid var(--line)}
+.setup-actions .setup-skip{color:var(--text-2);font-weight:400}
+.setup-status{margin-inline-start:auto;font-size:var(--fs-xs);line-height:1;color:var(--text-3)}
+@media (max-width:640px){.setup-top,.setup-body{padding-inline:var(--s-4)}.setup-actions{margin-inline:calc(-1 * var(--s-4));padding-inline:var(--s-4)}}
+
+/* Connect a service: a searchable list of the apps Hobnail reads; the
+   ones found on this server first, under their own small heading. */
+.setup-pick{display:grid;gap:var(--s-3)}
+.setup-pick-list{display:grid;gap:var(--s-2);max-height:min(52vh,420px);overflow:auto;padding:2px}
+/* With apps found the catalogue starts lower: a taller list keeps part of
+   it in view, so it reads as continuing below. */
+.setup-pick-list[data-found]{max-height:min(60vh,520px)}
+.setup-pick-h{font:600 var(--fs-xs)/var(--lh-tight) var(--font);color:var(--text-2);letter-spacing:.02em}
+.setup-providers+.setup-pick-h{margin-top:var(--s-2)}
+.setup-providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));gap:var(--s-2);margin:0;padding:0;list-style:none}
+.setup-provider{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:var(--ctl-h-lg);padding:var(--s-2);border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--text);text-align:start;transition:background-color var(--m-1) var(--out),border-color var(--m-1) var(--out)}
+.setup-provider:hover{background:var(--raise);border-color:var(--border)}
+.setup-provider .service-icon{width:32px;height:32px;font-size:var(--fs-xs)}
+.setup-provider>span{display:grid;min-width:0}
+.setup-provider strong{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setup-provider small{font-size:var(--fs-xs);color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setup-row .in::placeholder{color:var(--text-3)}
+.setup .setup-review li>button.btn-link{text-decoration:underline;text-underline-offset:3px}
+/* A phone names only the current step; the others keep their names for
+   screen readers. */
+@media (max-width:640px){
+  .setup-top .step:not([data-state=current]) .step-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+/* A link or container: its one address field with Test beside it. */
+.setup-item-inline{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+.setup-item-inline>:not(.fld,.setup-item-acts){grid-column:1 / -1}
+.setup-item-inline>.fld{justify-self:stretch}
+@media (max-width:640px){.setup-item-inline{grid-template-columns:minmax(0,1fr)}}

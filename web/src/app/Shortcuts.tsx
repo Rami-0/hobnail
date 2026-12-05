@@ -2,7 +2,6 @@
 import type { ReactNode } from "react";
 
 import { useBootstrap } from "../live/index.ts";
-import { tourHref } from "../boards/tour.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { pageFilter } from "./page-filter.ts";
 import { LOG_KEYS, modName } from "./keys.ts";
@@ -25,7 +24,6 @@ function Row({ k, children }: { k: string[]; children: ReactNode }) {
 export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => void }) {
   const boot = useBootstrap();
   const scoped = boot?.scoped;
-  const tour = tourHref(boot);
   const mod = modName(navigator.platform || navigator.userAgent);
   const f = open ? pageFilter() : null;
   return (
@@ -80,7 +78,6 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
         <Row k={["← / →", "Home / End"]}>Move between detail tabs</Row>
         <Row k={["Home / End"]}>First or last menu item</Row>
       </dl>
-      {tour && <a className="btn btn-outline" href={tour} onClick={onClose}>Replay board tour</a>}
     </Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import { LockIcon } from "lucide-react";
+import { LockIcon, ServerOffIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 import { useEffect, useState, type CSSProperties } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
@@ -15,6 +15,8 @@ import { EmptyState, Note } from "../../ui/Note.tsx";
 import { LayerChips } from "../container/LayerChips.tsx";
 import { ChartPlaceholder, Meter } from "../../ui/Sparkline.tsx";
 import { RANGES, windowSteps } from "../history/window.ts";
+import { DOCKER_DOCS } from "../../app/docs.ts";
+import { hostStatsUnavailable } from "./available.ts";
 import { apiQuery, parseWindow } from "../container/range.ts";
 import { historyHref } from "../container/events.ts";
 import "../../styles/sheet.css";
@@ -77,6 +79,16 @@ export default function Host() {
   const viewer = boot?.role === "viewer";
   const cores = facts.get("CPU cores") ?? [];
   const groupsMax = Math.max(1, ...(host?.process_groups ?? []).map((g) => g.cpu_pct ?? 0));
+  if (host && hostStatsUnavailable(host)) return <div className="page hx" data-testid="host">
+    <PageHeader title="Host" description={host.hostname} />
+    {error && <Note kind="bad">{error}</Note>}
+    <div className="card-list hx-none"><EmptyState level={2} icon={<ServerOffIcon aria-hidden="true" />} title="Host stats aren’t available here" testId="host-unavailable"
+      actions={<a className="btn btn-outline" href={DOCKER_DOCS} target="_blank" rel="noreferrer">How to set it up<span className="sr"> (opens in a new tab)</span></a>}>
+      <p>Hobnail reads CPU, memory, disks and sensors from the host’s /proc and /sys, and it can’t see them in this install.</p>
+      <p>In Docker, mount them read-only the way the provided compose file does: <code className="wrap">-v /proc:/host/proc:ro -v /sys:/host/sys:ro</code></p>
+      <p>On Docker Desktop (macOS, Windows) they describe Docker’s Linux VM rather than your computer.</p>
+    </EmptyState></div>
+  </div>;
   return <div className="page hx" data-testid="host">
     <PageHeader title="Host" description={host
       ? <>{host.hostname}, updated <RelativeTime at={host.at} />, up {duration(host.uptime_secs)}. Rates are averages since the previous reading.</>

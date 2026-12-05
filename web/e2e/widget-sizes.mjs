@@ -95,7 +95,6 @@ try {
   await tab.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: WIDTH < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: WIDTH < 700 });
   await tab.send("Page.navigate", { url: `${base}/app/boards/${boardId}` });
   check(await tab.until(`document.querySelectorAll('[data-testid="board-tile"]').length === ${SHEET.reduce((n, s) => n + s[4].length, 0)}`, 20000), "every sized tile is on the board");
-  if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
   await tab.until(`document.querySelectorAll('.wx').length >= 5 || document.querySelectorAll('[data-kind=widget] .status-pill.status-bad').length > 0`, 20000);
   await sleep(6000); // live samples, trails and history reads arrive
 

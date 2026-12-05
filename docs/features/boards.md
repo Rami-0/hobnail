@@ -254,7 +254,7 @@ thing to look at first.
   board is granted to it.
 - `/app/overview` opens it.
 
-## First board and tour
+## First board
 
 [Guided setup](login.md#guided-setup) adds the owner's selection to the Home
 board, as sections under its host section, and opens it. If the owner
@@ -263,13 +263,8 @@ setup creates one named Home from the selection, which then opens with Add
 and Discover when empty. Those actions open the standard board editor and
 picker.
 
-On the first visit to the default board (or the first accessible board if
-there is no default), Hobnail offers a short tour of the controls the account
-can use. The tour points to the controls on the page. Use Next to advance,
-Skip tour or Escape to dismiss, and Finish at the end. The tour moves keyboard
-focus to its actions and returns focus to the highlighted control on dismissal.
-Completion and dismissal are saved per account across browser sessions.
-Use **Replay board tour** in Settings or Keyboard shortcuts to run it again.
+There is no board tour: the board's controls (Add widget, Edit board) are
+labelled and explain themselves.
 
 ## Refresh failures
 

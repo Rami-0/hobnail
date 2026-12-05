@@ -75,8 +75,6 @@ async function open({ width = 1440, height = 900, scheme = "dark", reduce = fals
     await tab.send("Page.navigate", { url: new URL(route, base).href });
     assert.ok(await tab.until(`location.pathname === ${q(route.split("?")[0])} && !!document.querySelector(${q(ready)})`, 15000), `load ${route}`);
     await tab.ev("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 300)))");
-    // The board tour, if it shows, is not under test here.
-    await tab.ev(`[...document.querySelectorAll('.board-tour button')].find((b) => /Skip/.test(b.textContent))?.click()`);
   };
   return { tab, inp, go };
 }

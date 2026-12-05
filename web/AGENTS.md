@@ -274,6 +274,7 @@ same-session conflicts use the original document for a three-way rebase.
 | `[data-testid="alerts"]` | Alerts read page |
 | `[data-testid="host-sample"][data-sampled-at]` | Timestamp of the current Host sample |
 | `[data-testid="host-disclosure"]` | A Host facts disclosure |
+| `[data-testid="host-unavailable"]` | The Host page's one note when the host's /proc and /sys are not mounted (no cores, no CPU reading) |
 | `[data-testid="container-inspect"]`, `[data-testid="reveal-env"]` | Inspect and the Admin environment toggle |
 | `[data-testid="container-processes"]`, `[data-testid="container-events"]` | Container Processes and Events |
 

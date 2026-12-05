@@ -87,7 +87,6 @@ try {
       if (mobile) await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
       await tab.send("Page.navigate", { url: new URL(route, base).href });
       const ok = await tab.until(`!!document.querySelector(${q(ready)})`, 20000);
-      if (await tab.ev("!!document.querySelector('.board-tour')")) await tab.ev("[...document.querySelectorAll('.board-tour button')].find((b) => b.textContent.includes('Skip'))?.click()");
       await sleep(name === "board" ? 7000 : 2500); // live samples and history reads arrive
       await tab.shot(path.join(out, `${shot}.png`));
       console.log(`${ok ? "ok  " : "WAIT"} ${shot}`);

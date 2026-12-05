@@ -12,7 +12,7 @@ const password = process.env.HB_PASSWORD;
 const browser = await webkit.launch();
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const page = await ctx.newPage();
-await page.addInitScript(() => { localStorage.setItem("rh-theme", "dark"); localStorage.setItem("rh-tour-done", "1"); });
+await page.addInitScript(() => { localStorage.setItem("rh-theme", "dark"); });
 const r = await page.request.post(base + "/api/login", { headers: { Origin: base, "Content-Type": "application/json" }, data: { username: "admin", password } });
 if (!r.ok()) throw new Error("login " + r.status());
 const boards = await (await page.request.get(base + "/api/v1/boards")).json();

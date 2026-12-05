@@ -182,8 +182,10 @@ OS, the ◐ button overrides it per browser.
   filters"), good news ("Nothing is stopped", "No problems", "Nothing has
   fired yet"; not while Docker is unreachable, when container alerts cannot
   be evaluated) and errors. Docker unreachable is one banner on every page,
-  with what to check and the raw error under "Details", that comes and goes
-  with the live updates; Needs attention then says the state is unknown
+  with the raw error under "Details", that comes and goes with the live
+  updates: a calm "Docker isn't connected" with a link to the install guide
+  while Docker has never answered, a problem ("lost its connection") once it
+  had; Needs attention then says the state is unknown
   instead of "all clear". A failing widget says the cause in plain words ("Refused:
   nothing is listening there", "No answer in time") with the raw error under
   "Details".
@@ -197,18 +199,15 @@ OS, the ◐ button overrides it per browser.
 `page.columns` and per-group `columns` from v1 no longer have an effect (there is
 no card grid); `layout = "list"` makes the flat table the default view.
 
-## Setup, tour and catalog
+## Setup and catalog
 
-- **Guided setup:** after the owner account is created, five steps
-  (Appearance, Discover services, Select what to include, Configure
-  connections, Review dashboard) add the chosen services to the Home board,
+- **Guided setup:** after the owner account is created, four named steps
+  (Look, Services, Connections, Finish; Connections only when something
+  chosen needs an address) add the chosen services to the Home board,
   under its host widgets. The draft is saved in SQLite and resumes in
-  another browser; Review lists incomplete items; one commit saves the
+  another browser; Finish lists incomplete items; one commit saves the
   board. If setup cannot load or save, it offers Retry and
   Sign in. Details: [login.md](login.md#guided-setup).
-- **Board tour:** a short, skippable tour of the controls the account can use,
-  offered on the first board; Replay board tour in Settings or Keyboard
-  shortcuts runs it again ([boards.md](boards.md#first-board-and-tour)).
 - **Integration catalog:** a board's **Add widget** picker, under Connect a
   service, lists every provider with a connection (detected ones first); a
   new integration's form links to the provider's documentation (new tab).

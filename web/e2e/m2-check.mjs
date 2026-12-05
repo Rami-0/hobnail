@@ -27,10 +27,9 @@ const el = (selector) => `document.querySelector(${q(selector)})`;
 const text = (selector, value) => `${el(selector)}?.textContent.includes(${q(value)})`;
 const wizard = attr("guided-setup");
 const board = attr("board");
-const tour = attr("board-tour");
 const stale = attr("stale-badge");
-const steps = ["Appearance", "Discover services", "Select what to include", "Configure connections", "Review dashboard"];
-const shots = ["appearance", "discover", "select", "configure", "review"];
+const steps = ["Pick a look", "Choose what goes on your board", "Connect your services", "Create your board"];
+const shots = ["appearance", "services", "connections", "review"];
 const contexts = [];
 let checks = 0;
 let screenshots = 0;
@@ -131,51 +130,26 @@ async function move(action, index, shot) {
 async function fixtureState(state) {
   assert.equal((await fetch(new URL(`/fixture/m2/${state}`, fixture), { method: "PUT" })).status, 204);
 }
-async function sessionPending(expected) {
-  await require(`tour pending is ${expected} for the login`, `fetch('/api/v1/session').then(r => r.json()).then(s => s.board_tour_pending === ${expected})`);
-}
-async function finishTour(count, screenshotIndex) {
-  const next = attr("tour-next");
-  await require("tour opens with focus on Next", `document.activeElement === ${el(next)}`);
-  await user.key("Tab");
-  await require("Tab reaches Skip tour", `document.activeElement === ${el(attr("tour-skip"))}`);
-  await user.key("Tab", { modifiers: 8 });
-  for (let index = 1; index <= count; index++) {
-    await require(`tour step ${index} of ${count} focuses Next or Finish`, `${text(tour, `${index} of ${count}`)} && document.activeElement === ${el(next)} && ${el(next)}.matches(':focus-visible') && getComputedStyle(${el(next)}).outlineStyle !== 'none'`);
-    const anchor = "[data-board-tour-anchor]";
-    await require("real tour control remains clickable", `(() => {
-      const a = ${el(anchor)};
-      if (!a?.getAttribute('aria-describedby')?.includes('board-tour-description')) return false;
-      const r = a.getBoundingClientRect();
-      return a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-    })()`);
-    if (index === screenshotIndex) await capture("tour", tour);
-    await user.key("Enter");
-  }
-  await require("Finish closes the tour", `!${el(tour)}`);
-  await sessionPending(false);
-}
 
 try {
   await context();
   await navigate("/app");
   await credentials("onboarding");
   await step(0, true);
-  await require("Back is disabled on Appearance", `${el(attr("setup-back"))}?.disabled`);
+  await require("there is no Back on the first step", `!${el(attr("setup-back"))}`);
   // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
   await click(`[data-theme-card="${theme}"]`);
   await require("appearance previews the requested theme", `document.documentElement.dataset.theme === ${q(theme)}`);
   await user.key("Tab");
   await require("keyboard focus is visible on the wizard action", `document.activeElement.matches('button:focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`);
-  for (let index = 0; index < 4; index++) {
-    await move("skip", index + 1);
-    await move("back", index);
-    await move("continue", index + 1);
-  }
-  for (let index = 3; index >= 1; index--) await move("back", index);
-  await require("Docker discovery result is explicit", text(wizard, empty ? "cannot reach Docker" : "Docker is reachable"));
+  // Skip setup goes straight to the last step; with nothing chosen Back
+  // returns to the services step (no Connections step to show).
+  await move("skip", 3);
+  await move("back", 1);
+  await move("back", 0);
+  await move("continue", 1);
+  await require("Docker discovery result is explicit", text(wizard, empty ? "can’t see Docker here" : "Found on this server"));
   await capture(shots[1], wizard);
-  await move("continue", 2);
   const selected = attr("setup-selection");
   const linkTitle = "Fixture link";
   const readingTitle = "Fixture reading";
@@ -193,7 +167,7 @@ try {
     await fill(`${selected}:nth-of-type(2) input[id$="-name"]`, "Selected service");
     await require("discovery edits autosave", text(".setup-actions [role=status]", "Draft saved"));
     await tab.send("Page.reload");
-    await step(2);
+    await step(1);
     await require("draft fields survive reload", `${el(group)}?.value === "Home tools"`);
     // One browser at a time: the server allows 12 connections per peer, and
     // a second browser beside the first (its stream, keep-alives) got 503s
@@ -204,22 +178,23 @@ try {
     await context();
     await navigate("/app");
     await credentials("login");
-    await step(2);
+    await step(1);
     await require("same login in a new browser context resumes selections and edits", `${el(name)}?.value === ${q(readingTitle)} && ${el(group)}?.value === "Home tools" && document.querySelectorAll(${q(selected)}).length === 2`);
-    await click(".setup-fields .acts button:first-child");
-    await click('button[aria-label="Add an integration"]');
-    await click('[role="option"][data-value="http"]');
+    await require("suggestions are back after the new sign-in", text(wizard, "Found on this server"));
+    await click(".setup-add button:first-child");
+    await click(attr("setup-connect"));
+    await click(`${attr("setup-provider")}[data-provider="http"]`);
     await fill(`${selected}:nth-of-type(3) input[id$="-name"]`, linkTitle);
-    await click(".setup-fields .acts button:first-child");
+    await click(".setup-add button:first-child");
     await fill(`${selected}:nth-of-type(5) input[id$="-name"]`, "Unfinished link");
-    await click('button[aria-label="Add an integration"]');
-    await click('[role="option"][data-value="http"]');
+    await click(attr("setup-connect"));
+    await click(`${attr("setup-provider")}[data-provider="http"]`);
     await fill(`${selected}:nth-of-type(6) input[id$="-name"]`, "Unfinished integration");
   }
-  await capture(shots[2], wizard);
-  await move("continue", 3);
-  await capture(shots[3], wizard);
+  await capture("services-chosen", wizard);
   if (!empty) {
+    await move("continue", 2);
+    await capture(shots[2], wizard);
     const items = ".setup-item";
     const link = `${items} input[name="url"][required]`;
     const url = `${items} input[name="base_url"]`;
@@ -258,16 +233,16 @@ try {
     await require("in-app navigation prompts for unsaved credentials", `!!${el(attr("setup-leave") + "[data-open]")}`);
     await user.key("Escape");
     await require("keeping the draft preserves the pending credential", `!${el(attr("setup-leave") + "[data-open]")} && ${el(secret)}?.value.startsWith("unsaved")`);
-    await move("skip", 4);
+    await move("skip", 3);
     await require("pending credentials do not block Skip or save automatically", text(wizard, "Only saved credentials are included"));
-    await require("Review identifies both unfinished items", `[...${el(wizard)}.querySelectorAll("li")].filter(li => li.textContent.includes("incomplete — will not be added")).length === 2`);
+    await require("Review identifies both unfinished items", `[...${el(wizard)}.querySelectorAll("li")].filter(li => li.textContent.includes("will not be added")).length === 2`);
     // R-19: every "Fix …" link sits on its own line under its item.
     await require("each Fix link sits on its own line under its item", `(() => {
       const links = [...${el(wizard)}.querySelectorAll(".setup-fields li > button.btn-link")];
       return links.length === 2 && links.every((b) => { const li = b.closest("li").getBoundingClientRect(), r = b.getBoundingClientRect(); return Math.abs(r.left - li.left) <= 2 && r.top > li.top + 4; });
     })()`);
     await click(".setup-fields li button.btn-link");
-    await step(3);
+    await step(2);
     await require("Skip and Back retain entered connection fields", `${el(link)}?.value === "https://example.test/home" && ${el(url)}?.value === ${q(endpoint)} && ${el(secret)}?.value.startsWith("unsaved")`);
     await fill(secret, "fixture-credential");
     await click(`${items}:has(input[name="base_url"]) ${attr("setup-test")}`);
@@ -276,12 +251,12 @@ try {
     await require("saved credential removes unload protection", `window.dispatchEvent(new Event("beforeunload", {cancelable:true}))`);
     await require("stored credential is masked", `${el(secret)}?.value === "" && ${text(wizard, "Saved for")}`);
     await capture("failed-connection", wizard, attr("setup-verdict"));
-    await move("back", 2);
-    await move("continue", 3);
+    await move("back", 1);
+    await move("continue", 2);
     await require("the staged connection survives Back and Continue", `${el(url)}?.value === ${q(endpoint)} && ${el(secret)}?.value === ""`);
   }
-  await move(empty ? "continue" : "skip", 4, true);
-  await require("review reflects selected groups or the real empty board", text(wizard, empty ? "Your board will be empty" : "Home tools"));
+  await move(empty ? "continue" : "skip", 3, true);
+  await require("review reflects selected groups or what the board starts with", text(wizard, empty ? "can be added any time with Add widget" : "Home tools"));
   if (!empty) {
     await require("Review offers a match to an already saved integration", text(wizard, "Matches existing Z Existing fixture"));
     await click('button[aria-label="Connection for Generic HTTP"]');
@@ -293,54 +268,19 @@ try {
   await click(attr("setup-create"));
   await require("first board opens in the requested theme", `location.pathname.startsWith("/app/boards/") && !!${el(board)} && document.documentElement.dataset.theme === ${q(theme)}`);
   const route = await tab.ev("location.pathname");
-  await require("new accounts are offered the tour", `!!${el(tour)}`);
   if (empty) {
     // Nothing chosen: the first board is the built-in Home board with
     // Hobnail's own widgets and the config file's (as at 957b24a): no
     // container, link or connection, and Add widget is offered.
     await require("first board holds only widgets, none chosen in the wizard, and offers Add widget", `!!${el(attr("board-add-widget"))} && document.querySelectorAll(${q(attr("board-tile"))}).length > 0 && [...document.querySelectorAll(${q(attr("board-tile"))})].every((t) => t.dataset.kind === "widget")`);
-    let dismissalRequest;
-    let dismissalAttempts = 0;
-    contexts.at(-1).events.allow(({ url, status }) =>
-      status === 503 && new URL(url).pathname === "/api/v1/account/board-tour" && "simulated tour save failure");
-    tab.on("Fetch.requestPaused", ({ requestId }) => {
-      dismissalAttempts++;
-      if (dismissalAttempts === 1) dismissalRequest = requestId;
-      else void tab.send("Fetch.continueRequest", { requestId });
-    });
-    await tab.send("Fetch.enable", { patterns: [{ urlPattern: "*/api/v1/account/board-tour" }] });
-    await click(attr("tour-skip"));
-    await require("Skip tour closes before the save responds", `!${el(tour)}`);
-    for (let index = 0; index < 30 && !dismissalRequest; index++) await sleep(50);
-    assert.ok(dismissalRequest, "tour dismissal request is pending");
-    await tab.send("Fetch.fulfillRequest", { requestId: dismissalRequest, responseCode: 503 });
-    await sessionPending(false);
-    assert.equal(dismissalAttempts, 2, "the transient failure is retried");
-    await require("the failed save did not reopen the tour", `!${el(tour)}`);
-    await tab.send("Fetch.disable");
-    await navigate(route + "?tour=1");
-    await require("replayed tour opens with focus on Next", `document.activeElement === ${el(attr("tour-next"))}`);
-    await user.key("Tab");
-    await require("Tab reaches Skip tour", `document.activeElement === ${el(attr("tour-skip"))}`);
-    for (let index = 0; index < 4 && await tab.ev(`${el(tour)}.contains(document.activeElement) || document.activeElement === document.body`); index++) {
-      await user.key("Tab");
-    }
-    await require("Tab can move focus to a control outside the tour", `!${el(tour)}.contains(document.activeElement) && document.activeElement !== document.body`);
-    await tab.ev("void (window.__m2OutsideTour = document.activeElement)");
-    await user.key("Escape");
-    await require("Escape from outside closes the tour without moving focus", `!${el(tour)} && document.activeElement === window.__m2OutsideTour`);
     await capture("first-board", board);
     await click(attr("board-add-widget"));
     await require("the real Add widget button opens the normal board picker", `!!${el(attr("board-picker") + "[data-open]")}`);
     await user.key("Escape");
-    await require("Escape returns to the board, nothing added", `!!${el(board)} && !${el(attr("board-picker") + "[data-open]")} && !${el(attr("board-editor"))} && !${el(tour)}`);
-    await navigate(route + "?tour=1");
-    // The first board is not empty (Home holds widgets): the tour has three steps.
-    await finishTour(3, 2);
+    await require("Escape returns to the board, nothing added", `!!${el(board)} && !${el(attr("board-picker") + "[data-open]")} && !${el(attr("board-editor"))}`);
   } else {
     const tile = attr("board-tile");
     const widget = `${tile}:has(.board-tile-head h3):not(:has(a))`;
-    await finishTour(3, 2);
     // The wizard adds to the built-in Home board, which already holds
     // Hobnail's own widgets: the chosen items are the other tiles. The four
     // chosen (the reading widget, the renamed container, the link and the new
@@ -359,7 +299,7 @@ try {
     await require("only the error is a live region, not the ticking age", `!${el(stale)}.closest('[role="status"]') && ${el(stale)}.parentElement.querySelector('[role="status"]')?.textContent.includes("HTTP 503")`);
     await capture("widget-stale", board, stale);
     await tab.send("Page.reload");
-    await require("widget stale data survives board reload", `${text(board, "42 units")} && ${text(stale, "stale · ")} && !${el(tour)}`);
+    await require("widget stale data survives board reload", `${text(board, "42 units")} && ${text(stale, "stale · ")}`);
     await fixtureState("recover");
     await require("widget recovery updates the reading and clears the badge", `${text(board, "73 units")} && !${el(stale)}`);
     await capture("widget-recovered", board);
@@ -390,16 +330,10 @@ try {
     await capture("integration-stale", board, integrationTile);
     await navigate(settings);
     await test("recover", "integration recovery clears the stale badge", `${text(integration, "Connection succeeded")} && !${el(stale)}`);
-    await click('a[href$="?tour=1"]');
-    await require("Settings replays the tour", `!!${el(tour)}`);
-    await click(attr("tour-next"));
-    await require("tour can be skipped after advancing", text(tour, "2 of 3"));
-    await user.key("Escape");
-    await require("Escape dismisses and restores focus to the real palette control", `!${el(tour)} && document.activeElement === ${el(attr("palette-open"))}`);
+    await navigate(route);
   }
   await tab.send("Page.reload");
-  await require("completed or skipped tour stays closed after reload", `!!${el(board)} && !${el(tour)}`);
-  await sessionPending(false);
+  await require("the board opens again after reload", `!!${el(board)}`);
   for (const { events } of contexts) {
     for (const kind of ["csp", "console", "exceptions", "failed"]) {
       assert.deepEqual(events[kind], [], `Unexpected ${kind} in ${prefix}`);

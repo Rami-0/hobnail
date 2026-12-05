@@ -5,6 +5,9 @@ Everything the kernel reports about this machine, from the read-only host
 visible; history comes from the database (1 h … 30 d, 1 h by default). The
 history charts move and zoom like the History page: "Earlier", "Zoom in",
 "Zoom out", "Later", or a drag across a chart, with incidents as markers.
+Without those mounts (a bare `docker run`, or Docker Desktop, where they would
+describe Docker's Linux VM) the page shows one note saying so and how to mount
+them, instead of empty cards; the sidebar's usage rings leave out what is unknown.
 
 - **CPU:** per core, user/system/iowait/irq/steal, load.
 - **Pressure stall (PSI):** share of time tasks waited for CPU, memory or I/O —
