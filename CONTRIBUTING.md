@@ -25,5 +25,12 @@ Docker on purpose, so some features are declined to keep it small.
 - New behaviour needs a test and a line in the matching file under `docs/`.
 - CI runs `cargo test`, `cargo clippy -- -D warnings`, `npm test` and
   `npm run check` on every pull request.
+- The Audit workflow runs `cargo deny check` (policy in `deny.toml`:
+  RustSec advisories, licenses, crate sources) and `npm audit` on the
+  client's runtime packages, on every pull request and every Monday.
+  A new dependency under a license not listed in `deny.toml` fails it.
+- CodeQL scans `src/`, `web/src/` and the workflows; test files, `web/e2e`,
+  build scripts and docs are excluded (`.github/codeql/codeql-config.yml`).
+- `main` is protected: changes land through a pull request with green checks.
 
 Contributions are licensed under the [MIT license](LICENSE).
