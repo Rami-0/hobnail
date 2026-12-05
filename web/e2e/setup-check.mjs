@@ -113,7 +113,8 @@ async function addProvider(id) {
   await click(attr("setup-connect"));
   await require("the service list opens", `!!${el(attr("setup-providers") + "[data-open]")}`);
   await click(`${attr("setup-provider")}[data-provider="${id}"]`);
-  await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")}`);
+  // The page behind stays inert until the dialog has finished closing.
+  await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")} && !document.querySelector("[inert]")`);
 }
 const rows = () => tab.ev(`document.querySelectorAll(${q(attr("setup-selection"))}).length`);
 // An app Hobnail detected among the containers (fake-docker --demo), picked
@@ -122,7 +123,8 @@ let detectedApp = null;
 const found = attr("setup-provider-found");
 async function closeProviders() {
   await user.key("Escape");
-  await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")}`);
+  // The page behind stays inert until the dialog has finished closing.
+  await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")} && !document.querySelector("[inert]")`);
 }
 try {
   for (const domain of ["Page", "Runtime", "Log"]) await tab.send(`${domain}.enable`);
@@ -315,9 +317,12 @@ try {
     await nav("back");
     await step("Choose what goes on your board");
     if (detectedApp) {
-      // Unticked again, so the board is the one the rest of this check expects.
       await checkbox(detectedApp.label);
       await require("unticking a detected app removes its row", `document.querySelectorAll(${q(attr("setup-selection"))}).length === 4`);
+      // Ticked again and left without its sign-in: the last step says it
+      // will not be added, and the board is still created without it.
+      await checkbox(detectedApp.label);
+      await require("ticking it again brings the row back", `document.querySelectorAll(${q(attr("setup-selection"))}).length === 5`);
     }
     await nav("continue");
     await step("Connect your services");
@@ -328,6 +333,7 @@ try {
   await require("the last step says the board starts with Hobnail's own widgets", 'document.querySelector(".setup-fields").textContent.includes("Hobnail’s own widgets")');
   await require("Skip setup is gone on the last step", `!${el(attr("setup-skip"))}`);
   if (!empty) await require("review names the selected service and its section", 'document.querySelector(".setup-fields").textContent.includes("Selected service") && document.querySelector(".setup-fields").textContent.includes("Home tools")');
+  if (detectedApp) await require("a detected app without its sign-in is named as left out", `[...document.querySelectorAll(".setup-review li")].some((li) => li.textContent.includes(${q(detectedApp.label)}) && /Needs its .+: it will not be added/.test(li.textContent))`);
   await shot("review");
   if (failures) {
     // Storage failing during the commit: a plain message and Retry.

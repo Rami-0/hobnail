@@ -1,6 +1,7 @@
 import type { BoardPayload } from "../../api/gen/BoardPayload.ts";
 import type { BoardSuggestion } from "../../api/gen/BoardSuggestion.ts";
 import type { DetectedService } from "../../api/gen/DetectedService.ts";
+import type { Field } from "../../api/gen/Field.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import type { SetupDocument } from "../../api/gen/SetupDocument.ts";
 import type { SetupItem } from "../../api/gen/SetupItem.ts";
@@ -80,6 +81,15 @@ export function incompleteField({ name, target }: SetupItem, endpoint = true): "
   if (!name.trim()) return "name";
   if (target.kind === "provider" && endpoint && !target.base_url.trim()) return "url";
   if (target.kind === "board" && target.payload.kind === "link" && !target.payload.url.trim()) return "url";
+}
+
+/** The first required sign-in field (an API key, a password) a service has
+ * nothing saved for. The server refuses to connect it without one; a reused
+ * connection brings its own. */
+export function missingCredential(item: SetupItem, fields: readonly Field[] | undefined, saved: Record<string, string> | undefined): Field | undefined {
+  if (item.target.kind !== "provider" || !fields) return;
+  if (item.integration_choice && item.integration_choice !== "new") return;
+  return fields.find((field) => field.kind === "secret" && field.required && !saved?.[field.id]);
 }
 
 /** What an item is, in a word, for the "On your board" list. */

@@ -33,7 +33,7 @@ import { SchemaForm, pinField } from "../../configuration/SchemaForm.tsx";
 import { connectionValues, hasEndpoint, initial as defaults } from "../../configuration/schema.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import { ThemeCards } from "../../app/ThemeCards.tsx";
-import { chooseFound, foundLine, foundNote, foundServices, groupSuggestions, hasConnection, incompleteField, kindLabel, matchFound, move, onlyPick,
+import { chooseFound, foundLine, foundNote, foundServices, groupSuggestions, hasConnection, incompleteField, kindLabel, matchFound, missingCredential, move, onlyPick,
   selectedGroups, shownStep, STEP_NAMES, stepsShown, STEPS, suggestedGroup, tickedSources, type Found } from "./model.ts";
 import "../../styles/sheet.css";
 import "./setup.css";
@@ -360,10 +360,27 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     setBusy(false);
   }
 
+  /** The required sign-in field a chosen service still has nothing saved for. */
+  function lacks(item: SetupItem) {
+    if (item.target.kind !== "provider") return;
+    const { provider } = item.target;
+    const fields = providers.find((entry) => entry.id === provider)?.fields;
+    if (incompleteField(item, !fields || hasEndpoint(fields))) return;
+    return missingCredential(item, fields, draft.credential_bindings[item.id]);
+  }
+
   async function create() {
     setBusy(true);
     setFailure(undefined);
-    const result = await api.post<SetupResult>(`${PATH}/commit`, { revision: draft.revision });
+    // The finish step said these would not be added: they leave the draft,
+    // since the server refuses a service without its sign-in.
+    const kept = doc.items.filter((item) => !item.included || !lacks(item));
+    const current = kept.length === doc.items.length ? draft : await persist({ ...doc, items: kept });
+    if (!current) {
+      setBusy(false);
+      return;
+    }
+    const result = await api.post<SetupResult>(`${PATH}/commit`, { revision: current.revision });
     if (result.kind === "ok") {
       leaving.current = true;
       openBoard(result.data.board_id);
@@ -374,8 +391,8 @@ function Wizard({ initial }: { initial: SetupDraft }) {
       }
       if (problem.field === "integration_choice") {
         const latest = await api.get<SetupDraft>(`${PATH}/draft`);
-        if (latest.kind === "ok" && latest.data.revision === draft.revision) {
-          setDraft({ ...latest.data, document: draft.document });
+        if (latest.kind === "ok" && latest.data.revision === current.revision) {
+          setDraft({ ...latest.data, document: current.document });
         }
       }
       setFailure(problem);
@@ -619,10 +636,12 @@ function Wizard({ initial }: { initial: SetupDraft }) {
                 const matchId = draft.integration_matches[item.id];
                 const matches = matchId ? draft.matching_integrations[matchId] : undefined;
                 const matchError = error?.field === "integration_choice";
-                const fix = matchError ? (!matches ? "base_url" : undefined) : error?.field ?? incomplete;
+                const needs = lacks(item);
+                const fix = matchError ? (!matches ? "base_url" : undefined) : error?.field ?? incomplete ?? needs?.id;
                 return <li key={item.id}><span className="setup-review-name">{item.name || "Unnamed service"}</span>
                   <span className="setup-kind">{kindLabel(item)}</span>
                   {incomplete && <span className="setup-review-note">{incomplete === "name" ? "Needs a name" : "Needs an address"}: it will not be added</span>}
+                  {needs && <span className="setup-review-note">Needs its {needs.label}: it will not be added</span>}
                   {matches && <Field id={`${item.id}-match`} label={`Connection for ${item.name}`}
                     hint={`Matches existing ${matches.map(({ name }) => name).join(", ")}. Reuse keeps the saved connection and its credential.`}
                     error={matchError ? error.message : undefined}>

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BoardSuggestion } from "../../api/gen/BoardSuggestion.ts";
 import type { DetectedService } from "../../api/gen/DetectedService.ts";
+import type { Field } from "../../api/gen/Field.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import type { SetupDocument } from "../../api/gen/SetupDocument.ts";
 import type { SetupItem } from "../../api/gen/SetupItem.ts";
 import { payloadIdentity } from "../../boards/document.ts";
-import { chooseFound, detectedSource, foundLine, foundNote, foundServices, groupSuggestions, kindLabel, matchFound, move, needsConnections, onlyPick,
+import { chooseFound, detectedSource, foundLine, foundNote, foundServices, groupSuggestions, kindLabel, matchFound, missingCredential, move, needsConnections, onlyPick,
   selectedGroups, shownStep, stepsShown, suggestedGroup, tickedSources, type Found } from "./model.ts";
 
 const link: SetupItem = {
@@ -180,4 +181,20 @@ test("the connections step names where a found app was found", () => {
   assert.equal(foundNote("detected:tailscale:tailnet", []), "Found on this host.");
   assert.equal(foundNote(undefined, services), undefined);
   assert.equal(foundNote("other", services), undefined);
+});
+
+const field = (id: string, kind: Field["kind"], required: boolean) => ({ id, label: id, kind, required }) as Field;
+
+test("a service lacks its sign-in until a required secret is saved; a reused connection brings its own", () => {
+  const fields = [field("base_url", "url", true), field("note", "secret", false), field("api_key", "secret", true)];
+  const service: SetupItem = { id: "a", included: true, name: "Sonarr", group: "",
+    target: { kind: "provider", provider: "sonarr", base_url: "http://sonarr:8989", enabled: true, options: {} } };
+  assert.equal(missingCredential(service, fields, undefined)?.id, "api_key");
+  assert.equal(missingCredential(service, fields, { note: "http://sonarr:8989" })?.id, "api_key");
+  assert.equal(missingCredential(service, fields, { api_key: "http://sonarr:8989" }), undefined);
+  assert.equal(missingCredential({ ...service, integration_choice: "int-1" }, fields, undefined), undefined);
+  assert.equal(missingCredential({ ...service, integration_choice: "new" }, fields, undefined)?.id, "api_key");
+  assert.equal(missingCredential(service, undefined, undefined), undefined);
+  const bookmark: SetupItem = { ...service, target: { kind: "board", payload: { kind: "link", title: "Docs", url: "https://example.test" } } };
+  assert.equal(missingCredential(bookmark, fields, undefined), undefined);
 });
