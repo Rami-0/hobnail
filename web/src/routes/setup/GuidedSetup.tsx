@@ -12,6 +12,7 @@ import type { SetupItem } from "../../api/gen/SetupItem.ts";
 import type { SetupResult } from "../../api/gen/SetupResult.ts";
 import type { SetupTarget } from "../../api/gen/SetupTarget.ts";
 import type { SetupUpdate } from "../../api/gen/SetupUpdate.ts";
+import { DOCKER_DOCS } from "../../app/docs.ts";
 import { navigate } from "../../app/router.ts";
 import { applyTheme, currentTheme, isTheme, THEME_LABEL } from "../../app/theme.ts";
 import { origin, payloadIdentity } from "../../boards/document.ts";
@@ -69,7 +70,6 @@ export default function SetupPage() {
   </main>;
 }
 
-const DOCKER_DOCS = "https://github.com/Rami-0/hobnail/blob/main/docs/install.md#docker";
 /** Items Hobnail keeps in one setup (the server's limit). */
 const ITEM_LIMIT = 512;
 

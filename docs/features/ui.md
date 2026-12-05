@@ -182,8 +182,10 @@ OS, the ◐ button overrides it per browser.
   filters"), good news ("Nothing is stopped", "No problems", "Nothing has
   fired yet"; not while Docker is unreachable, when container alerts cannot
   be evaluated) and errors. Docker unreachable is one banner on every page,
-  with what to check and the raw error under "Details", that comes and goes
-  with the live updates; Needs attention then says the state is unknown
+  with the raw error under "Details", that comes and goes with the live
+  updates: a calm "Docker isn't connected" with a link to the install guide
+  while Docker has never answered, a problem ("lost its connection") once it
+  had; Needs attention then says the state is unknown
   instead of "all clear". A failing widget says the cause in plain words ("Refused:
   nothing is listening there", "No answer in time") with the raw error under
   "Details".

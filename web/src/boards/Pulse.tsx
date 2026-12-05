@@ -8,7 +8,7 @@ import { navigate } from "../app/router.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import { bytes, duration } from "../format/index.ts";
 import { useBootstrap, useContainers, useStatsMap, useSystem } from "../live/index.ts";
-import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, type Cell } from "./headline.ts";
+import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, uptimeText, type Cell } from "./headline.ts";
 import { openPeek } from "./peek.ts";
 import { CardButton } from "../ui/CardButton.tsx";
 
@@ -122,12 +122,13 @@ export function PulseWidget() {
   const scoped = !!b?.scoped;
   if (scoped && rows && rows.length === 0) return <p className="hw-empty">No containers are shared with this account.</p>;
   const h = headline(rows, { error, docker: data?.docker_error ?? null });
-  const uptime = !scoped && system ? duration(system.uptime_secs) : null;
+  const uptime = !scoped ? uptimeText(system?.uptime_secs, duration) : null;
   return <div className="pulse hw-pulse" data-testid="pulse" data-tone={h.tone}>
     <div className="pulse-copy">
       <p className="pulse-h" data-testid="headline">{h.parts.map((part) => "text" in part ? <span key={`t:${part.text}`}>{part.text}</span>
         : <CardButton key={`n:${part.name}`} type="button" className="pulse-name" onClick={() => openPeek(part.name)}>{part.title}</CardButton>)}</p>
       {rows && <p className="pulse-sub">{subline(rows, b?.hostname ?? "", uptime)}</p>}
+      {data?.docker_error && rows?.length === 0 && <p className="pulse-note">Containers appear here once Hobnail can read the Docker socket.</p>}
     </div>
     {rows && rows.length > 0 ? <Ribbon rows={rows} /> : !rows && !error && <div className="rb rb-wait" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
   </div>;

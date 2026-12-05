@@ -39,7 +39,11 @@ export function problems(rows: readonly PulseRow[]): PulseRow[] {
  * counted ("and 3 others").
  */
 export function headline(rows: readonly PulseRow[] | null, state: { error?: string | null; docker?: string | null } = {}): Headline {
-  if (state.docker) return { parts: [words("Hobnail cannot reach Docker.")], tone: "bad" };
+  // Docker never answered (nothing known): a setup step, said calmly. It
+  // answered before and stopped: a problem.
+  if (state.docker) return rows?.length
+    ? { parts: [words("Hobnail lost its connection to Docker.")], tone: "bad" }
+    : { parts: [words("Docker isn’t connected.")], tone: "off" };
   if (!rows) return { parts: [words(state.error ? "Containers could not be read." : "Checking your containers…")], tone: "off" };
   if (!rows.length) return { parts: [words("No containers yet.")], tone: "off" };
   const bad = problems(rows);
@@ -58,6 +62,12 @@ export function headline(rows: readonly PulseRow[] | null, state: { error?: stri
   }
   if (rows.length > bad.length) parts.push(words(" Everything else is fine."));
   return { parts, tone: bad.some((row) => row.attention?.severity === "bad") ? "bad" : "warn" };
+}
+
+/** How long the host has been up, or null when it is not known (no /proc
+ * from the host reads as zero seconds): never "up 0s". */
+export function uptimeText(seconds: number | null | undefined, format: (seconds: number) => string): string | null {
+  return seconds && seconds > 0 ? format(seconds) : null;
 }
 
 /** "10 of 13 containers running on homelab, up 35 days". */

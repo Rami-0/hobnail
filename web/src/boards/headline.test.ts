@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, weight, type Part, type PulseRow } from "./headline.ts";
+import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, uptimeText, weight, type Part, type PulseRow } from "./headline.ts";
 
 const row = (name: string, extra: Partial<PulseRow> = {}): PulseRow => ({ name, title: name, stack: "s", state: "running", attention: null, ...extra });
 const sick = (name: string, severity: "bad" | "warn" = "bad") => row(name, { attention: { severity, reason: "unhealthy" } });
@@ -10,7 +10,14 @@ const say = (parts: Part[]) => parts.map((p) => "text" in p ? p.text : `[${p.tit
 test("loading, Docker unreachable and no containers each say so", () => {
   assert.equal(say(headline(null).parts), "Checking your containers…");
   assert.equal(say(headline(null, { error: "HTTP 500" }).parts), "Containers could not be read.");
-  assert.equal(say(headline([row("a")], { docker: "connect: no such file" }).parts), "Hobnail cannot reach Docker.");
+  // Docker that never answered is a setup step (calm); one that stopped answering is a problem.
+  const never = headline([], { docker: "connect: no such file" });
+  assert.equal(say(never.parts), "Docker isn’t connected.");
+  assert.equal(never.tone, "off");
+  assert.equal(headline(null, { docker: "connect: no such file" }).tone, "off");
+  const lost = headline([row("a")], { docker: "connect: no such file" });
+  assert.equal(say(lost.parts), "Hobnail lost its connection to Docker.");
+  assert.equal(lost.tone, "bad");
   assert.equal(headline([], {}).tone, "off");
   assert.equal(say(headline([]).parts), "No containers yet.");
 });
@@ -38,6 +45,15 @@ test("the line under it counts what runs", () => {
   assert.equal(subline([row("a"), row("b", { state: "exited" })], "homelab", "35d"), "1 of 2 containers running on homelab, up 35d");
   assert.equal(subline([row("a")], "", null), "1 of 1 container running");
   assert.equal(subline(null, "homelab", null), "homelab");
+});
+
+const fmt = (n: number) => `${n}s`;
+
+test("an unknown uptime is left out, never \"up 0s\"", () => {
+  assert.equal(uptimeText(0, fmt), null);
+  assert.equal(uptimeText(null, fmt), null);
+  assert.equal(uptimeText(42, fmt), "42s");
+  assert.equal(subline([], "home", uptimeText(0, fmt)), "home");
 });
 
 test("the ribbon draws one cell each when they fit", () => {

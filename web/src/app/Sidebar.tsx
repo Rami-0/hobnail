@@ -512,11 +512,15 @@ function Usage() {
   }, [b]);
   const v = vitalsOf(s);
   const disk = s?.disks[0];
-  const rows = [
+  const all = [
     { k: "cpu", name: "CPU", pct: v.cpu, r: 23, tip: s ? `CPU · load ${s.load.map((x) => x.toFixed(2)).join(" ")}` : "CPU" },
     { k: "mem", name: "Memory", pct: v.mem, r: 17, tip: s && s.mem_total > 0 ? `Memory: ${bytes(s.mem_used)} of ${bytes(s.mem_total)}` : "Memory" },
     { k: "disk", name: "Disk", pct: v.disk, r: 11, tip: disk && disk.total > 0 ? `Disk ${disk.label}: ${bytes(disk.used)} of ${bytes(disk.total)}` : "Disk" },
   ] as const;
+  // Once the host has answered, a reading it cannot give (no /proc from the
+  // host) is left out rather than shown as a dash.
+  const rows = s ? all.filter((x) => x.pct !== null) : all;
+  if (!rows.length) return null;
   const label = `Host usage: ${rows.map((x) => `${x.name} ${pct0(x.pct)}${level(x.pct) ? " (high)" : ""}`).join(", ")}`;
   return (
     <a className="machine" href="/app/host" data-testid="vitals" aria-label={label} title={rows.map((x) => x.tip).join("\n")}>

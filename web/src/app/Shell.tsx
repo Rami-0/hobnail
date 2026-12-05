@@ -50,6 +50,7 @@ import { ThemeButton } from "./ThemeButton.tsx";
 import { useTabTitle } from "./title.ts";
 import { useAlertCount } from "./useAlertCount.ts";
 import type { Route } from "./router.ts";
+import { DOCKER_DOCS } from "./docs.ts";
 
 /** Which page this is, for the page transition: a tab or a query is not another page. */
 function pageKey(r: Route): string {
@@ -485,9 +486,11 @@ export function Shell({ title: routeTitle, children }: { title: string; children
               </Banner>
             )}
             {dockerError && (
-              <Banner kind="bad" testId="docker-banner">
-                <strong>Hobnail cannot reach Docker.</strong> Is the Docker socket mounted and readable?
-                {anyCtr && " Containers show their last known state."}
+              // Never answered: a setup step still to do, not an incident.
+              <Banner kind={anyCtr ? "bad" : "info"} testId="docker-banner">
+                {anyCtr ? <><strong>Hobnail lost its connection to Docker.</strong> Containers show their last known state.</>
+                  : <><strong>Docker isn’t connected.</strong> Hobnail shows containers, stacks and logs once it can read the Docker socket.{" "}
+                    <a href={DOCKER_DOCS} target="_blank" rel="noreferrer">How to connect Docker<span className="sr"> (opens in a new tab)</span></a></>}
                 <details className="dk-raw">
                   <summary>Details</summary>
                   <code className="wrap">{dockerError}</code>
