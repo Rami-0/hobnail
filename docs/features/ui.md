@@ -199,9 +199,9 @@ no card grid); `layout = "list"` makes the flat table the default view.
 
 ## Setup, tour and catalog
 
-- **Guided setup:** after the owner account is created, five steps
-  (Appearance, Discover services, Select what to include, Configure
-  connections, Review dashboard) add the chosen services to the Home board,
+- **Guided setup:** after the owner account is created, four named steps
+  (Look, Services, Connections, Finish; Connections only when something
+  chosen needs an address) add the chosen services to the Home board,
   under its host widgets. The draft is saved in SQLite and resumes in
   another browser; Review lists incomplete items; one commit saves the
   board. If setup cannot load or save, it offers Retry and

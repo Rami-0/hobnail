@@ -53,12 +53,10 @@ try {
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "onboard or sign in through the browser");
   if (await tab.ev(visible("setup-step"))) {
-    for (const title of ["Discover services", "Select what to include", "Configure connections", "Review dashboard"]) {
-      const skip = '[data-testid="setup-skip"]';
-      await wait(`document.querySelector('${skip}')?.matches("button:not(:disabled)")`, "setup step can be skipped");
-      await inp.click(skip);
-      await wait(`document.querySelector('[data-testid="setup-step"]')?.textContent === ${q(title)}`, `guided setup reaches ${title}`);
-    }
+    const skip = '[data-testid="setup-skip"]';
+    await wait(`document.querySelector('${skip}')?.matches("button:not(:disabled)")`, "setup can be skipped");
+    await inp.click(skip);
+    await wait(`document.querySelector('[data-testid="setup-step"]')?.textContent === "Create your board"`, "Skip setup reaches the last step");
     await inp.click('[data-testid="setup-create"]');
     await wait(visible("board"), "guided setup creates Home");
   }

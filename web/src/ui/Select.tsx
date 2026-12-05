@@ -24,13 +24,16 @@ export function Select({ label, value, onChange, options, className, hideLabel, 
   const f = useContext(Ctx);
   const auto = useId();
   const sid = f?.id ?? id ?? auto;
+  // An empty value with no empty option selects nothing, so the
+  // placeholder shows (the SDK takes "" as a value of its own).
+  const chosen = value === "" && !options.some((o) => o.value === "") ? null : value;
   const control = (
-    <SdkSelect value={value} items={options} onValueChange={(next) => { if (next !== null) onChange(next); }}
+    <SdkSelect value={chosen} items={options} onValueChange={(next) => { if (next !== null) onChange(next); }}
       name={rest.name} disabled={rest.disabled} placeholder={placeholder}>
       <SelectTrigger id={sid} className={["in select-trigger", className ?? ""].filter(Boolean).join(" ")}
         aria-describedby={f?.describedBy} aria-invalid={f?.invalid || undefined} aria-required={rest.required || undefined}
         aria-label={typeof label === "string" ? label : undefined}>
-        <SelectValue />
+        <SelectValue placeholder={placeholder} />
         <ChevronDownIcon aria-hidden="true" />
       </SelectTrigger>
       <SelectContent className="sdk-select-list">

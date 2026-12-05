@@ -110,9 +110,12 @@ async function clickNoteButton(label) {
   await click("#hb-note-action");
 }
 async function addProvider(id) {
-  await click('button[aria-label="Add an integration"]');
-  await click(`[role="option"][data-value="${id}"]`);
+  await click(attr("setup-connect"));
+  await require("the service list opens", `!!${el(attr("setup-providers") + "[data-open]")}`);
+  await click(`${attr("setup-provider")}[data-provider="${id}"]`);
+  await require("the service list closes", `!${el(attr("setup-providers") + "[data-open]")}`);
 }
+const rows = () => tab.ev(`document.querySelectorAll(${q(attr("setup-selection"))}).length`);
 try {
   for (const domain of ["Page", "Runtime", "Log"]) await tab.send(`${domain}.enable`);
   await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: user.touch });
@@ -126,14 +129,15 @@ try {
     await fill(`form[data-testid="onboarding"] input[name="${name}"]`, value);
   }
   await click('form[data-testid="onboarding"] button[type="submit"]');
-  await step("Appearance");
+  await step("Pick a look");
+  await require("the steps are named", `[...document.querySelectorAll(".setup-top .step-label")].map((l) => l.textContent).join() === "Look,Services,Finish"`);
   if (failures) {
     // A failed draft load offers Retry, which loads it again.
     await failOnce("/api/v1/onboarding/draft", "GET", 503, { code: "unavailable", message: "Fixture load failure." });
     await tab.send("Page.reload");
     await require("a failed draft load offers Retry", `[...document.querySelectorAll(".note")].some((n) => n.textContent.includes("Fixture load failure.") && [...n.querySelectorAll("button")].some((b) => b.textContent === "Retry"))`);
     await clickNoteButton("Retry");
-    await step("Appearance");
+    await step("Pick a look");
   }
   // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
   await click(`[data-theme-card="${theme}"]`);
@@ -146,18 +150,17 @@ try {
     await failOnce("/api/v1/onboarding/draft", "PUT", 400, { code: "invalid", message: "Fixture item failure.", field: "items.fixture-item.name" });
     await nav("continue");
     await require("an item failure off this step shows the general note with Retry save", `[...document.querySelectorAll(".note")].some((n) => n.textContent.includes("Fixture item failure.") && [...n.querySelectorAll("button")].some((b) => b.textContent === "Retry save"))`);
-    await step("Appearance");
+    await step("Pick a look");
     await clickNoteButton("Retry save");
-    await step("Discover services");
+    await step("Choose what goes on your board");
     await require("the retried step change cleared the note", `!document.body.textContent.includes("Fixture item failure.")`);
     await nav("back");
-    await step("Appearance");
+    await step("Pick a look");
   }
   await nav("continue");
-  await step("Discover services");
-  if (!empty) await require("Docker suggestions loaded", 'document.body.textContent.includes("Docker is reachable")');
-  await nav("continue");
-  await step("Select what to include");
+  await step("Choose what goes on your board");
+  if (!empty) await require("Docker suggestions loaded", 'document.body.textContent.includes("Found on this server")');
+  await require("an empty choice says so in one line", `!document.querySelector(${q(attr("setup-selection"))}) && document.body.textContent.includes("Nothing chosen yet")`);
 
   if (!empty) {
     await require("fixture suggestion is available", '[...document.querySelectorAll(".suggestions .cb")].some(label => label.textContent.trim() === "Service 1")');
@@ -174,18 +177,33 @@ try {
     })()`);
     await checkbox("Service 1");
     const selected = attr("setup-selection");
+    await require("a ticked suggestion stays in place, ticked", `[...document.querySelectorAll(".suggestions .cb")].some((label) => label.textContent.trim() === "Service 1" && label.querySelector("[role=checkbox]")?.getAttribute("aria-checked") === "true")`);
+    // Unticking another suggestion takes its row away again: no ghost rows.
+    const other = await tab.ev(`[...document.querySelectorAll(".suggestions .cb")].map((l) => l.textContent.trim()).find((name) => name !== "Service 1")`);
+    if (other) {
+      await checkbox(other);
+      await require("a second ticked suggestion adds a row", `document.querySelectorAll(${q(selected)}).length === 2`);
+      await checkbox(other);
+      await require("unticking removes its row", `document.querySelectorAll(${q(selected)}).length === 1`);
+    }
     await require("selected suggestion has name and section fields", `!!${el(selected + ' input[id$="-name"]')} && !!${el(selected + ' input[id$="-group"]')}`);
     await fill(`${selected} input[id$="-name"]`, "Selected service");
     await fill(`${selected} input[id$="-group"]`, "Home tools");
     await require("edits autosaved", 'document.querySelector(".setup-actions [role=status]")?.textContent === "Draft saved"');
     await tab.send("Page.reload");
-    await step("Select what to include");
+    await step("Choose what goes on your board");
     await require("name and section survived reload", `${el(selected + ' input[id$="-name"]')}?.value === "Selected service" && ${el(selected + ' input[id$="-group"]')}?.value === "Home tools"`);
-    await click(".setup-fields .acts button:first-child");
-    await click('button[aria-label="Add an integration"]');
-    await require("endpoint-free widgets are omitted from setup", `!!${el('[role="option"][data-value="http"]')} && !document.querySelector('[data-value="clock"], [data-value="bookmarks"], [data-value="markdown_note"], [data-value="weather"], [data-value="feed"]')`);
-    await click('[role="option"][data-value="http"]');
+    await require("suggestions loaded again", 'document.body.textContent.includes("Found on this server")');
+    await click(".setup-add button:first-child");
+    await require("an added link is a row with its name field focused", `document.querySelectorAll(${q(selected)}).length === 2 && document.activeElement?.value === "New link"`);
+    await click(attr("setup-connect"));
+    await require("endpoint-free widgets are omitted from setup", `!!${el(attr("setup-provider") + '[data-provider="http"]')} && !document.querySelector(${q(["clock", "bookmarks", "markdown_note", "weather", "feed"].map((id) => `[data-provider="${id}"]`).join())})`);
+    await click(`${attr("setup-provider")}[data-provider="http"]`);
     await addProvider("pihole");
+    await addProvider("jellyfin");
+    assert.equal(await rows(), 5);
+    await click(`${selected}:last-child button[aria-label^="Remove"]`);
+    await require("Remove takes the row away", `document.querySelectorAll(${q(selected)}).length === 4`);
     await require("both provider choices are selected", `[...document.querySelectorAll(${q(selected)})].slice(-2).every((item, i) => item.querySelector('input[id$="-name"]').value === ["Generic HTTP", "Pi-hole"][i]) && document.querySelectorAll(${q(selected)}).length === 4`);
     await shot("selection");
     if (process.env.SETUP_CATALOG_RETRY === "1") {
@@ -199,12 +217,12 @@ try {
       });
       await tab.send("Fetch.enable", { patterns: [{ urlPattern: `${base.origin}/api/v1/providers` }] });
       await tab.send("Page.reload");
-      await step("Select what to include");
+      await step("Choose what goes on your board");
       await require("catalog failure is visible", `!!${el(attr("setup-catalog-error"))}`);
     }
   }
   await nav("continue");
-  await step("Configure connections");
+  await step(empty ? "Create your board" : "Connect your services");
 
   if (!empty) {
     if (process.env.SETUP_CATALOG_RETRY === "1") {
@@ -224,10 +242,10 @@ try {
     await fill(httpUrl, blocked);
     await fill(credential, "invalid fixture");
     await nav("skip");
-    await step("Review dashboard");
+    await step("Create your board");
     await require("a pending credential does not prevent skipping", 'document.body.textContent.includes("Only saved credentials are included")');
     await nav("back");
-    await step("Configure connections");
+    await step("Connect your services");
     await require("URL and pending credential survived Skip and Back", `${el(linkUrl)}?.value === "http://127.0.0.1:1/" && ${el(credential)}?.value.length > 0`);
     const test = async (section, result) => {
       const action = `${section} ${attr("setup-test")}`;
@@ -246,13 +264,15 @@ try {
     await test(piHole, "Connection succeeded");
     await shot("configure");
     await nav("back");
-    await step("Select what to include");
+    await step("Choose what goes on your board");
     await nav("continue");
-    await step("Configure connections");
+    await step("Connect your services");
     await require("URL survived Back and Continue", `${el(httpUrl)}?.value === ${q(good)}`);
+    await nav("continue");
+    await step("Create your board");
   }
-  await nav("skip");
-  await step("Review dashboard");
+  await require("the last step says the board starts with Hobnail's own widgets", 'document.querySelector(".setup-fields").textContent.includes("Hobnail’s own widgets")');
+  await require("Skip setup is gone on the last step", `!${el(attr("setup-skip"))}`);
   if (!empty) await require("review names the selected service and its section", 'document.querySelector(".setup-fields").textContent.includes("Selected service") && document.querySelector(".setup-fields").textContent.includes("Home tools")');
   await shot("review");
   if (failures) {
@@ -266,9 +286,7 @@ try {
   await require("created board opens", `location.pathname.startsWith("/app/boards/") && !!${el(attr("board"))}`);
   await require("board uses the chosen theme", `document.documentElement.dataset.theme === ${q(theme)}`);
   if (empty) {
-    await require("empty board has Add and Discover", `!!${el(attr("board-empty-add"))} && !!${el(attr("board-empty-discover"))}`);
-    await click(attr("board-empty-discover"));
-    await require("normal board picker opens from Discover", `!!${el(attr("board-picker") + "[data-open]")}`);
+    await require("the Home board starts with Hobnail's own widgets", `!!document.querySelector(".hobnail-widget")`);
   } else {
     await require("the Home board contains the four chosen items", `document.querySelectorAll(${q(attr("board-tile"))}).length >= 4 && ["Selected service", "Home tools", "New link", "Generic HTTP", "Pi-hole"].every(text => document.body.textContent.includes(text))`);
   }

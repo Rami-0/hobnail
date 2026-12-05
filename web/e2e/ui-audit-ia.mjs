@@ -136,10 +136,10 @@ await run("Guided setup (skip everything)", "first sign-in", async () => {
     const step = await tab.ev(`document.querySelector('[data-testid="setup-step"]')?.textContent`);
     steps.push(step);
     await shot(`setup-${i + 1}`);
-    if (step === "Select what to include") report.facts.setupSelectControls = await text('.acts :is(button,label,.sel)');
-    if (step === "Review dashboard") break;
-    await wait(`document.querySelector('[data-testid="setup-skip"]')?.matches("button:not(:disabled)")`);
-    await click('[data-testid="setup-skip"]', "Skip");
+    if (step === "Choose what goes on your board") report.facts.setupSelectControls = await text('.setup-add :is(button,label,.sel)');
+    if (step === "Create your board") break;
+    await wait(`document.querySelector('[data-testid="setup-continue"]')?.matches("button:not(:disabled)")`);
+    await click('[data-testid="setup-continue"]', "Continue");
     await wait(`document.querySelector('[data-testid="setup-step"]')?.textContent !== ${q(step)}`);
   }
   report.facts.setupSteps = steps;

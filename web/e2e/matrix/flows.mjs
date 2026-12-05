@@ -162,21 +162,19 @@ export const onboarding = {
     await page.locator('form[data-testid="onboarding"] button[type="submit"]').click();
     const step = page.locator(tid("setup-step"));
     const at = async (title) => { await page.waitForFunction((t) => document.querySelector('[data-testid="setup-step"]')?.textContent === t, title); await h.state(title); };
-    await at("Appearance");
+    await at("Pick a look");
     await page.locator(tid("setup-continue")).click();
-    await at("Discover services");
-    await page.getByText("Docker is reachable").first().waitFor();
-    await page.locator(tid("setup-continue")).click();
-    await at("Select what to include");
+    await at("Choose what goes on your board");
+    await page.getByText("Found on this server").first().waitFor();
     const service = page.getByRole("checkbox", { name: "Service 1", exact: true });
     await service.click();
     await page.waitForFunction(() => [...document.querySelectorAll('[role="checkbox"]')].some((c) => c.getAttribute("aria-checked") === "true"));
     await page.locator(`${tid("setup-selection")} input[id$="-name"]`).first().waitFor();
-    await page.locator('button[aria-label="Add an integration"]').click();
-    await page.locator('[role="option"][data-value="pihole"]').click();
+    await page.locator(tid("setup-connect")).click();
+    await page.locator(`${tid("setup-provider")}[data-provider="pihole"]`).click();
     await h.state("selection with provider");
     await page.locator(tid("setup-continue")).click();
-    await at("Configure connections");
+    await at("Connect your services");
     const pi = '.setup-item:has(input[name="password"])';
     await fill(h, `${pi} input[name="base_url"]`, "http://127.0.0.1:8081/fixture/pihole");
     await fill(h, `${pi} input[name="password"]`, "pihole-fixture-password");
@@ -184,7 +182,7 @@ export const onboarding = {
     await page.locator(`${pi} ${tid("setup-verdict")}`).filter({ hasText: "Connection succeeded" }).waitFor();
     await h.state("connection tested");
     await page.locator(tid("setup-continue")).click();
-    await at("Review dashboard");
+    await at("Create your board");
     await page.locator(tid("setup-create")).click();
     await page.locator(tid("board")).waitFor();
     assert.ok(new URL(page.url()).pathname.startsWith("/app/boards/"), "created board opens");
@@ -204,13 +202,12 @@ export const onboarding = {
     await fill(h, 'form[data-testid="onboarding"] input[name="password"]', f.password);
     await fill(h, 'form[data-testid="onboarding"] input[name="confirm"]', f.password);
     await page.locator('form[data-testid="onboarding"] button[type="submit"]').click();
-    for (const title of ["Appearance", "Discover services", "Select what to include", "Configure connections"]) {
-      await page.waitForFunction((t) => document.querySelector('[data-testid="setup-step"]')?.textContent === t, title);
-      await h.state(`${title} (skip)`);
-      await page.locator(`${tid("setup-skip")}:not([disabled])`).click();
-    }
-    await page.waitForFunction(() => document.querySelector('[data-testid="setup-step"]')?.textContent === "Review dashboard");
-    await h.state("Review dashboard (skip)");
+    // Skip setup goes straight to the last step.
+    await page.waitForFunction(() => document.querySelector('[data-testid="setup-step"]')?.textContent === "Pick a look");
+    await h.state("Pick a look (skip)");
+    await page.locator(`${tid("setup-skip")}:not([disabled])`).click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="setup-step"]')?.textContent === "Create your board");
+    await h.state("Create your board (skip)");
     await page.locator(tid("setup-create")).click();
     await page.locator(tid("board")).waitFor();
     await finishTour(h);
