@@ -767,7 +767,12 @@ fn stats_json(state: &AppState) -> J {
 
 fn history_get(state: &AppState) -> Result<J, ApiError> {
     let (cur, d) = load(state)?;
-    Ok(json!({"hash": cur.hash, "history": get_json(&d, "history"), "db": stats_json(state)}))
+    Ok(json!({
+        "hash": cur.hash,
+        "history": get_json(&d, "history"),
+        "db": stats_json(state),
+        "backup": crate::db::backup::status_json(state),
+    }))
 }
 
 fn event_json(e: &crate::db::Event) -> J {

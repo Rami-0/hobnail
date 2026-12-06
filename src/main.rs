@@ -8,6 +8,7 @@
 //!   set-password [name]    recover the owner account (password from TTY or stdin)
 //!   reset-password <name>  reset an existing account password and revoke sessions
 //!   list-legacy-hashes     list usernames still on the 19 MiB profile
+//!   backup [dir]           snapshot the database (and config.toml, custom.css) now
 //!   mock-receiver [addr]   local fake webhook/Slack/Telegram receiver for tests
 //!   version
 
@@ -60,6 +61,7 @@ fn main() {
         "set-password" => auth::cli_set_password(rest, false),
         "reset-password" => auth::cli_set_password(rest, true),
         "list-legacy-hashes" => auth::cli_list_legacy_hashes(rest),
+        "backup" => db::backup::cli(rest),
         "mock-receiver" => rt.block_on(mock::run(rest)),
         "version" | "--version" | "-V" => {
             let b = state::BuildInfo::current();
@@ -74,7 +76,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: hobnail [serve | healthcheck | check-config [path] | notify-test <channel> | set-password [username] | reset-password <username> | list-legacy-hashes | mock-receiver [addr] | version]"
+                "usage: hobnail [serve | healthcheck | check-config [path] | notify-test <channel> | set-password [username] | reset-password <username> | list-legacy-hashes | backup [dir] | mock-receiver [addr] | version]"
             );
             2
         }
@@ -151,6 +153,7 @@ async fn serve() -> i32 {
     tokio::spawn(db::sampler::run(st.clone()));
     tokio::spawn(logs::run(st.clone()));
     tokio::spawn(db::maintain::run(st.clone()));
+    tokio::spawn(db::backup::run(st.clone()));
 
     tokio::task::yield_now().await;
     info!("ready", startup_ms = t0.elapsed().as_millis());
@@ -161,7 +164,33 @@ async fn serve() -> i32 {
         _ = term.recv() => info!("SIGTERM, shutting down"),
         _ = tokio::signal::ctrl_c() => info!("SIGINT, shutting down"),
     }
+    checkpoint_on_exit(&st).await;
     0
+}
+
+/// The process exits without dropping the database handle (tasks still hold
+/// the state), so SQLite never checkpoints on close. Do it here, so a
+/// stopped server leaves a complete `hobnail.db` and an empty WAL. Bounded:
+/// Docker kills the container 10 s after SIGTERM.
+async fn checkpoint_on_exit(st: &std::sync::Arc<state::AppState>) {
+    if !st.db.is_enabled() {
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    let db = st.db.clone();
+    let job = tokio::task::spawn_blocking(move || db.checkpoint());
+    match tokio::time::timeout(Duration::from_secs(5), job).await {
+        Ok(Ok(Ok((busy, frames, done)))) => info!(
+            "database checkpointed",
+            busy = busy,
+            wal_frames = frames,
+            checkpointed = done,
+            ms = t0.elapsed().as_millis(),
+        ),
+        Ok(Ok(Err(e))) => warn!("database checkpoint failed", error = e),
+        Ok(Err(e)) => warn!("database checkpoint failed", error = e),
+        Err(_) => warn!("database checkpoint timed out", secs = 5),
+    }
 }
 
 async fn healthcheck() -> i32 {

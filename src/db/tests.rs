@@ -1043,3 +1043,29 @@ fn release_memory_keeps_reads_working() {
     assert_eq!(count(&db, "SELECT COUNT(*) FROM sys_samples"), 2);
     assert_eq!(db.restart_counts(0), vec![("web".to_string(), 1)]);
 }
+
+/// Shutdown checkpoint: the WAL's pages move into the main file and the WAL
+/// is emptied, so a stopped server's `hobnail.db` stands on its own.
+#[test]
+fn checkpoint_empties_the_wal() {
+    let path = tmp("checkpoint");
+    let db = Db::open(&path).unwrap();
+    for i in 0..50 {
+        db.record_event(T0 + i, "app.start", "info", "", "fixture");
+    }
+    let wal = path.with_file_name("hobnail.db-wal");
+    let len = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    assert!(len(&wal) > 0, "writes are in the WAL first");
+    let (busy, frames, done) = db.checkpoint().unwrap();
+    assert_eq!(busy, 0);
+    assert_eq!(frames, done, "every frame copied");
+    assert_eq!(len(&wal), 0, "empty or absent");
+    // The main file alone holds everything: copy it without the WAL.
+    let copy = tmp("checkpoint-copy");
+    std::fs::copy(&path, &copy).unwrap();
+    let alone = Db::open(&copy).unwrap();
+    assert_eq!(alone.events(&EventFilter::default()).len(), 50);
+    assert!(Db::disabled().checkpoint().is_err());
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    let _ = std::fs::remove_dir_all(copy.parent().unwrap());
+}

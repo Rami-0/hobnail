@@ -17,6 +17,8 @@ const LABELS: Record<string, string> = {
   "auth.password_changed": "password changed",
   "config.saved": "config saved",
   "config.restored": "config restored",
+  "backup.done": "backup made",
+  "backup.failed": "backup failed",
 };
 
 /** An event kind in plain words (OV-05); unknown kinds: the last part, underscores as spaces. */

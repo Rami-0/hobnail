@@ -120,6 +120,22 @@ fn read(state: &AppState, role: Role, since: Option<i64>, probes: bool) -> Overv
                 probe: None,
             }),
     );
+    // The last scheduled backup failed (admins: the detail names paths).
+    if role >= Role::Admin {
+        if let Some((ts, error)) = state.backup.lock().unwrap().failure() {
+            attention.push(OverviewAttention {
+                name: "backup".into(),
+                title: "Database backup".into(),
+                href: "/app/settings/history".into(),
+                container: false,
+                reason: "backup".into(),
+                severity: "bad".into(),
+                detail: format!("Last backup failed: {error}"),
+                since: Some(ts as i64),
+                probe: None,
+            });
+        }
+    }
     if attention.len() < 8 {
         let strips = crate::read_model::strips(state, now);
         for row in rows
@@ -259,5 +275,33 @@ pub(super) async fn get(state: &Arc<AppState>, query: &str, role: Role) -> Respo
     match tokio::task::spawn_blocking(move || read(&state, role, since, probes)).await {
         Ok(data) => super::json(StatusCode::OK, &data),
         Err(_) => internal(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A failed scheduled backup is in Needs attention for admins only.
+    #[test]
+    fn a_failed_backup_needs_the_admin() {
+        let st = crate::testutil::state_with(vec![], "");
+        let has = |role| {
+            read(&st, role, None, false)
+                .attention
+                .iter()
+                .any(|a| a.reason == "backup")
+        };
+        assert!(!has(Role::Owner));
+        st.backup.lock().unwrap().last = Some(crate::db::backup::Attempt {
+            ts: 5,
+            result: Err("disk full".into()),
+        });
+        assert!(has(Role::Owner) && has(Role::Admin));
+        assert!(!has(Role::Viewer));
+        let row = read(&st, Role::Owner, None, false).attention.remove(0);
+        assert_eq!(row.detail, "Last backup failed: disk full");
+        assert_eq!(row.href, "/app/settings/history");
+        let _ = std::fs::remove_dir_all(&st.env.data_dir);
     }
 }

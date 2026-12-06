@@ -162,7 +162,9 @@ atomically (temp file + rename, same mode) → add a revision → record a
 - *Data collection* (`/app/settings/history`): **Host metrics** on / off
   (`[system] enabled`: the top-bar vitals and Hobnail's host widgets; it was
   "Host vitals" under Widgets), then Recording on / off (saves when
-  switched), Sample interval, the database figures, export, and Clear
+  switched), Sample interval, the database figures (with the last backup,
+  how many are kept and where, and the error if the last scheduled one
+  failed; `[backup]` itself is set in the Config file), export, and Clear
   history, which asks in the confirm dialog with the phrase "clear history"
   typed.
 - *Config file:* the raw editor (Ctrl+S or Cmd+S saves; Revert; "Go to

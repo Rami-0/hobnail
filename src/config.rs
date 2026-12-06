@@ -24,6 +24,8 @@ pub struct Config {
     pub system: crate::system::SystemConfig,
     /// `[history]`: the local history database (docs/DESIGN.md section 4).
     pub history: HistoryConfig,
+    /// `[backup]`: scheduled snapshots of the database (src/db/backup.rs).
+    pub backup: BackupConfig,
     /// `[logs]`: the in-app log viewer and background log tails.
     pub logs: crate::logs::LogsConfig,
     /// `[[groups]]`: order, columns, layout and collapse state of groups.
@@ -119,6 +121,38 @@ impl Default for HistoryConfig {
             enabled: true,
             sample_interval: crate::util::Dur::secs(15),
         }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BackupConfig {
+    /// Snapshot the database on a schedule (default true).
+    pub enabled: bool,
+    /// Time between snapshots (1m to 30d, default 1d).
+    pub interval: crate::util::Dur,
+    /// Snapshots kept in `dir`; older ones are deleted (1 to 365, default 7).
+    pub keep: u32,
+    /// Folder for the snapshots. Relative paths are inside the data
+    /// directory. Default `backups`.
+    pub dir: String,
+}
+
+impl Default for BackupConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval: crate::util::Dur::secs(86_400),
+            keep: 7,
+            dir: "backups".into(),
+        }
+    }
+}
+
+impl BackupConfig {
+    /// `dir` resolved against the data directory.
+    pub fn dir_in(&self, data_dir: &Path) -> PathBuf {
+        data_dir.join(&self.dir)
     }
 }
 
@@ -232,6 +266,21 @@ impl Config {
                 "history.sample_interval must be between 5s and 5m, got {:?}",
                 iv
             ));
+        }
+        let b = &self.backup;
+        if b.interval.0 < crate::db::backup::MIN_INTERVAL
+            || b.interval.0 > crate::db::backup::MAX_INTERVAL
+        {
+            return Err(format!(
+                "backup.interval must be between 1m and 30d, got {:?}",
+                b.interval.0
+            ));
+        }
+        if !(1..=365).contains(&b.keep) {
+            return Err(format!("backup.keep must be 1..=365, got {}", b.keep));
+        }
+        if b.dir.trim().is_empty() {
+            return Err("backup.dir must not be empty".into());
         }
         for g in &self.groups {
             if g.name.is_empty() {
@@ -477,6 +526,41 @@ url = "https://github.com"
         assert!(parse("[history]\nsample_interval = \"1h\"\n", "c.toml").is_err());
         assert!(parse("[history]\nsample_interval = \"5s\"\n", "c.toml").is_ok());
         assert!(parse("[history]\nkeep = 1\n", "c.toml").is_err());
+    }
+
+    #[test]
+    fn backup_section() {
+        let c = parse("", "c.toml").unwrap();
+        assert!(c.backup.enabled);
+        assert_eq!(c.backup.interval.0.as_secs(), 86_400);
+        assert_eq!(c.backup.keep, 7);
+        assert_eq!(
+            c.backup.dir_in(Path::new("/data")),
+            Path::new("/data/backups")
+        );
+        let c = parse(
+            "[backup]\nenabled = false\ninterval = \"6h\"\nkeep = 3\ndir = \"/srv/hobnail-backups\"\n",
+            "c.toml",
+        )
+        .unwrap();
+        assert!(!c.backup.enabled);
+        assert_eq!(c.backup.interval.0.as_secs(), 6 * 3600);
+        assert_eq!(c.backup.keep, 3);
+        assert_eq!(
+            c.backup.dir_in(Path::new("/data")),
+            Path::new("/srv/hobnail-backups")
+        );
+        for bad in [
+            "interval = \"30s\"",
+            "interval = \"31d\"",
+            "keep = 0",
+            "keep = 366",
+            "dir = \" \"",
+            "every = \"1d\"",
+        ] {
+            let e = parse(&format!("[backup]\n{bad}\n"), "c.toml").unwrap_err();
+            assert!(e.contains("backup") || e.contains("every"), "{bad}: {e}");
+        }
     }
 
     #[test]
