@@ -93,6 +93,9 @@ async fn serve() -> i32 {
             return 2;
         }
     };
+    // A restore staged in Settings is applied here, before anything opens
+    // the database.
+    let restored = db::backup::apply_pending(&env.data_dir, &db::path_for(&env), &env.config_path);
     let st = state::AppState::new(env);
     info!(
         "starting",
@@ -122,6 +125,10 @@ async fn serve() -> i32 {
     {
         let s = st.clone();
         tokio::spawn(async move { auth::calibrate_floor(&s).await });
+    }
+
+    if let Some(r) = restored {
+        db::backup::record_restore(&st, r, util::unix_now());
     }
 
     api::home::seed(&st);
@@ -160,12 +167,41 @@ async fn serve() -> i32 {
 
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .expect("SIGTERM handler");
-    tokio::select! {
-        _ = term.recv() => info!("SIGTERM, shutting down"),
-        _ = tokio::signal::ctrl_c() => info!("SIGINT, shutting down"),
-    }
+    let restart = tokio::select! {
+        _ = term.recv() => { info!("SIGTERM, shutting down"); false }
+        _ = tokio::signal::ctrl_c() => { info!("SIGINT, shutting down"); false }
+        _ = st.restart.notified() => { info!("restarting to restore a backup"); true }
+    };
     checkpoint_on_exit(&st).await;
+    if restart {
+        return reexec();
+    }
     0
+}
+
+/// Replace this process with a fresh copy of itself: same arguments and
+/// environment, same PID (PID 1 in a container stays PID 1, so Docker sees
+/// no exit). Rust, tokio and SQLite open everything close-on-exec, so the
+/// new process binds the port again and opens the database itself. Returns
+/// only if that fails: then exit non-zero, so a restart policy (the compose
+/// file's `unless-stopped`) starts Hobnail again and the restore still runs.
+fn reexec() -> i32 {
+    use std::os::unix::process::CommandExt;
+    let exe = std::env::current_exe()
+        .ok()
+        .or_else(|| std::env::args_os().next().map(Into::into));
+    let Some(exe) = exe else {
+        error!("restart failed: cannot find the executable");
+        return 75;
+    };
+    let err = std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .exec();
+    error!(
+        "restart failed; exiting so the supervisor starts Hobnail again",
+        error = err
+    );
+    75
 }
 
 /// The process exits without dropping the database handle (tasks still hold

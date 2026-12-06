@@ -6,6 +6,7 @@ import { Field, TextInput } from "../../ui/Field.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { toast } from "../../ui/toast.ts";
 import type { Values } from "./forms.ts";
+import { Backups, type BackupStatus } from "./Backups.tsx";
 import { SettingsForm } from "./SettingsForm.tsx";
 import { endpoint, FailureNote, saved, useSettings, type Control, type Failure, type Save } from "./shared.tsx";
 
@@ -31,19 +32,10 @@ function HostMetrics() {
   </section>;
 }
 
-/** `[backup]` as the server reports it (read-only; set in the Config file). */
-type Backup = { enabled: boolean; dir: string; interval_secs: number; keep: number; count: number; last_ts: number | null; failed: { ts: number; error: string } | null };
-
-function backupLine(b: Backup): string {
-  const last = b.last_ts ? new Date(b.last_ts * 1000).toLocaleString() : "None yet";
-  if (!b.enabled) return `${last} · scheduled backups are off`;
-  return `${last} · ${b.count} of ${b.keep} kept in ${b.dir}`;
-}
-
 export default function HistorySettings() {
   const { data, load, failure } = useSettings<{ hash: string; history: Values | null; db: {
     enabled: boolean; size_bytes: number; sys_rows: number; ctr_rows: number; event_rows: number; revisions: number; oldest_ts: number | null;
-  }; backup: Backup }>("history");
+  }; backup: BackupStatus; backup_values: Values | null }>("history");
   const [confirm, setConfirm] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,14 +67,16 @@ export default function HistorySettings() {
           <dt>Events</dt><dd>{data.db.event_rows.toLocaleString()}</dd>
           <dt>Config revisions</dt><dd>{data.db.revisions.toLocaleString()}</dd>
           <dt>Oldest record</dt><dd>{data.db.oldest_ts ? new Date(data.db.oldest_ts * 1000).toLocaleString() : "None"}</dd>
-          <dt>Last backup</dt><dd>{backupLine(data.backup)}</dd>
         </dl> : <p>The history database is unavailable.</p>}
-        {data.backup.failed && <p className="bad-fg" role="alert">Last backup failed {new Date(data.backup.failed.ts * 1000).toLocaleString()}: {data.backup.failed.error}</p>}
         <div className="settings-actions">
           <a className="btn" href={endpoint("history/export")} download>Export snapshot (JSON)</a>
           <Button variant="ghost" onClick={() => { setPhrase(""); setProblem(undefined); setConfirm(true); }}>Clear history…</Button>
         </div>
       </section>
+      <Backups hash={data.hash} values={data.backup_values} status={data.backup} load={async () => {
+        const result = await load();
+        if (result.kind === "ok") return { hash: result.data.hash, values: result.data.backup_values ?? {} };
+      }} />
     </>}
     <Dialog open={confirm} title="Clear history?" onClose={() => { if (!busy) setConfirm(false); }}
       footer={<Button variant="destructive" disabled={phrase !== "clear history"} busy={busy} onClick={async () => {

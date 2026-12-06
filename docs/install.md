@@ -130,7 +130,7 @@ Everything Hobnail stores is in the `data/` folder next to the compose file.
 | `hobnail.db` | Accounts, sessions, boards, integrations, settings, drafts and history: [features/history.md](features/history.md) |
 | `custom.css`, `icons/` | Theming and icons: [configuration.md](configuration.md#icons-and-theming) |
 | `secrets/`, `../secrets.env` | Tokens for notification channels: [features/notifications.md](features/notifications.md) |
-| `backups/` | Daily database snapshots: [Backup and restore](#backup-and-restore) |
+| `backups/` | Database snapshots, when turned on: [Backup and restore](#backup-and-restore) |
 
 ## Build from source and redeploy
 
@@ -192,8 +192,10 @@ those lines can live outside git. Consider a socket proxy (e.g.
 
 ## Backup and restore
 
-Hobnail takes a snapshot of its database every day and keeps the last
-seven, in `data/backups/` ([configuration.md](configuration.md#backups)).
+Turn on scheduled snapshots in Settings › Data collection › Backups (off
+by default; then daily, keeping the last seven, in `data/backups/`:
+[configuration.md](configuration.md#backups)). The same page has Back up
+now, and lists the snapshots.
 A snapshot is a folder `hobnail-YYYYMMDD-HHMMSSZ` (UTC) holding
 `hobnail.db`, `config.toml` and `custom.css` (the last two when they exist).
 The copy is consistent while the server runs, and it is checked before it
@@ -219,7 +221,18 @@ machine.
 On a clean stop Hobnail writes everything into `hobnail.db` and empties
 `hobnail.db-wal`, so a copy of a stopped server's `hobnail.db` is complete.
 
-To restore a snapshot:
+To restore a snapshot from the app (owner only): Settings › Data
+collection › Backups, Restore… on the snapshot, optionally with its
+`config.toml` and `custom.css`. Hobnail first snapshots the current state
+(listed with the others, so restoring that one undoes the restore), then
+restarts in place on the chosen snapshot: the process replaces itself, so
+the container does not stop. Sign-ins are those in the snapshot. The
+outcome shows on the same page and as a `backup.restored` or
+`backup.restore_failed` event; a snapshot that fails its check changes
+nothing.
+
+To restore by hand, for example a snapshot copied back from another
+machine:
 
 1. Stop Hobnail: `docker compose stop hobnail`.
 2. Replace the database and remove its sidecars, which belong to the old

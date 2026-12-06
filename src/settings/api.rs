@@ -59,6 +59,16 @@ pub async fn handle(state: &Arc<AppState>, call: Call) -> Response<Body> {
     }
 }
 
+/// Settings › Data collection › Restore.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestoreReq {
+    name: String,
+    /// Restore `config.toml` and `custom.css` from the snapshot too.
+    #[serde(default)]
+    config: bool,
+}
+
 enum Reply {
     Json(J),
     Download(J, String),
@@ -229,6 +239,55 @@ async fn dispatch(state: &Arc<AppState>, call: &Call) -> Result<Reply, ApiError>
                 .record_event(now, "history.cleared", "warn", user, "history cleared");
             crate::info!("history cleared from the app", user = user);
             json(json!({"ok": true}))
+        }
+        (_, true, ["backup"]) => {
+            let r: ops::PatchReq = body(call)?;
+            json(store::edit(state, &r.base_hash, user, |c| {
+                ops::backup(c, &r).and_then(ops::precheck)
+            })?)
+        }
+        (_, true, ["backups", "now"]) => {
+            let (s, by) = (state.clone(), user.to_owned());
+            let made = tokio::task::spawn_blocking(move || {
+                crate::db::backup::snapshot_now(&s, &by, crate::util::unix_now())
+            })
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+            .map_err(ApiError::internal)?;
+            json(json!({
+                "ok": true,
+                "name": made.path.file_name().unwrap_or_default().to_string_lossy(),
+                "bytes": made.bytes,
+            }))
+        }
+        (_, true, ["backups", "restore"]) => {
+            if call.session.account.role != crate::db::accounts::Role::Owner {
+                return Err(ApiError::new(
+                    StatusCode::FORBIDDEN,
+                    "only the owner can restore a backup",
+                ));
+            }
+            let r: RestoreReq = body(call)?;
+            let (s, by) = (state.clone(), user.to_owned());
+            let safety = tokio::task::spawn_blocking(move || {
+                crate::db::backup::stage_restore(
+                    &s,
+                    &r.name,
+                    r.config,
+                    &by,
+                    crate::util::unix_now(),
+                )
+            })
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+            .map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+            // Restart once this reply is on its way.
+            let s = state.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                s.restart.notify_one();
+            });
+            json(json!({"ok": true, "restarting": true, "safety": safety}))
         }
         (true, _, ["history", "export"]) => {
             let now = crate::util::unix_now();
@@ -772,6 +831,7 @@ fn history_get(state: &AppState) -> Result<J, ApiError> {
         "history": get_json(&d, "history"),
         "db": stats_json(state),
         "backup": crate::db::backup::status_json(state),
+        "backup_values": get_json(&d, "backup"),
     }))
 }
 

@@ -712,7 +712,7 @@ struct RuleShape {
 #[serde(deny_unknown_fields)]
 pub struct PatchReq {
     pub base_hash: String,
-    #[serde(alias = "page", alias = "history")]
+    #[serde(alias = "page", alias = "history", alias = "backup")]
     pub values: J,
 }
 
@@ -1011,6 +1011,39 @@ pub fn history(cur: &Current, req: &PatchReq) -> Result<Draft, ApiError> {
         &doc,
         "history".into(),
         &["enabled", "sample_interval"],
+    ))
+}
+
+/// `[backup]`: a patch of scalar keys, checked like `[history]` (which keys
+/// exist and their ranges are the config validator's).
+pub fn backup(cur: &Current, req: &PatchReq) -> Result<Draft, ApiError> {
+    let patch = object(&req.values, "backup")?;
+    for (k, v) in patch {
+        if !matches!(k.as_str(), "enabled" | "interval" | "keep") {
+            return Err(ApiError::bad_request(format!(
+                "backup: {k:?} is set in the Config file"
+            )));
+        }
+        if v.is_array() || v.is_object() {
+            return Err(ApiError::bad_request(format!(
+                "backup.{k}: only strings, numbers, booleans or null"
+            )));
+        }
+    }
+    let mut doc = parse_doc(cur)?;
+    let root = doc.as_table_mut();
+    let existed = root.contains_key("backup");
+    let t = doc::table_mut(root, "backup", false).map_err(engine)?;
+    for (k, v) in patch {
+        doc::set_json(t, k, Some(v), Style::Inline).map_err(engine)?;
+    }
+    if !existed && t.is_empty() {
+        root.remove("backup");
+    }
+    Ok(draft(
+        &doc,
+        "backup".into(),
+        &["enabled", "interval", "keep"],
     ))
 }
 

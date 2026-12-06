@@ -82,6 +82,10 @@ pub struct Attempt {
 #[derive(Debug, Default)]
 pub struct Status {
     pub last: Option<Attempt>,
+    /// A restore is staged and the server is about to restart.
+    pub staged: bool,
+    /// The restore this start applied: when, and what (or why it failed).
+    pub restored: Option<(u64, Result<String, String>)>,
 }
 
 impl Status {
@@ -477,6 +481,7 @@ pub fn step(
 /// One scheduler step against the running server: log, record an event and
 /// keep the status. Returns how long to wait before the next check.
 pub fn tick(state: &AppState, now: u64) -> Duration {
+    let _work = work();
     let cfg = state.config.current();
     let failed = state.backup.lock().unwrap().failure().map(|f| f.0);
     let src = Sources::for_state(state);
@@ -484,41 +489,361 @@ pub fn tick(state: &AppState, now: u64) -> Duration {
         Step::Off => CHECK_MAX,
         Step::Wait(d) => d.clamp(CHECK_MIN, CHECK_MAX),
         Step::Ran(attempt, removed) => {
-            match &attempt.result {
-                Ok(m) => {
-                    let name = m.path.file_name().unwrap_or_default().to_string_lossy();
-                    crate::info!(
-                        "backup done",
-                        path = m.path.display(),
-                        bytes = m.bytes,
-                        ms = m.ms,
-                        user_version = m.user_version,
-                        removed = removed.len(),
-                    );
-                    state.db.record_event(
-                        now as i64,
-                        "backup.done",
-                        "info",
-                        "",
-                        &format!("{name} ({})", crate::util::human_bytes(m.bytes)),
-                    );
-                }
-                Err(e) => {
-                    crate::error!(
-                        "backup failed",
-                        dir = cfg.backup.dir_in(&state.env.data_dir).display(),
-                        error = e
-                    );
-                    state
-                        .db
-                        .record_event(now as i64, "backup.failed", "error", "", e);
-                }
-            }
-            state.backup.lock().unwrap().last = Some(attempt);
-            state.changed("backup");
+            record(state, attempt, removed.len(), "", "");
             CHECK_MIN
         }
     }
+}
+
+/// Log a snapshot attempt, record its event and keep it as the last one.
+fn record(state: &AppState, attempt: Attempt, removed: usize, user: &str, why: &str) {
+    let cfg = state.config.current();
+    let why = if why.is_empty() {
+        String::new()
+    } else {
+        format!(", {why}")
+    };
+    match &attempt.result {
+        Ok(m) => {
+            let name = m.path.file_name().unwrap_or_default().to_string_lossy();
+            crate::info!(
+                "backup done",
+                path = m.path.display(),
+                bytes = m.bytes,
+                ms = m.ms,
+                user_version = m.user_version,
+                removed = removed,
+                user = user,
+            );
+            state.db.record_event(
+                attempt.ts as i64,
+                "backup.done",
+                "info",
+                user,
+                &format!("{name} ({}{why})", crate::util::human_bytes(m.bytes)),
+            );
+        }
+        Err(e) => {
+            crate::error!(
+                "backup failed",
+                dir = cfg.backup.dir_in(&state.env.data_dir).display(),
+                error = e,
+                user = user,
+            );
+            state
+                .db
+                .record_event(attempt.ts as i64, "backup.failed", "error", user, e);
+        }
+    }
+    state.backup.lock().unwrap().last = Some(attempt);
+    state.changed("backup");
+}
+
+/// Snapshots never run at once: the scheduler, Back up now and a restore's
+/// copy of the current state (two in one second would share a name).
+static WORK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn work() -> std::sync::MutexGuard<'static, ()> {
+    WORK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `now`, or a second after the newest snapshot when that is not older.
+fn fresh_time(dir: &Path, now: u64) -> u64 {
+    list(dir).first().map_or(now, |n| now.max(n.0 + 1))
+}
+
+/// Settings › Data collection › Back up now (Admin): a snapshot whether or
+/// not the schedule is on, then retention as after a scheduled one.
+pub fn snapshot_now(state: &AppState, user: &str, now: u64) -> Result<Made, String> {
+    let _work = work();
+    let src = Sources::for_state(state).ok_or("the database is unavailable")?;
+    let cfg = state.config.current();
+    let dir = cfg.backup.dir_in(&state.env.data_dir);
+    let result = snapshot(&src, &dir, fresh_time(&dir, now));
+    let removed = match &result {
+        Ok(_) => prune(&dir, cfg.backup.keep as usize).len(),
+        Err(_) => 0,
+    };
+    record(
+        state,
+        Attempt {
+            ts: now,
+            result: result.clone(),
+        },
+        removed,
+        user,
+        "on request",
+    );
+    result
+}
+
+/// `PRAGMA user_version` from a database file's header (bytes 60 to 63),
+/// without opening it with SQLite.
+fn header_version(db: &Path) -> Option<i64> {
+    use std::io::Read;
+    let mut head = [0u8; 64];
+    std::fs::File::open(db).ok()?.read_exact(&mut head).ok()?;
+    head.starts_with(b"SQLite format 3\0")
+        .then(|| i64::from(i32::from_be_bytes([head[60], head[61], head[62], head[63]])))
+}
+
+/// A snapshot to restore from: an exact snapshot name in `dir`, a real
+/// folder holding a regular database file that passes a quick check, with
+/// a schema this build can open. Returns the folder and the schema.
+fn verify(dir: &Path, name: &str) -> Result<(PathBuf, i64), String> {
+    if parse_name(name).is_none() {
+        return Err(format!("{name:?} is not a snapshot name"));
+    }
+    let path = dir.join(name);
+    if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
+        return Err(format!("no snapshot {name} in {}", dir.display()));
+    }
+    let db = path.join(DB_FILE);
+    if !std::fs::symlink_metadata(&db).is_ok_and(|m| m.is_file()) {
+        return Err(format!("{name} has no {DB_FILE}"));
+    }
+    let version = check(&db).map_err(|e| format!("{name}: {e}"))?;
+    let supported = crate::db::Db::schema_supported();
+    if version > supported {
+        return Err(format!(
+            "{name} was made by a newer Hobnail (schema {version}; this build reads up to {supported})"
+        ));
+    }
+    Ok((path, version))
+}
+
+/// The marker a restore leaves in the data folder for the next start.
+pub const PENDING: &str = "restore-pending.json";
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct Pending {
+    /// The snapshot folder.
+    from: PathBuf,
+    /// Restore `config.toml` and `custom.css` too.
+    config: bool,
+    by: String,
+    /// The snapshot of the state the restore replaces.
+    safety: String,
+}
+
+/// Settings › Data collection › Restore (Owner). Checks the snapshot, saves
+/// the current state as a new snapshot (so the restore can be undone the
+/// same way), and leaves a marker for the next start, which applies it
+/// before opening the database (`apply_pending`). The caller restarts the
+/// server. Returns the name of the snapshot of the current state.
+pub fn stage_restore(
+    state: &AppState,
+    name: &str,
+    config: bool,
+    user: &str,
+    now: u64,
+) -> Result<String, String> {
+    let _work = work();
+    if state.backup.lock().unwrap().staged {
+        return Err("a restore is already waiting for the restart".into());
+    }
+    let src = Sources::for_state(state).ok_or("the database is unavailable")?;
+    let dir = state.config.current().backup.dir_in(&state.env.data_dir);
+    let (from, _) = verify(&dir, name)?;
+    let why = format!("before restoring {name}");
+    let result = snapshot(&src, &dir, fresh_time(&dir, now));
+    let safety = match &result {
+        Ok(m) => m
+            .path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        Err(e) => {
+            let e = format!("could not save the current state first: {e}");
+            record(state, Attempt { ts: now, result }, 0, user, &why);
+            return Err(e);
+        }
+    };
+    record(state, Attempt { ts: now, result }, 0, user, &why);
+    let pending = Pending {
+        from,
+        config,
+        by: user.to_owned(),
+        safety: safety.clone(),
+    };
+    let text = serde_json::to_vec(&pending).map_err(|e| e.to_string())?;
+    crate::settings::doc::write_atomic(&state.env.data_dir.join(PENDING), &text, 0o600)?;
+    state.backup.lock().unwrap().staged = true;
+    crate::warn!(
+        "restore staged; restarting",
+        snapshot = name,
+        config = config,
+        user = user
+    );
+    Ok(safety)
+}
+
+/// What `apply_pending` did, for the log and the events once the database
+/// is open.
+#[derive(Debug)]
+pub struct Restored {
+    pub by: String,
+    /// The snapshot restored (and its schema), or why nothing changed.
+    pub result: Result<String, String>,
+}
+
+/// At start, before anything opens the database: apply a staged restore.
+/// The marker is removed first, so a restore that fails is not tried again
+/// at every start. The database is replaced only by renaming a complete,
+/// checked copy over it; a failure before that leaves everything as it was.
+pub fn apply_pending(data_dir: &Path, db: &Path, config: &Path) -> Option<Restored> {
+    let marker = data_dir.join(PENDING);
+    let md = std::fs::symlink_metadata(&marker).ok()?;
+    let pending = if md.is_file() && md.len() <= 64 * 1024 {
+        std::fs::read(&marker)
+            .map_err(|e| e.to_string())
+            .and_then(|b| serde_json::from_slice::<Pending>(&b).map_err(|e| e.to_string()))
+            .map_err(|e| format!("{PENDING}: {e}"))
+    } else {
+        Err(format!("{PENDING} is not a small regular file"))
+    };
+    let removed = std::fs::remove_file(&marker);
+    let by = pending.as_ref().map(|p| p.by.clone()).unwrap_or_default();
+    let result = match (pending, removed) {
+        // Never apply a restore whose marker could not be removed: it
+        // would be applied again at the next start, over newer data.
+        (_, Err(e)) => Err(format!("remove {}: {e}", marker.display())),
+        (Err(e), _) => Err(e),
+        (Ok(p), Ok(())) => restore_files(&p, data_dir, db, config),
+    };
+    Some(Restored { by, result })
+}
+
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut p = path.as_os_str().to_owned();
+    p.push(suffix);
+    PathBuf::from(p)
+}
+
+/// Copy with a flush every MiB, like the backup itself: dirty page cache
+/// counts against the container's memory limit, and one unflushed 40 MB
+/// write is what got `VACUUM INTO` killed under 20 MiB.
+fn copy_flushed(r: &mut std::fs::File, w: &mut std::fs::File) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut dirty = 0;
+    loop {
+        let n = match r.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        w.write_all(&buf[..n])?;
+        dirty += n;
+        if dirty >= 1 << 20 {
+            w.sync_data()?;
+            dirty = 0;
+        }
+    }
+    w.sync_all()
+}
+
+fn restore_files(p: &Pending, data_dir: &Path, db: &Path, config: &Path) -> Result<String, String> {
+    let name = p
+        .from
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("the marker names no snapshot")?;
+    let dir = p.from.parent().ok_or("the marker names no snapshot")?;
+    let (from, version) = verify(dir, name)?;
+    // The copy goes next to the database, so the rename stays on one file
+    // system and replaces the file in one step.
+    let tmp = sibling(db, ".restoring");
+    let gone = |path: &Path| match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("remove {}: {e}", path.display()))
+        }
+        _ => Ok(()),
+    };
+    gone(&tmp)?;
+    let copied = (|| -> Result<(), String> {
+        let e = |x: std::io::Error| format!("copy {name}: {x}");
+        let mut r = std::fs::File::open(from.join(DB_FILE)).map_err(e)?;
+        let mut w = create_private(&tmp).map_err(e)?;
+        copy_flushed(&mut r, &mut w).map_err(e)?;
+        drop(w);
+        check(&tmp).map(|_| ())
+    })();
+    // The old WAL holds pages of the old file: left next to the restored
+    // one, SQLite would apply them to it. Remove it (and the index) first.
+    let swapped = copied
+        .and_then(|()| gone(&sibling(db, "-wal")))
+        .and_then(|()| gone(&sibling(db, "-shm")))
+        .and_then(|()| {
+            std::fs::rename(&tmp, db).map_err(|e| format!("replace {}: {e}", db.display()))
+        });
+    if let Err(e) = swapped {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Some(parent) = db.parent() {
+        sync_dir(parent);
+    }
+    let mut files = Vec::new();
+    if p.config {
+        for (file, target) in [
+            ("config.toml", config.to_path_buf()),
+            ("custom.css", data_dir.join("custom.css")),
+        ] {
+            let src = from.join(file);
+            if !std::fs::symlink_metadata(&src).is_ok_and(|m| m.is_file()) {
+                continue;
+            }
+            // The database is already restored: report a file that could
+            // not be, rather than call the whole restore failed.
+            match std::fs::read(&src)
+                .map_err(|e| e.to_string())
+                .and_then(|b| crate::settings::doc::write_atomic(&target, &b, 0o644))
+            {
+                Ok(()) => files.push(file.to_owned()),
+                Err(e) => crate::error!("restore could not write a file", file = file, error = e),
+            }
+        }
+    }
+    let with = if files.is_empty() {
+        String::new()
+    } else {
+        format!(" with {}", files.join(" and "))
+    };
+    Ok(format!(
+        "{name}{with} (schema {version}); the state before it is in {}",
+        p.safety
+    ))
+}
+
+/// Log a restore this start applied, record its event, and keep it for
+/// Settings.
+pub fn record_restore(state: &AppState, r: Restored, now: u64) {
+    match &r.result {
+        Ok(what) => {
+            crate::warn!("backup restored", restored = what, user = r.by);
+            state.db.record_event(
+                now as i64,
+                "backup.restored",
+                "warn",
+                &r.by,
+                &format!("Restored {what}"),
+            );
+        }
+        Err(e) => {
+            crate::error!(
+                "backup restore failed; the database was not changed",
+                error = e,
+                user = r.by
+            );
+            state
+                .db
+                .record_event(now as i64, "backup.restore_failed", "error", &r.by, e);
+        }
+    }
+    state.backup.lock().unwrap().restored = Some((now, r.result));
 }
 
 /// Background task: first check a minute after start, then as `tick` says.
@@ -542,15 +867,38 @@ pub fn status_json(state: &AppState) -> serde_json::Value {
     let cfg = state.config.current();
     let dir = cfg.backup.dir_in(&state.env.data_dir);
     let found = list(&dir);
+    let snapshots: Vec<_> = found
+        .iter()
+        .map(|(ts, path)| {
+            let db = path.join(DB_FILE);
+            let has = |f: &str| std::fs::symlink_metadata(path.join(f)).is_ok_and(|m| m.is_file());
+            serde_json::json!({
+                "name": path.file_name().unwrap_or_default().to_string_lossy(),
+                "ts": ts,
+                "bytes": std::fs::symlink_metadata(&db).map_or(0, |m| m.len()),
+                "schema": header_version(&db),
+                "config": has("config.toml"),
+                "css": has("custom.css"),
+            })
+        })
+        .collect();
     let status = state.backup.lock().unwrap();
     serde_json::json!({
+        "available": state.db.path().is_some(),
         "enabled": cfg.backup.enabled,
         "dir": dir.display().to_string(),
         "interval_secs": cfg.backup.interval.0.as_secs(),
         "keep": cfg.backup.keep,
         "count": found.len(),
         "last_ts": found.first().map(|f| f.0),
+        "schema": crate::db::Db::schema_supported(),
+        "snapshots": snapshots,
+        "staged": status.staged,
         "failed": status.failure().map(|(ts, error)| serde_json::json!({"ts": ts, "error": error})),
+        "restored": status.restored.as_ref().map(|(ts, r)| match r {
+            Ok(what) => serde_json::json!({"ts": ts, "ok": true, "detail": what}),
+            Err(e) => serde_json::json!({"ts": ts, "ok": false, "detail": e}),
+        }),
     })
 }
 
@@ -890,6 +1238,7 @@ mod tests {
     fn step_backs_up_when_due_then_waits_and_prunes() {
         let (data, _db, src) = data_dir();
         let cfg = BackupConfig {
+            enabled: true,
             keep: 2,
             interval: crate::util::Dur::secs(3600),
             ..Default::default()
@@ -911,7 +1260,8 @@ mod tests {
 
     #[test]
     fn tick_records_the_outcome_for_the_owner() {
-        let st = crate::testutil::state_with(vec![], "[backup]\ninterval = \"1h\"\n");
+        let st =
+            crate::testutil::state_with(vec![], "[backup]\nenabled = true\ninterval = \"1h\"\n");
         assert_eq!(tick(&st, T), CHECK_MIN);
         let made = st.backup.lock().unwrap().last.clone().unwrap();
         assert!(made.result.is_ok());
@@ -929,7 +1279,7 @@ mod tests {
         // A failure (the folder is a file) is kept, shown and retried later.
         std::fs::write(
             st.env.config_path.clone(),
-            "[backup]\ninterval = \"1h\"\ndir = \"blocked\"\n",
+            "[backup]\nenabled = true\ninterval = \"1h\"\ndir = \"blocked\"\n",
         )
         .unwrap();
         st.config.reload();
@@ -948,5 +1298,170 @@ mod tests {
         );
         assert_eq!(tick(&st, T + 3660), CHECK_MAX, "no retry right away");
         let _ = std::fs::remove_dir_all(&st.env.data_dir);
+    }
+
+    fn kinds(db: &crate::db::Db, prefix: &str) -> Vec<String> {
+        db.events(&crate::db::EventFilter {
+            kind_prefix: Some(prefix.into()),
+            ..Default::default()
+        })
+        .into_iter()
+        .map(|e| e.kind)
+        .collect()
+    }
+
+    #[test]
+    fn back_up_now_works_with_the_schedule_off_and_prunes() {
+        let st = crate::testutil::state_with(vec![], "[backup]\nkeep = 2\n");
+        assert!(!st.config.current().backup.enabled);
+        for _ in 0..3 {
+            // The same second three times: each gets its own name.
+            snapshot_now(&st, "ann", T).unwrap();
+        }
+        let kept: Vec<_> = list(&st.env.data_dir.join("backups"))
+            .iter()
+            .map(|e| e.0)
+            .collect();
+        assert_eq!(kept, vec![T + 2, T + 1]);
+        let j = status_json(&st);
+        assert_eq!(j["snapshots"].as_array().unwrap().len(), 2);
+        assert_eq!(j["snapshots"][0]["name"], name_for(T + 2));
+        assert_eq!(
+            j["snapshots"][0]["schema"],
+            crate::db::Db::schema_supported()
+        );
+        assert_eq!(j["snapshots"][0]["config"], true);
+        let e = &st.db.events(&crate::db::EventFilter {
+            kind_prefix: Some("backup.".into()),
+            ..Default::default()
+        })[0];
+        assert_eq!(
+            (e.kind.as_str(), e.subject.as_str()),
+            ("backup.done", "ann")
+        );
+        assert!(e.detail.contains("on request"), "{}", e.detail);
+        let _ = std::fs::remove_dir_all(&st.env.data_dir);
+    }
+
+    /// Stage in a running server, then apply at the next start: the
+    /// database (and, when asked, the config) is the snapshot's again, the
+    /// state it replaced is a snapshot of its own, and the marker is gone.
+    #[test]
+    fn a_staged_restore_is_applied_at_the_next_start() {
+        let st = crate::testutil::state_with(vec![], "[page]\ntitle = \"before\"\n");
+        let data = st.env.data_dir.clone();
+        let db = data.join(DB_FILE);
+        st.db
+            .record_event(1, "test.kept", "info", "", "in the snapshot");
+        let snap = snapshot_now(&st, "ann", T).unwrap();
+        let name = snap.path.file_name().unwrap().to_str().unwrap().to_owned();
+        st.db
+            .record_event(2, "test.later", "info", "", "after the snapshot");
+        std::fs::write(&st.env.config_path, "[page]\ntitle = \"after\"\n").unwrap();
+
+        for bad in ["nope", "hobnail-20261205-050000Z", "../backups"] {
+            assert!(
+                stage_restore(&st, bad, true, "ann", T + 60).is_err(),
+                "{bad}"
+            );
+        }
+        let safety = stage_restore(&st, &name, true, "ann", T + 60).unwrap();
+        assert_eq!(safety, name_for(T + 60));
+        assert!(status_json(&st)["staged"].as_bool().unwrap());
+        assert!(stage_restore(&st, &name, true, "ann", T + 61)
+            .unwrap_err()
+            .contains("already"));
+        assert!(data.join(PENDING).is_file());
+
+        // Shutdown, then the next start.
+        st.db.checkpoint().unwrap();
+        let r = apply_pending(&data, &db, &st.env.config_path).unwrap();
+        assert_eq!(r.by, "ann");
+        let what = r.result.unwrap();
+        assert!(
+            what.starts_with(&format!("{name} with config.toml")),
+            "{what}"
+        );
+        assert!(what.contains(&safety), "{what}");
+        assert!(!data.join(PENDING).exists());
+        assert!(!sibling(&db, ".restoring").exists());
+        assert!(apply_pending(&data, &db, &st.env.config_path).is_none());
+        let restored = crate::db::Db::open(&db).unwrap();
+        assert_eq!(kinds(&restored, "test."), vec!["test.kept"]);
+        assert_eq!(
+            std::fs::read_to_string(&st.env.config_path).unwrap(),
+            "[page]\ntitle = \"before\"\n"
+        );
+        // The replaced state is a snapshot: restoring it undoes the restore.
+        let undo = verify(&data.join("backups"), &safety).unwrap();
+        let undo_db = crate::db::Db::open(&undo.0.join(DB_FILE)).unwrap();
+        assert_eq!(kinds(&undo_db, "test."), vec!["test.later", "test.kept"]);
+        drop((restored, undo_db));
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_restore_without_config_keeps_the_config() {
+        let st = crate::testutil::state_with(vec![], "[page]\ntitle = \"before\"\n");
+        let data = st.env.data_dir.clone();
+        let snap = snapshot_now(&st, "ann", T).unwrap();
+        let name = snap.path.file_name().unwrap().to_str().unwrap().to_owned();
+        std::fs::write(&st.env.config_path, "[page]\ntitle = \"after\"\n").unwrap();
+        stage_restore(&st, &name, false, "ann", T + 60).unwrap();
+        st.db.checkpoint().unwrap();
+        let r = apply_pending(&data, &data.join(DB_FILE), &st.env.config_path).unwrap();
+        assert!(r.result.unwrap().starts_with(&format!("{name} (schema")));
+        assert_eq!(
+            std::fs::read_to_string(&st.env.config_path).unwrap(),
+            "[page]\ntitle = \"after\"\n"
+        );
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// A marker naming a broken or missing snapshot changes nothing, and is
+    /// removed so the next start does not try again.
+    #[test]
+    fn a_bad_restore_leaves_the_database_alone() {
+        let (data, db, _) = data_dir();
+        db.checkpoint().unwrap();
+        let path = data.join(DB_FILE);
+        let before = std::fs::read(&path).unwrap();
+        let backups = data.join("backups");
+        let broken = backups.join(name_for(T));
+        std::fs::create_dir_all(&broken).unwrap();
+        std::fs::write(broken.join(DB_FILE), b"not a database").unwrap();
+        let newer = backups.join(name_for(T + 1));
+        std::fs::create_dir_all(&newer).unwrap();
+        std::fs::copy(&path, newer.join(DB_FILE)).unwrap();
+        Connection::open(newer.join(DB_FILE))
+            .unwrap()
+            .pragma_update(None, "user_version", 9999)
+            .unwrap();
+        for (from, why) in [
+            (broken, "check the copy"),
+            (newer, "newer Hobnail"),
+            (backups.join(name_for(T + 2)), "no snapshot"),
+        ] {
+            let p = Pending {
+                from,
+                config: true,
+                by: "ann".into(),
+                safety: "x".into(),
+            };
+            std::fs::write(data.join(PENDING), serde_json::to_vec(&p).unwrap()).unwrap();
+            let r = apply_pending(&data, &path, &data.join("config.toml")).unwrap();
+            let e = r.result.unwrap_err();
+            assert!(e.contains(why), "{why}: {e}");
+            assert!(!data.join(PENDING).exists());
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
+        std::fs::write(data.join(PENDING), b"{").unwrap();
+        assert!(apply_pending(&data, &path, &data.join("config.toml"))
+            .unwrap()
+            .result
+            .is_err());
+        assert!(!data.join(PENDING).exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&data);
     }
 }

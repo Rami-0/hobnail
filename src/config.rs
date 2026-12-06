@@ -127,7 +127,8 @@ impl Default for HistoryConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BackupConfig {
-    /// Snapshot the database on a schedule (default true).
+    /// Snapshot the database on a schedule (default false: turned on in
+    /// Settings › Data collection, or here).
     pub enabled: bool,
     /// Time between snapshots (1m to 30d, default 1d).
     pub interval: crate::util::Dur,
@@ -141,7 +142,7 @@ pub struct BackupConfig {
 impl Default for BackupConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             interval: crate::util::Dur::secs(86_400),
             keep: 7,
             dir: "backups".into(),
@@ -531,7 +532,7 @@ url = "https://github.com"
     #[test]
     fn backup_section() {
         let c = parse("", "c.toml").unwrap();
-        assert!(c.backup.enabled);
+        assert!(!c.backup.enabled);
         assert_eq!(c.backup.interval.0.as_secs(), 86_400);
         assert_eq!(c.backup.keep, 7);
         assert_eq!(
@@ -539,11 +540,11 @@ url = "https://github.com"
             Path::new("/data/backups")
         );
         let c = parse(
-            "[backup]\nenabled = false\ninterval = \"6h\"\nkeep = 3\ndir = \"/srv/hobnail-backups\"\n",
+            "[backup]\nenabled = true\ninterval = \"6h\"\nkeep = 3\ndir = \"/srv/hobnail-backups\"\n",
             "c.toml",
         )
         .unwrap();
-        assert!(!c.backup.enabled);
+        assert!(c.backup.enabled);
         assert_eq!(c.backup.interval.0.as_secs(), 6 * 3600);
         assert_eq!(c.backup.keep, 3);
         assert_eq!(

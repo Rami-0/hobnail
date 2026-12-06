@@ -28,7 +28,7 @@
 
 mod api;
 mod diff;
-mod doc;
+pub(crate) mod doc;
 mod guard;
 mod notify;
 mod ops;

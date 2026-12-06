@@ -2821,3 +2821,66 @@ async fn settings_hide_inline_channel_values_and_undo_preserves_them() {
         StatusCode::CONFLICT
     );
 }
+
+/// Settings › Data collection › Backups: the form sets `[backup]` (not its
+/// folder), Back up now makes a snapshot, and Restore stages one and asks
+/// the server to restart.
+#[tokio::test]
+async fn backups_from_settings() {
+    let (dir, st) = state_with(Some(""));
+    let h = hash("");
+    let (s, b) = post(
+        &st,
+        "backup",
+        json!({"base_hash": h, "values": {"dir": "/tmp/x"}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+    let (s, b) = post(
+        &st,
+        "backup",
+        json!({"base_hash": h, "values": {"keep": 0}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+    let (s, b) = post(
+        &st,
+        "backup",
+        json!({"base_hash": h, "values": {"enabled": true, "interval": "12h", "keep": 3}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let c = parse_ok(&file(&dir));
+    assert!(c.backup.enabled);
+    assert_eq!((c.backup.interval.0.as_secs(), c.backup.keep), (43_200, 3));
+    let (_, b) = get(&st, "history").await;
+    assert_eq!(b["backup_values"]["keep"], 3, "{b}");
+    assert_eq!(b["backup"]["count"], 0, "{b}");
+
+    let (s, b) = post(&st, "backups/now", json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let name = b["name"].as_str().unwrap().to_owned();
+    let (_, b) = get(&st, "history").await;
+    assert_eq!(b["backup"]["snapshots"][0]["name"], name.as_str(), "{b}");
+
+    let (s, b) = post(
+        &st,
+        "backups/restore",
+        json!({"name": "hobnail-20000101-000000Z"}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+    let (s, b) = post(
+        &st,
+        "backups/restore",
+        json!({"name": name, "config": true}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["restarting"], true);
+    assert!(dir.join(crate::db::backup::PENDING).is_file());
+    tokio::time::timeout(std::time::Duration::from_secs(5), st.restart.notified())
+        .await
+        .expect("restart requested");
+    let _ = std::fs::remove_dir_all(&dir);
+}

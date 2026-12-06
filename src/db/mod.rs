@@ -565,6 +565,11 @@ impl Db {
         self.inner.is_some()
     }
 
+    /// The newest schema this build understands (`PRAGMA user_version`).
+    pub fn schema_supported() -> i64 {
+        schema::MIGRATIONS.len() as i64
+    }
+
     /// The database file, or None in memory or when disabled.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref().filter(|_| self.inner.is_some())
