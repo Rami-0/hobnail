@@ -181,13 +181,13 @@ pub fn snapshot(src: &Sources, dir: &Path, now: u64) -> Result<Made, String> {
     })?;
     let name = name_for(now);
     let path = dir.join(&name);
-    if path.exists() {
+    // lstat: a link with this name counts as taken, and is never followed.
+    if std::fs::symlink_metadata(&path).is_ok() {
         return Err(format!("{} already exists", path.display()));
     }
-    let tmp = dir.join(format!(".{name}{PARTIAL}"));
-    if tmp.exists() {
-        remove_snapshot(&tmp)?;
-    }
+    // A fresh name, created with create-new semantics (mkdir fails on any
+    // existing path, link or not): an existing path is never reused.
+    let tmp = dir.join(partial_name(&name));
     mkdir_private(&tmp, false).map_err(|e| format!("create {}: {e}", tmp.display()))?;
     let result = fill(src, &tmp).and_then(|(bytes, user_version)| {
         std::fs::rename(&tmp, &path).map_err(|e| format!("rename to {}: {e}", path.display()))?;
@@ -286,10 +286,39 @@ pub fn check(path: &Path) -> Result<i64, String> {
         .map_err(|e| format!("check the copy: {e}"))
 }
 
-/// Remove a snapshot folder: its known files, then the folder itself. If
-/// anything else is inside (a file of the owner's, a subfolder, a link),
-/// nothing is removed at all.
+/// `.hobnail-20261205-030000Z-1a2b3c4d.partial`: the snapshot name, a
+/// random suffix, and the partial marker.
+fn partial_name(name: &str) -> String {
+    use ring::rand::SecureRandom;
+    let mut r = [0u8; 4];
+    let suffix = match ring::rand::SystemRandom::new().fill(&mut r) {
+        Ok(()) => u32::from_be_bytes(r),
+        // mkdir still refuses an existing path; this only picks the name.
+        Err(_) => std::process::id().rotate_left(16) ^ crate::util::unix_now() as u32,
+    };
+    format!(".{name}-{suffix:08x}{PARTIAL}")
+}
+
+/// True for a name `partial_name` makes.
+fn is_partial_name(n: &str) -> bool {
+    let Some(rest) = n.strip_prefix('.').and_then(|n| n.strip_suffix(PARTIAL)) else {
+        return false;
+    };
+    let Some((name, suffix)) = rest.rsplit_once('-') else {
+        return false;
+    };
+    suffix.len() == 8 && suffix.bytes().all(|b| b.is_ascii_hexdigit()) && parse_name(name).is_some()
+}
+
+/// Remove a snapshot folder: its known files, then the folder itself. Only
+/// a real folder (not a link to one) holding nothing but regular files with
+/// snapshot names qualifies; otherwise nothing is removed at all. Links are
+/// never followed.
 fn remove_snapshot(path: &Path) -> Result<(), String> {
+    let md = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !md.file_type().is_dir() {
+        return Err(format!("{} is not a folder; kept", path.display()));
+    }
     let rd = std::fs::read_dir(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     for entry in rd {
         let entry = entry.map_err(|e| format!("read {}: {e}", path.display()))?;
@@ -335,11 +364,8 @@ pub fn prune(dir: &Path, keep: usize) -> Vec<String> {
         for entry in rd.flatten() {
             let name = entry.file_name();
             let Some(n) = name.to_str() else { continue };
-            let is_partial = n
-                .strip_prefix('.')
-                .and_then(|n| n.strip_suffix(PARTIAL))
-                .and_then(parse_name)
-                .is_some();
+            let is_partial = is_partial_name(n);
+            // DirEntry::metadata and file_type do not follow links.
             let old = entry
                 .metadata()
                 .ok()
@@ -648,15 +674,72 @@ mod tests {
         };
         assert!(snapshot(&missing, &out, T + 1).is_err());
         assert_eq!(names(&out), vec![name_for(T)]);
-        // A stale partial of the same name (a crash) is replaced.
-        let tmp = out.join(format!(".{}{PARTIAL}", name_for(T + 2)));
+        // A partial left by a crash is not reused; retention clears it
+        // once it is an hour old, not before.
+        let tmp = out.join(partial_name(&name_for(T + 2)));
+        assert!(is_partial_name(tmp.file_name().unwrap().to_str().unwrap()));
         std::fs::create_dir_all(&tmp).unwrap();
         std::fs::write(tmp.join(DB_FILE), b"half").unwrap();
         let made = snapshot(&src, &out, T + 2).unwrap();
-        assert!(!tmp.exists());
+        assert!(tmp.is_dir());
         assert!(check(&made.path.join(DB_FILE)).is_ok());
+        assert!(prune(&out, 7).is_empty(), "too young to be a crash");
+        let hour_ago = std::time::SystemTime::now() - Duration::from_secs(2 * STALE_PARTIAL_SECS);
+        std::fs::File::open(&tmp)
+            .unwrap()
+            .set_modified(hour_ago)
+            .unwrap();
+        assert_eq!(
+            prune(&out, 7),
+            vec![tmp.file_name().unwrap().to_str().unwrap()]
+        );
         assert_eq!(names(&out), vec![name_for(T), name_for(T + 2)]);
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// Links named like a snapshot or a partial are never followed: cleanup,
+    /// retention and a new snapshot leave them and their targets alone.
+    #[cfg(unix)]
+    #[test]
+    fn links_are_never_followed() {
+        use std::os::unix::fs::symlink;
+        let (data, _db, src) = data_dir();
+        let out = data.join("backups");
+        std::fs::create_dir_all(&out).unwrap();
+        // Outside the backup folder, shaped like a snapshot.
+        let outside = temp("outside");
+        std::fs::write(outside.join(DB_FILE), b"precious").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(2 * STALE_PARTIAL_SECS);
+        std::fs::File::open(&outside)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let partial = out.join(format!(".{}-0000abcd{PARTIAL}", name_for(T - 7200)));
+        let snap = out.join(name_for(T - 86_400));
+        let taken = out.join(name_for(T));
+        for link in [&partial, &snap, &taken] {
+            symlink(&outside, link).unwrap();
+        }
+        // Real snapshots so that retention reaches the link's position.
+        for i in 1..=3 {
+            let d = out.join(name_for(T + i));
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(DB_FILE), b"x").unwrap();
+        }
+        assert!(snapshot(&src, &out, T)
+            .unwrap_err()
+            .contains("already exists"));
+        let removed = prune(&out, 1);
+        assert_eq!(removed, vec![name_for(T + 2), name_for(T + 1)]);
+        assert!(remove_snapshot(&partial)
+            .unwrap_err()
+            .contains("not a folder"));
+        for link in [&partial, &snap, &taken] {
+            assert!(link.is_symlink(), "{}", link.display());
+        }
+        assert_eq!(std::fs::read(outside.join(DB_FILE)).unwrap(), b"precious");
+        let _ = std::fs::remove_dir_all(&data);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[test]
