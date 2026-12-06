@@ -1174,6 +1174,61 @@ mod tests {
     fn bad_json_is_an_error() {
         assert!(parse_containers(b"{\"message\":\"x\"}").is_err());
         assert!(parse_containers(b"[]").unwrap().is_empty());
+        for body in [
+            &b""[..],
+            b"[",
+            b"[{\"Id\":\"x\",\"Names\":",
+            b"[{\"Id\":7,\"Names\":\"web\",\"State\":[]}]",
+            b"[{\"Id\":\"x\",\"Created\":1e400}]",
+            b"\xff\xfe[]",
+        ] {
+            assert!(parse_containers(body).is_err());
+            assert!(parse_inspect(body).is_err());
+            assert!(parse_event(body).is_none());
+        }
+    }
+
+    #[test]
+    fn malformed_engine_responses_are_errors() {
+        assert_eq!(
+            split_response(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]").unwrap(),
+            (200, b"[]".to_vec())
+        );
+        assert_eq!(
+            split_response(
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]\r\n0\r\n\r\n"
+            )
+            .unwrap(),
+            (200, b"[]".to_vec())
+        );
+        for raw in [
+            &b""[..],
+            b"HTTP/1.1 200 OK\r\n",
+            b"\r\n\r\n",
+            b"HTTP/1.1 OK\r\n\r\n",
+            b"HTTP/1.1 99999 OK\r\n\r\n",
+            b"HTTP/1.1 2\xc3\xa9 OK\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nshort",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\nx",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\xc3\xa9\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]",
+        ] {
+            assert!(
+                split_response(raw).is_err(),
+                "{}",
+                String::from_utf8_lossy(raw)
+            );
+        }
+        for date in [
+            "",
+            "2026-11-2é01:00:00Z",
+            "+999-01-01T00:00:00Z",
+            "2026-13-01T00:00:00Z",
+        ] {
+            assert_eq!(parse_rfc3339(date), None, "{date}");
+        }
     }
 
     const EV_DIE: &str = r#"{"status":"die","id":"85577b59c2ab","from":"odoo:20.0","Type":"container","Action":"die","Actor":{"ID":"85577b59c2ab","Attributes":{"exitCode":"137","image":"odoo:20.0","name":"webshop-dev-odoo20-1"}},"scope":"local","time":1794650000,"timeNano":1794650000123456789}"#;
