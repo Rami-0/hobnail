@@ -1,9 +1,67 @@
 # Measurements
 
 Current React measurements: [Phase 2–5 results](plans/react-port-phase-2-5.md).
+To compare two builds: `scripts/perf-ab.sh` (see the first section below).
 The older tables below are historical and refer to deleted UI paths and tools.
 Do not use `scripts/measure.sh` against a running production instance for this
 method; use a throwaway instance on ports 3395–3399.
+
+## Where a cold load goes, and cached loads (2026-12-06, main `231ea12`)
+
+Tools: `web/e2e/waterfall.mjs` (one route's requests against FCP, LCP and
+long tasks; `PROFILE=1` adds the top self-time functions, `LATENCY=<ms>`
+emulates a VPN round trip, `WARM=1` measures a cached second load) and
+`scripts/perf-ab.sh` (two images side by side, alternating single loads,
+medians). The host was busy throughout (load average 5 to 11 on 4 cores),
+so only side-by-side numbers compare; absolute cold numbers here are 1.5 to
+3 times the quiet ones above.
+
+**Where the time goes.** The entry chunk (281 KB raw, 89 KB gzip) is almost
+all `react-dom` (530 KB of source before minifying); Hobnail's own code in it
+is about 80 KB of source (Sidebar, Shell, the field primitives). A V8 profile
+of a cold load has no JavaScript function above 27 ms of self time; most of
+the main thread is `(program)`: parsing, compiling, style, layout and paint.
+The LCP element on `/app/containers` is the page header's
+`div.page-description`, painted with the route's first render. Cold LCP is
+bound by main-thread work, not by the network.
+
+**Tried: start the route chunk before the session reply.** `entry-reads`
+imports the route's chunk only after `/api/v1/session` answers. Importing it
+at once (A = main, B = early import, 12 pairs, cold, desktop):
+
+| Scenario | LCP A / B | FCP A / B |
+|---|---:|---:|
+| `/app/containers`, no added latency | 560 / 632 | 420 / 488 |
+| `/app/containers`, 40 ms round trip | 728 / 696 | 452 / 460 |
+
+Single runs spread from 568 to 1,056 ms; the differences are noise, so the
+change was not kept. An A/A run (main against itself, 3 pairs) differed by
+up to 14 % on one scenario, which is the noise floor for small samples.
+
+**Cached loads** (`WARM=1`, main, 3 runs, median; the everyday case for a
+dashboard that is open many times a day; assets are hashed and cached for a
+year):
+
+| Route | Profile | LCP | FCP | Longest task |
+|---|---|---:|---:|---:|
+| `/app/containers` | desktop | 316 to 320 | 244 to 252 | 59 |
+| `/app/host` | phone (4x CPU) | 900 to 968 | 460 to 500 | 141 to 164 |
+
+Both are inside the LCP caps (400 desktop, 1,200 phone) on a busy host. The
+caps are missed on **cold** loads with the cache disabled, as perf-check
+measures. Closing that gap needs less JavaScript before the first render,
+which means a smaller UI runtime or a server-rendered shell; both are design
+decisions, not tuning.
+
+**Owner decision (2026-12-06): accepted.** React stays. The cold-load LCP
+caps remain a known gap, not a release blocker; cached loads, the everyday
+case, are within the caps. Revisit only if cold loads become a reported
+problem.
+
+Also seen, not changed: the live stream opens up to three times during a
+load as components ask for more topics (each open sends only `hello` and one
+`system` event, so it is cheap), and the sidebar reads eight
+`/api/history/system` series as eight requests.
 
 ## Faster first paint (branch `fast-paint`, 2026-12-03)
 
