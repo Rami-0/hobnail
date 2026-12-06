@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use hyper::{Response, StatusCode};
@@ -6,8 +7,7 @@ use serde::Serialize;
 
 use super::containers::{internal, parse_window_with_default, EventRow};
 use super::error::ApiError;
-use super::history_window::restarts_per_day;
-use crate::db::{accounts::Role, Agg, EventFilter, EventRef, Range, Series, SysMetric};
+use crate::db::{accounts::Role, EventFilter, EventRef, Range, SysMetric};
 use crate::http::query::{parse_query, query_get};
 use crate::http::server::Body;
 use crate::state::AppState;
@@ -50,6 +50,7 @@ const METRICS: [SysMetric; 8] = [
     SysMetric::NetTx,
 ];
 const PAGE: usize = 60;
+const MARKER_LIMIT: usize = 200;
 const SCAN_LIMIT: usize = 10_000;
 
 fn read_event(event: EventRef<'_>) -> EventRow {
@@ -91,32 +92,44 @@ fn read(state: &AppState, query: &str, now: i64, role: Role) -> Result<HistoryVi
     // `metric=<key>`: that series only, without events (a board widget);
     // `metric=none`: events only.
     let only = query_get(&query, "metric");
-    if only.is_some_and(|key| key != "none" && !METRICS.iter().any(|m| m.as_str() == key)) {
-        return Err(ApiError::bad_request("unknown metric", Some("metric")));
-    }
-    let db = &state.db;
-    let clip = |series: Series, shift| {
-        series
-            .points
-            .into_iter()
-            .map(|(at, value)| (at + shift, value))
-            .filter(|(at, _)| (from..=to).contains(at))
-            .collect()
+    let single;
+    let selected = match only {
+        None => METRICS.as_slice(),
+        Some("none") => &[],
+        Some(key) => {
+            single = [SysMetric::parse(key)
+                .ok_or_else(|| ApiError::bad_request("unknown metric", Some("metric")))?];
+            single.as_slice()
+        }
     };
-    let metrics = METRICS
-        .into_iter()
-        .filter(|metric| only.is_none_or(|key| key == metric.as_str()))
-        .map(|metric| {
-            let series = db.system_series(metric, range, to);
-            HistoryMetric {
-                key: metric.as_str().into(),
-                step: series.step,
-                points: clip(series, 0),
-                max: (range.secs() >= Range::H24.secs())
-                    .then(|| clip(db.system_series_agg(metric, range, to, Agg::Max), 0)),
-                yesterday: compare
-                    .then(|| clip(db.system_series(metric, range, to - 86_400), 86_400)),
+    let db = &state.db;
+    let clip = |mut points: Points, shift| {
+        if shift != 0 {
+            for (at, _) in &mut points {
+                *at += shift;
             }
+        }
+        points.retain(|(at, _)| (from..=to).contains(at));
+        points
+    };
+    let with_max = range.secs() >= Range::H24.secs();
+    let (step, current) = db.system_history(selected, range, from, to, with_max);
+    let mut yesterday = compare
+        .then(|| {
+            db.system_history(selected, range, from - 86_400, to - 86_400, false)
+                .1
+        })
+        .into_iter()
+        .flatten();
+    let metrics = selected
+        .iter()
+        .zip(current)
+        .map(|(metric, series)| HistoryMetric {
+            key: metric.as_str().into(),
+            step,
+            points: clip(series.avg, 0),
+            max: series.max.map(|points| clip(points, 0)),
+            yesterday: yesterday.next().map(|series| clip(series.avg, 86_400)),
         })
         .collect();
     if only.is_some_and(|key| key != "none") {
@@ -139,16 +152,9 @@ fn read(state: &AppState, query: &str, now: i64, role: Role) -> Result<HistoryVi
     let starts_per_day = if only.is_some() {
         Default::default()
     } else {
-        restarts_per_day(
-            (1..=7)
-                .map(|day| {
-                    db.restart_counts(now - day * 86_400)
-                        .into_iter()
-                        .filter(|(name, _)| !hidden(name))
-                        .collect()
-                })
-                .collect(),
-        )
+        let mut counts = db.restart_counts_by_day(now);
+        counts.retain(|name, _| !hidden(name));
+        counts
     };
     let filter = EventFilter {
         since: Some(from),
@@ -165,7 +171,7 @@ fn read(state: &AppState, query: &str, now: i64, role: Role) -> Result<HistoryVi
         &filter,
         SCAN_LIMIT,
         |(markers, events): &mut (Vec<_>, Vec<_>), event| {
-            let marker = markers.len() < 200 && event.level != "info";
+            let marker = markers.len() < MARKER_LIMIT && event.level != "info";
             let page = before.is_none() && events.len() <= PAGE && matches_level(event.level);
             if (marker || page) && !hidden(event.subject) {
                 let row = read_event(event);
@@ -177,6 +183,13 @@ fn read(state: &AppState, query: &str, now: i64, role: Role) -> Result<HistoryVi
                 } else {
                     events.push(row);
                 }
+            }
+            // One extra visible event is enough to derive the next page.
+            // A short page still needs the scan cutoff, even with full markers.
+            if markers.len() == MARKER_LIMIT && (before.is_some() || events.len() > PAGE) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
             }
         },
     );
@@ -190,6 +203,11 @@ fn read(state: &AppState, query: &str, now: i64, role: Role) -> Result<HistoryVi
             |events: &mut Vec<_>, event| {
                 if events.len() <= PAGE && matches_level(event.level) && !hidden(event.subject) {
                     events.push(read_event(event));
+                }
+                if events.len() > PAGE {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
                 }
             },
         );
@@ -258,5 +276,30 @@ mod tests {
         assert_eq!(second.events.iter().map(|e| e.id).collect::<Vec<_>>(), [1]);
         assert_eq!(second.markers, first.markers);
         assert_eq!(second.older, None);
+    }
+
+    #[test]
+    fn full_history_pages_keep_window_markers_and_page_cursor() {
+        let state = crate::testutil::state_with(vec![], "");
+        let now = crate::auth::now_s();
+        state.db.with((), |i| {
+            i.conn.execute(
+                "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<500)
+                 INSERT INTO events(id, ts, kind, level, subject, detail)
+                 SELECT n, ?1, 'container.health', 'warn', 'web', '' FROM seq",
+                [now - 1],
+            )?;
+            Ok(())
+        });
+        let first = read(&state, "range=1h", now, Role::Owner).unwrap();
+        assert_eq!(first.events.len(), PAGE);
+        assert_eq!(first.markers.len(), MARKER_LIMIT);
+        assert_eq!(first.older, Some(441));
+
+        let second = read(&state, "range=1h&before=441", now, Role::Owner).unwrap();
+        assert_eq!(second.events.len(), PAGE);
+        assert_eq!(second.events[0].id, 440);
+        assert_eq!(second.older, Some(381));
+        assert_eq!(first.markers, second.markers);
     }
 }

@@ -249,7 +249,8 @@ mod series;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -749,6 +750,47 @@ impl Db {
         out
     }
 
+    pub(crate) fn system_history(
+        &self,
+        metrics: &[SysMetric],
+        r: Range,
+        from: i64,
+        now: i64,
+        with_max: bool,
+    ) -> (i64, Vec<series::MetricHistory>) {
+        let step = series::bucket_for(r).1;
+        if metrics.len() > 1 {
+            let history = self.with(None, |i| {
+                let mut segs = series::segments(r, now, i.w60, i.w600);
+                if from > 0 {
+                    // The chart keeps buckets by their label. Read the whole
+                    // final bucket, including samples after a historical "to".
+                    let first = ((from - 1) / step * step).saturating_add(step);
+                    let end = (now / step * step).saturating_add(step);
+                    for seg in &mut segs {
+                        seg.lo = seg.lo.max(first);
+                        seg.hi = seg.hi.min(end);
+                    }
+                    segs.retain(|s| s.lo < s.hi);
+                }
+                series::system_history(&i.conn, &segs, step, metrics, with_max)
+            });
+            if let Some(history) = history {
+                return (step, history);
+            }
+        }
+        // Keep single-series reads narrow and let unaffected metrics load if
+        // a statement-wide error (such as an overflowing SUM) prevents batching.
+        let history = metrics
+            .iter()
+            .map(|&metric| series::MetricHistory {
+                avg: self.system_series(metric, r, now).points,
+                max: with_max.then(|| self.system_series_agg(metric, r, now, Agg::Max).points),
+            })
+            .collect();
+        (step, history)
+    }
+
     pub fn container_series(&self, name: &str, m: CtrMetric, r: Range, now: i64) -> Series {
         self.container_series_agg(name, m, r, now, Agg::Avg)
     }
@@ -826,6 +868,7 @@ impl Db {
         };
         self.events_ordered(f, limit, "id DESC", |out: &mut Vec<_>, event| {
             out.push(event.into_owned());
+            ControlFlow::Continue(())
         })
         .0
     }
@@ -838,17 +881,19 @@ impl Db {
     pub fn window_events(&self, f: &EventFilter, cap: usize) -> Vec<Event> {
         self.scan_window_events(f, cap, |out: &mut Vec<_>, event| {
             out.push(event.into_owned());
+            ControlFlow::Continue(())
         })
         .0
     }
 
     /// Visit borrowed rows in window order and return the last scanned ID
-    /// when the scan reaches its limit. Callers can retain only visible rows.
+    /// when the scan reaches its limit. Break when the caller has enough
+    /// visible rows to determine its own pagination cursor.
     pub(crate) fn scan_window_events<T: Default>(
         &self,
         f: &EventFilter,
         cap: usize,
-        visit: impl FnMut(&mut T, EventRef<'_>),
+        visit: impl FnMut(&mut T, EventRef<'_>) -> ControlFlow<()>,
     ) -> (T, Option<i64>) {
         self.events_ordered(f, cap.clamp(1, 10_000), "ts DESC, id DESC", visit)
     }
@@ -858,7 +903,7 @@ impl Db {
         f: &EventFilter,
         limit: usize,
         order: &str,
-        mut visit: impl FnMut(&mut T, EventRef<'_>),
+        mut visit: impl FnMut(&mut T, EventRef<'_>) -> ControlFlow<()>,
     ) -> (T, Option<i64>) {
         self.with(Default::default(), |i| {
             let mut sql =
@@ -914,7 +959,9 @@ impl Db {
                 if n == limit {
                     cutoff = Some(event.id);
                 }
-                visit(&mut out, event);
+                if visit(&mut out, event).is_break() {
+                    break;
+                }
             }
             Ok((out, cutoff))
         })
@@ -945,6 +992,32 @@ impl Db {
             )?;
             let rows = st.query_map([since], |r| Ok((r.get(0)?, r.get::<_, u32>(1)?)))?;
             rows.collect()
+        })
+    }
+
+    /// Seven day buckets, newest first. Each day's lower bound is inclusive
+    /// and future-dated starts belong in the newest bucket, like restart_counts.
+    pub(crate) fn restart_counts_by_day(&self, now: i64) -> BTreeMap<String, [u32; 7]> {
+        const DAY: i64 = 86_400;
+        self.with(BTreeMap::new(), |i| {
+            let mut statement = i.conn.prepare(
+                "SELECT ts, subject FROM events WHERE kind = 'container.start' AND ts >= ?1",
+            )?;
+            let mut rows = statement.query([now - 7 * DAY])?;
+            let mut counts: BTreeMap<String, [u32; 7]> = BTreeMap::new();
+            while let Some(row) = rows.next()? {
+                let ts = row.get::<_, i64>(0)?;
+                let day = (now.saturating_sub(ts).saturating_sub(1).max(0) / DAY) as usize;
+                let subject = row.get_ref(1)?.as_str()?;
+                if let Some(days) = counts.get_mut(subject) {
+                    days[day] += 1;
+                } else {
+                    let mut days = [0; 7];
+                    days[day] = 1;
+                    counts.insert(subject.to_owned(), days);
+                }
+            }
+            Ok(counts)
         })
     }
 

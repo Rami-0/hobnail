@@ -8,9 +8,11 @@
 //! point (average, or maximum); a bucket with no data gives no point, so a
 //! gap (the app was down) stays a gap.
 
+use std::fmt::Write as _;
+
 use rusqlite::Connection;
 
-use super::Range;
+use super::{Range, SysMetric};
 
 /// Nominal raw sampling step; bucket sizes are multiples of it.
 pub(crate) const RAW_STEP: i64 = 15;
@@ -36,6 +38,133 @@ pub(crate) struct Seg {
     pub src: Src,
     pub lo: i64,
     pub hi: i64,
+}
+
+pub(crate) struct MetricHistory {
+    pub avg: Vec<(i64, f64)>,
+    pub max: Option<Vec<(i64, f64)>>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MetricBucket {
+    sum: i64,
+    weight: i64,
+    max: Option<i64>,
+}
+
+impl MetricBucket {
+    fn add(&mut self, value: i64, weight: i64) -> Option<()> {
+        self.sum = self.sum.checked_add(value.checked_mul(weight)?)?;
+        self.weight = self.weight.checked_add(weight)?;
+        Some(())
+    }
+}
+
+fn finish_bucket(
+    ts: i64,
+    buckets: &mut [MetricBucket],
+    scales: &[f64],
+    history: &mut [MetricHistory],
+) {
+    for ((bucket, &scale), series) in buckets.iter_mut().zip(scales).zip(history) {
+        let bucket = std::mem::take(bucket);
+        if bucket.weight != 0 {
+            let avg = (bucket.sum as f64 / bucket.weight as f64) / scale;
+            series.avg.push((ts, avg));
+        }
+        if let (Some(points), Some(max)) = (&mut series.max, bucket.max) {
+            points.push((ts, max as f64 / scale));
+        }
+    }
+}
+
+/// Stream samples in timestamp order and aggregate one bucket at a time.
+/// The SELECTs use the existing timestamp indexes and SQLite merges them
+/// in index order, avoiding a temporary GROUP BY B-tree of wide sample rows.
+pub(super) fn system_history(
+    conn: &Connection,
+    segs: &[Seg],
+    step: i64,
+    metrics: &[SysMetric],
+    with_max: bool,
+) -> rusqlite::Result<Option<Vec<MetricHistory>>> {
+    let mut history: Vec<_> = metrics
+        .iter()
+        .map(|_| MetricHistory {
+            avg: Vec::new(),
+            max: with_max.then(Vec::new),
+        })
+        .collect();
+    if segs.is_empty() || metrics.is_empty() {
+        return Ok(Some(history));
+    }
+
+    let mut sql = String::new();
+    let mut args = Vec::with_capacity(3 * segs.len());
+    for (index, seg) in segs.iter().enumerate() {
+        if index > 0 {
+            sql.push_str(" UNION ALL ");
+        }
+        let raw = seg.src == Src::Raw;
+        sql.push_str(if raw { "SELECT ts, 1" } else { "SELECT ts, n" });
+        for metric in metrics {
+            let col = metric.as_str();
+            write!(sql, ", {col}").unwrap();
+            if with_max {
+                if raw {
+                    write!(sql, ", {col}").unwrap();
+                } else {
+                    write!(sql, ", {col}_x").unwrap();
+                }
+            }
+        }
+        match seg.src {
+            Src::Raw => sql.push_str(" FROM sys_samples WHERE"),
+            Src::Roll(res) => {
+                sql.push_str(" FROM sys_roll WHERE res = ? AND");
+                args.push(res);
+            }
+        }
+        sql.push_str(" ts >= ? AND ts < ?");
+        args.extend([seg.lo, seg.hi]);
+    }
+    sql.push_str(" ORDER BY ts");
+
+    let mut statement = conn.prepare(&sql)?;
+    let mut rows = statement.query(rusqlite::params_from_iter(args))?;
+    let mut current = None;
+    let mut buckets = vec![MetricBucket::default(); metrics.len()];
+    let scales: Vec<_> = metrics.iter().map(|m| m.scale()).collect();
+    while let Some(row) = rows.next()? {
+        let ts = row.get::<_, i64>(0)? / step * step;
+        if current != Some(ts) {
+            if let Some(previous) = current.replace(ts) {
+                finish_bucket(previous, &mut buckets, &scales, &mut history);
+            }
+        }
+        let weight = row.get(1)?;
+        let mut col = 2;
+        for bucket in &mut buckets {
+            // A NULL contributes neither a value nor sample weight. The
+            // rollup peak is independent of its average.
+            if let Some(value) = row.get(col)? {
+                if bucket.add(value, weight).is_none() {
+                    // Let the single-metric SQL path handle arithmetic it may
+                    // promote to REAL, or isolate a SUM overflow to one metric.
+                    return Ok(None);
+                }
+            }
+            col += 1;
+            if with_max {
+                bucket.max = bucket.max.max(row.get(col)?);
+                col += 1;
+            }
+        }
+    }
+    if let Some(ts) = current {
+        finish_bucket(ts, &mut buckets, &scales, &mut history);
+    }
+    Ok(Some(history))
 }
 
 /// `(base resolution, bucket)`: the resolution the range reads from and the

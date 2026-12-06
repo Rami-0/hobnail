@@ -657,3 +657,54 @@ containers on 127.0.0.1, warm cache, the test instance's config, fresh database.
 | Client first route | 227.5 KB uncompressed | 105.5 KB gzip |
 | 150-row table, phone 4×: longest load task | 1,791 to 1,838 ms | 151 to 169 ms (trace), 169 to 220 ms (long-task observer) |
 | 150-row table, phone 4×: live update | 159 to 204 ms | 27 to 32 ms |
+
+## History API streaming and bounded event scans (2026-12-06)
+
+The History endpoint streams raw and rolled-up samples once per window to
+build all eight series, including peaks when requested. It keeps one bucket
+of intermediate values and reads through the last visible bucket. Restart
+counts use one scan of the covering event index. Event pagination stops
+when the response has enough visible rows to compute its cursor and fill
+its markers. The existing 10,000-row scan cutoff still applies to sparse
+results.
+
+The benchmark compared base commit `1b4de4d` and the optimized code using the
+same Rust 1.100.0 musl release profile and embedded assets on a shared
+Intel Core i5-7200U host. The client and both servers shared one logical CPU
+through CPU affinity. Each workload used fresh copies of a synthetic
+database with 84,000 events across 150 subjects, six hours of raw
+samples, seven days of 1-minute rollups and 30 days of 10-minute rollups.
+The test measured 100 paired requests per workload.
+The authenticated HTTP client alternated request order over persistent
+loopback connections and timed the full gzip response, the encoding browsers
+negotiate, after eight warmup pairs. It checked response parity apart from
+the live `now` field. Identity responses are left out on purpose: a body
+above the server's 32 KiB send buffer waits on the loopback client's delayed
+ACKs in steps of about 40 ms, which hides the server's own time.
+The 30-day scenario uses a 29-day, 23-hour window to keep the selected
+10-minute resolution while holding the timestamps fixed across both builds.
+The five-minute zoom ends four hours before the fixture's latest sample.
+These measurements cover warm server latency for one client on synthetic
+data. Browser rendering, remote network latency and idle memory were outside
+this run.
+
+Reproduce with two release binaries built from the respective revisions.
+
+```sh
+TMPDIR=/var/tmp taskset -c 2 scripts/bench-history.py /path/to/before/hobnail /path/to/after/hobnail --pairs 100 --samples history-latency.json
+```
+
+![Before and after History API p50 and p95 latency](history-api-latency.png)
+
+| Workload | p50 before | p50 after | p50 change | p95 before | p95 after |
+|---|---:|---:|---:|---:|---:|
+| 1h History | 56.11 ms | 10.46 ms | -81.4% | 66.84 ms | 11.87 ms |
+| 24h History | 79.71 ms | 15.06 ms | -81.1% | 96.30 ms | 17.56 ms |
+| 24h History + compare | 100.17 ms | 18.31 ms | -81.7% | 119.34 ms | 23.20 ms |
+| 7d History | 155.31 ms | 23.98 ms | -84.6% | 185.88 ms | 28.61 ms |
+| 30d History | 105.47 ms | 19.10 ms | -81.9% | 141.63 ms | 27.28 ms |
+| 5min historical zoom | 60.12 ms | 7.90 ms | -86.9% | 82.18 ms | 10.86 ms |
+| 24h event pagination | 16.00 ms | 2.49 ms | -84.4% | 18.04 ms | 2.89 ms |
+| 1h CPU widget (control) | 1.11 ms | 1.12 ms | +1.1% | 1.53 ms | 1.60 ms |
+
+Release binary size went from 9,939,760 to 9,947,952 bytes (+0.08%).
