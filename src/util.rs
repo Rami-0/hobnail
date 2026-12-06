@@ -103,8 +103,8 @@ pub fn parse_duration(s: &str) -> Result<Duration, String> {
             continue;
         }
         let mut unit = c.to_string();
-        if c == 'm' && chars.peek() == Some(&'s') {
-            unit.push(chars.next().unwrap());
+        if c == 'm' && chars.next_if_eq(&'s').is_some() {
+            unit.push('s');
         }
         let n: f64 = num.parse().map_err(|_| format!("invalid duration {s:?}"))?;
         num.clear();
@@ -116,7 +116,12 @@ pub fn parse_duration(s: &str) -> Result<Duration, String> {
             "d" => n * 86_400.0,
             _ => return Err(format!("invalid duration unit {unit:?} in {s:?}")),
         };
-        total += Duration::from_secs_f64(secs);
+        // A config value like "99999999999999999999d" must be an error, not
+        // a panic: `from_secs_f64` and `+=` both panic on overflow.
+        total = Duration::try_from_secs_f64(secs)
+            .ok()
+            .and_then(|d| total.checked_add(d))
+            .ok_or_else(|| format!("duration {s:?} is too long"))?;
     }
     if !num.is_empty() {
         return Err(format!("duration {s:?} is missing a unit (s, m, h)"));
@@ -230,6 +235,34 @@ mod tests {
         assert_eq!(parse_duration("45").unwrap(), Duration::from_secs(45));
         assert!(parse_duration("10x").is_err());
         assert!(parse_duration("10m5").is_err());
+    }
+
+    #[test]
+    fn oversized_or_odd_durations_are_errors_not_panics() {
+        let digits = "1".repeat(400);
+        let huge = format!("{}s", "9".repeat(400));
+        for bad in [
+            "99999999999999999999999d",
+            digits.as_str(),
+            huge.as_str(),
+            "18446744073709551615s1s",
+            "10000000000000000000s10000000000000000000s",
+            "s",
+            ".s",
+            "1..5s",
+            "5é",
+            "é",
+            "ms",
+        ] {
+            assert!(parse_duration(bad).is_err(), "{bad}");
+        }
+        // Still exact for ordinary values, and the largest bare number.
+        assert_eq!(parse_duration("1.5s").unwrap(), Duration::from_millis(1500));
+        assert_eq!(parse_duration("1m30s").unwrap(), Duration::from_secs(90));
+        assert_eq!(
+            parse_duration("18446744073709551615").unwrap(),
+            Duration::from_secs(u64::MAX)
+        );
     }
 
     #[test]
