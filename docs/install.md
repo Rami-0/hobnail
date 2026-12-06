@@ -82,7 +82,7 @@ sh install.sh upgrade           # pick a release (Enter = latest), confirm, upgr
 3. backs up `hobnail.db`, `config.toml` and `custom.css`: with `hobnail backup`
    while it runs (v0.1.1 and later; the snapshot appears in
    Settings > Backups), otherwise by stopping Hobnail and copying the files
-   to `data/pre-upgrade-<version>-<time>/`;
+   to `hobnail-pre-upgrade-<version>-<time>/` next to the data folder;
 4. runs the downloaded installer (`docker` or `native --version ...`), which
    keeps the data folder, `.env` and `compose.override.yaml`;
 5. checks that the new version is the one running and prints how to go back.

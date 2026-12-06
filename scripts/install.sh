@@ -328,7 +328,16 @@ installed_version() {
   else
     v=$(/usr/local/bin/hobnail version 2>/dev/null | awk '{ print $2 }') || v=""
   fi
-  case $v in [0-9]*) printf 'v%s\n' "$v" ;; v[0-9]*) printf '%s\n' "$v" ;; esac
+  # The container reports this, so it is checked before it goes in a path.
+  v=${v#v}
+  case $v in [0-9]*) valid_version "v$v" && printf 'v%s\n' "$v" ;; esac
+  return 0
+}
+
+# A release tag like v1.2.3 or v1.2.3-rc.1: nothing that could leave a path.
+valid_version() {
+  case $1 in v[0-9]*) ;; *) return 1 ;; esac
+  case $1 in *[!0-9A-Za-z.-]* | *..*) return 1 ;; esac
 }
 
 # What is installed and where: sets MODE, DIR, DATA and CURRENT.
@@ -409,7 +418,10 @@ pre_upgrade_backup() {
     return
   fi
 
-  BACKUP=$DATA/pre-upgrade-${CURRENT:-unknown}-$(date -u +%Y%m%dT%H%M%SZ)
+  # Next to the data folder, not in it: Hobnail can write to its data folder,
+  # and a root copy must not land where it can plant symlinks. cp -P copies a
+  # symlink as a link, so nothing outside the folder is read either.
+  BACKUP=${DATA%/*}/hobnail-pre-upgrade-${CURRENT:-unknown}-$(date -u +%Y%m%dT%H%M%SZ)
   say "stopping Hobnail to copy its data"
   if [ "$MODE" = docker ]; then
     (cd "$DIR" && $run docker compose stop "$CTR")
@@ -417,13 +429,16 @@ pre_upgrade_backup() {
     as_root systemctl stop hobnail.service
   fi
   dr=""
-  [ -r "$DATA" ] && [ -w "$DATA" ] || dr=as_root
+  [ -r "$DATA" ] && [ -x "$DATA" ] && [ -w "${DATA%/*}" ] || dr=as_root
   $dr mkdir -m 0700 "$BACKUP"
   for f in hobnail.db hobnail.db-wal hobnail.db-shm config.toml custom.css; do
-    if $dr test -f "$DATA/$f"; then $dr cp -p "$DATA/$f" "$BACKUP/"; fi
+    if $dr test -L "$DATA/$f"; then
+      warn "skipping $DATA/$f: it is a symlink"
+    elif $dr test -f "$DATA/$f"; then
+      $dr cp -P -p "$DATA/$f" "$BACKUP/"
+    fi
   done
   $dr test -f "$BACKUP/hobnail.db" || warn "no hobnail.db in $DATA; nothing to back up"
-  owner=$(stat -c %u:%g "$DATA" 2>/dev/null) && $dr chown -R "$owner" "$BACKUP" 2>/dev/null || true
   say "backed up to $BACKUP"
 }
 
@@ -445,6 +460,7 @@ upgrade() {
   chose=1
   [ -n "$TARGET" ] || { TARGET=$LATEST; chose=0; }
   case $TARGET in v*) ;; *) TARGET=v$TARGET ;; esac
+  valid_version "$TARGET" || die "not a release tag: $TARGET"
 
   if [ "$CHECK" = 1 ]; then
     printf '\nReleases:\n'
