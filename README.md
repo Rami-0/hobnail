@@ -64,8 +64,9 @@ The installer starts `hobnail.service` and stores its data in
   A running instance replies `ok`. For startup logs, use
   `docker compose -f /opt/hobnail/compose.yaml logs hobnail` or
   `sudo journalctl -u hobnail -n 50` for a native install.
-- **Update** by running the original install commands again to download the
-  latest installer. Your data stays in place. See the
+- **Update** with `sh install.sh upgrade`: it shows the installed version and
+  the releases, backs up the database, then installs the one you pick
+  (`--check` previews without changing anything). Your data stays in place. See the
   [migration and backup notes](docs/install.md#upgrading-from-the-old-ui)
   if you’re coming from the old UI.
 - **Remove** with `sh install.sh uninstall`. This keeps your data. If you used
