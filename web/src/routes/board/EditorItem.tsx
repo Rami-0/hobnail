@@ -4,6 +4,7 @@
 // editor lag. Its handlers are read from `actions` when an event happens, so
 // the editor's new closures do not redraw it.
 import { memo, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, SlidersHorizontalIcon, Trash2Icon } from "lucide-react";
 import type { BoardItem } from "../../api/gen/BoardItem.ts";
 import type { ResolvedItem } from "../../api/gen/ResolvedItem.ts";
@@ -53,7 +54,10 @@ export const EditorItem = memo(function EditorItem({ actions, item, resolved, s,
       <Button variant="ghost" size="icon" className="phone-only" aria-label={`Move ${label} later`} title="Move later" disabled={last} onClick={() => actions.current?.reorder(s, i, 1)}><ArrowDownIcon aria-hidden="true" /></Button>
       <Button variant="ghost" size="icon" data-testid="tile-customize" aria-label={`Customize ${label}`} aria-pressed={selected} title="Customize" onClick={() => actions.current?.customize(s, i, !selected)}><SlidersHorizontalIcon aria-hidden="true" /></Button>
       <Button variant="ghost" size="icon" className="tool-remove" aria-label={`Remove ${label}`} title="Remove" onClick={(e) => {
-        shrinkOut(e.currentTarget.closest<HTMLElement>(".canvas-item"), () => actions.current?.remove(s, i));
+        // The removal runs from the animation's end, outside a React event:
+        // commit it now, so the focus move (next frame) finds the tile gone
+        // instead of focusing the leaving tile and dropping focus to <body>.
+        shrinkOut(e.currentTarget.closest<HTMLElement>(".canvas-item"), () => flushSync(() => actions.current?.remove(s, i)));
       }}><Trash2Icon aria-hidden="true" /></Button>
     </div>
     <span className="resize-handle" aria-hidden="true" title="Drag to resize" onPointerDown={(e) => { e.stopPropagation(); actions.current?.begin(e, s, i, "resize"); }} />
