@@ -51,7 +51,12 @@ Both are inside the LCP caps (400 desktop, 1,200 phone) on a busy host. The
 caps are missed on **cold** loads with the cache disabled, as perf-check
 measures. Closing that gap needs less JavaScript before the first render,
 which means a smaller UI runtime or a server-rendered shell; both are design
-decisions, not tuning, and are left to the owner.
+decisions, not tuning.
+
+**Owner decision (2026-12-06): accepted.** React stays. The cold-load LCP
+caps remain a known gap, not a release blocker; cached loads, the everyday
+case, are within the caps. Revisit only if cold loads become a reported
+problem.
 
 Also seen, not changed: the live stream opens up to three times during a
 load as components ask for more topics (each open sends only `hello` and one
