@@ -8,14 +8,15 @@
 #      instance (150 fake containers; no Docker socket of the runner is
 #      given to Hobnail).
 # Screenshots, evidence and logs are uploaded as the "e2e" artifact.
+#
+# It runs on every PR so the required "e2e" check always reports: a PR that
+# only changes docs (docs/ or *.md) passes at the first step, without the
+# build.
 name: E2E
 
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
   push:
     branches: [main]
   workflow_dispatch:
@@ -37,9 +38,36 @@ jobs:
       PREVIOUS: ghcr.io/rami-0/hobnail:latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR's merge commit and its parents: enough to list the change.
+          fetch-depth: 2
+
+      # A PR that changes only docs passes here; everything after is skipped.
+      - name: What changed
+        id: scope
+        run: |
+          app=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # --no-renames: a rename lists both paths, so moving code under
+            # docs/ is not docs-only. A failing git diff fails the step.
+            changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
+            printf '%s\n' "$changed"
+            # Files that are not docs. docs/api.md counts: the image copies it
+            # for the API drift test. (No pipe into grep -q: with pipefail an
+            # early exit could fail the pipeline and read as "docs only".)
+            app_files=$(printf '%s\n' "$changed" | awk '$0 != "" && ($0 == "docs/api.md" || ($0 !~ /^docs\// && $0 !~ /\.md$/))')
+            if [ -n "$changed" ] && [ -z "$app_files" ]; then
+              app=false
+              echo "Docs only: no build or browser checks." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.scope.outputs.app == 'true'
 
       - name: Build and test the image
+        if: steps.scope.outputs.app == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -50,26 +78,28 @@ jobs:
           cache-to: type=gha,scope=e2e,mode=min
 
       - name: Upgrade from the latest release
+        if: steps.scope.outputs.app == 'true'
         run: |
           docker pull -q "$PREVIOUS"
           scripts/upgrade-check.sh "$PREVIOUS" "$IMAGE"
 
       # Builds the small Chromium image once (scripts/e2e.sh), then runs.
       - name: Browser checks
+        if: steps.scope.outputs.app == 'true'
         env:
           OUT: ${{ runner.temp }}/e2e
         run: |
           scripts/e2e-ci.sh "$IMAGE"
 
       - name: Summary
-        if: always()
+        if: always() && steps.scope.outputs.app == 'true'
         env:
           OUT: ${{ runner.temp }}/e2e
         run: |
           [ -f "$OUT/summary.md" ] && cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && steps.scope.outputs.app == 'true'
         with:
           name: e2e
           path: ${{ runner.temp }}/e2e
