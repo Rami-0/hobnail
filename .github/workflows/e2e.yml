@@ -48,9 +48,15 @@ jobs:
         run: |
           app=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            changed=$(git diff --name-only HEAD^1 HEAD)
+            # --no-renames: a rename lists both paths, so moving code under
+            # docs/ is not docs-only. A failing git diff fails the step.
+            changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
             printf '%s\n' "$changed"
-            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^docs/|\.md$'; then
+            # Files that are not docs. docs/api.md counts: the image copies it
+            # for the API drift test. (No pipe into grep -q: with pipefail an
+            # early exit could fail the pipeline and read as "docs only".)
+            app_files=$(printf '%s\n' "$changed" | awk '$0 != "" && ($0 == "docs/api.md" || ($0 !~ /^docs\// && $0 !~ /\.md$/))')
+            if [ -n "$changed" ] && [ -z "$app_files" ]; then
               app=false
               echo "Docs only: no build or browser checks." >> "$GITHUB_STEP_SUMMARY"
             fi
