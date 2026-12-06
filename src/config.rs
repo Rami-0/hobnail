@@ -530,6 +530,40 @@ url = "https://github.com"
     }
 
     #[test]
+    fn semantic_error() {
+        let e = parse("[page]\ncolumns = 9\n", "c.toml").unwrap_err();
+        assert!(e.contains("columns"), "{e}");
+    }
+
+    #[test]
+    fn hot_reload_keeps_last_good() {
+        let dir = std::env::temp_dir().join(format!("rh-cfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let _ = std::fs::remove_file(&path);
+        let store = ConfigStore::open(path.clone());
+        assert!(store.snapshot().error.is_none());
+        assert!(!store.snapshot().file_exists);
+
+        std::fs::write(&path, "[page]\ntitle = \"one\"\n").unwrap();
+        assert!(store.poll());
+        assert_eq!(store.current().page.title.as_deref(), Some("one"));
+
+        std::fs::write(&path, "[page]\ntitle = \n").unwrap();
+        assert!(store.poll());
+        let snap = store.snapshot();
+        assert!(snap.error.is_some());
+        assert_eq!(snap.config.page.title.as_deref(), Some("one"));
+
+        std::fs::write(&path, "[page]\ntitle = \"two\"\n").unwrap();
+        assert!(store.poll());
+        assert!(store.snapshot().error.is_none());
+        assert_eq!(store.current().page.title.as_deref(), Some("two"));
+        assert!(!store.poll());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn backup_section() {
         let c = parse("", "c.toml").unwrap();
         assert!(!c.backup.enabled);
@@ -562,39 +596,5 @@ url = "https://github.com"
             let e = parse(&format!("[backup]\n{bad}\n"), "c.toml").unwrap_err();
             assert!(e.contains("backup") || e.contains("every"), "{bad}: {e}");
         }
-    }
-
-    #[test]
-    fn semantic_error() {
-        let e = parse("[page]\ncolumns = 9\n", "c.toml").unwrap_err();
-        assert!(e.contains("columns"), "{e}");
-    }
-
-    #[test]
-    fn hot_reload_keeps_last_good() {
-        let dir = std::env::temp_dir().join(format!("rh-cfg-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.toml");
-        let _ = std::fs::remove_file(&path);
-        let store = ConfigStore::open(path.clone());
-        assert!(store.snapshot().error.is_none());
-        assert!(!store.snapshot().file_exists);
-
-        std::fs::write(&path, "[page]\ntitle = \"one\"\n").unwrap();
-        assert!(store.poll());
-        assert_eq!(store.current().page.title.as_deref(), Some("one"));
-
-        std::fs::write(&path, "[page]\ntitle = \n").unwrap();
-        assert!(store.poll());
-        let snap = store.snapshot();
-        assert!(snap.error.is_some());
-        assert_eq!(snap.config.page.title.as_deref(), Some("one"));
-
-        std::fs::write(&path, "[page]\ntitle = \"two\"\n").unwrap();
-        assert!(store.poll());
-        assert!(store.snapshot().error.is_none());
-        assert_eq!(store.current().page.title.as_deref(), Some("two"));
-        assert!(!store.poll());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
