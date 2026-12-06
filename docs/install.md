@@ -29,8 +29,8 @@ file against `SHA256SUMS` before installing it, and uses `sudo` for the steps
 that need root. Use `--version vX.Y.Z` to select a release or `--dir /path/to/hobnail`
 to set a custom Docker installation directory.
 
-Download the latest installer before upgrading in place. The upgrade keeps
-your data. To remove the service while keeping data, run
+To upgrade, download the latest installer and run `sh install.sh upgrade`
+([Upgrading](#upgrading)). The upgrade keeps your data and backs it up first. To remove the service while keeping data, run
 `sh install.sh uninstall`. Add `--purge` to delete the data too.
 
 Open <http://127.0.0.1:3200/app> on the server or follow the
@@ -57,10 +57,41 @@ mkdir data && sudo chown 1000:1000 data
 docker compose up -d
 ```
 
-Upgrade: download and run the latest installer, or change the image tag in
-`compose.yaml` and run `docker compose up -d`. The installer backs up the old
-Compose file as `compose.yaml.bak`. Reapply any custom ports or environment
-settings from that file after upgrading, then run `docker compose up -d` again.
+Upgrade with `sh install.sh upgrade` (see [Upgrading](#upgrading)), or change
+the image tag in `compose.yaml` and run `docker compose up -d`. The installer
+backs up the old Compose file as `compose.yaml.bak`. Reapply any custom ports
+or environment settings from that file after upgrading, then run
+`docker compose up -d` again. Settings in `compose.override.yaml` are kept.
+
+### Upgrading
+
+```sh
+curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh -o install.sh
+sh install.sh upgrade --check   # what is installed, the releases, the plan; changes nothing
+sh install.sh upgrade           # pick a release (Enter = latest), confirm, upgrade
+```
+
+`upgrade` finds the existing install by itself: the folder of the running
+`hobnail` container (from its Compose labels, so a stack outside
+`/opt/hobnail` is found too), or the native binary. Then it:
+
+1. lists the published releases, marking the latest and the installed one,
+   and asks which to install; `--version vX.Y.Z` skips the question;
+2. downloads that release's own `install.sh` and checks it against the
+   release's `SHA256SUMS`, and pulls the image, before anything stops;
+3. backs up `hobnail.db`, `config.toml` and `custom.css`: with `hobnail backup`
+   while it runs (v0.1.1 and later; the snapshot appears in
+   Settings > Backups), otherwise by stopping Hobnail and copying the files
+   to `data/pre-upgrade-<version>-<time>/`;
+4. runs the downloaded installer (`docker` or `native --version ...`), which
+   keeps the data folder, `.env` and `compose.override.yaml`;
+5. checks that the new version is the one running and prints how to go back.
+
+Without a terminal (cron, CI, `ssh host sh install.sh upgrade`), add `--yes`;
+it upgrades to the latest release, or does nothing when that is installed.
+Going to an older release asks first: a build refuses a database that a newer
+build has migrated, so put back `hobnail.db` from the backup made before the
+upgrade (stop Hobnail first) when that happens.
 
 ### Native (systemd)
 

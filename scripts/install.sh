@@ -7,16 +7,23 @@
 #
 #   sh install.sh docker     # container: <dir>/compose.yaml + data/
 #   sh install.sh native     # static binary + systemd service, no Docker needed to run
+#   sh install.sh upgrade    # pick a release, back up, then upgrade what is installed
 #   sh install.sh uninstall  # stop and remove; data is kept unless --purge
 #
 # Options: --version vX.Y.Z  (default: the release this script came from, or
-#                              the latest release when run from the repo)
-#          --dir PATH        (docker mode; default /opt/hobnail)
+#                              the latest release when run from the repo;
+#                              upgrade: asks, defaulting to the latest)
+#          --dir PATH        (docker mode; default /opt/hobnail, or for
+#                              upgrade the folder of the running container)
+#          --check           (upgrade: show what is installed, the releases
+#                              and the plan; change nothing)
+#          --yes             (upgrade: do not ask; needed without a terminal)
 #          --purge           (uninstall: also delete the data)
 #          --docker-access / --no-docker-access
 #                            (native: let the service read the Docker socket,
 #                             which is root-equivalent; asked when omitted)
-# Running it again upgrades in place and keeps your data and settings.
+# Running it again upgrades in place and keeps your data and settings;
+# "upgrade" also backs up the database first and can go to an older release.
 #
 # What it touches. Docker: <dir>/compose.yaml, <dir>/.env (DOCKER_GID only),
 # <dir>/data. Native: /usr/local/bin/hobnail, /etc/systemd/system/hobnail.service
@@ -36,6 +43,8 @@ say() { printf '==> %s\n' "$*"; }
 warn() { printf 'hobnail: %s\n' "$*" >&2; }
 die() { warn "$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# True when there is a terminal to ask on, even when stdin is a pipe.
+has_tty() { (: < /dev/tty) 2>/dev/null; }
 
 as_root() {
   if [ "$(id -u)" = 0 ]; then "$@"
@@ -90,6 +99,10 @@ wait_healthy() { # command...
 }
 
 next_steps() {
+  if [ "${HOBNAIL_UPGRADING:-}" = 1 ]; then # set by "install.sh upgrade"
+    say "Hobnail $VERSION is running"
+    return
+  fi
   cat <<EOF
 
 Hobnail $VERSION is running: http://127.0.0.1:3200/app
@@ -172,7 +185,7 @@ DOCKER_DROPIN=/etc/systemd/system/hobnail.service.d/10-docker-access.conf
 # Ask a yes/no question on the terminal, even when stdin is a pipe.
 # No terminal means no.
 confirm() { # question
-  if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+  if has_tty; then
     printf '%s [y/N] ' "$1" > /dev/tty
     read -r reply < /dev/tty || return 1
     case $reply in y | Y | yes | YES) return 0 ;; esac
@@ -274,24 +287,284 @@ uninstall_native() {
   fi
 }
 
+# ---------------------------------------------------------------- upgrade
+
+CTR=hobnail # container_name in compose.yaml
+
+# Print -1, 0 or 1 as version $1 is older than, equal to or newer than $2.
+ver_cmp() {
+  awk -v a="${1#v}" -v b="${2#v}" 'BEGIN {
+    na = split(a, x, /[.-]/); nb = split(b, y, /[.-]/); n = na > nb ? na : nb
+    for (i = 1; i <= n; i++) {
+      if (x[i] + 0 < y[i] + 0) { print -1; exit }
+      if (x[i] + 0 > y[i] + 0) { print 1; exit }
+    }
+    print 0
+  }'
+}
+
+# Published releases, newest first, one per line: "tag date [pre-release]".
+# Empty when GitHub cannot be asked (offline, rate limit).
+list_releases() {
+  fetch "https://api.github.com/repos/$REPO/releases?per_page=30" "$TMP/releases.json" 2>/dev/null || return 0
+  tr ',' '\n' < "$TMP/releases.json" | awk '
+    function val(s) { sub(/^[^:]*:[ \t]*/, "", s); gsub(/[" \t\r\]}]/, "", s); return s }
+    function emit() { if (tag ~ /^v[0-9]/ && !draft) print tag, date, pre }
+    /^[ \t{]*"tag_name"[ \t]*:/ { emit(); tag = val($0); date = "-"; pre = ""; draft = 0 }
+    /^[ \t]*"draft"[ \t]*:[ \t]*true/ { draft = 1 }
+    /^[ \t]*"prerelease"[ \t]*:[ \t]*true/ { pre = "pre-release" }
+    /^[ \t]*"published_at"[ \t]*:[ \t]*"/ { date = substr(val($0), 1, 10) }
+    END { emit() }'
+}
+
+# The version the install reports, as vX.Y.Z; empty when unknown.
+installed_version() {
+  if [ "$MODE" = docker ]; then
+    v=$($run docker exec "$CTR" /hobnail version 2>/dev/null | awk '{ print $2 }') || v=""
+    if [ -z "$v" ]; then # stopped: the image tag says it
+      img=$($run docker inspect -f '{{ .Config.Image }}' "$CTR" 2>/dev/null) || img=""
+      v=${img##*:}
+    fi
+  else
+    v=$(/usr/local/bin/hobnail version 2>/dev/null | awk '{ print $2 }') || v=""
+  fi
+  case $v in [0-9]*) printf 'v%s\n' "$v" ;; v[0-9]*) printf '%s\n' "$v" ;; esac
+}
+
+# What is installed and where: sets MODE, DIR, DATA and CURRENT.
+detect_install() {
+  run="" wd=""
+  if have docker; then
+    docker info >/dev/null 2>&1 || run=as_root
+    if $run docker inspect "$CTR" >/dev/null 2>&1; then
+      wd=$($run docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$CTR" 2>/dev/null) || wd=""
+      case $wd in /*) ;; *) wd="" ;; esac
+    fi
+  fi
+  if [ -n "$wd" ]; then
+    # Never start a second stack next to the one that is running.
+    if [ "$DIR_SET" = 1 ] && [ "$wd" != "$DIR" ]; then
+      die "the running $CTR container was started from $wd, not $DIR; use --dir $wd"
+    fi
+    DIR=$wd
+    [ -f "$DIR/compose.yaml" ] || die "the $CTR container was started from $DIR, which has no compose.yaml; upgrade it by hand (docs/install.md)"
+  fi
+  if [ -f "$DIR/compose.yaml" ]; then
+    MODE=docker
+    DATA=$($run docker inspect -f '{{ range .Mounts }}{{ if eq .Destination "/data" }}{{ .Source }}{{ end }}{{ end }}' "$CTR" 2>/dev/null) || DATA=""
+    [ -n "$DATA" ] || DATA=$DIR/data
+  elif [ -x /usr/local/bin/hobnail ]; then
+    MODE=native
+    DATA=$(systemctl show -p Environment --value hobnail.service 2>/dev/null \
+      | tr ' ' '\n' | sed -n 's/^RH_DATA_DIR=//p' | tail -n 1) || DATA=""
+    [ -n "$DATA" ] || DATA=/var/lib/hobnail
+  else
+    die "no Hobnail install found ($DIR/compose.yaml, /usr/local/bin/hobnail); install with: sh install.sh (or pass --dir)"
+  fi
+  CURRENT=$(installed_version)
+}
+
+show_releases() {
+  awk -v cur="$CURRENT" -v latest="$LATEST" '{
+    note = $3
+    if ($1 == latest) note = "latest"
+    if ($1 == cur) note = note (note == "" ? "" : ", ") "installed"
+    printf "  %2d) %-10s %s  %s\n", NR, $1, $2, note
+  }' "$TMP/releases"
+}
+
+# Ask which release to install; the default is the latest.
+choose_version() {
+  def=$(awk -v t="$LATEST" '$1 == t { print NR; exit }' "$TMP/releases")
+  printf '\nReleases:\n' > /dev/tty
+  show_releases > /dev/tty
+  printf 'Install which version? (number or tag) [%s] ' "${def:-$LATEST}" > /dev/tty
+  read -r pick < /dev/tty || pick=""
+  [ -n "$pick" ] || pick=${def:-$LATEST}
+  case $pick in
+    *[!0-9]*) TARGET=$pick ;;
+    *) TARGET=$(sed -n "${pick}p" "$TMP/releases" | cut -d' ' -f1)
+       [ -n "$TARGET" ] || die "there is no release number $pick" ;;
+  esac
+}
+
+# Copy the data before anything changes. `hobnail backup` (v0.1.1 and later)
+# copies the live database consistently into the backups folder, where
+# Settings > Backups lists it and can restore it. Otherwise (older builds,
+# a stopped service) stop Hobnail and copy the files.
+pre_upgrade_backup() {
+  BACKUP="" out=""
+  if [ "$MODE" = docker ]; then
+    out=$($run docker exec "$CTR" /hobnail backup 2>/dev/null) || out=""
+  elif have runuser; then
+    out=$(as_root runuser -u hobnail -- env RH_DATA_DIR="$DATA" /usr/local/bin/hobnail backup 2>/dev/null) || out=""
+  fi
+  out=${out%% (*}
+  case $out in
+    /data/*) [ "$MODE" = docker ] && BACKUP=$DATA${out#/data} ;;
+    /*) BACKUP=$out ;;
+  esac
+  if [ -n "$BACKUP" ]; then
+    say "backed up to $BACKUP (Settings > Backups lists it)"
+    return
+  fi
+
+  BACKUP=$DATA/pre-upgrade-${CURRENT:-unknown}-$(date -u +%Y%m%dT%H%M%SZ)
+  say "stopping Hobnail to copy its data"
+  if [ "$MODE" = docker ]; then
+    (cd "$DIR" && $run docker compose stop "$CTR")
+  else
+    as_root systemctl stop hobnail.service
+  fi
+  dr=""
+  [ -r "$DATA" ] && [ -w "$DATA" ] || dr=as_root
+  $dr mkdir -m 0700 "$BACKUP"
+  for f in hobnail.db hobnail.db-wal hobnail.db-shm config.toml custom.css; do
+    if $dr test -f "$DATA/$f"; then $dr cp -p "$DATA/$f" "$BACKUP/"; fi
+  done
+  $dr test -f "$BACKUP/hobnail.db" || warn "no hobnail.db in $DATA; nothing to back up"
+  owner=$(stat -c %u:%g "$DATA" 2>/dev/null) && $dr chown -R "$owner" "$BACKUP" 2>/dev/null || true
+  say "backed up to $BACKUP"
+}
+
+upgrade() {
+  detect_install
+  where=$DIR
+  [ "$MODE" = native ] && where=/usr/local/bin/hobnail
+  say "installed: Hobnail ${CURRENT:-(version unknown)}, $MODE, $where (data: $DATA)"
+
+  list_releases > "$TMP/releases"
+  LATEST=$(awk '$3 == "" { print $1; exit }' "$TMP/releases")
+  [ -n "$LATEST" ] || LATEST=$(latest_tag)
+  [ -s "$TMP/releases" ] || printf '%s -\n' "$LATEST" > "$TMP/releases"
+
+  TARGET=$VERSION
+  if [ -z "$TARGET" ] && [ "$CHECK" = 0 ] && [ "$YES" = 0 ] && has_tty; then
+    choose_version
+  fi
+  chose=1
+  [ -n "$TARGET" ] || { TARGET=$LATEST; chose=0; }
+  case $TARGET in v*) ;; *) TARGET=v$TARGET ;; esac
+
+  if [ "$CHECK" = 1 ]; then
+    printf '\nReleases:\n'
+    show_releases
+    printf '\n'
+  fi
+
+  cmp=1
+  [ -z "$CURRENT" ] || cmp=$(ver_cmp "$TARGET" "$CURRENT")
+  if [ "$cmp" = 0 ] && [ "$chose" = 0 ]; then
+    say "$CURRENT is the latest release; nothing to do"
+    exit 0
+  fi
+
+  if [ "$MODE" = docker ]; then
+    steps="pull ghcr.io/rami-0/hobnail:${TARGET#v}, write $DIR/compose.yaml (old one kept as compose.yaml.bak), recreate the container"
+  else
+    steps="replace /usr/local/bin/hobnail and the service file, restart hobnail.service"
+  fi
+  cat <<EOF
+
+Plan: ${CURRENT:-unknown} -> $TARGET
+  1. download the $TARGET installer and check it against SHA256SUMS
+  2. back up hobnail.db, config.toml and custom.css from $DATA
+  3. with that installer: $steps
+  4. check that $TARGET is running
+EOF
+  case $cmp in
+    0) say "$TARGET is already installed; this reinstalls it" ;;
+    -1) cat <<EOF
+
+hobnail: $TARGET is OLDER than the installed $CURRENT. If $CURRENT changed the
+database, $TARGET refuses to start on it ("schema ... is newer than this build
+understands"). Then stop Hobnail, put back hobnail.db from the backup taken
+before you upgraded to $CURRENT, and run this again.
+EOF
+      ;;
+  esac
+  if [ "$CHECK" = 1 ]; then
+    say "check only; nothing was changed (run without --check to upgrade)"
+    exit 0
+  fi
+  if [ "$YES" = 0 ] && ! confirm "Go ahead?"; then
+    has_tty || die "no terminal to confirm on; nothing was changed (add --yes)"
+    say "nothing was changed"
+    exit 0
+  fi
+
+  # Everything that can fail on the network happens before Hobnail stops.
+  BASE=https://github.com/$REPO/releases/download/$TARGET
+  fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || die "no release $TARGET (see https://github.com/$REPO/releases)"
+  get_asset install.sh
+  if [ "$MODE" = docker ]; then
+    $run docker pull "ghcr.io/rami-0/hobnail:${TARGET#v}" >/dev/null
+    say "pulled ghcr.io/rami-0/hobnail:${TARGET#v}"
+  fi
+
+  pre_upgrade_backup
+
+  set -- "$MODE" --version "$TARGET"
+  if [ "$MODE" = docker ]; then
+    set -- "$@" --dir "$DIR"
+  elif [ "$DOCKER_ACCESS" = yes ]; then
+    set -- "$@" --docker-access
+  else
+    set -- "$@" --no-docker-access # keeps a grant that is already there
+  fi
+  dirflag=""
+  [ "$MODE" = native ] || dirflag=" --dir $DIR"
+  say "running the $TARGET installer: sh install.sh $*"
+  if ! HOBNAIL_UPGRADING=1 sh "$TMP/install.sh" "$@"; then
+    warn "the $TARGET install failed; your data is backed up in $BACKUP"
+    die "to go back: sh install.sh upgrade --version ${CURRENT:-<old version>}$dirflag"
+  fi
+
+  now=$(installed_version)
+  if [ "$now" != "$TARGET" ]; then
+    warn "expected $TARGET but ${now:-an unknown version} is running"
+    [ "$MODE" = docker ] && [ -f "$DIR/compose.override.yaml" ] \
+      && warn "check that $DIR/compose.override.yaml does not set image:"
+    exit 1
+  fi
+  cat <<EOF
+
+Hobnail ${CURRENT:-?} -> $TARGET done. Backup from before: $BACKUP
+To go back: sh install.sh upgrade --version ${CURRENT:-<old version>}$dirflag
+EOF
+}
+
 # ---------------------------------------------------------------- main
 
 main() {
-  MODE="" VERSION=${HOBNAIL_VERSION:-$PINNED} DIR=${HOBNAIL_DIR:-/opt/hobnail} PURGE=0 DOCKER_ACCESS=ask
+  MODE="" VERSION=${HOBNAIL_VERSION:-} DIR=${HOBNAIL_DIR:-/opt/hobnail} DIR_SET=0
+  PURGE=0 DOCKER_ACCESS=ask CHECK=0 YES=0
+  [ -z "${HOBNAIL_DIR:-}" ] || DIR_SET=1
   while [ $# -gt 0 ]; do
     case $1 in
-      docker | native | uninstall) MODE=$1 ;;
+      docker | native | upgrade | uninstall) MODE=$1 ;;
       --version) [ $# -ge 2 ] || die "--version needs a value"; VERSION=$2; shift ;;
-      --dir) [ $# -ge 2 ] || die "--dir needs a value"; DIR=$2; shift ;;
+      --dir) [ $# -ge 2 ] || die "--dir needs a value"; DIR=$2; DIR_SET=1; shift ;;
+      --check) CHECK=1 ;;
+      --yes | -y) YES=1 ;;
       --purge) PURGE=1 ;;
       --docker-access) DOCKER_ACCESS=yes ;;
       --no-docker-access) DOCKER_ACCESS=no ;;
-      -h | --help) sed -n '2,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+      -h | --help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" 2>/dev/null; exit 0 ;;
       *) die "unknown argument: $1 (try --help)" ;;
     esac
     shift
   done
+  [ "$CHECK" = 0 ] || [ "$MODE" = upgrade ] || die "--check goes with upgrade: sh install.sh upgrade --check"
+  DIR=${DIR%/}
 
+  TMP=$(mktemp -d)
+  trap 'rm -rf "$TMP"' EXIT INT TERM
+
+  if [ "$MODE" = upgrade ]; then
+    upgrade
+    exit 0
+  fi
   if [ "$MODE" = uninstall ]; then
     if [ -f "$DIR/compose.yaml" ]; then uninstall_docker; else uninstall_native; fi
     exit 0
@@ -301,13 +574,12 @@ main() {
     say "installing with $MODE (choose with: sh install.sh docker|native)"
   fi
 
+  [ -n "$VERSION" ] || VERSION=$PINNED
   [ -n "$VERSION" ] || VERSION=$(latest_tag)
   case $VERSION in v*) ;; *) VERSION=v$VERSION ;; esac
   BASE=https://github.com/$REPO/releases/download/$VERSION
   IMAGE_DESC="ghcr.io/rami-0/hobnail:${VERSION#v}"
 
-  TMP=$(mktemp -d)
-  trap 'rm -rf "$TMP"' EXIT INT TERM
   say "Hobnail $VERSION ($BASE)"
   fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS"
 
