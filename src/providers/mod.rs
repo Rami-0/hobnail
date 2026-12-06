@@ -78,6 +78,8 @@ mod wg_easy;
 
 #[cfg(test)]
 mod batch_test;
+#[cfg(test)]
+mod malformed_test;
 
 #[allow(unused_imports)] // Available to credential-free probe providers.
 pub use crate::http::probe::{HttpProbe, SubjectAltName, TcpProbe, TlsLeaf, TlsVerification};
