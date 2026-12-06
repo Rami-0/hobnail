@@ -7,12 +7,14 @@ release on fresh data and this one on the same data.
 ## 0.1.1
 
 ### New
-- **Daily database backups.** A consistent snapshot of the database,
-  `config.toml` and `custom.css` every day in `backups/` in the data folder,
-  the last seven kept. `hobnail backup` makes one now. Settings › Data
-  collection shows the last backup; a failed one appears in Needs attention.
-  Configure or switch off under `[backup]` (docs/configuration.md); restore
-  steps are in docs/install.md. (#25)
+- **Database backups, and restore from Settings.** Settings › Data
+  collection › Backups makes a consistent snapshot of the database,
+  `config.toml` and `custom.css` on demand (Back up now) or on a schedule
+  (off by default; daily and keeping seven once turned on), in `backups/` in
+  the data folder. The owner can restore any snapshot there: Hobnail backs up
+  the current state first, then restarts itself on the snapshot, so a
+  restore can be undone the same way. A failed scheduled backup appears in
+  Needs attention. `hobnail backup` makes one from the command line. (#25)
 - **Guided setup** has four named steps, offers the apps Hobnail already
   detected, and saves sign-in details when you press Continue. (#19)
 
@@ -36,7 +38,9 @@ release on fresh data and this one on the same data.
   on every app change (#21), audits crates and npm packages for advisories
   and licenses every week, and CodeQL scans the shipped code (#20).
 - `scripts/perf-ab.sh` and `web/e2e/waterfall.mjs` compare two builds' page
-  loads side by side; findings in docs/measurements.md. (#23)
+  loads side by side; findings in docs/measurements.md. First loads with an
+  empty cache stay over the speed targets (React's start-up cost, accepted);
+  repeat visits are within them. (#23)
 
 ## 0.1.0
 
