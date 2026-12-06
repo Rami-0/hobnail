@@ -1056,9 +1056,8 @@ fn checkpoint_empties_the_wal() {
     let wal = path.with_file_name("hobnail.db-wal");
     let len = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
     assert!(len(&wal) > 0, "writes are in the WAL first");
-    let (busy, frames, done) = db.checkpoint().unwrap();
-    assert_eq!(busy, 0);
-    assert_eq!(frames, done, "every frame copied");
+    let before = len(&wal);
+    assert_eq!(db.checkpoint().unwrap(), (0, before, 0));
     assert_eq!(len(&wal), 0, "empty or absent");
     // The main file alone holds everything: copy it without the WAL.
     let copy = tmp("checkpoint-copy");

@@ -180,11 +180,11 @@ async fn checkpoint_on_exit(st: &std::sync::Arc<state::AppState>) {
     let db = st.db.clone();
     let job = tokio::task::spawn_blocking(move || db.checkpoint());
     match tokio::time::timeout(Duration::from_secs(5), job).await {
-        Ok(Ok(Ok((busy, frames, done)))) => info!(
+        Ok(Ok(Ok((busy, before, after)))) => info!(
             "database checkpointed",
             busy = busy,
-            wal_frames = frames,
-            checkpointed = done,
+            wal_bytes_before = before,
+            wal_bytes_after = after,
             ms = t0.elapsed().as_millis(),
         ),
         Ok(Ok(Err(e))) => warn!("database checkpoint failed", error = e),

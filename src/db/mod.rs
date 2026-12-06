@@ -572,16 +572,25 @@ impl Db {
 
     /// Copy the WAL into the database file and truncate it (on shutdown, so
     /// a stopped server leaves `hobnail.db` complete on its own). Returns
-    /// SQLite's `(busy, wal frames, frames checkpointed)`; `busy` = 1 means
-    /// another connection kept it from finishing.
-    pub fn checkpoint(&self) -> Result<(i64, i64, i64), String> {
+    /// `(busy, WAL bytes before, WAL bytes after)`; `busy` = 1 means another
+    /// connection kept it from finishing. (SQLite reports zero frames after
+    /// a TRUNCATE, so the file sizes say what happened.)
+    pub fn checkpoint(&self) -> Result<(i64, u64, u64), String> {
         let m = self.inner.as_ref().ok_or("database unavailable")?;
-        let g = m.lock().unwrap_or_else(|e| e.into_inner());
-        g.conn
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        let wal_len = || {
+            self.path.as_ref().map_or(0, |p| {
+                let mut w = p.as_os_str().to_owned();
+                w.push("-wal");
+                std::fs::metadata(PathBuf::from(w)).map_or(0, |m| m.len())
             })
-            .map_err(|e| e.to_string())
+        };
+        let g = m.lock().unwrap_or_else(|e| e.into_inner());
+        let before = wal_len();
+        let busy = g
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        Ok((busy, before, wal_len()))
     }
 
     /// Run `f` on the connection. Errors are logged (rate limited) and give

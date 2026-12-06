@@ -5,11 +5,14 @@
 //! `custom.css`. It is written as `.hobnail-…partial` and renamed when
 //! complete, so a folder with the final name is always a whole snapshot.
 //!
-//! The database is copied with `VACUUM INTO` on a separate connection. In
-//! WAL mode that is a read transaction: the server keeps writing while it
-//! runs, and the copy is the state at its start. It needs no extra crate or
-//! SQLite feature, its memory is bounded by the connection's page cache
-//! (512 KiB here), and the copy is compact (free pages are left out).
+//! The database is copied with SQLite's online backup API on a separate
+//! connection, inside one read transaction: in WAL mode the server keeps
+//! writing while it runs, the copy is the state at its start, and the copy
+//! never restarts. It goes `STEP_PAGES` pages at a time, and the copy is
+//! flushed to disk after each step. That bounds the dirty page cache, which
+//! counts against the container's memory limit: `VACUUM INTO` (no fsync
+//! until the end) got a 20 MiB container OOM-killed copying a 40 MB
+//! database. Each connection's page cache is 512 KiB.
 //!
 //! Retention deletes only folders whose name is exactly a snapshot name, and
 //! only the files a snapshot holds; a folder with anything else in it stays.
@@ -38,6 +41,8 @@ const PARTIAL: &str = ".partial";
 pub const DB_FILE: &str = "hobnail.db";
 /// Every file a snapshot may hold. Retention removes these and nothing else.
 const FILES: [&str; 3] = [DB_FILE, "config.toml", "custom.css"];
+/// Pages per backup step; the copy is flushed after each (1 MiB at 4 KiB).
+const STEP_PAGES: i32 = 256;
 
 /// What to copy.
 pub struct Sources {
@@ -210,29 +215,77 @@ fn fill(src: &Sources, to: &Path) -> Result<(u64, i64), String> {
     let out = to.join(DB_FILE);
     let e = |what: &str, e: &dyn std::fmt::Display| format!("{what}: {e}");
     // Created 0600 up front: the copy holds password and session hashes.
-    // VACUUM INTO accepts an existing empty file.
-    drop(create_private(&out).map_err(|x| e("create the copy", &x))?);
+    // This handle flushes the copy between steps.
+    let file = create_private(&out).map_err(|x| e("create the copy", &x))?;
     {
         // No CREATE flag: a missing database is an error, not a new file.
         // The connection never writes to the source.
-        let conn = Connection::open_with_flags(
+        let from = Connection::open_with_flags(
             &src.db,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|x| e("open the database", &x))?;
-        conn.busy_timeout(Duration::from_secs(10))
+        from.busy_timeout(Duration::from_secs(10))
             .map_err(|x| e("open the database", &x))?;
-        conn.execute_batch(
-            "PRAGMA cache_size = -512; PRAGMA mmap_size = 0; PRAGMA temp_store = MEMORY;",
+        from.execute_batch("PRAGMA cache_size = -512; PRAGMA mmap_size = 0;")
+            .map_err(|x| e("open the database", &x))?;
+        // A temporary file until the rename: no journal, no syncs of its own.
+        let mut to = Connection::open_with_flags(
+            &out,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
-        .map_err(|x| e("open the database", &x))?;
-        let target = out
-            .to_str()
-            .ok_or_else(|| format!("{}: path is not UTF-8", out.display()))?;
-        conn.execute("VACUUM INTO ?1", [target])
+        .map_err(|x| e("open the copy", &x))?;
+        to.execute_batch(
+            "PRAGMA cache_size = -512; PRAGMA mmap_size = 0;
+             PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;",
+        )
+        .map_err(|x| e("open the copy", &x))?;
+        // One read transaction for the whole copy: a fixed snapshot, so
+        // the server's writes in between never restart the backup.
+        from.execute_batch("BEGIN")
+            .map_err(|x| e("read the database", &x))?;
+        from.query_row("SELECT count(*) FROM sqlite_schema", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .map_err(|x| e("read the database", &x))?;
+        let b = rusqlite::backup::Backup::new(&from, &mut to)
             .map_err(|x| e("copy the database", &x))?;
+        let mut waits = 0;
+        loop {
+            use rusqlite::backup::StepResult;
+            match b.step(STEP_PAGES).map_err(|x| e("copy the database", &x))? {
+                StepResult::Done => break,
+                StepResult::More => {
+                    file.sync_data().map_err(|x| e("sync the copy", &x))?;
+                }
+                // Not expected with the snapshot held; bounded all the same.
+                _ if waits < 200 => {
+                    waits += 1;
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                _ => return Err("copy the database: busy for 10 s".into()),
+            }
+        }
+        drop(b);
+        let _ = from.execute_batch("COMMIT");
     }
-    let file = std::fs::File::open(&out).map_err(|x| e("open the copy", &x))?;
+    // The backup copies the source's WAL marker (header bytes 18 and 19 =
+    // 2). The copy has no WAL: mark it rollback mode (1), as `PRAGMA
+    // journal_mode = DELETE` would, so opening a snapshot with sqlite3
+    // leaves no -wal or -shm next to it. A restored file goes back to WAL
+    // when the server opens it.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileExt;
+        let mut head = [0u8; 2];
+        std::fs::File::open(&out)
+            .and_then(|f| f.read_exact_at(&mut head, 18))
+            .map_err(|x| e("read the copy", &x))?;
+        if head == [2, 2] {
+            file.write_all_at(&[1, 1], 18)
+                .map_err(|x| e("write the copy", &x))?;
+        }
+    }
     file.sync_all().map_err(|x| e("sync the copy", &x))?;
     let bytes = file.metadata().map(|m| m.len()).unwrap_or(0);
     drop(file);
@@ -619,8 +672,12 @@ mod tests {
         assert_eq!(made.path, out.join("hobnail-20261205-040000Z"));
         assert_eq!(made.user_version, live);
         assert!(made.bytes > 0);
-        // A plain open, as after a restore: the schema and the row are there.
         let copy = made.path.join(DB_FILE);
+        // A rollback-mode file (header bytes 18 and 19 are 1): opening it
+        // with sqlite3 leaves no -wal or -shm in the snapshot folder.
+        let head = std::fs::read(&copy).unwrap();
+        assert_eq!((head[18], head[19]), (1, 1));
+        // A plain open, as after a restore: the schema and the row are there.
         let restored = crate::db::Db::open(&copy).unwrap();
         let events = restored.events(&Default::default());
         assert_eq!(events.len(), 1);
