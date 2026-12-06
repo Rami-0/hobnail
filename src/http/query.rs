@@ -75,4 +75,21 @@ mod tests {
         assert_eq!(url_encode("a b&c=é"), "a%20b%26c%3D%C3%A9");
         assert_eq!(url_decode(&url_encode("x y/z?€")), "x y/z?€");
     }
+
+    #[test]
+    fn malformed_escapes_and_multibyte_text_do_not_panic() {
+        assert_eq!(url_decode("%"), "%");
+        assert_eq!(url_decode("%%%"), "%%%");
+        assert_eq!(url_decode("%é"), "%é");
+        assert_eq!(url_decode("%%é"), "%%é");
+        assert_eq!(url_decode("é%"), "é%");
+        // Escaped bytes that are not UTF-8 become replacement characters.
+        assert_eq!(url_decode("%ff%c3"), "\u{fffd}\u{fffd}");
+        assert_eq!(url_decode("%e2%82"), "\u{fffd}");
+        let q = parse_query("?=&==&%=%&é=€&&k=%e2%82");
+        assert_eq!(query_get(&q, ""), Some(""));
+        assert_eq!(query_get(&q, "%"), Some("%"));
+        assert_eq!(query_get(&q, "é"), Some("€"));
+        assert_eq!(query_get(&q, "k"), Some("\u{fffd}"));
+    }
 }
