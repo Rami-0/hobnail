@@ -97,7 +97,9 @@ read-only access in either install, run a socket proxy (below) and point
 
 #### Native installer on a noexec /tmp
 
-The v0.1.0 installer tests the downloaded binary in a temporary directory.
+Only the v0.1.0 installer is affected; later installers check the binary
+from `/usr/local/bin`. The v0.1.0 installer tests the downloaded binary in a
+temporary directory.
 If that filesystem is mounted with `noexec`, the installer reports that the
 binary does not run. Set `TMPDIR` to a writable location on a filesystem
 that allows execution, such as your home directory if it has that setting.

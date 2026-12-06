@@ -18,7 +18,7 @@ body:
     attributes:
       label: Hobnail version
       description: Shown at the foot of the sidebar, or run `hobnail version` (`docker exec hobnail /hobnail version`).
-      placeholder: "0.1.0 (7e39d40 ...)"
+      placeholder: "0.1.1 (abc1234 ...)"
     validations:
       required: true
   - type: dropdown
