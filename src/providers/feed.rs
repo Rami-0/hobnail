@@ -566,8 +566,9 @@ fn rfc822(text: &str) -> Option<i64> {
     let second = number(60).unwrap_or(Some(0))?;
     let offset = match parts.next().unwrap_or("GMT") {
         zone if zone.len() == 5 && zone.starts_with(['+', '-']) => {
-            let hours: i64 = zone[1..3].parse().ok()?;
-            let minutes: i64 = zone[3..5].parse().ok()?;
+            // `get`: five bytes need not be five characters ("+1é1").
+            let hours: i64 = zone.get(1..3)?.parse().ok()?;
+            let minutes: i64 = zone.get(3..5)?.parse().ok()?;
             let total = hours * 3600 + minutes * 60;
             if zone.starts_with('-') {
                 -total
@@ -582,7 +583,8 @@ fn rfc822(text: &str) -> Option<i64> {
         "PST" => -8 * 3600,
         _ => 0,
     };
-    if !(1..=31).contains(&day) || year < 1971 {
+    // A four-digit year keeps the arithmetic below far from overflow.
+    if !(1..=31).contains(&day) || !(1971..=9999).contains(&year) {
         return None;
     }
     Some(days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second - offset)

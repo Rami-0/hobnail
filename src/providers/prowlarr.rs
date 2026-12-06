@@ -205,11 +205,15 @@ fn status<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
                     parts.push(format!("{} ms", indexer.average_response_time));
                 }
                 let secondary = match block {
-                    Some(block) => match block.disabled_till.as_deref() {
-                        Some(until) if until.len() >= 16 => {
-                            format!("Blocked until {} {}", &until[..10], &until[11..16])
-                        }
-                        _ => "Blocked".into(),
+                    // `get`, not `[..]`: the timestamp is upstream text and
+                    // may not split on those bytes.
+                    Some(block) => match block
+                        .disabled_till
+                        .as_deref()
+                        .and_then(|until| Some((until.get(..10)?, until.get(11..16)?)))
+                    {
+                        Some((day, time)) => format!("Blocked until {day} {time}"),
+                        None => "Blocked".into(),
                     },
                     None => parts.join(" · "),
                 };
@@ -307,5 +311,63 @@ mod tests {
             assert_test_fault(conn, &PROWLARR, Class::Auth).await;
             assert_test_fault(conn, &PROWLARR, Class::Protocol).await;
         }).await;
+    }
+
+    #[tokio::test]
+    async fn odd_blocked_until_text_reads_blocked_without_a_time() {
+        const STATUS: &str = "GET /prefix/api/v1/indexerstatus HTTP/1.1";
+        const STATS: &str = "GET /prefix/api/v1/indexerstats?startDate=*";
+        const STATS_BODY: &str = r#"{"indexers":[{"indexerId":9,"indexerName":"Fixture Index","averageResponseTime":0,"numberOfQueries":1,"numberOfGrabs":0,"numberOfFailedQueries":0,"numberOfFailedGrabs":0}]}"#;
+        // A multi-byte character across byte 10, a short value, and an
+        // out-of-range number where a string belongs.
+        exercise(
+            &PROWLARR,
+            &[("api_key", "fake-prowlarr-api-key")],
+            Values::new(),
+            &[
+                Exchange {
+                    request: STATUS,
+                    status: 200,
+                    body: r#"[{"indexerId":9,"disabledTill":"2026-11-2é01:00:00Z"}]"#,
+                },
+                Exchange {
+                    request: STATS,
+                    status: 200,
+                    body: STATS_BODY,
+                },
+                Exchange {
+                    request: STATUS,
+                    status: 200,
+                    body: r#"[{"indexerId":9,"disabledTill":"2026"}]"#,
+                },
+                Exchange {
+                    request: STATS,
+                    status: 200,
+                    body: STATS_BODY,
+                },
+                // The status reply fails to read, so no statistics request follows.
+                Exchange {
+                    request: STATUS,
+                    status: 200,
+                    body: r#"[{"indexerId":99999999999999999999,"disabledTill":7}]"#,
+                },
+            ],
+            |_, _| "",
+            async |conn| {
+                let fetch = async || {
+                    super::super::fetch(conn, &PROWLARR.widgets[1], &Values::new())
+                        .await
+                        .map(|body| serde_json::to_value(body).unwrap())
+                };
+                for _ in 0..2 {
+                    assert_eq!(fetch().await.unwrap()["rows"][0]["secondary"], "Blocked");
+                }
+                assert_eq!(
+                    fetch().await.unwrap_err().class.message(),
+                    Class::Protocol.message()
+                );
+            },
+        )
+        .await;
     }
 }

@@ -189,7 +189,10 @@ impl RateLimits {
                 .map_or(60, |entry| entry.secondary_wait.saturating_mul(2).max(60))
                 .min(MAX_WAIT)
         });
-        let wait = delay.or(secondary_wait).unwrap().clamp(1, MAX_WAIT);
+        let wait = delay
+            .or(secondary_wait)
+            .expect("secondary_wait is set whenever delay is None")
+            .clamp(1, MAX_WAIT);
         let until = now + Duration::from_secs(wait);
         let entry = Cooldown {
             until: previous.map_or(until, |entry| until.max(entry.until)),

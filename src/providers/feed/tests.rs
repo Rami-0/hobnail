@@ -236,6 +236,14 @@ fn rfc822_dates_with_zones_and_two_digit_years() {
         "32 Nov 2026 00:00 GMT",
         "22 Foo 2026 00:00",
         "22 Nov 2026 25:00",
+        // Five bytes, not five characters: the zone's digits do not sit on
+        // character boundaries.
+        "22 Nov 2026 12:00 +1é1",
+        "22 Nov 2026 12:00 -é12",
+        "22 Nov 99999999999999 12:00 GMT",
+        "22 Nov -9223372036854775808 12:00 GMT",
+        "22 éNov 2026 12:00 GMT",
+        "22 Né 2026 12:00 GMT",
     ] {
         assert_eq!(rfc822(bad), None, "{bad}");
     }

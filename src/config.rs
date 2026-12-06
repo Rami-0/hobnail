@@ -480,6 +480,23 @@ url = "https://github.com"
     }
 
     #[test]
+    fn malformed_values_are_errors_not_panics() {
+        let e = parse("[system]\nrefresh = \"99999999999999999999d\"\n", "c.toml").unwrap_err();
+        assert!(e.contains("too long"), "{e}");
+        for bad in [
+            "[history]\nsample_interval = \"18446744073709551615s1s\"\n",
+            "[history]\nsample_interval = 1e400\n",
+            "[history]\nsample_interval = -1\n",
+            "[history]\nsample_interval = \"5é\"\n",
+            "[page",
+            "[page]\ntitle = \"unterminated\n",
+            "[page]\ncolumns = 99999999999999999999999\n",
+        ] {
+            assert!(parse(bad, "c.toml").is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn semantic_error() {
         let e = parse("[page]\ncolumns = 9\n", "c.toml").unwrap_err();
         assert!(e.contains("columns"), "{e}");
