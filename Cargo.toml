@@ -17,7 +17,7 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"
 libc = "0.2.191"
 miniz_oxide = "=0.9.1"
 ring = "0.17"
-argon2 = "=0.5.3"
+argon2 = "=0.6.0"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "backup"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }

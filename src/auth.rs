@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use hyper::header::{
     HeaderValue, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, ORIGIN, REFERER, RETRY_AFTER,
@@ -583,10 +583,12 @@ fn hash_password(password: &str) -> Result<String, String> {
 }
 
 fn hash_with(algorithm: &Argon2<'_>, password: &str) -> Result<String, String> {
-    let salt = SaltString::encode_b64(&random_bytes::<16>()?).map_err(|e| e.to_string())?;
+    // 16 random bytes; the PHC string stores them base64-encoded, as
+    // argon2 0.5 did, so hashes from either version verify with the other.
+    let salt = random_bytes::<16>()?;
     algorithm
-        .hash_password(password.as_bytes(), &salt)
-        .map(|hash| hash.to_string())
+        .hash_password_with_salt(password.as_bytes(), &salt)
+        .map(|hash: PasswordHash| hash.to_string())
         .map_err(|e| e.to_string())
 }
 
@@ -598,7 +600,7 @@ enum PasswordProfile {
     Test,
 }
 
-fn password_profile(hash: &PasswordHash<'_>) -> Option<PasswordProfile> {
+fn password_profile(hash: &PasswordHash) -> Option<PasswordProfile> {
     if hash.algorithm.as_str() != "argon2id"
         || hash.version != Some(19)
         || hash.params.get_decimal("p") != Some(1)
@@ -1529,6 +1531,25 @@ mod tests {
         ));
         // The legacy record was never chosen for verification.
         assert_eq!(crate::log::take_test_logs(), Vec::<String>::new());
+    }
+
+    /// A hash made by argon2 0.5 (Hobnail 0.1.1 and earlier) still verifies,
+    /// and a wrong password still fails: stored hashes survive the upgrade.
+    #[test]
+    fn hashes_from_argon2_0_5_still_verify() {
+        let old = "$argon2id$v=19$m=32,t=1,p=1$xoSs68DFR3j5a8pDjsyuEA$kCjgHA1lKuz64erjF6WJ/I0S1S+TWtGXfqeo5dsnAtI";
+        assert_eq!(
+            verify_password(old, "correct horse"),
+            Some(PasswordProfile::Test)
+        );
+        assert_eq!(verify_password(old, "wrong horse"), None);
+        // And a new hash of the same password has the same shape.
+        let new = hash_with(&argon2(32, 1), "correct horse").unwrap();
+        assert!(new.starts_with("$argon2id$v=19$m=32,t=1,p=1$") && new.len() == old.len());
+        assert_eq!(
+            verify_password(&new, "correct horse"),
+            Some(PasswordProfile::Test)
+        );
     }
 
     #[test]
