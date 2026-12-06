@@ -39,9 +39,7 @@ curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh
 ```
 
 The installer starts `hobnail.service` and stores its data in
-`/var/lib/hobnail`. If the v0.1.0 installer reports that the binary
-“does not run on this machine” on a server with a `noexec` temporary
-directory, use the [native install workaround](docs/install.md#native-installer-on-a-noexec-tmp).
+`/var/lib/hobnail`.
 
 ### First sign-in
 
@@ -94,7 +92,7 @@ directory, use the [native install workaround](docs/install.md#native-installer-
 - [Boards](docs/features/boards.md), [integrations](docs/features/integrations.md), and [widgets](docs/features/widgets.md)
 - [Containers](docs/features/containers.md), [logs](docs/features/logs.md), [host metrics](docs/features/host.md), [history](docs/features/history.md), and [alerts](docs/features/notifications.md)
 - [Accounts and access](docs/features/login.md), [configuration](docs/configuration.md), and [HTTP API](docs/api.md)
-- [Contributing](CONTRIBUTING.md), [measurements](docs/measurements.md), and [security reporting](SECURITY.md)
+- [Changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md), [measurements](docs/measurements.md), and [security reporting](SECURITY.md)
 
 ## License
 
