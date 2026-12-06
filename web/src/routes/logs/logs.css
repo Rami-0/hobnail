@@ -192,7 +192,7 @@
  .log-pane-head>strong a,.log-pane-head>.linkb{min-height:var(--hit);display:inline-flex;align-items:center}
  .log-body{height:max(280px,calc(100dvh - 340px))}
 }
-@media (pointer:coarse),(max-width:699px){.searchbox{height:auto;min-height:calc(var(--hit) + 2px);gap:14px}.searchbox>.in{height:var(--hit)}.logs-page .log-row summary{min-height:var(--hit);line-height:var(--hit);margin-block:0}.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}}
+@media (pointer:coarse),(max-width:699px){.searchbox{height:auto;min-height:calc(var(--hit) + 2px);gap:14px}.searchbox>.in{height:var(--hit)}.logs-page .log-row summary{min-height:var(--hit);line-height:var(--hit);margin-block:0}.lpick-i{min-height:var(--hit)}.lpick-gh .linkb,.log-pane-head>strong a,.log-pane-head>.linkb,.lpick-h .linkb{min-height:var(--hit)}.log-pane-head>.btn{--button-height:var(--hit)}}
 /* phones: the picker's toolbar and a pane's head take less height */
 @media (max-width:699px){
  .logs-picker-toolbar{padding-block:var(--s-1)}

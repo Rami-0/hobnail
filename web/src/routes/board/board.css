@@ -400,7 +400,9 @@ p.tile-foot{justify-content:flex-start}
   .editor-section{padding:var(--s-2) var(--s-3) var(--s-3)}
   .editor-section-head .section-title-input{flex:1 1 0}
   .editor-section-tools{flex-basis:100%;justify-content:flex-end}
-  .editor-section-head{row-gap:0}
+  /* the wrapped tools row: its 32 px buttons have 44 px touch areas (ui.css),
+     6 px above and below, which must not cover the title field */
+  .editor-section-head{row-gap:6px}
 }
 
 /* ---- narrow tiles: the identity row wraps, stat cells drop to two ---- */
@@ -887,6 +889,9 @@ p.tile-foot{justify-content:flex-start}
 @media (pointer:coarse),(max-width:699px){
   .section-toggle{min-height:var(--hit)}
   .pulse-name{position:relative}
+  /* the names' 44 px touch area reaches about 12 px above the line; keep it
+     off the tile's title link */
+  .hw-pulse{padding-top:10px}
   .pulse-name::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--hit);translate:0 -50%}
   .tile-tools{gap:var(--s-3)}
   .tile-tools .btn{width:var(--ctl-icon);height:var(--ctl-icon)}
