@@ -676,8 +676,11 @@ database with 84,000 events across 150 subjects, six hours of raw
 samples, seven days of 1-minute rollups and 30 days of 10-minute rollups.
 The test measured 100 paired requests per workload.
 The authenticated HTTP client alternated request order over persistent
-loopback connections and timed the full identity response after eight
-warmup pairs. It checked response parity apart from the live `now` field.
+loopback connections and timed the full gzip response, the encoding browsers
+negotiate, after eight warmup pairs. It checked response parity apart from
+the live `now` field. Identity responses are left out on purpose: a body
+above the server's 32 KiB send buffer waits on the loopback client's delayed
+ACKs in steps of about 40 ms, which hides the server's own time.
 The 30-day scenario uses a 29-day, 23-hour window to keep the selected
 10-minute resolution while holding the timestamps fixed across both builds.
 The five-minute zoom ends four hours before the fixture's latest sample.
@@ -695,13 +698,13 @@ TMPDIR=/var/tmp taskset -c 2 scripts/bench-history.py /path/to/before/hobnail /p
 
 | Workload | p50 before | p50 after | p50 change | p95 before | p95 after |
 |---|---:|---:|---:|---:|---:|
-| 1h History | 94.94 ms | 53.57 ms | -43.6% | 116.84 ms | 75.98 ms |
-| 24h History | 173.90 ms | 53.01 ms | -69.5% | 196.06 ms | 59.17 ms |
-| 24h History + compare | 215.07 ms | 75.79 ms | -64.8% | 267.27 ms | 105.46 ms |
-| 7d History | 251.96 ms | 61.46 ms | -75.6% | 312.92 ms | 71.66 ms |
-| 30d History | 175.39 ms | 72.36 ms | -58.7% | 233.74 ms | 104.16 ms |
-| 5min historical zoom | 59.99 ms | 7.58 ms | -87.4% | 72.88 ms | 9.51 ms |
-| 24h event pagination | 15.54 ms | 2.06 ms | -86.7% | 21.17 ms | 2.19 ms |
-| 1h CPU widget (control) | 0.84 ms | 0.84 ms | +0.5% | 0.94 ms | 0.94 ms |
+| 1h History | 56.11 ms | 10.46 ms | -81.4% | 66.84 ms | 11.87 ms |
+| 24h History | 79.71 ms | 15.06 ms | -81.1% | 96.30 ms | 17.56 ms |
+| 24h History + compare | 100.17 ms | 18.31 ms | -81.7% | 119.34 ms | 23.20 ms |
+| 7d History | 155.31 ms | 23.98 ms | -84.6% | 185.88 ms | 28.61 ms |
+| 30d History | 105.47 ms | 19.10 ms | -81.9% | 141.63 ms | 27.28 ms |
+| 5min historical zoom | 60.12 ms | 7.90 ms | -86.9% | 82.18 ms | 10.86 ms |
+| 24h event pagination | 16.00 ms | 2.49 ms | -84.4% | 18.04 ms | 2.89 ms |
+| 1h CPU widget (control) | 1.11 ms | 1.12 ms | +1.1% | 1.53 ms | 1.60 ms |
 
 Release binary size went from 9,939,760 to 9,947,952 bytes (+0.08%).

@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Compare two release binaries via the authenticated History API on loopback."""
+"""Compare two release binaries via the authenticated History API on loopback.
+
+Requests ask for gzip, as browsers do. An identity body larger than the
+server's 32 KiB send buffer waits on the loopback client's delayed ACKs, in
+steps of about 40 ms that have nothing to do with the server's work.
+"""
 
 import argparse
 from contextlib import contextmanager, ExitStack, closing
+import gzip
 import http.client
 import json
 import math
@@ -106,7 +112,8 @@ def server(binary, directory, password):
                 json.dumps({"username": "bench", "password": password}),
                 {"Origin": f"http://{address}", "Content-Type": "application/json"},
             )
-            yield conn, {"Cookie": headers["Set-Cookie"].split(";", 1)[0]}
+            cookie = headers["Set-Cookie"].split(";", 1)[0]
+            yield conn, {"Cookie": cookie, "Accept-Encoding": "gzip"}
         finally:
             process.terminate()
             try:
@@ -152,11 +159,13 @@ def bench(before, after, root, pairs):
                 for side in (pair % 2, 1 - pair % 2):
                     conn, headers = clients[side]
                     start = time.perf_counter_ns()
-                    data, _ = request(conn, path, headers=headers)
+                    data, sent = request(conn, path, headers=headers)
                     elapsed_ms = (time.perf_counter_ns() - start) / 1_000_000
                     if pair >= 8:
                         samples[side].append(elapsed_ms)
                     elif pair == 0:
+                        if sent["Content-Encoding"] == "gzip":
+                            data = gzip.decompress(data)
                         response = json.loads(data)
                         response.pop("now")
                         if side == 0:
