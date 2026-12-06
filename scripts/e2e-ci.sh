@@ -17,14 +17,14 @@ port=${PORT:-3395}
 case $port in 339[5-9]) ;; *) echo "e2e-ci: PORT must be 3395-3399" >&2; exit 2 ;; esac
 case $image in hobnail|hobnail:*) echo "e2e-ci: tag a copy of $image; the checks refuse the live image name" >&2; exit 2 ;; esac
 
-# check | fake-instance options | extra env (NAME=value, space separated)
+# check | fake-instance options | extra env (NAME=value, space separated) | extra arguments
 SUITE='
 app-check      |                |
 csp-check      |                | ONBOARDING_ONLY=1
 a11y-check     |                | ONBOARDING_ONLY=1
 a11y-check     |                |
 setup-check    | --m2-fixtures  |
-slice-check    |                |
+slice-check    |                |                  | svc001 svc002
 pages-check    | --churn 12     |
 settings-check |                |
 logs-check     | --log-fixtures | LOG_FIXTURES=1
@@ -49,7 +49,7 @@ failed=0; n=0
 stop() { "$dir/web/e2e/fake-instance.sh" stop "$port" </dev/null >/dev/null 2>&1 || true; }
 trap stop EXIT
 
-echo "$SUITE" | while IFS='|' read -r check opts envs; do
+echo "$SUITE" | while IFS='|' read -r check opts envs extra; do
   check=$(echo "$check" | tr -d ' '); [ -n "$check" ] || continue
   n=$((n + 1)); label=$check; [ -z "$(echo "$envs" | tr -d ' ')" ] || label="$check ($(echo $envs))"
   tag=$(printf '%02d-%s' "$n" "$check")
@@ -59,8 +59,13 @@ echo "$SUITE" | while IFS='|' read -r check opts envs; do
   if ! "$dir/web/e2e/fake-instance.sh" start "$image" "$port" $opts </dev/null >"$OUT/$tag/instance.log" 2>&1; then
     result="FAIL (instance did not start)"
   else
+    # Docker has just added interfaces and port forwards for the instance;
+    # a browser on the host network that starts meanwhile sees the change
+    # and drops requests in flight (net::ERR_NETWORK_CHANGED, seen on CI).
+    sleep 3
     args="http://127.0.0.1:$port"
     case " $opts " in *" --m2-fixtures "*) args="$args http://$(docker port "hobnail-p0-h-fd-$port" 8081/tcp | head -1)" ;; esac
+    args="$args $extra"
     names=""; for kv in $envs; do export "$kv"; names="$names ${kv%%=*}"; done
     # shellcheck disable=SC2086
     if ! OUT="$OUT/$tag" E2E_ENV="$names" "$dir/scripts/e2e.sh" "web/e2e/$check.mjs" $args </dev/null >"$OUT/$tag/check.log" 2>&1; then
