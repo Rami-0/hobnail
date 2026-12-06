@@ -13,6 +13,7 @@
 
 pub(crate) mod accounts;
 pub mod api;
+pub mod backup;
 pub mod ctrx;
 mod hostx;
 mod logcounts;
@@ -155,7 +156,7 @@ pub struct Series {
 /// `app.start`, `container.start`, `container.stop`, `container.die`,
 /// `container.oom`, `container.health`, `alert.fired`, `alert.resolved`,
 /// `alert.delivery_failed`, `config.saved`, `config.restored`,
-/// `auth.login`, `auth.login_failed`.
+/// `auth.login`, `auth.login_failed`, `backup.done`, `backup.failed`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
     pub id: i64,
@@ -564,6 +565,39 @@ impl Db {
         self.inner.is_some()
     }
 
+    /// The newest schema this build understands (`PRAGMA user_version`).
+    pub fn schema_supported() -> i64 {
+        schema::MIGRATIONS.len() as i64
+    }
+
+    /// The database file, or None in memory or when disabled.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref().filter(|_| self.inner.is_some())
+    }
+
+    /// Copy the WAL into the database file and truncate it (on shutdown, so
+    /// a stopped server leaves `hobnail.db` complete on its own). Returns
+    /// `(busy, WAL bytes before, WAL bytes after)`; `busy` = 1 means another
+    /// connection kept it from finishing. (SQLite reports zero frames after
+    /// a TRUNCATE, so the file sizes say what happened.)
+    pub fn checkpoint(&self) -> Result<(i64, u64, u64), String> {
+        let m = self.inner.as_ref().ok_or("database unavailable")?;
+        let wal_len = || {
+            self.path.as_ref().map_or(0, |p| {
+                let mut w = p.as_os_str().to_owned();
+                w.push("-wal");
+                std::fs::metadata(PathBuf::from(w)).map_or(0, |m| m.len())
+            })
+        };
+        let g = m.lock().unwrap_or_else(|e| e.into_inner());
+        let before = wal_len();
+        let busy = g
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        Ok((busy, before, wal_len()))
+    }
+
     /// Run `f` on the connection. Errors are logged (rate limited) and give
     /// `default`; nothing here panics, even if another thread panicked while
     /// holding the lock.
@@ -847,7 +881,7 @@ impl Db {
                 sql.push_str(" AND kind NOT GLOB 'auth.*'");
             }
             if f.hide_audit_events {
-                sql.push_str(" AND kind NOT GLOB 'config.*' AND kind NOT GLOB 'history.*'");
+                sql.push_str(" AND kind NOT GLOB 'config.*' AND kind NOT GLOB 'history.*' AND kind NOT GLOB 'backup.*'");
             }
             if let Some(b) = f.before_id {
                 args.push(b.into());

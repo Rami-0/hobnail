@@ -164,7 +164,12 @@ atomically (temp file + rename, same mode) → add a revision → record a
   "Host vitals" under Widgets), then Recording on / off (saves when
   switched), Sample interval, the database figures, export, and Clear
   history, which asks in the confirm dialog with the phrase "clear history"
-  typed.
+  typed. Then **Backups**: scheduled backups on / off (`[backup] enabled`,
+  off by default), Every and Keep, the last backup and the error if the
+  last one failed, Back up now, and the snapshots, newest first. Restore…
+  (owner only) asks with the phrase "restore" typed, optionally restores
+  `config.toml` and `custom.css` too, snapshots the current state, and
+  restarts the server on the backup; the page reloads when it is back.
 - *Config file:* the raw editor (Ctrl+S or Cmd+S saves; Revert; "Go to
   error"), the revisions 25 a page,
   newest first ("Newer" / "Older" links, `?rp=2` for the second page, which

@@ -6,6 +6,7 @@ import { Field, TextInput } from "../../ui/Field.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { toast } from "../../ui/toast.ts";
 import type { Values } from "./forms.ts";
+import { Backups, type BackupStatus } from "./Backups.tsx";
 import { SettingsForm } from "./SettingsForm.tsx";
 import { endpoint, FailureNote, saved, useSettings, type Control, type Failure, type Save } from "./shared.tsx";
 
@@ -34,7 +35,7 @@ function HostMetrics() {
 export default function HistorySettings() {
   const { data, load, failure } = useSettings<{ hash: string; history: Values | null; db: {
     enabled: boolean; size_bytes: number; sys_rows: number; ctr_rows: number; event_rows: number; revisions: number; oldest_ts: number | null;
-  } }>("history");
+  }; backup: BackupStatus; backup_values: Values | null }>("history");
   const [confirm, setConfirm] = useState(false);
   const [phrase, setPhrase] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,10 @@ export default function HistorySettings() {
           <Button variant="ghost" onClick={() => { setPhrase(""); setProblem(undefined); setConfirm(true); }}>Clear history…</Button>
         </div>
       </section>
+      <Backups hash={data.hash} values={data.backup_values} status={data.backup} load={async () => {
+        const result = await load();
+        if (result.kind === "ok") return { hash: result.data.hash, values: result.data.backup_values ?? {} };
+      }} />
     </>}
     <Dialog open={confirm} title="Clear history?" onClose={() => { if (!busy) setConfirm(false); }}
       footer={<Button variant="destructive" disabled={phrase !== "clear history"} busy={busy} onClick={async () => {

@@ -8,6 +8,7 @@
 //!   set-password [name]    recover the owner account (password from TTY or stdin)
 //!   reset-password <name>  reset an existing account password and revoke sessions
 //!   list-legacy-hashes     list usernames still on the 19 MiB profile
+//!   backup [dir]           snapshot the database (and config.toml, custom.css) now
 //!   mock-receiver [addr]   local fake webhook/Slack/Telegram receiver for tests
 //!   version
 
@@ -60,6 +61,7 @@ fn main() {
         "set-password" => auth::cli_set_password(rest, false),
         "reset-password" => auth::cli_set_password(rest, true),
         "list-legacy-hashes" => auth::cli_list_legacy_hashes(rest),
+        "backup" => db::backup::cli(rest),
         "mock-receiver" => rt.block_on(mock::run(rest)),
         "version" | "--version" | "-V" => {
             let b = state::BuildInfo::current();
@@ -74,7 +76,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: hobnail [serve | healthcheck | check-config [path] | notify-test <channel> | set-password [username] | reset-password <username> | list-legacy-hashes | mock-receiver [addr] | version]"
+                "usage: hobnail [serve | healthcheck | check-config [path] | notify-test <channel> | set-password [username] | reset-password <username> | list-legacy-hashes | backup [dir] | mock-receiver [addr] | version]"
             );
             2
         }
@@ -91,6 +93,9 @@ async fn serve() -> i32 {
             return 2;
         }
     };
+    // A restore staged in Settings is applied here, before anything opens
+    // the database.
+    let restored = db::backup::apply_pending(&env.data_dir, &db::path_for(&env), &env.config_path);
     let st = state::AppState::new(env);
     info!(
         "starting",
@@ -122,6 +127,10 @@ async fn serve() -> i32 {
         tokio::spawn(async move { auth::calibrate_floor(&s).await });
     }
 
+    if let Some(r) = restored {
+        db::backup::record_restore(&st, r, util::unix_now());
+    }
+
     api::home::seed(&st);
 
     st.db.record_event(
@@ -151,17 +160,73 @@ async fn serve() -> i32 {
     tokio::spawn(db::sampler::run(st.clone()));
     tokio::spawn(logs::run(st.clone()));
     tokio::spawn(db::maintain::run(st.clone()));
+    tokio::spawn(db::backup::run(st.clone()));
 
     tokio::task::yield_now().await;
     info!("ready", startup_ms = t0.elapsed().as_millis());
 
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .expect("SIGTERM handler");
-    tokio::select! {
-        _ = term.recv() => info!("SIGTERM, shutting down"),
-        _ = tokio::signal::ctrl_c() => info!("SIGINT, shutting down"),
+    let restart = tokio::select! {
+        _ = term.recv() => { info!("SIGTERM, shutting down"); false }
+        _ = tokio::signal::ctrl_c() => { info!("SIGINT, shutting down"); false }
+        _ = st.restart.notified() => { info!("restarting to restore a backup"); true }
+    };
+    checkpoint_on_exit(&st).await;
+    if restart {
+        return reexec();
     }
     0
+}
+
+/// Replace this process with a fresh copy of itself: same arguments and
+/// environment, same PID (PID 1 in a container stays PID 1, so Docker sees
+/// no exit). Rust, tokio and SQLite open everything close-on-exec, so the
+/// new process binds the port again and opens the database itself. Returns
+/// only if that fails: then exit non-zero, so a restart policy (the compose
+/// file's `unless-stopped`) starts Hobnail again and the restore still runs.
+fn reexec() -> i32 {
+    use std::os::unix::process::CommandExt;
+    let exe = std::env::current_exe()
+        .ok()
+        .or_else(|| std::env::args_os().next().map(Into::into));
+    let Some(exe) = exe else {
+        error!("restart failed: cannot find the executable");
+        return 75;
+    };
+    let err = std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .exec();
+    error!(
+        "restart failed; exiting so the supervisor starts Hobnail again",
+        error = err
+    );
+    75
+}
+
+/// The process exits without dropping the database handle (tasks still hold
+/// the state), so SQLite never checkpoints on close. Do it here, so a
+/// stopped server leaves a complete `hobnail.db` and an empty WAL. Bounded:
+/// Docker kills the container 10 s after SIGTERM.
+async fn checkpoint_on_exit(st: &std::sync::Arc<state::AppState>) {
+    if !st.db.is_enabled() {
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    let db = st.db.clone();
+    let job = tokio::task::spawn_blocking(move || db.checkpoint());
+    match tokio::time::timeout(Duration::from_secs(5), job).await {
+        Ok(Ok(Ok((busy, before, after)))) => info!(
+            "database checkpointed",
+            busy = busy,
+            wal_bytes_before = before,
+            wal_bytes_after = after,
+            ms = t0.elapsed().as_millis(),
+        ),
+        Ok(Ok(Err(e))) => warn!("database checkpoint failed", error = e),
+        Ok(Err(e)) => warn!("database checkpoint failed", error = e),
+        Err(_) => warn!("database checkpoint timed out", secs = 5),
+    }
 }
 
 async fn healthcheck() -> i32 {

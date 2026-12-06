@@ -211,6 +211,32 @@ SHA-256 leaf pin. Public provider HTTP requests require the SQLite dashboard
 setting **Provider internet access**, which is off by default. See
 [Integrations](features/integrations.md).
 
+## Backups
+
+Scheduled backups are off by default. Turn them on in Settings › Data
+collection › Backups (which writes this section), or here:
+
+```toml
+[backup]
+enabled = true              # default false
+# interval = "1d"           # time between snapshots, 1m to 30d
+# keep = 7                  # snapshots kept, 1 to 365; older ones are deleted
+# dir = "backups"           # relative paths are inside the data folder
+```
+
+Settings sets `enabled`, `interval` and `keep`; `dir` is set only here.
+Back up now and Restore (owner only) work whether or not the schedule is
+on.
+
+Each snapshot is a folder `hobnail-YYYYMMDD-HHMMSSZ` (UTC) with
+`hobnail.db` and copies of `config.toml` and `custom.css`. Retention deletes
+only folders with exactly that name, and only those three files; a folder
+with anything else in it is kept. The first snapshot is taken a minute after
+start when none exists. A failed snapshot is logged, recorded as a
+`backup.failed` event, shown in Needs attention to admins, and tried again
+after an hour (or the interval, if shorter). See
+[install.md](install.md#backup-and-restore) for restoring.
+
 Widgets, notification channels, `[history]` and `[logs]` are configured in
 the same file: see [features/widgets.md](features/widgets.md),
 [features/notifications.md](features/notifications.md),

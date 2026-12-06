@@ -172,6 +172,10 @@ pub struct AppState {
     pub(crate) widgets: Mutex<WidgetCache>,
     /// Local history database (docs/DESIGN.md section 4). May be disabled.
     pub db: Arc<crate::db::Db>,
+    /// The scheduled backup's last attempt (src/db/backup.rs).
+    pub backup: Mutex<crate::db::backup::Status>,
+    /// Restart in place (a staged restore; see `main::serve`).
+    pub restart: tokio::sync::Notify,
     pub alerts: Mutex<crate::alerts::Status>,
     /// Login back-off state (per instance; see `auth::RateLimiter`).
     pub password_limiter: Mutex<crate::auth::PasswordLimiter>,
@@ -220,6 +224,8 @@ impl AppState {
             )),
             widgets: Mutex::default(),
             db,
+            backup: Mutex::default(),
+            restart: tokio::sync::Notify::new(),
             alerts: Mutex::new(Default::default()),
             password_limiter: Mutex::new(Default::default()),
             integration_checks: Mutex::new(HashMap::new()),

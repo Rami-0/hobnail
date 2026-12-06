@@ -130,6 +130,7 @@ Everything Hobnail stores is in the `data/` folder next to the compose file.
 | `hobnail.db` | Accounts, sessions, boards, integrations, settings, drafts and history: [features/history.md](features/history.md) |
 | `custom.css`, `icons/` | Theming and icons: [configuration.md](configuration.md#icons-and-theming) |
 | `secrets/`, `../secrets.env` | Tokens for notification channels: [features/notifications.md](features/notifications.md) |
+| `backups/` | Database snapshots, when turned on: [Backup and restore](#backup-and-restore) |
 
 ## Build from source and redeploy
 
@@ -189,11 +190,73 @@ those lines can live outside git. Consider a socket proxy (e.g.
 `tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`) and point
 `RH_DOCKER_SOCKET` at it if you want to restrict the API further.
 
+## Backup and restore
+
+Turn on scheduled snapshots in Settings › Data collection › Backups (off
+by default; then daily, keeping the last seven, in `data/backups/`:
+[configuration.md](configuration.md#backups)). The same page has Back up
+now, and lists the snapshots.
+A snapshot is a folder `hobnail-YYYYMMDD-HHMMSSZ` (UTC) holding
+`hobnail.db`, `config.toml` and `custom.css` (the last two when they exist).
+The copy is consistent while the server runs, and it is checked before it
+gets its final name. Files are readable by the owner only.
+
+Take one now, for example before an upgrade:
+
+```sh
+docker exec hobnail /hobnail backup                  # into data/backups/
+docker exec hobnail /hobnail backup /data/pre-0.2    # into a folder of your own
+```
+
+It prints the folder it made. Scheduled retention only counts folders in the
+backup folder, so a snapshot you want to keep for good belongs in a folder of
+your own, or copied off the machine. The backups sit on the same disk as
+the data: copy `data/backups/` elsewhere if the disk itself may fail.
+
+Not in a snapshot: `icons/` (your icons and the icon cache), `secrets/`,
+`../secrets.env` and `alerts-state.json` (which alerts are firing; rebuilt on
+start). Upgrades do not change them; copy them yourself if you move to a new
+machine.
+
+On a clean stop Hobnail writes everything into `hobnail.db` and empties
+`hobnail.db-wal`, so a copy of a stopped server's `hobnail.db` is complete.
+
+To restore a snapshot from the app (owner only): Settings › Data
+collection › Backups, Restore… on the snapshot, optionally with its
+`config.toml` and `custom.css`. Hobnail first snapshots the current state
+(listed with the others, so restoring that one undoes the restore), then
+restarts in place on the chosen snapshot: the process replaces itself, so
+the container does not stop. Sign-ins are those in the snapshot. The
+outcome shows on the same page and as a `backup.restored` or
+`backup.restore_failed` event; a snapshot that fails its check changes
+nothing.
+
+To restore by hand, for example a snapshot copied back from another
+machine:
+
+1. Stop Hobnail: `docker compose stop hobnail`.
+2. Replace the database and remove its sidecars, which belong to the old
+   file:
+
+   ```sh
+   cd data
+   cp backups/hobnail-20261205-030000Z/hobnail.db hobnail.db
+   rm -f hobnail.db-wal hobnail.db-shm
+   ```
+
+3. Optionally copy back `config.toml` and `custom.css` from the same folder.
+4. Start it: `docker compose start hobnail`.
+
+A snapshot from an older build is upgraded on start. A snapshot from a newer
+build is refused by an older one: restore it with the build that made it, or
+newer.
+
 ## Upgrading from the old UI
 
-Before upgrading, stop Hobnail and copy the data volume, including
-`hobnail.db` and any SQLite WAL sidecar, to a separate backup location.
-For an online backup, use SQLite's backup command to make a consistent copy.
+Before upgrading, take a snapshot (`docker exec hobnail /hobnail backup
+/data/pre-upgrade`, see [Backup and restore](#backup-and-restore)), or stop
+Hobnail and copy the data volume, including `hobnail.db` and any SQLite WAL
+sidecar, to a separate backup location.
 Keep the previous image or binary version. This release upgrades the
 database to schema version 15. Older builds refuse to open a database
 with a newer schema version and run with database-backed features disabled.
@@ -283,6 +346,7 @@ instead, as described above):
 | `set-password [username]` | optional owner recovery (TTY without echo, or stdin); revoke sessions |
 | `reset-password <username>` | reset an existing account in place (TTY without echo, or stdin); revoke its sessions |
 | `list-legacy-hashes` | print usernames still using the 19 MiB profile |
+| `backup [dir]` | snapshot the database, `config.toml` and `custom.css` now, into `dir` or the `[backup]` folder: [Backup and restore](#backup-and-restore) |
 | `mock-receiver [addr]` | local fake webhook/Slack/Telegram endpoint for testing |
 | `healthcheck` | used by the Docker healthcheck |
 | `version` | print version, git SHA and build time |
