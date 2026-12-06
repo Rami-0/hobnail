@@ -1,0 +1,17 @@
+# CodeQL scans what ships: the server (src/), the client (web/src/) and the
+# workflows. Test files, the browser-check scripts in web/e2e, build helper
+# scripts and docs are left out: they never run in a user's install, and
+# their fixture passwords and DevTools `Runtime.evaluate` strings were most
+# of the open alerts. Tests inside a shipped file (`#[cfg(test)] mod` in
+# src/auth.rs, for example) are still scanned; dismiss those alerts as
+# "used in tests".
+name: hobnail
+paths-ignore:
+  - docs
+  - web/e2e
+  - web/scripts
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "src/**/tests.rs"
+  - "src/**/*_tests.rs"
+  - src/testutil.rs

@@ -1,10 +1,65 @@
-# Keeps the commit-SHA-pinned actions in .github/workflows up to date.
+# Weekly update PRs for every pinned dependency. A version must be at least
+# 7 days old before Dependabot proposes it, matching web/.npmrc
+# (min-release-age=7). Minor and patch bumps come as one PR per ecosystem;
+# majors come alone so each can be read on its own. Security updates are
+# separate and not delayed.
 version: 2
 updates:
+  # The commit-SHA-pinned actions in .github/workflows.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
+        patterns: ["*"]
+
+  # The server's crates (Cargo.lock).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      cargo-minor:
+        update-types: [minor, patch]
+
+  # The React client (web/package-lock.json). @ui-sdk/* is a pinned beta
+  # reviewed by hand (web/scripts/ages.mjs), so it is left out.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "@ui-sdk/*"
+    groups:
+      web-minor:
+        update-types: [minor, patch]
+
+  # Test-only tools for the browser matrix (playwright-core, axe-core).
+  - package-ecosystem: npm
+    directory: /web/e2e/matrix
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      matrix:
+        patterns: ["*"]
+
+  # Base images (node, rust, alpine) in the release and dev Dockerfiles, so
+  # the build stages and CI's toolchain move together.
+  - package-ecosystem: docker
+    directories: ["/", "/deploy", "/deploy/dev"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
         patterns: ["*"]
