@@ -5,6 +5,23 @@ The older tables below are historical and refer to deleted UI paths and tools.
 Do not use `scripts/measure.sh` against a running production instance for this
 method; use a throwaway instance on ports 3395–3399.
 
+## Scheduled backups (branch `feat/scheduled-backups`, 2026-12-06)
+
+Throwaway container, data on ext4, a 40 MB database (`hobnail.db` padded
+with a 40 MB table, about prod's size). cgroup v2 figures from inside the
+container, sampled every 0.1 s. MiB.
+
+| Run | anon idle / during | memory.current max | Copy time | Result |
+|---|---|---|---|---|
+| No limit | 0.71 / 2.16 | 37.3 (page cache) | 0.36 s | ok |
+| 20 MiB limit, no swap | 0.57 / 2.03 | 20.0 (cache reclaimed) | 1.75 s | ok, 0 OOM |
+| `sqlite3` `VACUUM INTO`, 20 MiB limit | | 20.0 | | OOM-killed |
+
+The copy adds about 1.5 MiB of process memory. The rest is page cache,
+which the kernel reclaims under a limit because the copy is flushed every
+256 pages. `VACUUM INTO` writes the whole copy before any flush and was
+killed. Image: 15,663,264 B, +70,408 B over main (15,592,856 B).
+
 ## Faster first paint (branch `fast-paint`, 2026-12-03)
 
 Main `5daca3e` against this branch, two fake instances (150 containers) side
