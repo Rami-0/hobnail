@@ -1,11 +1,7 @@
-//! History range selection and restart counts.
-
-use std::collections::BTreeMap;
+//! History range selection.
 
 use crate::db::Range;
 use crate::http::query::query_get;
-
-const DAYS: usize = 7;
 
 /// The narrowest window the charts show (five minutes).
 const MIN_WINDOW: i64 = 300;
@@ -62,59 +58,10 @@ impl Window {
         self.to - self.secs
     }
 }
-/// Turn cumulative "starts since N days ago" counts (index 0 = since 1 day
-/// ago) into per-day counts, newest day first. Containers without any start in
-/// the window are left out.
-pub fn restarts_per_day(cum: Vec<Vec<(String, u32)>>) -> BTreeMap<String, [u32; DAYS]> {
-    let mut out: BTreeMap<String, [u32; DAYS]> = BTreeMap::new();
-    for (i, rows) in cum.iter().enumerate().take(DAYS) {
-        for (name, n) in rows {
-            let prev = if i == 0 {
-                0
-            } else {
-                cum[i - 1]
-                    .iter()
-                    .find(|(m, _)| m == name)
-                    .map(|x| x.1)
-                    .unwrap_or(0)
-            };
-            let e = out.entry(name.clone()).or_insert([0; DAYS]);
-            e[i] = n.saturating_sub(prev);
-        }
-    }
-    out.retain(|_, v| v.iter().any(|&n| n > 0));
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::http::query::parse_query;
-    fn r(rows: &[(&str, u32)]) -> Vec<(String, u32)> {
-        rows.iter().map(|(n, c)| (n.to_string(), *c)).collect()
-    }
-
-    #[test]
-    fn cumulative_counts_become_days() {
-        // since 1d ago: a=2; since 2d: a=5, b=1; since 3d: a=5, b=1; ... b only on day 2.
-        let cum = vec![
-            r(&[("a", 2)]),
-            r(&[("a", 5), ("b", 1)]),
-            r(&[("a", 5), ("b", 1)]),
-            r(&[("a", 5), ("b", 1)]),
-            r(&[("a", 5), ("b", 1)]),
-            r(&[("a", 5), ("b", 1)]),
-            r(&[("a", 9), ("b", 1)]),
-        ];
-        let d = restarts_per_day(cum);
-        assert_eq!(d["a"], [2, 3, 0, 0, 0, 0, 4]);
-        assert_eq!(d["b"], [0, 1, 0, 0, 0, 0, 0]);
-        assert!(restarts_per_day(vec![]).is_empty());
-        assert!(
-            restarts_per_day(vec![r(&[("x", 0)])]).is_empty(),
-            "zero rows are dropped"
-        );
-    }
 
     #[test]
     fn zoom_window() {

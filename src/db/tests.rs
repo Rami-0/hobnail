@@ -5,6 +5,88 @@
 use super::*;
 use crate::model::{DiskStats, SystemStats};
 
+#[test]
+fn batched_system_history_matches_individual_queries() {
+    let db = Db::open_in_memory().unwrap();
+    let now = 1_800_000_000;
+    db.with((), |i| {
+        i.w60 = now - 60;
+        i.w600 = now - 600;
+        i.conn.execute(
+            "INSERT INTO sys_samples (ts, cpu, mem, temp)
+             VALUES (?1-60, 3000, NULL, 350), (?1-55, 5000, NULL, NULL),
+                    (?1-45, NULL, 8, 450),
+                    (?1-15, 9000, 28, NULL), (?1, NULL, NULL, NULL)",
+            [now],
+        )?;
+        i.conn.execute(
+            "INSERT INTO sys_roll (res, ts, cpu, cpu_x, mem, mem_x, temp, temp_x, n)
+             VALUES (600, ?1-1200, 1000, 3000, 4, 5, NULL, NULL, 40),
+                    (60, ?1-600, 2000, 4000, NULL, NULL, 500, 600, 3),
+                    (60, ?1-120, 6000, 8000, 9, 20, NULL, NULL, 4)",
+            [now],
+        )?;
+        Ok(())
+    });
+    for range in Range::ALL {
+        for with_max in [false, true] {
+            let (step, series) =
+                db.system_history(&SysMetric::ALL, range, now - range.secs(), now, with_max);
+            assert_eq!(series.len(), SysMetric::ALL.len());
+            for (metric, actual) in SysMetric::ALL.into_iter().zip(series) {
+                let expected = db.system_series(metric, range, now);
+                assert_eq!(step, expected.step);
+                assert_eq!(actual.avg, expected.points, "{metric:?} {range:?}");
+                assert_eq!(
+                    actual.max,
+                    with_max.then(|| db.system_series_agg(metric, range, now, Agg::Max).points),
+                    "{metric:?} {range:?}"
+                );
+            }
+        }
+    }
+    // This old window ends midway through the -60 bucket. Its average
+    // includes the -55 sample, but no buckets with a label after the window.
+    let (_, zoom) = db.system_history(
+        &[SysMetric::Cpu, SysMetric::Temp],
+        Range::H1,
+        now - 350,
+        now - 57,
+        false,
+    );
+    assert_eq!(zoom[0].avg, [(now - 60, 40.0)]);
+}
+
+#[test]
+fn restart_day_buckets_match_inclusive_cumulative_windows() {
+    let db = Db::open_in_memory().unwrap();
+    let now = 1_800_000_000;
+    let day = 86_400;
+    for days_ago in 0..=7 {
+        for offset in [-1, 0, 1] {
+            db.record_event(
+                now - days_ago * day + offset,
+                "container.start",
+                "info",
+                "web",
+                "",
+            );
+        }
+    }
+    db.record_event(now - 3 * day, "container.start", "info", "db", "");
+    db.record_event(now - day, "container.stop", "info", "worker", "");
+    db.record_event(now - 8 * day, "container.start", "info", "worker", "");
+    let counts = db.restart_counts_by_day(now);
+    assert_eq!(counts["web"], [5, 3, 3, 3, 3, 3, 3]);
+    assert_eq!(counts["db"], [0, 0, 1, 0, 0, 0, 0]);
+    assert_eq!(counts.len(), 2);
+    for days in 1..=7 {
+        for (name, count) in db.restart_counts(now - days as i64 * day) {
+            assert_eq!(counts[&name][..days].iter().sum::<u32>(), count);
+        }
+    }
+}
+
 const T0: i64 = 1_800_000_000; // a round-ish unix time (multiple of 600)
 
 fn sys(cpu: f64, mem: u64) -> SystemStats {
