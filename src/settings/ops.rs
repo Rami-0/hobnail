@@ -712,7 +712,7 @@ struct RuleShape {
 #[serde(deny_unknown_fields)]
 pub struct PatchReq {
     pub base_hash: String,
-    #[serde(alias = "page", alias = "history", alias = "backup")]
+    #[serde(alias = "page", alias = "history", alias = "backup", alias = "updates")]
     pub values: J,
 }
 
@@ -1045,6 +1045,32 @@ pub fn backup(cur: &Current, req: &PatchReq) -> Result<Draft, ApiError> {
         "backup".into(),
         &["enabled", "interval", "keep"],
     ))
+}
+
+/// `[updates]`: `check` on or off.
+pub fn updates(cur: &Current, req: &PatchReq) -> Result<Draft, ApiError> {
+    let patch = object(&req.values, "updates")?;
+    for (k, v) in patch {
+        if k != "check" {
+            return Err(ApiError::bad_request(format!(
+                "updates: {k:?} is set in the Config file"
+            )));
+        }
+        if !(v.is_boolean() || v.is_null()) {
+            return Err(ApiError::bad_request("updates.check: true, false or null"));
+        }
+    }
+    let mut doc = parse_doc(cur)?;
+    let root = doc.as_table_mut();
+    let existed = root.contains_key("updates");
+    let t = doc::table_mut(root, "updates", false).map_err(engine)?;
+    for (k, v) in patch {
+        doc::set_json(t, k, Some(v), Style::Inline).map_err(engine)?;
+    }
+    if !existed && t.is_empty() {
+        root.remove("updates");
+    }
+    Ok(draft(&doc, "updates".into(), &["check"]))
 }
 
 // ------------------------------------------------------------ containers

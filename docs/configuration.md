@@ -237,6 +237,26 @@ start when none exists. A failed snapshot is logged, recorded as a
 after an hour (or the interval, if shorter). See
 [install.md](install.md#backup-and-restore) for restoring.
 
+## Update check
+
+Twice a day, at 00:00 and 12:00 server time (the `TZ` of the container or
+service; UTC when unset), Hobnail asks GitHub for its latest release
+(`https://api.github.com/repos/Rami-0/hobnail/releases/latest`). When that is
+newer than the running version, the owner and admins see it at the foot of
+the sidebar, linking to its release notes; Settings › General shows the last
+answer and the next check. GitHub sees the server's address and Hobnail's
+User-Agent, nothing else. There is no other check, not even at start, so a
+newly installed server shows nothing until the next 00:00 or 12:00.
+
+```toml
+[updates]
+check = false               # default true; Settings › General › Updates writes this
+```
+
+With `[http] allow_hosts` set, add `api.github.com` to it, or the check fails
+(it is logged as a warning). Upgrading itself is `sh install.sh upgrade`, see
+[install.md](install.md#upgrading).
+
 Widgets, notification channels, `[history]` and `[logs]` are configured in
 the same file: see [features/widgets.md](features/widgets.md),
 [features/notifications.md](features/notifications.md),

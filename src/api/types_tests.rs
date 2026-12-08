@@ -126,6 +126,7 @@ fn files() -> Vec<(String, String)> {
         render::<Bootstrap>(),
         render::<super::bootstrap::BoardNavigation>(),
         render::<super::bootstrap::BrandIcon>(),
+        render::<crate::updates::UpdateNotice>(),
         render::<super::dashboard_settings::DashboardSettings>(),
         render::<BuildInfoView>(),
         render::<super::bookmarks::BookmarkView>(),

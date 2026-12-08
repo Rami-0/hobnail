@@ -2884,3 +2884,55 @@ async fn backups_from_settings() {
         .expect("restart requested");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `[updates] check`: on by default, switched off from Settings › General,
+/// and the notice follows it (src/updates.rs).
+#[tokio::test]
+async fn update_check_switch_and_notice() {
+    let Some((dir, st)) = state_with_db(FIXTURE) else {
+        return;
+    };
+    let (_, g) = get(&st, "general").await;
+    assert_eq!(g["updates"]["check"], true, "{g}");
+    assert_eq!(g["updates"]["status"]["latest"], J::Null);
+    assert_eq!(crate::updates::notice(&st), None, "nothing known yet");
+
+    // A newer release was seen at the last check.
+    st.db.kv_set(
+        "updates.latest",
+        r#"{"version":"99.0.0","url":"https://github.com/Rami-0/hobnail/releases/tag/v99.0.0","checked_at":1}"#,
+    );
+    let n = crate::updates::notice(&st).expect("a newer release is shown");
+    assert_eq!(n.version, "99.0.0");
+    let (_, g) = get(&st, "general").await;
+    assert_eq!(g["updates"]["status"]["available"], true, "{g}");
+
+    // Off: the file says so, and nothing is shown.
+    let (s, b) = post(
+        &st,
+        "updates",
+        json!({"base_hash": g["hash"], "values": {"check": false}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert!(
+        file(&dir).contains("[updates]\ncheck = false"),
+        "{}",
+        file(&dir)
+    );
+    st.config.poll();
+    assert!(!st.config.current().updates.check);
+    assert_eq!(crate::updates::notice(&st), None);
+
+    // Only `check` is settable, and only as a boolean.
+    let (_, g) = get(&st, "general").await;
+    for values in [json!({"interval": "1h"}), json!({"check": "yes"})] {
+        let (s, _) = post(
+            &st,
+            "updates",
+            json!({"base_hash": g["hash"], "values": values}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+}

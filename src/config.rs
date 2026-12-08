@@ -26,6 +26,8 @@ pub struct Config {
     pub history: HistoryConfig,
     /// `[backup]`: scheduled snapshots of the database (src/db/backup.rs).
     pub backup: BackupConfig,
+    /// `[updates]`: ask GitHub for a newer release twice a day (src/updates.rs).
+    pub updates: UpdatesConfig,
     /// `[logs]`: the in-app log viewer and background log tails.
     pub logs: crate::logs::LogsConfig,
     /// `[[groups]]`: order, columns, layout and collapse state of groups.
@@ -147,6 +149,20 @@ impl Default for BackupConfig {
             keep: 7,
             dir: "backups".into(),
         }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdatesConfig {
+    /// Ask GitHub for the latest release at 00:00 and 12:00 server time and
+    /// tell the Owner and Admins when it is newer (default true).
+    pub check: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self { check: true }
     }
 }
 

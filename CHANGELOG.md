@@ -4,6 +4,15 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## Unreleased
+
+### New
+- **New versions are announced in the app.** At 00:00 and 12:00 server time
+  Hobnail asks GitHub for its latest release; when it is newer, the owner
+  and admins see it at the foot of the sidebar, linking to the release
+  notes. Settings › General › Updates shows the last check and turns it off
+  (`[updates] check = false`). GitHub sees only the server's address.
+
 ## 0.1.2
 
 ### New

@@ -129,6 +129,13 @@ async fn dispatch(state: &Arc<AppState>, call: &Call) -> Result<Reply, ApiError>
             })?)
         }
 
+        (_, true, ["updates"]) => {
+            let r: ops::PatchReq = body(call)?;
+            json(store::edit(state, &r.base_hash, user, |c| {
+                ops::updates(c, &r).and_then(ops::precheck)
+            })?)
+        }
+
         // ---- containers and groups
         (true, _, ["containers"]) => json(containers_get(state)?),
         // Both take one entry at a time (`{base_hash, action, id?, item?,
@@ -553,6 +560,7 @@ fn general_get(state: &AppState) -> Result<J, ApiError> {
     Ok(json!({
         "hash": cur.hash,
         "page": get_json(&d, "page"),
+        "updates": {"check": cfg.updates.check, "status": crate::updates::status_json(state)},
         "effective": {
             "title": p.title.clone().unwrap_or_else(|| state.env.hostname.clone()),
             "greeting": p.greeting, "columns": p.columns, "layout": layout(p.layout),
