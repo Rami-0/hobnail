@@ -96,6 +96,29 @@ try {
   g = await tab.ev(geometry);
   check(g.every((c) => c.right <= c.w - 9 && c.line > 0), "zoomed: inside the plot, lines drawn", g.filter((c) => c.right > c.w - 9 || !c.line));
 
+  // The toolbar steps, timed: click -> response (resource timing) -> drawn.
+  check(await open("?range=7d&group=cpu"), "7d: the CPU plots draw");
+  await tab.ev(`window.__long = []`);
+  for (const label of ["Zoom in", "Zoom in", "Earlier", "Later", "Zoom out", "Zoom out", "Zoom in"]) {
+    const word = label.split(" ").pop().replace("Earlier", "Earlier").replace("Later", "Later");
+    const t = await tab.ev(`new Promise((done) => {
+      const b = [...document.querySelectorAll('#history .moves button')].find((x) => x.textContent.includes(${q(word)}) && !x.disabled);
+      if (!b) return done({ disabled: true });
+      performance.clearResourceTimings(); window.__long = [];
+      const t0 = performance.now();
+      b.click();
+      const tick = () => {
+        const busy = document.querySelector('#history[aria-busy="true"]');
+        const r = performance.getEntriesByType('resource').find((e) => e.name.includes('/host/history'));
+        if (r && r.responseEnd > 0 && !busy) requestAnimationFrame(() => setTimeout(() => done({ fetchStart: Math.round(r.startTime - t0), fetch: Math.round(r.responseEnd - r.startTime), drawn: Math.round(performance.now() - t0), long: window.__long.map(Math.round) }), 0));
+        else if (performance.now() - t0 > 10000) done({ timeout: true, busy: !!busy, r: !!r });
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })`, 20000).catch((e) => ({ error: String(e) }));
+    console.log(`     ${label}: ${JSON.stringify(t)}`);
+  }
+
   // The windows of the bug report: 1.7 days and 9 days, two weeks back.
   const day = 86400, now = Math.floor(Date.now() / 1000);
   for (const [from, to, label] of [[now - 16.6 * day, now - 14.9 * day, "1.7 days two weeks back"], [now - 16 * day, now - 7 * day, "9 days, ending a week ago"]]) {
