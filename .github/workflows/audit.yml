@@ -1,14 +1,11 @@
 # Known-vulnerability and license checks for what ships in the image:
 # the Rust crates (cargo-deny, policy in deny.toml) and the React client's
-# runtime packages (npm audit, dev tools excluded). Runs on PRs, on pushes
-# to main, and every Monday so a new advisory against an unchanged lockfile
-# still turns up.
+# runtime packages (npm audit, dev tools excluded). Runs on PRs and every
+# Monday, so a new advisory against an unchanged lockfile still turns up.
 name: Audit
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
   schedule:
     - cron: "17 6 * * 1"

@@ -28,10 +28,11 @@ jobs:
       - name: Install Rust
         run: |
           v=$(sed -n 's/^FROM rust:\([0-9.]*\)-alpine.*/\1/p' deploy/dev/Dockerfile)
-          rustup toolchain install "$v" --profile minimal --component clippy
+          rustup toolchain install "$v" --profile minimal --component clippy --component rustfmt
           rustup default "$v"
       - uses: Swatinem/rust-cache@v2.9.3
       # No web/dist is needed: build.rs embeds an empty asset table without it.
+      - run: cargo fmt --check
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
 

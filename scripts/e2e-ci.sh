@@ -17,6 +17,8 @@ port=${PORT:-3395}
 case $port in 339[5-9]) ;; *) echo "e2e-ci: PORT must be 3395-3399" >&2; exit 2 ;; esac
 case $image in hobnail|hobnail:*) echo "e2e-ci: tag a copy of $image; the checks refuse the live image name" >&2; exit 2 ;; esac
 
+# CI runs this suite in shards (.github/workflows/e2e.yml, matrix.checks):
+# a check added here must also be added to one of the shards there.
 # check | fake-instance options | extra env (NAME=value, space separated) | extra arguments
 SUITE='
 app-check      |                |

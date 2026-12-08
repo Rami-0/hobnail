@@ -1,25 +1,27 @@
 # Browser and upgrade checks against the real image, on PRs that change
-# the app and on pushes to main:
-#   1. build the production image (the Dockerfile also runs fmt, clippy,
-#      the Rust and web tests and the bundle budgets);
+# the app:
+#   1. build the production image with RH_CHECKS=0: fmt, clippy and the Rust
+#      and web tests already run in ci.yml, so they are not repeated here
+#      (the bundle budgets still run);
 #   2. scripts/try-it-check.sh: the README's try-it commands answer
 #      /healthz (the release they name, and this build);
 #   3. scripts/upgrade-check.sh: data made by the latest published release
 #      must keep working in this build (owner, session, board, schema);
-#   4. scripts/e2e-ci.sh: the web/e2e browser checks, each on a fresh fake
-#      instance (150 fake containers; no Docker socket of the runner is
-#      given to Hobnail).
-# Screenshots, evidence and logs are uploaded as the "e2e" artifact.
+#   4. scripts/e2e-ci.sh: the web/e2e browser checks, split across parallel
+#      shards, each check on a fresh fake instance (150 fake containers; no
+#      Docker socket of the runner is given to Hobnail).
+# Screenshots, evidence and logs are uploaded as "e2e-<shard>" artifacts.
 #
-# It runs on every PR so the required "e2e" check always reports: a PR that
-# only changes docs (docs/ or *.md) passes at the first step, without the
+# Not run on pushes to main: the PR already ran it, and a release tag builds
+# and tests everything again (release.yml).
+#
+# It runs on every PR so the required "e2e" check (the last job) always
+# reports: a PR that only changes docs (docs/ or *.md) passes without the
 # build.
 name: E2E
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
   workflow_dispatch:
 
@@ -30,12 +32,17 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  IMAGE: hobnail-ci:candidate
+
 jobs:
-  e2e:
+  image:
+    name: e2e image
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    outputs:
+      app: ${{ steps.scope.outputs.app }}
     env:
-      IMAGE: hobnail-ci:candidate
       # The release the upgrade check starts from.
       PREVIOUS: ghcr.io/rami-0/hobnail:latest
     steps:
@@ -65,17 +72,28 @@ jobs:
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
 
+      # Every check in scripts/e2e-ci.sh's SUITE must be in one shard below,
+      # or it would silently stop running.
+      - name: Every suite check has a shard
+        run: |
+          suite=$(awk "/^SUITE='/{f=1;next} f&&/^'/{exit} f&&NF{print \$1}" scripts/e2e-ci.sh | sort -u)
+          shards=$(sed -n 's/^ *checks: //p' .github/workflows/e2e.yml | tr ' ' '\n' | sed '/^$/d' | sort -u)
+          missing=$(comm -23 <(echo "$suite") <(echo "$shards"))
+          [ -z "$missing" ] || { echo "::error::not in any shard of e2e.yml: $missing"; exit 1; }
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.scope.outputs.app == 'true'
 
-      - name: Build and test the image
+      - name: Build the image
         if: steps.scope.outputs.app == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           tags: ${{ env.IMAGE }}
-          build-args: RH_GIT_SHA=${{ github.sha }}
+          build-args: |
+            RH_GIT_SHA=${{ github.sha }}
+            RH_CHECKS=0
           cache-from: type=gha,scope=e2e
           cache-to: type=gha,scope=e2e,mode=min
 
@@ -91,25 +109,87 @@ jobs:
           docker pull -q "$PREVIOUS"
           scripts/upgrade-check.sh "$PREVIOUS" "$IMAGE"
 
+      # The image is scratch + one static binary: a few MB to hand on.
+      - name: Save the image
+        if: steps.scope.outputs.app == 'true'
+        run: docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.scope.outputs.app == 'true'
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  checks:
+    name: e2e checks (${{ matrix.shard }})
+    needs: image
+    if: needs.image.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Balanced by the seconds each check took on CI (shown in each
+        # shard's summary); rebalance when one shard runs much longer.
+        # a11y-check names both of its suite entries.
+        include:
+          - shard: 1
+            checks: logs-check setup-check alerts-check
+          - shard: 2
+            checks: app-check a11y-check csp-check chunk-check board-check
+          - shard: 3
+            checks: slice-check pages-check settings-check disk-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+
+      - name: Load the image
+        run: gunzip -c "$RUNNER_TEMP/image.tar.gz" | docker load
+
       # Builds the small Chromium image once (scripts/e2e.sh), then runs.
       - name: Browser checks
-        if: steps.scope.outputs.app == 'true'
         env:
           OUT: ${{ runner.temp }}/e2e
+          CHECKS: ${{ matrix.checks }}
         run: |
-          scripts/e2e-ci.sh "$IMAGE"
+          # shellcheck disable=SC2086
+          scripts/e2e-ci.sh "$IMAGE" $CHECKS
 
       - name: Summary
-        if: always() && steps.scope.outputs.app == 'true'
+        if: always()
         env:
           OUT: ${{ runner.temp }}/e2e
         run: |
           [ -f "$OUT/summary.md" ] && cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.scope.outputs.app == 'true'
+        if: always()
         with:
-          name: e2e
+          name: e2e-${{ matrix.shard }}
           path: ${{ runner.temp }}/e2e
           retention-days: 7
           if-no-files-found: ignore
+
+  # The required check. Passes for a docs-only PR (image says app=false and
+  # the shards are skipped); fails if the image or any shard failed or was
+  # cancelled.
+  e2e:
+    needs: [image, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        env:
+          IMAGE_RESULT: ${{ needs.image.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          APP: ${{ needs.image.outputs.app }}
+        run: |
+          echo "image: $IMAGE_RESULT, checks: $CHECKS_RESULT, app: $APP"
+          [ "$IMAGE_RESULT" = success ] || exit 1
+          if [ "$APP" = true ]; then [ "$CHECKS_RESULT" = success ] || exit 1; fi
