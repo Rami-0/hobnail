@@ -127,6 +127,9 @@ atomically (temp file + rename, same mode) → add a revision → record a
   `theme` keys in `[page]` (and `columns` / `layout` in `[[groups]]`) stay in
   the file untouched and are still accepted (see configuration.md for what
   they still do). A new title shows in the sidebar and tab at once.
+  Footprint: Hobnail's own memory now and its private part (VmRSS and
+  RssAnon of its process), from the live host samples; shown while host
+  stats are on.
 - *Containers and groups:* Hidden containers (one pattern per row, how many
   containers it hides now, a live "matches" line in the dialog), Groups
   (Name, Title, Icon, Collapsed, Hidden; one-click up / down), and every

@@ -109,6 +109,8 @@ fn sys(cpu: f64, mem: u64) -> SystemStats {
         net_iface: Some("eth0".into()),
         temp_c: Some(41.5),
         uptime_secs: 1,
+        self_rss: None,
+        self_rss_anon: None,
         sampled_at: 0,
     }
 }

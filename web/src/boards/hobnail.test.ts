@@ -21,7 +21,7 @@ const g = (title: string, running: number, stopped: number) => ({ name: title, t
 const system = (over: Partial<SystemView> = {}) => ({
   cpu_pct: 12.5, cores: 4, load: [0.5, 0.75, 1], mem_total: 16 * GiB, mem_used: 4 * GiB, swap_total: 0, swap_used: 0,
   disks: [{ label: "/", total: 100, used: 50, avail: 50 }, { label: "/srv", total: 100, used: 90, avail: 10 }, { label: "/empty", total: 0, used: 0, avail: 0 }],
-  net_rx_bps: 2048, net_tx_bps: null, temp_c: null, uptime_secs: 90_000, at: 0, ...over,
+  net_rx_bps: 2048, net_tx_bps: null, temp_c: null, uptime_secs: 90_000, self_rss: null, self_rss_anon: null, at: 0, ...over,
 }) as SystemView;
 
 const none = { cpu: [], mem: [], net: [], swap: [], load: [], temp: [] };

@@ -12,7 +12,8 @@
 //   - Still: with prefers-reduced-motion, and with the Off setting, the same
 //     changes land in one frame and no copy is left to play.
 //   - Structure: one Settings menu visible at a time (wide, rail, tablet,
-//     phone), miniatures, rings, strip and the folded tree.
+//     phone), miniatures, rings, strip, Hobnail's own memory in the foot and
+//     the folded tree.
 //   - Screenshots (dark and light, 1440x900 and 390x844) go to OUT.
 //   HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/shell-check.mjs http://127.0.0.1:3395
 // Exits 1 on a failed step. Refuses anything but ports 3395-3399.
@@ -122,6 +123,10 @@ try {
         assert.ok(await tab.ev(`[...document.querySelectorAll('.mini')].some((m) => m.children.length >= 3)`), "a miniature with tiles");
         assert.ok(await tab.ev(`document.querySelectorAll('.cstrip > i').length <= 4 && document.querySelectorAll('.cstrip > i').length >= 1`), "the containers strip is an aggregate");
         assert.ok(await tab.ev(`!!document.querySelector('[data-testid=vitals] .rings') && !document.querySelector('header.top [data-testid=vitals]')`), "the rings replace the top bar's vitals");
+        // Hobnail's own memory in the foot (VmRSS of its process).
+        assert.ok(await tab.until(`!!document.querySelector('.side-foot [data-testid=self-rss]')`), "the footprint shows");
+        const rss = await tab.ev(`document.querySelector('[data-testid=self-rss]').textContent`);
+        assert.match(rss, /^Hobnail · \d+(\.\d)? MiB$/, `footprint text: ${rss}`);
         assert.equal(await tab.ev(`document.querySelector('.tree-t').getAttribute('aria-expanded')`), "false", "the tree is folded by default");
         assert.equal(await tab.ev(`document.querySelectorAll('[data-testid=tree-stack]').length`), 0, "a folded tree draws no stacks");
       });

@@ -13,4 +13,12 @@ cpu_pct: number | null, cores: number, load: [number, number, number], mem_total
 /**
  * Bytes per second; null on the first sample.
  */
-net_rx_bps: number | null, net_tx_bps: number | null, temp_c: number | null, uptime_secs: number, };
+net_rx_bps: number | null, net_tx_bps: number | null, temp_c: number | null, uptime_secs: number,
+/**
+ * Hobnail's own resident memory in bytes; null when unreadable.
+ */
+self_rss: number | null,
+/**
+ * The private (anonymous) part of `self_rss`; null before Linux 4.5.
+ */
+self_rss_anon: number | null, };

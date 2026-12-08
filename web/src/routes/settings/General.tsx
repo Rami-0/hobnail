@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { api } from "../../api/session.ts";
+import { bytes } from "../../app/fmt.ts";
+import { footprintDetail } from "../../app/sidebar.ts";
+import { useBootstrap, useSystem } from "../../live/index.ts";
 import { Switch } from "../../ui/Switch.tsx";
 import { SettingsForm } from "./SettingsForm.tsx";
 import type { Values } from "./forms.ts";
@@ -32,8 +35,27 @@ export default function General() {
         const result = await load();
         if (result.kind === "ok") return { hash: result.data.hash, values: result.data.page ?? {} };
       }} />}
+    {data && <FootprintSection />}
     {data?.updates && <UpdatesSection hash={data.hash} updates={data.updates} reload={async () => { await load(); }} />}
   </>;
+}
+
+/** Hobnail's own memory now, from the host samples it already streams (no route of its own). */
+function FootprintSection() {
+  const b = useBootstrap();
+  if (!b || b.scoped) return null;
+  return <section className="settings-section" data-testid="settings-footprint"><h2>Footprint</h2>
+    {b.features.system ? <FootprintNow /> : <p className="muted">Shown while host stats are on (<code>[system] enabled</code>).</p>}
+  </section>;
+}
+
+function FootprintNow() {
+  const s = useSystem();
+  const now = footprintDetail(s?.self_rss, s?.self_rss_anon, bytes);
+  return <dl>
+    <dt>Memory now</dt>
+    <dd className="num" data-testid="self-rss-detail">{now ?? (s ? "Not available on this system" : "Waiting for the first reading")}</dd>
+  </dl>;
 }
 
 function UpdatesSection({ hash, updates, reload }: { hash: string; updates: Updates; reload: () => Promise<void> }) {

@@ -100,6 +100,10 @@ pub struct SystemView {
     pub net_tx_bps: Option<f64>,
     pub temp_c: Option<f64>,
     pub uptime_secs: u64,
+    /// Hobnail's own resident memory in bytes; null when unreadable.
+    pub self_rss: Option<u64>,
+    /// The private (anonymous) part of `self_rss`; null before Linux 4.5.
+    pub self_rss_anon: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -228,6 +232,8 @@ pub fn system_view(state: &AppState) -> Option<SystemView> {
         net_tx_bps: s.net_tx_bps,
         temp_c: s.temp_c,
         uptime_secs: s.uptime_secs,
+        self_rss: s.self_rss,
+        self_rss_anon: s.self_rss_anon,
     })
 }
 
@@ -553,6 +559,23 @@ pub fn get(state: &Arc<AppState>, query: &str, head: bool, session_hash: String)
 mod tests {
     use super::*;
     use crate::db::accounts::{AccountChange, Scopes};
+
+    #[test]
+    fn system_view_carries_hobnails_own_memory() {
+        let state = crate::testutil::state_with(Vec::new(), "");
+        assert_eq!(system_view(&state), None);
+        state.system.lock().unwrap().1 = Some(crate::model::SystemStats {
+            self_rss: Some(4 << 20),
+            self_rss_anon: Some(1 << 20),
+            ..Default::default()
+        });
+        let v = serde_json::to_value(system_view(&state).unwrap()).unwrap();
+        assert_eq!(v["self_rss"], 4 << 20);
+        assert_eq!(v["self_rss_anon"], 1 << 20);
+        state.system.lock().unwrap().1 = Some(Default::default());
+        let v = serde_json::to_value(system_view(&state).unwrap()).unwrap();
+        assert!(v["self_rss"].is_null() && v["self_rss_anon"].is_null());
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_client_that_stops_reading_ends_its_stream() {
