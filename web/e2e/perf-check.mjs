@@ -125,7 +125,7 @@ const probe = (t) => `(() => {
     }
     for (const record of records) for (const node of record.addedNodes) {
       if (!(node instanceof Element)) continue;
-      const plot = node.matches(".recharts-wrapper") ? node : node.querySelector(".recharts-wrapper");
+      const plot = node.matches("svg.ch-svg") ? node : node.querySelector("svg.ch-svg");
       const figure = plot?.closest("figure[data-testid]");
       if (figure && !seen.has(figure)) { seen.add(figure); performance.mark("hb-plot:" + figure.dataset.testid); }
     }

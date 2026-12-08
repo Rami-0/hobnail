@@ -1,6 +1,6 @@
 //! History range selection.
 
-use crate::db::Range;
+use crate::db::{Range, RAW_KEEP_SECS, ROLL60_KEEP_SECS};
 use crate::http::query::query_get;
 
 /// The narrowest window the charts show (five minutes).
@@ -34,9 +34,18 @@ impl Window {
             };
             if t - f >= MIN_WINDOW {
                 let secs = t - f;
+                // The smallest preset covering the window whose table still
+                // holds its start: raw samples are kept 6 h and the 1-minute
+                // rollup 7 days, so an older zoom reads a coarser rollup
+                // instead of a pruned table (an empty chart).
+                let kept = |r: Range| match r {
+                    Range::H1 | Range::H6 => f >= now - RAW_KEEP_SECS,
+                    Range::H24 | Range::D7 => f >= now - ROLL60_KEEP_SECS,
+                    Range::D30 => true,
+                };
                 let range = Range::ALL
                     .into_iter()
-                    .find(|r| r.secs() >= secs)
+                    .find(|&r| r.secs() >= secs && kept(r))
                     .unwrap_or(Range::D30);
                 return Window {
                     range,
@@ -89,6 +98,24 @@ mod tests {
         assert_eq!((w.to, w.secs), (now, 600));
         assert!(!Window::parse(&q("from=10&to=20"), Range::H1, now).zoomed);
         assert!(!Window::parse(&q("from=x&to=1"), Range::H1, now).zoomed);
+        // Older than the raw samples: the 1-minute rollup; older than that
+        // (pruned after 7 days): the 10-minute one.
+        let w = Window::parse(
+            &q(&format!("from={}&to={}", now - 9 * 3600, now - 8 * 3600)),
+            Range::H1,
+            now,
+        );
+        assert_eq!((w.range, w.secs), (Range::H24, 3600));
+        let w = Window::parse(
+            &q(&format!(
+                "from={}&to={}",
+                now - 16 * 86400,
+                now - 14 * 86400
+            )),
+            Range::H1,
+            now,
+        );
+        assert_eq!((w.range, w.secs), (Range::D30, 2 * 86400));
         // Older than 30 days is cut to 30 days.
         let w = Window::parse(&q(&format!("from=0&to={now}")), Range::H1, now);
         assert_eq!((w.range, w.secs), (Range::D30, Range::D30.secs()));

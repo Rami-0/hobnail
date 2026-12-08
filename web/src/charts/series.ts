@@ -1,8 +1,8 @@
-// Pure chart logic (no Recharts, no DOM): series.test.ts checks it.
+// Pure chart logic (no DOM): series.test.ts checks it.
 // - `chartRows`: the CPU and memory series on one shared time axis (so the
 //   two charts' crosshairs line up index for index), with explicit empty
-//   rows wherever consecutive points are more than 1.5 × step apart: Recharts
-//   breaks the line at a null and the tooltip there says "no data".
+//   rows wherever consecutive points are more than 1.5 × step apart: the
+//   line breaks at a null and the tooltip there says "no data".
 // - `ticks`: local-time axis ticks on whole minutes, hours or days.
 // - `chartMarkers`: the events worth marking (crash, OOM, failing health
 //   check, fired alert), folded when
@@ -94,6 +94,14 @@ function medianStep(times: readonly number[]): number {
   return d.length ? (d[Math.floor(d.length / 2)] as number) : 60;
 }
 
+/** The rows inside [from, to]: a row outside the window has no place on the plot. */
+export function clipRows(rows: ChartRow[], from: number, to: number): ChartRow[] {
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  if (!first || !last || (first.t >= from && last.t <= to)) return rows;
+  return rows.filter((row) => row.t >= from && row.t <= to);
+}
+
 /** Retain the endpoints, extrema and gaps that a plot can distinguish at its width. */
 export function rowsForWidth(rows: ChartRow[], from: number, to: number, width: number): ChartRow[] {
   if (width <= 0 || rows.length <= width || to <= from) return rows;
@@ -130,6 +138,20 @@ export function rowsForWidth(rows: ChartRow[], from: number, to: number, width: 
     first = end;
   }
   return result;
+}
+
+/** The index of the row nearest `t` (rows sorted by time); -1 for no rows. */
+export function nearest(rows: readonly ChartRow[], t: number): number {
+  if (!rows.length) return -1;
+  let lo = 0;
+  let hi = rows.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((rows[mid] as ChartRow).t < t) lo = mid + 1;
+    else hi = mid;
+  }
+  const before = rows[lo - 1];
+  return before && t - before.t <= (rows[lo] as ChartRow).t - t ? lo - 1 : lo;
 }
 
 /** Lone points (no neighbour on either side) need a dot: a line of one point draws nothing. */
@@ -177,7 +199,7 @@ export function localOffset(t: number): number {
 }
 
 // One formatter each, made once: Intl formatting is slow to set up, and
-// Recharts asks for every tick label several times while laying out.
+// every chart asks for its tick labels on each draw.
 let HM: Intl.DateTimeFormat | null = null;
 let DM: Intl.DateTimeFormat | null = null;
 const labels = new Map<string, string>();
@@ -269,8 +291,12 @@ export function zoomTo(x0: number, x1: number, width: number, from: number, to: 
   return { from: a, to: b };
 }
 
-/** The y axis top: a "nice" ceiling over the line and the band (chart.rs `y_range`). */
-export function yTop(rows: readonly ChartRow[], key: "cpu" | "mem", withBand: boolean): number {
+/**
+ * The y axis top: a "nice" ceiling over the line and the band (chart.rs
+ * `y_range`). `cap`: a ceiling the values cannot pass (100 for a share that
+ * stays within 100 %), so 95 % reads against 100 %, not 200 %.
+ */
+export function yTop(rows: readonly ChartRow[], key: "cpu" | "mem", withBand: boolean, cap = Infinity): number {
   let max = 0;
   for (const r of rows) {
     const v = r[key];
@@ -280,14 +306,15 @@ export function yTop(rows: readonly ChartRow[], key: "cpu" | "mem", withBand: bo
   }
   const want = max * 1.1;
   if (key === "mem") return niceBytes(want);
-  return Math.max(5, nice(want));
+  const top = Math.max(5, nice(want));
+  return max <= cap ? Math.min(top, cap) : top;
 }
 
 function nice(x: number): number {
   if (!(Number.isFinite(x) && x > 0)) return 1;
   const e = 10 ** Math.floor(Math.log10(x));
   const m = x / e;
-  return ([1, 2, 4, 5, 8, 10].find((s) => m <= s + 1e-9) ?? 10) * e;
+  return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((s) => m <= s + 1e-9) ?? 10) * e;
 }
 
 function niceBytes(x: number): number {

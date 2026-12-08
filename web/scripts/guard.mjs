@@ -4,7 +4,6 @@
 //   outerHTML / insertAdjacentHTML), eval(, new Function(, document.write;
 // - a UI primitive library imported outside src/ui/ (the wrapper folder;
 //   only src/main.tsx may import @ui-sdk/core/web.css);
-// - recharts imported outside src/charts/;
 // - src/charts/ reached other than by a lazy `import("…/charts/…")` from
 //   a chart-bearing route (the charts chunk is never on the first route;
 //   `import type` is fine, it is erased).
@@ -86,9 +85,6 @@ for (const file of files(src)) {
     const entryCss = spec === "@ui-sdk/core/web.css" && rel === "src/main.tsx";
     if (isUi && !entryCss && !rel.startsWith("src/ui/")) {
       problems.push(`${rel}:${line}: import "${spec}" only from src/ui/ (the wrapper folder)`);
-    }
-    if ((spec === "recharts" || spec.startsWith("recharts/")) && !rel.startsWith("src/charts/")) {
-      problems.push(`${rel}:${line}: import "recharts" only from src/charts/`);
     }
   }
   if (!rel.startsWith("src/charts/")) {

@@ -4,7 +4,6 @@
 //   first route (index.html + every JS/CSS it references directly,
 //     modulepreload links included)                 <= 180 KB gzip
 //   any other JS/CSS chunk                           <=  60 KB gzip
-//     charts vendor chunk ("recharts"/"charts-vendor") <=  60 KB gzip
 //   whole dist: <= 3 MB raw (non-.gz files) and <= 600 KB gzip (480 until the
 //     board widget pass: weather card, shared trend/pips/fit, weather icons;
 //     486 until the feed tile: its lazy chunk and stylesheet, the feed icon
@@ -75,7 +74,7 @@ for (const tag of indexHtml.match(/<(script|link)\b[^>]*>/gi) ?? []) {
 }
 
 const isChunk = (f) => /\.(m?js|css)$/i.test(f);
-const isCharts = (f) => /recharts|charts-vendor/i.test(f);
+const isCharts = (f) => /UsageCharts/.test(f);
 const misses = [];
 const rows = [];
 let firstGzip = 0;
