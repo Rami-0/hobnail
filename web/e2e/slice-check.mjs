@@ -353,7 +353,7 @@ async function containersPage(size) {
 
 // ---- container page ----
 const chartsReady = `!!document.querySelector('figure[data-testid="chart-cpu"] svg') && !!document.querySelector('figure[data-testid="chart-mem"] svg')`;
-const cursorIn = (fig) => `(() => { const f = document.querySelector('figure[data-testid="${fig}"]'); if (!f) return false; if (f.querySelector('.recharts-tooltip-cursor, .recharts-active-dot, [data-testid="crosshair"], [data-testid="chart-tooltip"]')) return true; const w = f.querySelector('.recharts-tooltip-wrapper'); return !!w && getComputedStyle(w).visibility !== "hidden" && w.textContent.trim().length > 0; })()`;
+const cursorIn = (fig) => `(() => { const f = document.querySelector('figure[data-testid="${fig}"]'); if (!f) return false; return !!f.querySelector('[data-testid="crosshair"], [data-testid="chart-tooltip"]'); })()`;
 async function containerPage(size) {
   const ready = `!!document.querySelector('[data-testid="ctr-head"]')`;
   if (!(await step(`container page: [data-testid="ctr-head"] for ${CTR}`, () => go(`/app/containers/${enc}`, ready, 12000)))) { await shot("container-missing"); return; }

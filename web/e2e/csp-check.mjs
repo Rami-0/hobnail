@@ -82,7 +82,7 @@ try {
           document.querySelector(${q(placeholder)})).scrollIntoView({block:"start"})`);
         assert.ok(await tab.until(`!!document.querySelector(${q(figure)})`,15000), `chart on ${route}`);
         await tab.ev(`document.querySelector(${q(figure)}).scrollIntoView({block:"center"})`);
-        assert.ok(await tab.until(`!!document.querySelector(${q(figure + ' .ch-canvas svg.recharts-surface')})`,20000), `SVG plot on ${route}`);
+        assert.ok(await tab.until(`!!document.querySelector(${q(figure + ' .ch-canvas svg.ch-svg')})`,20000), `SVG plot on ${route}`);
         if (markers) assert.ok(await tab.until(`!!document.querySelector(${q(figure + ' .ch-marks button[aria-label]')})`), `marker control on ${route}`);
       }
       await sleep(500);

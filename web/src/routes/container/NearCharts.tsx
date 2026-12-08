@@ -1,9 +1,9 @@
 import { lazy, memo, startTransition, useEffect, useRef, useState } from "react";
 import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
 import { ChartPlaceholder } from "../../ui/Sparkline.tsx";
-import type { UsageChartsProps } from "../../charts/RechartsUsage.tsx";
+import type { UsageChartsProps } from "../../charts/UsageCharts.tsx";
 
-const Charts = lazy(() => import("../../charts/RechartsUsage.tsx"));
+const Charts = lazy(() => import("../../charts/UsageCharts.tsx"));
 
 export const NearCharts = memo(function NearCharts(props: UsageChartsProps) {
   const ref = useRef<HTMLDivElement>(null);

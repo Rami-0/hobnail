@@ -22,7 +22,7 @@ the JSON API. Same origin, no Node in production.
 | `src/api/session.ts` | `GET /api/v1/session` store, `useSession()`, the `api` client |
 | `src/api/gen/` | TypeScript types generated from Rust by ts-rs; never edit by hand (`RH_UPDATE_TYPES=1 scripts/cargo.sh test` rewrites them) |
 | `src/ui/` | the wrapper folder for interactive primitives (see below) |
-| `src/charts/` | the only place that may import `recharts`; reached only by a lazy `import()` from a chart-bearing route |
+| `src/charts/` | the usage and history charts, plain SVG (no chart library); reached only by a lazy `import()` from a chart-bearing route |
 | `src/styles/` | `global.css` (imported once by main.tsx) imports `tokens.css` (tokens and themes), `ui.css` (the primitives of `src/ui/`) and `shell.css` (sidebar, top bar, bottom bar) |
 | `scripts/guard.mjs` | source guard run by `npm run check` |
 
@@ -275,6 +275,7 @@ same-session conflicts use the original document for a three-way rebase.
 | `[data-testid="host-sample"][data-sampled-at]` | Timestamp of the current Host sample |
 | `[data-testid="host-disclosure"]` | A Host facts disclosure |
 | `[data-testid="host-unavailable"]` | The Host page's one note when the host's /proc and /sys are not mounted (no cores, no CPU reading) |
+| `svg.ch-svg`, `[data-testid="crosshair"]`, `[data-testid="chart-tooltip"]` | a chart's plot, and its hover layer (shown on every chart of a synced group); `web/e2e/host-history-check.mjs` checks the Host history against a copy of a real database |
 | `[data-testid="container-inspect"]`, `[data-testid="reveal-env"]` | Inspect and the Admin environment toggle |
 | `[data-testid="container-processes"]`, `[data-testid="container-events"]` | Container Processes and Events |
 

@@ -371,10 +371,17 @@ fn history(state: &AppState, query: &str, admin: bool) -> Result<HostHistory, Ap
         .take(200)
         .map(event_row)
         .collect();
+    // `group`: space-separated key prefixes ("cpu", "disk mount"); the page
+    // shows one group at a time, so it reads and sends only that one.
+    let q = crate::http::query::parse_query(query);
+    let group: Vec<String> = crate::http::query::query_get(&q, "group")
+        .map(|g| g.split_whitespace().map(|p| format!("{p}.")).collect())
+        .unwrap_or_default();
     let metrics = db
         .hostx_keys("")
         .into_iter()
         .filter(|key| admin || !key.starts_with("mount."))
+        .filter(|key| group.is_empty() || group.iter().any(|p| key.starts_with(p.as_str())))
         .map(|key| {
             let read = |agg| db.hostx_series(&key, window.range, to, agg);
             let clip =

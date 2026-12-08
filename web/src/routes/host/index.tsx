@@ -1,6 +1,6 @@
 import { LockIcon, ServerOffIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { useEffect, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
 import type { HostValue } from "../../api/gen/HostValue.ts";
 import type { HostView } from "../../api/gen/HostView.ts";
@@ -217,18 +217,37 @@ function Pressure({ values }: { values: HostValue[] | undefined }) {
   </>;
 }
 
-function History({ recording }: { recording: boolean }) {
+/**
+ * The history charts. Memoised with stable chart props: the Host page
+ * re-renders on every live sample, and a new `series` object or handler
+ * would redraw every chart each time. While another window or group loads,
+ * the last one stays on screen (dimmed) instead of unmounting the charts.
+ */
+const History = memo(function History({ recording }: { recording: boolean }) {
   const { search, setSearch } = useRoute();
   const now = useNow();
   const window = parseWindow(search.size ? `?${search}` : "?range=1h");
   const defaulted = !search.has("range") && !search.has("from") && !search.has("to") && window.kind === "range";
   const range = defaulted ? "1h" : window.kind === "range" ? window.range : "1h";
-  const query = window.kind === "zoom" ? apiQuery(window) : `range=${range}`;
-  const { data, error } = useRead<HostHistory>(`/api/v1/host/history?${query}`);
   const group = search.get("group") ?? "cpu";
-  const metrics = data?.metrics.filter((m) => group.split(" ").some((prefix) => m.key.startsWith(`${prefix}.`))) ?? [];
+  const query = `${window.kind === "zoom" ? apiQuery(window) : `range=${range}`}&group=${encodeURIComponent(group)}`;
+  const { data: fresh, error } = useRead<HostHistory>(`/api/v1/host/history?${query}`);
+  const [kept, setKept] = useState<{ data: HostHistory; group: string } | null>(null);
+  if (fresh && kept?.data !== fresh) setKept({ data: fresh, group });
+  // The last answer for this group while the next window loads.
+  const data = fresh ?? (kept?.group === group ? kept.data : null);
+  const loading = !fresh && !!data;
+  const metrics = useMemo(
+    () => data?.metrics.filter((m) => group.split(" ").some((prefix) => m.key.startsWith(`${prefix}.`))) ?? [],
+    [data, group],
+  );
+  const series = useMemo(() => data && ({ from: data.from, to: data.to, range, step: 0, cpu: [], mem: [], cpu_max: null, mem_max: null, markers: data.markers }), [data, range]);
+  const onZoom = useCallback((from: number, to: number) => setSearch({ from: String(from), to: String(to) }), [setSearch]);
+  const markers = data?.markers;
+  const onMarker = useCallback((id: number, at: number) =>
+    navigate(historyHref(id, at, markers?.find((e) => e.id === id)?.level ?? "warn")), [markers]);
   const steps = data ? windowSteps(data.from, data.to, Math.floor(now)) : null;
-  return <section className="sec hx-hist" id="history" aria-label="Host history">
+  return <section className="sec hx-hist" id="history" aria-label="Host history" aria-busy={loading}>
     <div className="sec-h"><h2>History</h2></div>
     <div className="rangebar">
       <div className="seg" role="group" aria-label="Range"><SegThumb />{RANGES.map((r) => <Button key={r} aria-pressed={r === range && window.kind !== "zoom"}
@@ -244,13 +263,13 @@ function History({ recording }: { recording: boolean }) {
     </div>
     {error && <Note kind="bad">{error}</Note>}
     {!metrics.length && (data ? <div className="card-list"><p className="line muted">No samples for this group.</p></div> : <ChartPlaceholder count={2} />)}
-    {data && !!metrics.length && <NearCharts
-      series={{ from: data.from, to: data.to, range, step: 0, cpu: [], mem: [], cpu_max: null, mem_max: null, markers: data.markers }}
+    {series && !!metrics.length && <div className={loading ? "hx-loading" : undefined}><NearCharts
+      series={series}
       metrics={metrics}
       recording={recording}
       legend={false}
-      onZoom={(from, to) => setSearch({ from: String(from), to: String(to) })}
-      onMarker={(id, at) => navigate(historyHref(id, at, data.markers.find((e) => e.id === id)?.level ?? "warn"))}
-    />}
+      onZoom={onZoom}
+      onMarker={onMarker}
+    /></div>}
   </section>;
-}
+});

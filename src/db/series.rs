@@ -181,10 +181,11 @@ pub(crate) fn bucket_for(r: Range) -> (i64, i64) {
 
 /// The table segments to read for `[now - range, now]`, given the rollup
 /// watermarks (everything before `w60` is in the 1-minute rollup, before
-/// `w600` in the 10-minute one).
+/// `w600` in the 10-minute one). `now` is the window's end: a zoomed window
+/// that ended in the past reads nothing after it.
 pub(crate) fn segments(r: Range, now: i64, w60: i64, w600: i64) -> Vec<Seg> {
     let from = now - r.secs();
-    let end = i64::MAX;
+    let end = now.saturating_add(1);
     let (base, _) = bucket_for(r);
     let mut segs = Vec::with_capacity(3);
     let mut push = |src, lo: i64, hi: i64| {
@@ -194,12 +195,12 @@ pub(crate) fn segments(r: Range, now: i64, w60: i64, w600: i64) -> Vec<Seg> {
     };
     match base {
         600 => {
-            push(Src::Roll(600), from, w600);
-            push(Src::Roll(60), from.max(w600), w60);
+            push(Src::Roll(600), from, w600.min(end));
+            push(Src::Roll(60), from.max(w600), w60.min(end));
             push(Src::Raw, from.max(w60), end);
         }
         60 => {
-            push(Src::Roll(60), from, w60);
+            push(Src::Roll(60), from, w60.min(end));
             push(Src::Raw, from.max(w60), end);
         }
         _ => push(Src::Raw, from, end),

@@ -105,7 +105,7 @@ try {
       assert.ok(await tab.until(`!!document.querySelector('[data-testid="history"] .ch-canvas svg')`, 20000), "reload recovers the route and plot");
       console.log(`${label}: missing route chunk shows Reload and recovers after reload`);
 
-      await block("RechartsUsage-*.js");
+      await block("UsageCharts-*.js");
       await tab.send("Page.reload");
       assert.ok(await tab.until(`!!document.querySelector('[data-testid="history"]')`), "history loads with the chart offline");
       await tab.ev(`document.querySelector('[data-testid="history"] .ch-wait')?.scrollIntoView()`);

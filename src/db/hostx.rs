@@ -341,6 +341,16 @@ mod tests {
             .points
             .is_empty());
         assert_eq!(db.hostx_keys("cpu."), vec!["cpu.c0".to_string()]);
+        // A window that ended in the past reads nothing after its end (a
+        // zoom drew points up to now, past the plot's right edge).
+        let mid = t0 + 3600;
+        let early = db.hostx_series("cpu.c0", Range::H6, mid, Agg::Avg);
+        assert!(!early.points.is_empty());
+        assert!(
+            early.points.iter().all(|p| p.0 <= mid),
+            "{:?}",
+            early.points.last()
+        );
         // A week later raw rows are gone, the rollups remain.
         db.hostx_maintain_now(now + 8 * 86400);
         let d30 = db.hostx_series("cpu.c0", Range::D30, now + 8 * 86400, Agg::Avg);

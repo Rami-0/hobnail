@@ -16,14 +16,17 @@
 .lg.max::before{height:8px;opacity:.35}
 .lg[aria-pressed=false]::before{opacity:.25}
 .ch-canvas{position:relative;height:180px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
-.ch-canvas .recharts-wrapper,.ch-canvas svg{overflow:visible}
-.ch-canvas .ch-tick,.ch-canvas .recharts-cartesian-axis-tick-value{fill:var(--text-3);font:var(--fs-xs) var(--font)}
-.ch-canvas .recharts-cartesian-axis-line{stroke:var(--line)}
+.ch-canvas:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r)}
+.ch-svg{position:absolute;inset:0 auto auto 0;overflow:visible}
+.ch-tick{fill:var(--text-3);font:var(--fs-xs) var(--font)}
 .ch-area{fill-opacity:.13}
-.ch-line path,.ch-canvas .recharts-line-curve{stroke-linejoin:round;stroke-linecap:round}
+.ch-line{stroke-linejoin:round;stroke-linecap:round}
 .ch-grid line{stroke:var(--line);stroke-dasharray:2 4;opacity:.7}
-.ch-cursor{stroke:color-mix(in srgb,var(--fg,var(--text)) 40%,transparent);stroke-width:1}
-.ch-canvas .recharts-tooltip-wrapper{z-index:3;pointer-events:none}
+/* The hover layer: HTML over the plot, so a pointer move never redraws the SVG. */
+.ch-cursor{position:absolute;width:1px;margin-left:-.5px;background:color-mix(in srgb,var(--fg,var(--text)) 40%,transparent);pointer-events:none}
+.ch-dot{position:absolute;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px var(--card);pointer-events:none}
+.ch-tip{position:absolute;top:var(--s-2);z-index:3;width:max-content;max-width:32ch;margin-left:12px;pointer-events:none}
+.ch-tip.flip{margin-left:-12px;transform:translateX(-100%)}
 .ch-tip{display:grid;gap:2px;padding:var(--s-2) var(--s-3);border-radius:var(--r);background:var(--card);box-shadow:var(--shadow-sm);color:var(--text);font-size:var(--fs-xs);white-space:nowrap}
 .ch-tip-t{color:var(--text-3)}
 .ch-tip-v{font:600 var(--fs-sm) var(--font)}
