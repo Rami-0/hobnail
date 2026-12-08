@@ -4,6 +4,40 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## 0.1.2
+
+### New
+- **`sh install.sh upgrade`.** Finds your install (Docker or native) by
+  itself, lists the releases, backs up the database first, upgrades and
+  checks the new version is the one running. `--check` shows the plan and
+  changes nothing; `--yes` upgrades to the latest without asking. (#34)
+
+### Fixed
+- **Host history charts.** A zoom into history older than a week drew
+  nothing: the 1-minute data it read is kept for 7 days. A zoom now reads
+  the finest data still kept for its window. A zoomed window also no longer
+  draws points after its end (the max band ran past the chart), and a
+  per-core CPU chart reads against 100 %, not 200 %. (#37)
+- **Host page lag.** The history charts redrew on every live sample, and a
+  zoom cleared and rebuilt them all. They now redraw only when their data
+  changes, and the previous window stays on screen (dimmed) while the next
+  one loads. The page asks only for the metric group on screen: a 30-day
+  CPU request is about 35 KB instead of 0.5 MB or more. (#37)
+- History loads faster: one pass over the samples per window, and bounded
+  event scans. (#35)
+
+### Changed
+- The charts are drawn by Hobnail itself instead of Recharts: the chart
+  code is 6 KB instead of about 105 KB (gzip), and 39 npm packages are gone.
+  Hovering a chart moves the crosshair on the others without redrawing any
+  plot; with a chart focused, the arrow keys read its values. (#37)
+
+### Security
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650) and
+  pin-project-lite 0.2.19 (the previous version was yanked). (#36)
+- Dependency updates: rusqlite 0.43, argon2 0.6, miniz_oxide 0.9.1 and
+  minor crate and npm updates. (#27–#32)
+
 ## 0.1.1
 
 ### New
