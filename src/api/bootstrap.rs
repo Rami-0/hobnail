@@ -36,6 +36,8 @@ pub struct Bootstrap {
     pub config_error: Option<String>,
     /// Alert incidents firing now.
     pub alerts_firing: u32,
+    /// A newer release than this one (Owner and Admins, `[updates] check`).
+    pub update: Option<crate::updates::UpdateNotice>,
     pub refresh: Refresh,
     pub now: i64,
 }
@@ -144,6 +146,9 @@ fn bootstrap(state: &AppState, user: &Principal, now: i64) -> Result<Bootstrap, 
         } else {
             super::alerts::firing(state).len() as u32
         },
+        update: (role >= Role::Admin && !user.is_scoped())
+            .then(|| crate::updates::notice(state))
+            .flatten(),
         refresh: Refresh {
             system_secs: cfg.system.refresh.0.as_secs().max(1),
             stats_secs: STATS_SECS,

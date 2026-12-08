@@ -33,6 +33,7 @@ mod state;
 mod system;
 #[cfg(test)]
 mod testutil;
+mod updates;
 mod util;
 mod widgets;
 
@@ -161,6 +162,7 @@ async fn serve() -> i32 {
     tokio::spawn(logs::run(st.clone()));
     tokio::spawn(db::maintain::run(st.clone()));
     tokio::spawn(db::backup::run(st.clone()));
+    tokio::spawn(updates::run(st.clone()));
 
     tokio::task::yield_now().await;
     info!("ready", startup_ms = t0.elapsed().as_millis());

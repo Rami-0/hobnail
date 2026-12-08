@@ -1100,12 +1100,11 @@ impl Db {
         })
     }
 
-    #[cfg(test)]
+    /// A small persistent value (`kv` table), e.g. the last update check.
     pub fn kv_get(&self, key: &str) -> Option<String> {
         self.with(None, |i| i.kv_get(key))
     }
 
-    #[cfg(test)]
     pub fn kv_set(&self, key: &str, value: &str) -> bool {
         self.with(false, |i| {
             Inner::kv_set(&i.conn, key, value)?;

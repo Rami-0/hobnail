@@ -195,6 +195,10 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 .btn.keys-btn{flex:none;width:var(--ctl-icon);height:var(--ctl-icon);min-width:0;padding:0;color:var(--text-3);background:none}
 .keys-btn:hover{color:var(--text)}
 .ver{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a newer release: the version becomes a copper link to its notes */
+.ver-new{display:inline-flex;align-items:center;gap:4px;color:var(--copper);font-weight:600;text-decoration:none}
+.ver-new svg{flex:none;width:14px;height:14px}
+.ver-new:hover{text-decoration:underline}
 /* the rail toggle flips its icon; it shows no pressed state */
 .rail-toggle[aria-pressed=true]:not(:hover){background:none}
 .scrim{display:none}

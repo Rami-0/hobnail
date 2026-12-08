@@ -4,6 +4,7 @@ import type { BrandIcon } from "./BrandIcon.ts";
 import type { Features } from "./Features.ts";
 import type { Refresh } from "./Refresh.ts";
 import type { Role } from "./Role.ts";
+import type { UpdateNotice } from "./UpdateNotice.ts";
 
 export type Bootstrap = { role: Role, scoped: boolean, boards: Array<BoardNavigation>,
 /**
@@ -37,4 +38,8 @@ config_error: string | null,
 /**
  * Alert incidents firing now.
  */
-alerts_firing: number, refresh: Refresh, now: number, };
+alerts_firing: number,
+/**
+ * A newer release than this one (Owner and Admins, `[updates] check`).
+ */
+update: UpdateNotice | null, refresh: Refresh, now: number, };

@@ -26,6 +26,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleAlertIcon,
+  CircleArrowUpIcon,
   FunnelIcon,
   HistoryIcon,
   HouseIcon,
@@ -716,8 +717,13 @@ export function Sidebar({
         <Button variant="ghost" type="button" className="linklike keys-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onKeys}>
           <KeyboardIcon aria-hidden="true" />
         </Button>
-        {build && (
-          <span className="ver" title={`v${build.version} · ${build.sha}, built ${build.time}`}>
+        {build && (b?.update
+          // A newer release (Owner and Admins; src/updates.rs): its notes, which say how to upgrade.
+          ? <a className="ver ver-new" href={b.update.url} target="_blank" rel="noreferrer" data-testid="update-available"
+            title={`v${b.update.version} is available (you have v${build.version}). Release notes; upgrade with: sh install.sh upgrade`}>
+            <CircleArrowUpIcon aria-hidden="true" />v{b.update.version}<span className="sr"> is available, release notes (opens in a new tab)</span>
+          </a>
+          : <span className="ver" title={`v${build.version} · ${build.sha}, built ${build.time}`}>
             v{build.version}
           </span>
         )}
