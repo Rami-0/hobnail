@@ -4,13 +4,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { signOut } from "./Account.tsx";
 import { containerHref, logsHref } from "./paths.ts";
 import { navigate, useRoute } from "./router.ts";
-import { addActions, paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { addActions, copyRestartItem, paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
 import { homeHref } from "./home.ts";
 import { chooseTheme } from "./ThemeButton.tsx";
 import { THEMES, THEME_LABEL } from "./theme.ts";
 import { rowLink, viewerHost } from "../format/index.ts";
 import { useBootstrap, useContainers } from "../live/index.ts";
 import { Button } from "../ui/Button.tsx";
+import { copyAndTell } from "../ui/clipboard.ts";
 import { TextInput } from "../ui/Field.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import "./palette.css";
@@ -76,6 +77,8 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
       children.push({ kind: "Logs", name: `Logs: ${row.title}`, href: logsHref(row.name) });
       if (url) children.push({ kind: "Open", name: "Open service ↗", href: url, detail: row.title });
       if (edit) children.push({ kind: "Action", name: `Edit ${row.title}`, href: `${href}?edit=override` });
+      const restart = copyRestartItem(row.name, row.title, (text) => void copyAndTell(text));
+      if (restart) children.push(restart);
       return { kind: "Container", name: row.title, detail: row.stack, keywords: row.name, href, children };
     })) ?? []),
   ];

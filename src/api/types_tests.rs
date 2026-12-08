@@ -13,8 +13,8 @@ use ts_rs::{Config, TS};
 use super::accounts::{InviteValidation, IssuedInvite};
 use super::bootstrap::{Bootstrap, Features, Refresh};
 use super::containers::{
-    Attention, ContainerDetail, ContainerRow, ContainersView, EventRow, GroupRow, PortBinding,
-    RuleRow, SeriesSet, Why, WhyCheck,
+    Attention, ComposeRef, ContainerDetail, ContainerRow, ContainersView, EventRow, GroupRow,
+    PortBinding, RuleRow, SeriesSet, Why, WhyCheck,
 };
 use super::error::{ApiError, ApiErrorBody};
 use super::session::{BuildInfoView, Session, SessionUser};
@@ -130,6 +130,7 @@ fn files() -> Vec<(String, String)> {
         render::<super::dashboard_settings::DashboardSettings>(),
         render::<BuildInfoView>(),
         render::<super::bookmarks::BookmarkView>(),
+        render::<ComposeRef>(),
         render::<ContainerDetail>(),
         render::<super::container_tabs::ContainerInspect>(),
         render::<super::container_tabs::ContainerMetrics>(),

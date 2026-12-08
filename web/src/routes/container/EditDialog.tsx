@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } fr
 import type { ApiResult } from "../../api/client.ts";
 import { api, editingSessionRequired, refreshEditingSession } from "../../api/session.ts";
 import { Button } from "../../ui/Button.tsx";
+import { copyText } from "../../ui/clipboard.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput, type TextInputProps } from "../../ui/Field.tsx";
 import { Note, type MessageKind } from "../../ui/Note.tsx";
@@ -163,7 +164,7 @@ export function EditDialog({ open, name, title, onClosed, onSaved }: EditDialogP
     const c = changes(values, was);
     const text = JSON.stringify(c?.set ?? {}, null, 2) + (c?.clear.length ? `\ncleared: ${c.clear.join(", ")}` : "");
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       toast("Copied your input", { kind: "ok" });
     } catch {
       toast("Could not copy: select the fields and copy them by hand.", { kind: "warn" });

@@ -1,3 +1,5 @@
+import { restartCommand } from "../routes/container/commands.ts";
+
 export type PaletteKind = "Page" | "Settings" | "Board" | "Bookmark" | "Container" | "Action" | "Logs" | "Open" | "Search";
 
 export interface PaletteItem {
@@ -62,4 +64,11 @@ export function addActions(board: string | null): { name: string; href: string }
     { name: "Add channel", href: "/app/alerts?add=channel" },
     { name: "Add alert rule", href: "/app/alerts?add=rule" },
   ];
+}
+
+/** A container's "Copy restart command" child: copies `docker restart <name>`
+ * (Hobnail never runs it). Null when the name cannot be quoted for a shell. */
+export function copyRestartItem(name: string, title: string, copy: (text: string) => void): PaletteItem | null {
+  const text = restartCommand(name);
+  return text ? { kind: "Action", name: `Copy restart command: ${title}`, detail: text, keywords: "docker restart shell", run: () => copy(text) } : null;
 }

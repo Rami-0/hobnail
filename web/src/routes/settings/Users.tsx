@@ -12,6 +12,7 @@ import type { Method } from "../../api/client.ts";
 import { api } from "../../api/session.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Checkbox } from "../../ui/Checkbox.tsx";
+import { copyText } from "../../ui/clipboard.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Note } from "../../ui/Note.tsx";
@@ -165,7 +166,7 @@ export default function Users() {
     </Dialog>
     <Dialog open={!!link} title="Invitation link" onClose={() => { if (copied) closeLink(); }}
       footer={<><Button onClick={closeLink}>Done</Button><Button variant="default" onClick={async () => {
-        try { await navigator.clipboard.writeText(link); setCopied(true); }
+        try { await copyText(link); setCopied(true); }
         catch { setError("Select the link and copy it manually."); }
       }}>Copy link</Button></>}>
       <Field id="new-invite-link" label="Copy this link before closing" hint="This link is shown only once."><TextInput readOnly value={link} data-testid="invite-link" onCopy={() => setCopied(true)} onFocus={(event) => event.currentTarget.select()} /></Field>

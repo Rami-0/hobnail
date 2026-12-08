@@ -295,6 +295,25 @@ async function runPass(size, scheme) {
   await sleep(300);
   await shot(name + "-4-signed-in");
 
+  // 4b. the container page's Commands menu copies a command (Hobnail never runs it)
+  const ctr = await ev(`fetch("/api/v1/containers", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((v) => v?.groups?.flatMap((g) => g.containers).find((c) => c.state === "running")?.name ?? null)`);
+  if (!ctr) pass.notes.push("no running container (no Docker?): Commands menu not checked");
+  else await step("Commands menu copies the restart command", async () => {
+    await send("Browser.grantPermissions", { origin: ORIGIN, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+    await send("Page.navigate", { url: `${base}/app/containers/${encodeURIComponent(ctr)}` });
+    if (!(await until(`${ready} && !!document.querySelector('[data-testid="commands"]')`))) return false;
+    await click('[data-testid="commands"]');
+    if (!(await until(`!!document.querySelector('[data-testid="cmd-restart"]')`, 3000))) return false;
+    await until(`!document.querySelector('.menu-body')?.getAnimations().length`, 2000);
+    const menu = await ev(`document.querySelector('.menu-body')?.textContent ?? ""`);
+    check(/read-only; run these on the host/.test(menu), "the menu says Hobnail is read-only", menu);
+    check(/docker logs -f --tail 200 /.test(menu) && /docker exec -it /.test(menu), "logs and exec commands are offered", menu);
+    await shot(name + "-4b-commands");
+    await click('[data-testid="cmd-restart"]');
+    const text = await ev(`navigator.clipboard.readText()`);
+    return check(text === `docker restart ${ctr}` || text === `docker restart '${ctr}'`, "the clipboard holds the restart command", text);
+  });
+
   // 5. sign out
   await step('signing out returns to the login form', async () => {
     // Phase 1: sign out sits in the account menu that [data-testid="user"] opens.

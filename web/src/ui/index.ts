@@ -19,3 +19,5 @@ export { Select, type SelectProps, type SelectOption } from "./Select.tsx";
 export { Switch, type SwitchProps } from "./Switch.tsx";
 export { Checkbox } from "./Checkbox.tsx";
 export { ChoiceCards, type ChoiceCard } from "./ChoiceCards.tsx";
+export { CopyCommand, type CopyCommandProps } from "./CopyCommand.tsx";
+export { copyAndTell, copyText } from "./clipboard.ts";

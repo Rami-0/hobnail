@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addActions, paletteIndex, rankPalette, type PaletteItem } from "./palette.ts";
+import { addActions, copyRestartItem, paletteIndex, rankPalette, type PaletteItem } from "./palette.ts";
 
 const items: PaletteItem[] = [
   { kind: "Container", name: "prod-web", children: [{ kind: "Logs", name: "Logs: prod-web" }] },
@@ -27,4 +27,17 @@ test("add actions open the one path: the board picker, Settings › Boards, Aler
   ]);
   assert.deepEqual(addActions(null).map((a) => a.name), ["New board", "Add channel", "Add alert rule"]);
   assert.ok(!addActions("/app/boards/b1").some((a) => /bookmark|settings\/widgets|notifications/.test(a.href)));
+});
+
+test("a container's Copy restart command child copies the quoted command and is found by name", () => {
+  const copied: string[] = [];
+  const item = copyRestartItem("my web", "Web", (t) => copied.push(t));
+  assert.ok(item);
+  assert.equal(item.detail, "docker restart 'my web'");
+  item.run?.();
+  assert.deepEqual(copied, ["docker restart 'my web'"]);
+  assert.equal(copyRestartItem("-bad", "Bad", () => {}), null);
+  const list: PaletteItem[] = [{ kind: "Container", name: "Web", children: [item] }];
+  assert.deepEqual(rankPalette(list, "restart").map((i) => i.name), ["Copy restart command: Web"]);
+  assert.deepEqual(rankPalette(list, "web").map((i) => i.name), ["Web", "Copy restart command: Web"]);
 });

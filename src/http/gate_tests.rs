@@ -921,6 +921,10 @@ async fn privacy_state(tag: &str) -> Arc<AppState> {
     web.health = Some("unhealthy".into());
     web.status = "Up 3 hours (unhealthy)".into();
     web.created = 1_700_000_000;
+    web.labels.insert(
+        "com.docker.compose.project.working_dir".into(),
+        "/srv/SECRET-DIR".into(),
+    );
     let mut lbl = ctr("secret-lbl", Some("shop"), "running");
     lbl.labels.insert("hobnail.hide".into(), "true".into());
     let containers = vec![
@@ -1103,6 +1107,12 @@ async fn api_v1_reads_with_a_session_add_probe_checks_and_config_error() {
     assert_eq!(why["title"], "Health check failing, 3 in a row", "{v}");
     // The exact start from the inspect.
     assert_eq!(v["row"]["started_at"], 1_794_690_000, "{v}");
+    // Compose facts for the Commands menu, the host path for an Admin.
+    assert_eq!(
+        v["compose"],
+        serde_json::json!({"project": "shop", "service": "web", "working_dir": "/srv/SECRET-DIR"}),
+        "{v}"
+    );
     assert!(
         v["events"]
             .as_array()
@@ -2201,6 +2211,10 @@ async fn viewer_cannot_read_administrative_details() {
     );
     assert!(detail["why"]["probe"].is_null());
     assert_eq!(detail["why"]["checks"], serde_json::json!([]));
+    // A viewer gets the project, not the host path.
+    assert_eq!(detail["compose"]["project"], "shop");
+    assert!(detail["compose"]["working_dir"].is_null());
+    assert!(!detail.to_string().contains("SECRET-DIR"));
     assert!(!detail.to_string().contains("auth.login_failed"));
     for path in ["/api/events", "/api/events?kind=auth."] {
         let response = req(addr, "GET", path, &h, "").await;

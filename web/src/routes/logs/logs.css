@@ -122,7 +122,6 @@
 .log-actions output:empty{display:none}
 .log-pane.acting .log-jump{bottom:90px}
 @keyframes log-drop{from{opacity:0;transform:translateY(-10px)}}
-.log-copy{position:fixed;left:-10000px;top:0}
 
 /* ---- errors and warnings over the range (container logs) ---- */
 .log-level-history .lhist-h{gap:6px;margin-left:-6px;color:var(--text-2)}

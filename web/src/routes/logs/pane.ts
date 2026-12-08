@@ -649,17 +649,3 @@ export class LogPane {
     el.append(text); return el;
   }
 }
-
-/** Clipboard support also works on an authenticated plain-HTTP LAN page. */
-export async function copyLogText(text: string): Promise<void> {
-  if (navigator.clipboard && isSecureContext) {
-    try { await navigator.clipboard.writeText(text); return; } catch { /* Try the browser's selection command. */ }
-  }
-  const field = document.createElement("textarea"); field.className = "log-copy";
-  field.value = text;
-  const focused = document.activeElement;
-  document.body.append(field); field.select();
-  const copied = document.execCommand("copy"); field.remove();
-  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-  if (!copied) throw new Error("Copy is unavailable");
-}
