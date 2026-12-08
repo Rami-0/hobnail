@@ -88,7 +88,7 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/alerts` | Viewer | Alerts. |
 | GET | `/api/v1/overview` | Viewer | Overview. |
 | GET | `/api/v1/host` | Viewer | Host. |
-| GET | `/api/v1/host/history` | Viewer | Host history. |
+| GET | `/api/v1/host/history` | Viewer | Host history: `range`, or `from`/`to`; `group` (space-separated key prefixes, e.g. `cpu`, `disk mount`) returns only those series. |
 | GET | `/api/v1/stream` | Viewer | Stream. |
 | GET | `/api/v1/onboarding/draft` | Owner | Read the guided setup draft or its completed board ID. |
 | PUT | `/api/v1/onboarding/draft` | Owner | Save draft fields and write-only credential changes. |
