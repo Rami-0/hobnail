@@ -4,7 +4,7 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
-## Unreleased
+## 0.1.3
 
 ### New
 - **New versions are announced in the app.** At 00:00 and 12:00 server time
@@ -12,6 +12,7 @@ release on fresh data and this one on the same data.
   and admins see it at the foot of the sidebar, linking to the release
   notes. Settings › General › Updates shows the last check and turns it off
   (`[updates] check = false`). GitHub sees only the server's address.
+  (#39)
 
 ## 0.1.2
 
