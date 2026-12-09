@@ -268,6 +268,40 @@ picker.
 There is no board tour: the board's controls (Add widget, Edit board) are
 labelled and explain themselves.
 
+## Wall mode
+
+Wall mode shows one board on its own, full screen, for a TV or a tablet
+on the wall: no sidebar, top bar or bottom bar, and nothing to edit.
+
+- **Turn it on** with `w` on a board, from the palette (**Wall mode**, or
+  **Wall mode, cycling boards** when there is more than one board), or by
+  adding `?wall=1` to a board's address:
+  `/app/boards/<id>?wall=1`.
+- **Cycle boards** with `&cycle=<seconds>`, from 30 to 3600
+  (`/app/boards/<id>?wall=1&cycle=120`). The boards come in the order of
+  the sidebar and wrap round. The next board is read before the swap, so
+  it appears at once; if it cannot be read, the wall stays where it is and
+  tries again next turn. A cycle outside 30 to 3600, or not whole seconds,
+  is ignored: the wall shows its one board.
+- **Leave it** with `w`, with Esc, or with **Exit wall mode** in the top
+  right corner. The button shows when the pointer moves, the screen is
+  tapped or it has keyboard focus (Tab once), and fades out again after 3
+  seconds. Esc first closes whatever is open (the palette, a dialog, a
+  menu) and leaves wall mode only when nothing is.
+- The text is larger on wide screens (1400 px and up, again from 2200 px),
+  and the tile rows grow with it. Tiles do not react to the pointer, and
+  their expand and refresh controls are hidden.
+- Live updates keep coming over the one stream, as on any board.
+- **The screen stays on** while the wall shows, where the browser allows
+  it (the Screen Wake Lock API). Browsers offer it only on a secure page:
+  HTTPS, or `localhost`. Over plain HTTP on a LAN address the screen
+  follows the device's own sleep settings; turn those off on the device
+  instead.
+- **When the session ends** (signed out elsewhere, or expired), the wall
+  notices on its next board read or when the live stream drops, and goes to
+  the normal sign-in page. Signing in returns to the same wall address,
+  cycle included.
+
 ## Refresh failures
 
 When a configured widget refresh fails, its tile keeps the last successful

@@ -1,5 +1,6 @@
 import { restartCommand } from "../routes/container/commands.ts";
 import { DISK_HREF } from "../routes/host/disk.ts";
+import { boardHref } from "./paths.ts";
 
 export type PaletteKind = "Page" | "Settings" | "Board" | "Bookmark" | "Container" | "Action" | "Logs" | "Open" | "Search";
 
@@ -78,4 +79,20 @@ export function dockerDiskItem(scoped: boolean): PaletteItem[] {
 export function copyRestartItem(name: string, title: string, copy: (text: string) => void): PaletteItem | null {
   const text = restartCommand(name);
   return text ? { kind: "Action", name: `Copy restart command: ${title}`, detail: text, keywords: "docker restart shell", run: () => copy(text) } : null;
+}
+
+/** The board cycle the palette offers, in seconds. */
+export const WALL_CYCLE = 60;
+
+/** Wall mode's two palette actions, on `board` (the current board, else
+ * Home): this board full screen, and (with more than one board) the boards
+ * in turn every minute. In wall mode, the way out instead. */
+export function wallActions(board: string | null, boards: number, inWall: boolean): PaletteItem[] {
+  if (!board) return [];
+  const keywords = "wall tv kiosk full screen display";
+  if (inWall) return [{ kind: "Action", name: "Exit wall mode", keywords, href: boardHref(board) }];
+  return [
+    { kind: "Action", name: "Wall mode", detail: "This board, full screen", keywords, href: boardHref(board, { cycle: null }) },
+    ...(boards > 1 ? [{ kind: "Action" as const, name: "Wall mode, cycling boards", detail: "Next board every minute", keywords: `${keywords} rotate cycle`, href: boardHref(board, { cycle: WALL_CYCLE }) }] : []),
+  ];
 }

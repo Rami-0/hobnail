@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, type PaletteItem } from "./palette.ts";
+import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, wallActions, type PaletteItem } from "./palette.ts";
 
 const items: PaletteItem[] = [
   { kind: "Container", name: "prod-web", children: [{ kind: "Logs", name: "Logs: prod-web" }] },
@@ -48,4 +48,19 @@ test("Docker disk opens the Host section, is found by what it does, and is not o
   assert.deepEqual(rankPalette(dockerDiskItem(false), "prune").map((i) => i.name), ["Docker disk"]);
   assert.deepEqual(rankPalette(dockerDiskItem(false), "reclaim").map((i) => i.name), ["Docker disk"]);
   assert.deepEqual(dockerDiskItem(true), []);
+});
+
+test("wall mode: two actions on a board (cycling only with more than one), the way out while in it", () => {
+  const id = "c".repeat(32);
+  assert.deepEqual(wallActions(null, 3, false), []);
+  const two = wallActions(id, 2, false);
+  assert.deepEqual(two.map((item) => [item.name, item.href]), [
+    ["Wall mode", `/app/boards/${id}?wall=1`],
+    ["Wall mode, cycling boards", `/app/boards/${id}?wall=1&cycle=60`],
+  ]);
+  assert.deepEqual(wallActions(id, 1, false).map((item) => item.name), ["Wall mode"]);
+  assert.deepEqual(wallActions(id, 2, true).map((item) => [item.name, item.href]), [["Exit wall mode", `/app/boards/${id}`]]);
+  // Found by what it is for.
+  assert.equal(rankPalette(two, "kiosk")[0]?.name, "Wall mode");
+  assert.equal(rankPalette(two, "rotate")[0]?.name, "Wall mode, cycling boards");
 });

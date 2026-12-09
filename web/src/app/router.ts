@@ -32,7 +32,7 @@ function read(): AppLocation {
   if (current && current.pathname === pathname && current.query === search && current.hash === hash) {
     return current;
   }
-  const route = matchRoute(pathname);
+  const route = matchRoute(pathname, search);
   current = { pathname, path: pathname, search: new URLSearchParams(search), query: search, hash, route, params: routeParams(route) };
   return current;
 }

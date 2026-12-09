@@ -906,3 +906,14 @@ p.tile-foot{justify-content:flex-start}
 .hw-disk-rows div{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-sm)}
 .hw-disk-rows dt{color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hw-disk-rows dd{margin:0}
+
+/* ---- wall mode: a larger type scale from across the room, the rows grow
+   with it; nothing on a card answers the pointer (no hover lift, no tools
+   to reveal), and a section heading stays a heading ---- */
+@media (min-width:1400px){:root[data-wall]{font-size:100%}}
+@media (min-width:2200px){:root[data-wall]{font-size:125%}}
+:root[data-wall] .board-page{--cv-row:calc(80rem/14);--cv-gap:calc(14rem/14)}
+:root[data-wall] .board-page[data-density="compact"]{--cv-row:calc(64rem/14);--cv-gap:calc(8rem/14)}
+:root[data-wall] .board-sections{pointer-events:none}
+:root[data-wall] :is(.tile-expand,.tile-refresh,.drag-handle,.resize-handle){display:none}
+:root[data-wall] .section-chevron{display:none}

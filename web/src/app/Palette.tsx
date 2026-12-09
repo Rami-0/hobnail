@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { signOut } from "./Account.tsx";
 import { containerHref, logsHref } from "./paths.ts";
 import { navigate, useRoute } from "./router.ts";
-import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, wallActions, type PaletteItem, type PaletteKind } from "./palette.ts";
 import { homeHref } from "./home.ts";
 import { chooseTheme } from "./ThemeButton.tsx";
 import { THEMES, THEME_LABEL } from "./theme.ts";
@@ -48,6 +48,8 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   const home = boot?.home_board ? homeHref(boot) : null;
   // Add widget / Add link open the picker on this board, else on Home.
   const target = route.name === "board" ? `/app/boards/${route.id}` : home ?? (boot?.boards[0] ? `/app/boards/${boot.boards[0].id}` : null);
+  // Wall mode: on this board, else Home.
+  const wallBoard = route.name === "board" ? route.id : boot?.home_board ?? null;
   useEffect(() => {
     if (scoped) return;
     const c = new AbortController();
@@ -69,6 +71,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
     ...(edit ? addActions(target).map(({ name, href }) => ({ kind: "Action" as const, name, href, keywords: "new create" })) : []),
     ...THEMES.map((theme): PaletteItem => ({ kind: "Action", name: `Theme: ${THEME_LABEL[theme]}`, keywords: `colour color ${theme}`, run: () => chooseTheme(theme) })),
     ...MOTIONS.map((m): PaletteItem => ({ kind: "Action", name: `Motion: ${MOTION_LABEL[m]}`, keywords: "animation movement reduce", run: () => setMotion(m) })),
+    ...wallActions(wallBoard, boot?.boards.length ?? 0, route.name === "board" && !!route.wall),
     { kind: "Action", name: "Keyboard shortcuts", run: onHelp },
     { kind: "Action", name: "Sign out", run: () => void signOut() },
     ...(data?.groups.flatMap((g) => g.containers.map((row): PaletteItem => {

@@ -107,7 +107,8 @@ OS, the ◐ button overrides it per browser.
   Containers, Host, Logs, History, Alerts, Settings), `j/k` moves in lists
   and Enter opens the row, `l` opens a container's logs, `/` filters the page
   where it has a filter (Containers, logs) and opens the palette elsewhere,
-  `?` shows all shortcuts. They are off while you type in a field.
+  `w` turns a board's wall mode on and off (see
+  [Wall mode](boards.md#wall-mode)), `?` shows all shortcuts. They are off while you type in a field.
 - **Themes:** Dark, Light, Ember, High contrast (the theme button steps
   through Auto, Dark, Light, Ember, High contrast, one click per step, and
   says the theme it switched to; the choice is kept per browser, and
@@ -238,7 +239,7 @@ ghost panels; **24 h health strips** per container and stack; charts with a
 shared crosshair, drag-to-zoom (History, Host), event markers, a "yesterday" line and
 legend toggles; ranked "Needs attention" on the Home board. Themes: Dark, Light, Ember, High contrast (contrast-tested).
 Keyboard: `Ctrl/⌘ K` palette, `g` then `o c h l y a s` for pages, `j/k` rows,
-`?` cheat sheet, `l` logs of the current container. The tab title and favicon
+`?` cheat sheet, `l` logs of the current container, `w` wall mode on a board. The tab title and favicon
 show the number of problems. Installable as an app (manifest and icons; no
 service worker, no offline page, no data caching); a bottom bar on phones. Decisions: DESIGN.md §10.
 

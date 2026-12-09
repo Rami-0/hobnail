@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isTyping, keyAction, modName, moveRow, type KeyPress } from "./keys.ts";
+import { isTyping, keyAction, modName, moveRow, wallEscape, type KeyPress, type Layers } from "./keys.ts";
 
 const k = (key: string, over: Partial<KeyPress> = {}): KeyPress => ({ key, ctrlKey: false, metaKey: false, altKey: false, ...over });
 
@@ -67,4 +67,30 @@ test("the palette chord toggles even in its search field", () => {
     action: { kind: "palette" }, state: { gAt: 0 },
   });
   assert.equal(keyAction(k("k", { ctrlKey: true }), { gAt: 0 }, 100, false, true).action, null);
+});
+
+test("w toggles wall mode; never while typing, with a modifier or under a dialog", () => {
+  assert.deepEqual(a("w"), { kind: "wall" });
+  assert.equal(keyAction(k("w"), { gAt: 0 }, 0, true, false).action, null);
+  assert.equal(keyAction(k("w"), { gAt: 0 }, 0, false, true).action, null);
+  assert.equal(keyAction(k("w", { ctrlKey: true }), { gAt: 0 }, 0, false, false).action, null);
+  // "g w" is not a page: the w still toggles wall mode.
+  const g = keyAction(k("g"), { gAt: 0 }, 100, false, false).state;
+  assert.deepEqual(keyAction(k("w"), g, 150, false, false).action, { kind: "wall" });
+});
+
+test("Esc leaves wall mode only when nothing else takes it", () => {
+  const none: Layers = { palette: false, dialog: false, menu: false, drawer: false };
+  const esc = k("Escape");
+  assert.equal(wallEscape(esc, true, false, none), true);
+  assert.equal(wallEscape(esc, false, false, none), false, "not in wall mode");
+  // The palette (and any other layer) closes first; the wall stays.
+  assert.equal(wallEscape(esc, true, false, { ...none, palette: true }), false);
+  assert.equal(wallEscape(esc, true, false, { ...none, palette: true, dialog: true }), false);
+  assert.equal(wallEscape(esc, true, false, { ...none, dialog: true }), false);
+  assert.equal(wallEscape(esc, true, false, { ...none, menu: true }), false);
+  assert.equal(wallEscape(esc, true, false, { ...none, drawer: true }), false);
+  assert.equal(wallEscape(esc, true, true, none), false, "a text field keeps its Esc");
+  assert.equal(wallEscape(k("Escape", { ctrlKey: true }), true, false, none), false);
+  assert.equal(wallEscape(k("w"), true, false, none), false);
 });

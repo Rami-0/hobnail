@@ -8,7 +8,7 @@
 // goes into it and back to the opener; a closed drawer is out of the tab
 // order. `<html data-side="rail">` and `<html class="side-open">` drive the
 // CSS.
-import { BoxIcon, BellIcon, EllipsisIcon, HouseIcon, RefreshCwIcon, ScrollTextIcon, SearchIcon } from "lucide-react";
+import { BoxIcon, BellIcon, EllipsisIcon, HouseIcon, Minimize2Icon, RefreshCwIcon, ScrollTextIcon, SearchIcon } from "lucide-react";
 import { lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useSession } from "../api/session.ts";
@@ -18,9 +18,9 @@ import { refocus } from "../ui/refocus.ts";
 import { Button } from "../ui/Button.tsx";
 import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
 import { Account } from "./Account.tsx";
-import { isTyping, keyAction, moveRow, type GoPage, type KeyState } from "./keys.ts";
+import { isTyping, keyAction, moveRow, wallEscape, type GoPage, type KeyState } from "./keys.ts";
 import { StalePill } from "./Live.tsx";
-import { interceptedPath, logsHref } from "./paths.ts";
+import { boardHref, interceptedPath, logsHref } from "./paths.ts";
 import { settingsHref, local, readRail, readTreeOpen, readTreeQuery, session as tabStore, writeRail, writeTreeOpen } from "./prefs.ts";
 import { settingsTabs } from "./settings-tabs.ts";
 import { entryFor, play } from "../ui/motion.ts";
@@ -29,6 +29,7 @@ import { homeHref } from "./home.ts";
 import { pageFilter } from "./page-filter.ts";
 import { openDialogs, subscribeDialogs } from "../ui/layers.ts";
 import { getToasts, subscribeToasts } from "../ui/toast.ts";
+import { useWall } from "./useWall.ts";
 
 const Palette = lazy(() => import("./Palette.tsx"));
 const Shortcuts = lazy(() => import("./Shortcuts.tsx").then((m) => ({ default: m.Shortcuts })));
@@ -145,6 +146,12 @@ export function Shell({ title: routeTitle, children }: { title: string; children
     return () => sheet.remove();
   }, []);
   const b = useBootstrap();
+  // Wall mode (`?wall=1` on a board): the board alone, no sidebar or bars.
+  const wall = loc.route.name === "board" ? loc.route.wall : undefined;
+  const boardId = loc.route.name === "board" ? loc.route.id : null;
+  const inWall = !!wall;
+  useWall(inWall);
+  const exitRef = useRef<HTMLButtonElement>(null);
   // A board's title is its name ("Home"), not "Board".
   const title = loc.route.name === "board" ? b?.boards.find((board) => loc.route.name === "board" && board.id === loc.route.id)?.name ?? routeTitle : routeTitle;
   const ctrs = useContainers();
@@ -256,7 +263,8 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   }, [wide, setOpen]);
 
   // Leaving through a link in the open drawer replaces its history entry,
-  // so Back from the next page comes straight back here.
+  // so Back from the next page comes straight back here. (Attached again
+  // when the sidebar comes back after wall mode.)
   useEffect(() => {
     if (!full) return;
     const side = sideRef.current;
@@ -288,7 +296,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
     };
     side.addEventListener("click", onClick);
     return () => side.removeEventListener("click", onClick);
-  }, [full]);
+  }, [full, inWall]);
 
   const toggle = () => {
     if (window.matchMedia(WIDE).matches) {
@@ -316,10 +324,50 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   useLayoutEffect(() => {
     if (shownKey.current === key) return;
     shownKey.current = key;
+    // A wall's boards swap at once.
+    if (inWall) return;
     const m = mainRef.current;
     if (!m) return;
     for (const el of m.children) if (!el.classList.contains("banner")) play(el, entryFor("page"), false, "page");
-  }, [key]);
+  }, [key, inWall]);
+
+  // ---- wall mode: the exit control shows on pointer movement or a tap
+  // (and on focus, in CSS); Esc leaves only when nothing else takes it ----
+  useEffect(() => {
+    if (!inWall) return;
+    let timer = 0;
+    const show = () => {
+      const el = exitRef.current;
+      if (!el) return;
+      el.dataset.shown = "";
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { delete el.dataset.shown; }, 3000);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      const a = document.activeElement;
+      const typing = a instanceof HTMLElement && isTyping(a.tagName, a instanceof HTMLInputElement ? a.type : "", a.isContentEditable);
+      // Capture phase: the layers are read before any of them closes on this Esc.
+      const layers = {
+        palette: !!document.querySelector('[data-testid="palette"][data-open]'),
+        dialog: openDialogs() > 0 || !!document.querySelector('[role="dialog"][data-open]'),
+        menu: !!document.querySelector('[role="menu"], [role="listbox"][data-open]'),
+        drawer: document.documentElement.classList.contains("side-open"),
+      };
+      if (!e.defaultPrevented && wallEscape(e, true, typing, layers) && boardId) {
+        e.preventDefault();
+        navigate(boardHref(boardId), { replace: true });
+      }
+    };
+    document.addEventListener("pointermove", show, { passive: true });
+    document.addEventListener("pointerdown", show, { passive: true });
+    window.addEventListener("keydown", onEsc, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("pointermove", show);
+      document.removeEventListener("pointerdown", show);
+      window.removeEventListener("keydown", onEsc, true);
+    };
+  }, [inWall, boardId]);
 
   // ---- the keyboard map ----
   const keyState = useRef<KeyState>({ gAt: 0 });
@@ -377,7 +425,14 @@ export function Shell({ title: routeTitle, children }: { title: string; children
             e.preventDefault();
             navigate(u);
           }
+          return;
         }
+        case "wall":
+          // Only on a board: on, or off again.
+          if (!boardId) return;
+          e.preventDefault();
+          if (inWall) navigate(boardHref(boardId), { replace: true });
+          else navigate(boardHref(boardId, { cycle: null }));
       }
     };
     const onFocus = (e: FocusEvent) => {
@@ -389,7 +444,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocus);
     };
-  }, [b?.scoped, b?.role, current, palette, setOpen]);
+  }, [b?.scoped, b?.role, current, palette, setOpen, boardId, inWall]);
 
   // ---- banners ----
   const dockerError = b?.features.docker ? (ctrs.data?.docker_error ?? b.docker_error) : null;
@@ -404,8 +459,14 @@ export function Shell({ title: routeTitle, children }: { title: string; children
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>
         Skip to content
       </a>
+      {inWall && boardId && (
+        <Button ref={exitRef} variant="ghost" className="wall-exit" data-testid="wall-exit" icon={<Minimize2Icon aria-hidden="true" />}
+          aria-keyshortcuts="Escape w" onClick={() => navigate(boardHref(boardId), { replace: true })}>
+          Exit wall mode
+        </Button>
+      )}
       <div className="app">
-        {full ? (
+        {inWall ? null : full ? (
           <Sidebar
             route={loc.route}
             site={b?.title ?? null}
@@ -431,7 +492,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
         {/* The page is a sheet on the canvas: this frame keeps its corners round while the window scrolls. */}
         <div className="frame" aria-hidden="true" />
         <div className="col" inert={overPage}>
-          <header className="top">
+          {inWall ? null : <header className="top">
             <div className="crumbs">
               {r === "container" || r === "container_logs" ? (
                 <nav className="crumb" aria-label="Breadcrumb">
@@ -464,7 +525,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
               <RefreshCwIcon aria-hidden="true" />
             </Button>
             <Account />
-          </header>
+          </header>}
           <main id="main" tabIndex={-1} ref={mainRef}>
             {lost && <LoadError>Could not load part of Hobnail.</LoadError>}
             {newBuild && (
@@ -501,7 +562,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           </main>
         </div>
       </div>
-      <nav className="bbar" aria-label="Quick navigation" inert={overPage}>
+      {!inWall && <nav className="bbar" aria-label="Quick navigation" inert={overPage}>
         <a className="bb-i" href={homeHref(b)} aria-current={r === "overview" || r === "home" || (loc.route.name === "board" && loc.route.id === b?.home_board) ? "page" : undefined}>
           <HouseIcon aria-hidden="true" />
           <span>Home</span>
@@ -537,7 +598,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <EllipsisIcon aria-hidden="true" />
           <span>More</span>
         </Button>
-      </nav>
+      </nav>}
       {palette && <LoadBoundary fallback={null} failed={null} onError={lose}><Palette onClose={() => { setPalette(false); refocus('[data-testid="palette-open"]'); }} onHelp={() => setKeys(true)} /></LoadBoundary>}
       {keys && <LoadBoundary fallback={null} failed={null} onError={lose}><Shortcuts open={keys} onClose={() => setKeys(false)} /></LoadBoundary>}
       <StalePill />

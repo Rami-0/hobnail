@@ -3,11 +3,14 @@ import { test } from "node:test";
 
 import {
   appHref,
+  boardHref,
   containerHref,
   interceptedPath,
   matchRoute,
   movedSettings,
   nextSearch,
+  parseCycle,
+  parseWall,
   routeParams,
   safeNext,
   stripBase,
@@ -177,4 +180,34 @@ test("removed Settings tabs redirect to where their contents live", () => {
   assert.equal(movedSettings("/app/settings/general", ""), null);
   assert.equal(movedSettings("/app/settings/constructor", ""), null);
   assert.deepEqual(matchRoute("/app/settings/bookmarks"), { name: "not_found", path: "/app/settings/bookmarks" });
+});
+
+function back(href: string) {
+  const u = new URL(href, "http://h.invalid");
+  return matchRoute(u.pathname, u.search);
+}
+
+test("wall mode: a board's ?wall=1&cycle= round-trips; cycles outside 30..3600 s are refused", () => {
+  const id = "b".repeat(32);
+  assert.equal(boardHref(id), `/app/boards/${id}`);
+  assert.deepEqual(back(boardHref(id)), { name: "board", id });
+  assert.equal(boardHref(id, { cycle: null }), `/app/boards/${id}?wall=1`);
+  assert.deepEqual(back(boardHref(id, { cycle: null })), { name: "board", id, wall: { cycle: null } });
+  for (const cycle of [30, 60, 3600]) {
+    assert.equal(boardHref(id, { cycle }), `/app/boards/${id}?wall=1&cycle=${cycle}`);
+    assert.deepEqual(back(boardHref(id, { cycle })), { name: "board", id, wall: { cycle } });
+  }
+  // Too short, too long, not whole seconds: wall mode without cycling.
+  for (const raw of ["10", "29", "4000", "3601", "60.5", "-60", "1e3", "", "abc", "00060000"]) {
+    assert.equal(parseCycle(raw), null, raw);
+    assert.deepEqual(matchRoute(`/app/boards/${id}`, `?wall=1&cycle=${raw}`), { name: "board", id, wall: { cycle: null } }, raw);
+  }
+  assert.equal(boardHref(id, { cycle: 10 }), `/app/boards/${id}?wall=1`);
+  assert.equal(boardHref(id, { cycle: 4000 }), `/app/boards/${id}?wall=1`);
+  assert.equal(parseCycle("0060"), 60);
+  // Only wall=1 turns it on; the query does not matter to other pages.
+  assert.deepEqual(matchRoute(`/app/boards/${id}`, "?wall=0&cycle=60"), { name: "board", id });
+  assert.deepEqual(matchRoute(`/app/boards/${id}`, "?wall=true"), { name: "board", id });
+  assert.deepEqual(matchRoute("/app/host", "?wall=1"), { name: "host" });
+  assert.equal(parseWall("?cycle=60"), undefined);
 });

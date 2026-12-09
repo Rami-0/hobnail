@@ -1,9 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, LayoutGridIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { itemCount as countItems, rectOf, reduceDocument } from "../../boards/document.ts";
 import { readingOrder, rows as rowCount } from "../../boards/grid.ts";
 import type { BoardSection } from "../../api/gen/BoardSection.ts";
-import { api, useSession } from "../../api/session.ts";
+import { api, refreshSession, useSession } from "../../api/session.ts";
 import type { BoardDocument } from "../../api/gen/BoardDocument.ts";
 import type { BoardDraft } from "../../api/gen/BoardDraft.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
@@ -11,7 +11,9 @@ import { refocus } from "../../ui/refocus.ts";
 import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { WidgetView } from "../../api/gen/WidgetView.ts";
 import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
-import { useRoute } from "../../app/router.ts";
+import { navigate, useRoute } from "../../app/router.ts";
+import { boardHref } from "../../app/paths.ts";
+import { holdView, nextBoard, takeView } from "../../boards/wall.ts";
 import { Button } from "../../ui/Button.tsx";
 import { TopTools } from "../../app/TopTools.tsx";
 import { daysAway, greet, inSlot } from "../../boards/greeting.ts";
@@ -83,10 +85,14 @@ export default function BoardPage() {
   const { route, search, setSearch } = useRoute();
   const { session } = useSession();
   const id = route.name === "board" ? route.id : "";
+  // Wall mode: read only (no editing, no drafts), and the boards in turn
+  // every `cycle` seconds when it is set.
+  const wall = route.name === "board" ? route.wall : undefined;
+  const cycle = wall?.cycle ?? null;
   const b = useBootstrap();
   const live = useContainers();
   const containerNames = live.data?.groups.flatMap((group) => group.containers.map((container) => container.name)).join("\0");
-  const admin = b?.role === "admin" || b?.role === "owner";
+  const admin = !wall && (b?.role === "admin" || b?.role === "owner");
   // Asked alongside the board, so the greeting usually knows before it is first drawn.
   const back = useReturn(!!b && b.home_board === id);
   const [editing, setEditing] = useState<BoardDocument | null>(null);
@@ -99,7 +105,9 @@ export default function BoardPage() {
   const full = useCallback(() => setLite(false), []);
   const [draft, setDraft] = useState<BoardDraft | null>(null);
   const [changed, setChanged] = useState(false);
-  const [view, setView] = useState<BoardView | null>(null);
+  // A wall's next board arrives with its view already read: drawn at once.
+  const [view, setView] = useState<BoardView | null>(() => takeView<BoardView>(id));
+  const seeded = useRef(view !== null);
   const [widgetUpdates, setWidgetUpdates] = useState<Record<string, WidgetView>>({});
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
@@ -108,14 +116,46 @@ export default function BoardPage() {
     const result = await api.get<BoardView>(`/api/v1/boards/${id}`);
     if (result.kind === "ok") { setView(result.data); setWidgetUpdates({}); setError(""); }
     else if (result.kind === "error" && result.status === 404) setMissing(true);
-    else setError(result.message);
+    else {
+      setError(result.message);
+      // An ended session: read it again, and App sends this page to sign-in.
+      if (result.kind === "sign_in") void refreshSession();
+    }
   }, [id]);
   // load updates state only after the asynchronous server response.
   // eslint-disable-next-line react/set-state-in-effect
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!seeded.current) void load(); }, [load]);
   // A changed container-name set can resolve a replacement compose target.
-  // eslint-disable-next-line react/set-state-in-effect
-  useEffect(() => { if (containerNames !== undefined && !editing) void load(); }, [load, containerNames, editing]);
+  useEffect(() => {
+    if (containerNames === undefined || editing) return;
+    // A view read just before a wall's swap is current already.
+    if (seeded.current) { seeded.current = false; return; }
+    void load();
+  }, [load, containerNames, editing]);
+  // The wall's cycle: read the next board, then swap to it (replacing this
+  // history entry). A failed read stays here and tries again next turn.
+  const boardIds = b?.boards.map((board) => board.id).join(",") ?? "";
+  useEffect(() => {
+    if (!cycle) return;
+    const next = nextBoard(boardIds ? boardIds.split(",") : [], id);
+    if (!next || next === id) return;
+    const controller = new AbortController();
+    let timer = 0;
+    const turn = async () => {
+      if (document.hidden) { timer = window.setTimeout(() => void turn(), cycle * 1000); return; }
+      const result = await api.get<BoardView>(`/api/v1/boards/${next}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (result.kind === "ok") {
+        holdView(next, result.data);
+        navigate(boardHref(next, { cycle }), { replace: true });
+        return;
+      }
+      if (result.kind === "sign_in") void refreshSession();
+      timer = window.setTimeout(() => void turn(), cycle * 1000);
+    };
+    timer = window.setTimeout(() => void turn(), cycle * 1000);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [cycle, boardIds, id]);
   useEffect(() => onConfigChange(() => { if (!editing) void load(); }), [load, editing]);
   const hasWidgets = view?.resolved.some((item) => item.widget !== null);
   useEffect(() => {
