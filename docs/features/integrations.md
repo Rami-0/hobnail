@@ -789,9 +789,16 @@ Verified from:
 - [Upstream Media Server API reference](https://developer.plex.tv/pms/) (session and recently-added response samples: `grandparentTitle`, `parentIndex`, `index`, `duration`, `viewOffset`, `User.title`, `Player.title`/`product`/`state`, `librarySectionTitle`, `year`; library section `type`)
 - [Upstream Media Server diagnostic trace for the global recently-added route](https://forums.plex.tv/t/library-scan-not-recognizing-video-files-after-update/898898)
 
-UNVERIFIED: live token privilege combinations; `Player.state` values other
-than playing, paused and buffering (shown as playing); the pagination of
-the global recently-added route.
+Verified against `plexinc/pms-docker:latest` (1.43.6.11212) on 2026-12-09,
+partly: the server was not claimed (claiming needs a plex.tv account), so
+it was reached from an allowed network where Plex ignores the token. All
+three widgets worked with a movie library and a client session reported
+playing, then paused. Plex applies the allowed-network bypass only to IP
+addresses: by host name the same request got 401.
+
+UNVERIFIED: real owner and shared-user tokens and their privileges;
+`Player.state` values other than playing, paused and buffering (shown as
+playing); the pagination of the global recently-added route.
 
 ## Immich
 
