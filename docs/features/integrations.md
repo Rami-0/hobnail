@@ -805,7 +805,8 @@ widgets and both filters, with a seeding torrent and a metadata-only magnet.
 4.1.4 still serves the legacy RPC Hobnail uses.
 
 UNVERIFIED: Nonstandard RPC path suffixes, releases that remove legacy RPC
-and live reverse proxies; the `eta` value -2 (unknown).
+and live reverse proxies; the raw `eta` values -1 (not available) and -2
+(unknown), which the live magnet showed as no time left.
 
 ## SABnzbd
 
