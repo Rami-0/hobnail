@@ -32,6 +32,8 @@ pub const REFRESH_GAP: Duration = Duration::from_secs(60);
 const FAILED: Duration = Duration::from_secs(60);
 /// The shortest gap before `?refresh=1` (Try again) asks again after a failure.
 pub const RETRY_GAP: Duration = Duration::from_secs(10);
+/// Stack of the measuring thread: the JSON parse is not deep.
+const DF_STACK: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -150,12 +152,24 @@ fn too_slow() -> ApiError {
 }
 
 /// Ask Docker once. The error keeps no socket path or Docker message: this
-/// is a Viewer route. The blocking read ends by `DF_TIMEOUT` on its own, and
-/// is awaited to the end (the cache's lock is held meanwhile), so at most one
-/// of the runtime's two blocking threads is ever busy with `/system/df`.
+/// is a Viewer route. The blocking read ends by `DF_TIMEOUT` on its own and
+/// runs on a thread of its own, not the runtime's two blocking threads:
+/// a slow Docker (`/system/df` can take most of a minute on a busy host)
+/// never holds up sign-in, the Host page or container details. It is
+/// awaited to the end (the cache's lock is held meanwhile), so at most one
+/// such thread exists.
 async fn measure(socket: String) -> Outcome {
-    let job = tokio::task::spawn_blocking(move || crate::docker::system_df_blocking(&socket));
-    match job.await {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let spawned = std::thread::Builder::new()
+        .name("docker-df".into())
+        .stack_size(DF_STACK)
+        .spawn(move || {
+            let _ = tx.send(crate::docker::system_df_blocking(&socket));
+        });
+    if spawned.is_err() {
+        return Err(unavailable());
+    }
+    match rx.await {
         Err(_) => Err(ApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             "internal",

@@ -73,7 +73,7 @@ button waits and says so. A Measure again that fails while the last
 summary is still fresh tells only the person who asked; every other page
 and tile keeps that summary. Nothing measures in the background, so a host
 nobody is looking at never pays for it. When Docker does not answer within
-20 s the section says Docker took too long (and keeps the last figures
+60 s the section says Docker took too long (and keeps the last figures
 when there are some); without a Docker socket it says Docker is not
 reachable, and when Docker answers with an error or a summary over 16 MiB
 it says the answer could not be read. Behind a socket proxy that does not

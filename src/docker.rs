@@ -1053,9 +1053,10 @@ pub fn top_blocking(socket: &str, id: &str) -> Result<Top, String> {
 // system df` sums the lists. Read only: Hobnail shows what could be reclaimed
 // and the commands that would do it, and never runs them.
 
-/// `/system/df` sizes every layer, container and volume: seconds on a big
-/// host. The whole answer must arrive within this.
-pub const DF_TIMEOUT: Duration = Duration::from_secs(20);
+/// `/system/df` sizes every layer, container and volume: 5 s on a quiet
+/// dev host with ~60 images and 1,000 build-cache records, 26 s on the same
+/// host under heavy load. The whole answer must arrive within this.
+pub const DF_TIMEOUT: Duration = Duration::from_secs(60);
 /// Largest `/system/df` body accepted (a build cache can list thousands of records).
 const MAX_DF_BODY: usize = 16 * 1024 * 1024;
 /// How many unused images the summary names.
