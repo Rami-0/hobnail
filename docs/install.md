@@ -253,8 +253,11 @@ your own addresses, never `0.0.0.0` unless the host is firewalled:
 
 `deploy.sh` also applies a `deploy/compose.local.yaml` if you create one, so
 those lines can live outside git. Consider a socket proxy (e.g.
-`tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`) and point
-`RH_DOCKER_SOCKET` at it if you want to restrict the API further.
+`tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`, plus
+`SYSTEM=1` for the Host page's Docker disk section, which reads
+`GET /system/df`) and point `RH_DOCKER_SOCKET` at it if you want to restrict
+the API further. Without `SYSTEM=1` the proxy refuses that read, and the
+section says so instead of showing figures.
 
 ## Backup and restore
 
