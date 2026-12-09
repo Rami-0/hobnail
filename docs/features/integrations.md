@@ -951,6 +951,13 @@ provides activity counts in place of an event feed.
 Verified from: [serverinfo API and example](https://github.com/nextcloud/serverinfo)
 and the [Nextcloud 32 controller](https://github.com/nextcloud/serverinfo/blob/672a40b96e9a502122e6217fcd326b72b559d651/lib/Controller/ApiController.php).
 
+Verified against `nextcloud:latest` (35.0.3, serverinfo 7.0.0, SQLite) on
+2026-12-09 with an administrator app password: free space, users, the three
+activity windows and a public share; a regular user and a wrong password
+are refused (401). The Users figure is serverinfo's `num_users`, which
+counts only accounts that have signed in at least once (an account created
+with `occ` appeared after its first sign-in).
+
 UNVERIFIED: other Nextcloud generations and storage backends, quota-derived
 used space and the separate Activity app.
 
