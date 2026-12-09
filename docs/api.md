@@ -114,6 +114,24 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | DELETE | `/api/v1/account/sessions/<id>` | Viewer | Session revoke. |
 | DELETE | `/api/v1/account/sessions` | Viewer | Sessions revoke. |
 
+### Added since 0.1.3
+
+- **`GET /api/v1/containers/<name>`** carries `compose` (`ComposeRef`, or
+  `null` outside Compose): `project`, `service` and `working_dir`, read from
+  the `com.docker.compose.*` labels (which `labels` leaves out).
+  `working_dir` is a host path, so only Admin and Owner receive it; it is
+  `null` for everyone else. The container page's Commands menu builds its
+  copy-paste commands from it ([containers](features/containers.md)).
+- **The `system` stream event** (`SystemView`, topic `system`) carries
+  `self_rss` and `self_rss_anon`: Hobnail's own resident memory and its
+  private (anonymous) part, in bytes, read from `/proc/self/status`
+  (`VmRSS`, `RssAnon`). Either is `null` when the kernel does not report it.
+  Like the rest of the event, scoped accounts never receive it and it is
+  sent only while host stats are on ([UI](features/ui.md)).
+- **`GET /api/v1/docker/disk`** is new (table above;
+  [Docker disk](features/host.md#docker-disk-what-can-i-reclaim)). Scoped
+  accounts are refused, and other methods get `405`.
+
 ### Board documents
 
 `GET /api/v1/boards/<id>` returns `{board, document, resolved}`. `PUT` saves a
