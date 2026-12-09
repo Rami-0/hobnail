@@ -737,7 +737,8 @@ sorted by name, only `name`, `status` and `info`):
 - **Systems** (recommended, 4x3): up to twelve systems with a status dot
   (up, down, paused or pending), "CPU · RAM · Disk" percentages, uptime,
   and a bar for the fullest of the three.
-- **System resources** (4x3): CPU (with cores), memory and disk meters for
+- **System resources** (4x3): CPU (with cores, or threads from agents
+  that no longer report cores in `info`), memory and disk meters for
   up to four systems that are up; one system's rows are just CPU, Memory
   and Disk.
 - **Fleet summary** (4x2): systems up, down and paused, and the average CPU
@@ -749,9 +750,16 @@ Verified from:
 - [Beszel `system.Info`](https://github.com/henrygd/beszel/blob/main/internal/entities/system/system.go) (`u`, `cpu`, `mp`, `dp`, `c`)
 - [Beszel hub system records](https://github.com/henrygd/beszel/blob/main/internal/hub/systems/system.go) (`status`, `info`, `name`)
 
-UNVERIFIED: live hubs, releases before the `info` keys above, users with
-multi-factor authentication or OAuth-only sign-in, and API tokens (tokens
-expire, so Hobnail signs in with the password instead).
+Verified against `henrygd/beszel:latest` and `henrygd/beszel-agent:latest`
+(0.21.1) on 2026-12-09: all three widgets with an agent that is up, an
+unreachable system (down) and a paused one, and a wrong password. 0.21.1
+moved cores (`c`) out of `info` to a separate details record and keeps
+threads (`t`), so the CPU meter now says "of 4 threads"; before this check
+it showed no count. Fixed, with a test built from the live record.
+
+UNVERIFIED: hub releases before 0.18, users with multi-factor
+authentication or OAuth-only sign-in, and API tokens (tokens expire, so
+Hobnail signs in with the password instead).
 
 ## Plex
 
