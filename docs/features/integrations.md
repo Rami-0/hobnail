@@ -333,15 +333,19 @@ Verified from:
 - [Authorization parser and API key lookup](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Server.Implementations/Security/AuthorizationContext.cs)
 - [Sessions](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Api/Controllers/SessionController.cs), [server-wide item queries](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Api/Controllers/ItemsController.cs) and [user-specific latest media](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Api/Controllers/UserLibraryController.cs)
 
-UNVERIFIED: compatibility outside the inspected releases and live proxies.
+Verified against `jellyfin/jellyfin:latest` (12.4.0) on 2026-12-09: an API
+key from the Dashboard, all three widgets with a movie and a music library,
+and a playing then paused session.
+
+UNVERIFIED: releases before 10.11 and live proxies.
 
 ## qBittorrent
 
 Enter the WebUI URL, username and password. qBittorrent exposes its WebUI
 account without separate read-only scopes. Hobnail only logs in and reads
-transfer data. Keep the session cookie name at `SID` for a default 5.0.5
-WebUI. If your WebUI uses a custom or port-qualified name, enter the exact
-configured name, such as `QBT_SID_8080`. Keep WebUI CSRF protection enabled.
+transfer data. Keep the session cookie name at `SID` for a default WebUI:
+it matches `SID` (5.0) and the port-qualified `QBT_SID_<port>` that 5.1 and
+later set, such as `QBT_SID_8080`. If your WebUI uses another name, enter it. Keep WebUI CSRF protection enabled.
 Every request after login carries only the `SID` cookie and the bound
 target's `Origin` and `Referer`; the session is renewed once on a 403.
 
@@ -381,10 +385,16 @@ Verified from:
   Released branches reset an `offset` past the end to 0, so paging cannot
   find the end of a list. Hobnail streams the unpaged list for counts.
 
-UNVERIFIED: Compatibility outside the inspected version and live proxies;
-the `8640000` "unknown ETA" value (from qBittorrent clients, not the wiki);
-`stoppedUP`/`stoppedDL` and `forcedMetaDL` as the 5.x names of the paused
-and forced-metadata states.
+Verified against `qbittorrentofficial/qbittorrent-nox:latest` (5.3.1) on
+2026-12-09: both widgets with seeding, stopped and metadata-only torrents,
+and a wrong password. 5.3.1 answers a sign-in with 204 and no body (5.0:
+200 `Ok.`), a wrong password with 401 (5.0: 200 `Fails.`), and names the
+cookie `QBT_SID_8080`. Before this check Hobnail could not sign in to it;
+fixed, with a test built from the live exchange. The live instance also
+confirmed the `8640000` unknown ETA and the `stoppedUP` and `forcedMetaDL`
+state names.
+
+UNVERIFIED: `stoppedDL` and live proxies.
 
 ## Sonarr
 
@@ -789,9 +799,13 @@ Verified from:
   `pausedTorrentCount` and `torrentCount`)
 - [Upstream 4.0.6 statistics and torrent selection implementation](https://github.com/transmission/transmission/blob/4.0.6/libtransmission/rpcimpl.cc)
 
+Verified against `lscr.io/linuxserver/transmission:latest` (transmission-daemon
+4.1.4) on 2026-12-09: the 409 session handshake with Basic credentials, both
+widgets and both filters, with a seeding torrent and a metadata-only magnet.
+4.1.4 still serves the legacy RPC Hobnail uses.
+
 UNVERIFIED: Nonstandard RPC path suffixes, releases that remove legacy RPC
-and live reverse proxies; the `eta` values -1 (not available) and -2
-(unknown) beyond the `transmission.h` comments.
+and live reverse proxies; the `eta` value -2 (unknown).
 
 ## SABnzbd
 
