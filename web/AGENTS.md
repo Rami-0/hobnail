@@ -77,6 +77,7 @@ the JSON API. Same origin, no Node in production.
 - Hooks: `useBootstrap`, `useContainers` (`{data, error}`), `useSystem`,
   `useVitalsRings`, `useStrips`, `useLiveStatus`, `useLiveInfo`,
   `useNewBuild`, `useNow` (server-corrected seconds, every 30 s),
+  `useReached(at)` (true from that server second on), `serverNow()`,
   `onConfigChange(cb)`.
 
 ## Commands (from the repository root; Node runs in a container)

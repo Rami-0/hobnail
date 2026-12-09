@@ -9,15 +9,16 @@ import type { DockerDisk as DiskView } from "../../api/gen/DockerDisk.ts";
 import { api } from "../../api/session.ts";
 import { useRoute } from "../../app/router.ts";
 import { bytes } from "../../format/index.ts";
-import { useNow } from "../../live/index.ts";
+import { serverNow, useReached } from "../../live/index.ts";
 import { Button } from "../../ui/Button.tsx";
 import { CopyCommand } from "../../ui/CopyCommand.tsx";
 import { EmptyState, Note } from "../../ui/Note.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { Skeleton } from "../../ui/Skeleton.tsx";
-import { canRefresh, DISK_ID, DISK_PATH, diskRows, headline, partial, pruneCommands, totalSize } from "./disk.ts";
+import { DISK_ID, DISK_PATH, diskRows, headline, nextAsk, partial, pruneCommands, totalSize } from "./disk.ts";
 
-type Failure = { kind: "unreachable" | "slow" | "other"; message: string };
+/** `at`: when it arrived, in server time. */
+type Failure = { kind: "unreachable" | "slow" | "other"; message: string; at: number };
 
 function useDockerDisk() {
   const [data, setData] = useState<DiskView | null>(null);
@@ -38,6 +39,7 @@ function useDockerDisk() {
       setFailure({
         kind: code === "docker_unavailable" ? "unreachable" : code === "docker_timeout" ? "slow" : "other",
         message: res.message,
+        at: serverNow(),
       });
     });
   }, []);
@@ -46,7 +48,6 @@ function useDockerDisk() {
 
 export function DockerDisk() {
   const { data, failure, busy, load } = useDockerDisk();
-  const now = useNow();
   const { hash } = useRoute();
   const box = useRef<HTMLElement>(null);
   const [started, setStarted] = useState(false);
@@ -67,22 +68,26 @@ export function DockerDisk() {
     if (hash === `#${DISK_ID}`) box.current?.scrollIntoView({ block: "start" });
   }, [hash]);
 
-  const refreshable = !!data && canRefresh(data.at, now) && !busy;
+  // One way to ask again: Measure again once there are figures, else Try
+  // again. Each waits until the server would ask Docker (a minute after a
+  // summary, ten seconds after a failure) and says so in visible text.
+  const ready = useReached(nextAsk(data?.at ?? null, failure?.at ?? null)) && !busy;
+  const wait = busy || ready ? null : failure ? "try again in a few seconds" : "you can measure again in a minute";
+  const retry = <Button size="sm" disabled={!ready} onClick={() => load(true)}>{busy ? "Trying…" : wait ? "Try again in a few seconds" : "Try again"}</Button>;
   return <section className="sec dd" id={DISK_ID} ref={box} aria-labelledby="dd-h" aria-busy={busy} data-testid="docker-disk">
     <div className="sec-h">
       <h2 id="dd-h">Docker disk</h2>
       <span className="grow" />
-      {data && <span className="muted small">Measured <RelativeTime at={data.at} /></span>}
-      {data && <Button size="sm" variant="ghost" icon={<RefreshCwIcon aria-hidden="true" />} disabled={!refreshable} onClick={() => load(true)}
-        title={refreshable ? undefined : "Docker is measured at most once a minute"}>{busy ? "Measuring…" : "Measure again"}</Button>}
+      {data && <span className="muted small">Measured <RelativeTime at={data.at} />{wait && <> · {wait}</>}</span>}
+      {data && <Button size="sm" variant="ghost" icon={<RefreshCwIcon aria-hidden="true" />} disabled={!ready} onClick={() => load(true)}>{busy ? "Measuring…" : "Measure again"}</Button>}
     </div>
     {failure && (failure.kind === "unreachable" && !data
       ? <div className="card-list"><EmptyState compact level={3} icon={<ServerOffIcon aria-hidden="true" />} title="Docker is not reachable" testId="docker-disk-unreachable"
-        actions={<Button size="sm" onClick={() => load(false)}>Try again</Button>}>
+        actions={retry}>
         <p>Hobnail reads Docker’s disk use through its socket, and the socket did not answer.</p>
       </EmptyState></div>
       : <Note kind={failure.kind === "slow" ? "warn" : "bad"} testId="docker-disk-error"
-        action={<Button size="sm" onClick={() => load(false)}>Try again</Button>}>
+        action={data ? undefined : retry}>
         {failure.kind === "slow" ? "Docker took too long to measure its disk use." : failure.message}
         {data && " Showing the last measurement."}
       </Note>)}

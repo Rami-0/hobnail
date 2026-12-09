@@ -134,15 +134,20 @@ export function copyRestartItem(name: string, title: string, copy: (text: string
 /** The board cycle the palette offers, in seconds. */
 export const WALL_CYCLE = 60;
 
+/** What the wall actions do (`app/wall.ts`), passed in so this stays pure. */
+export interface WallGo { enter: (board: string, cycle: number | null) => void; exit: (board: string) => void }
+
 /** Wall mode's two palette actions, on `board` (the current board, else
  * Home): this board full screen, and (with more than one board) the boards
- * in turn every minute. In wall mode, the way out instead. */
-export function wallActions(board: string | null, boards: number, inWall: boolean): PaletteItem[] {
+ * in turn every minute. In wall mode, the way out instead. Each runs `go`,
+ * the one path the keys and the Exit button take too; `href` names where
+ * it lands (and the recent pick). */
+export function wallActions(board: string | null, boards: number, inWall: boolean, go: WallGo): PaletteItem[] {
   if (!board) return [];
   const keywords = "wall tv kiosk full screen display";
-  if (inWall) return [{ kind: "Action", name: "Exit wall mode", keywords, href: boardHref(board) }];
+  if (inWall) return [{ kind: "Action", name: "Exit wall mode", keywords, href: boardHref(board), run: () => go.exit(board) }];
   return [
-    { kind: "Action", name: "Wall mode", detail: "This board, full screen", keywords, href: boardHref(board, { cycle: null }) },
-    ...(boards > 1 ? [{ kind: "Action" as const, name: "Wall mode, cycling boards", detail: "Next board every minute", keywords: `${keywords} rotate cycle`, href: boardHref(board, { cycle: WALL_CYCLE }) }] : []),
+    { kind: "Action", name: "Wall mode", detail: "This board, full screen", keywords, href: boardHref(board, { cycle: null }), run: () => go.enter(board, null) },
+    ...(boards > 1 ? [{ kind: "Action" as const, name: "Wall mode, cycling boards", detail: "Next board every minute", keywords: `${keywords} rotate cycle`, href: boardHref(board, { cycle: WALL_CYCLE }), run: () => go.enter(board, WALL_CYCLE) }] : []),
   ];
 }

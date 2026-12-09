@@ -16,7 +16,7 @@ import type { OverviewView } from "../api/gen/OverviewView.ts";
 import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips, useSystem, useVitalsRings } from "../live/index.ts";
 import { useRead } from "../live/read.ts";
 import { NearCharts } from "../routes/container/NearCharts.tsx";
-import { DISK_HREF, DISK_PATH, diskAvailable, tileRows } from "../routes/host/disk.ts";
+import { DISK_PATH, diskAvailable, tileRows } from "../routes/host/disk.ts";
 import { bytes } from "../format/index.ts";
 import { RelativeTime } from "../ui/RelativeTime.tsx";
 import { useFit } from "../ui/fit.ts";
@@ -41,6 +41,10 @@ export const VIEW_GLYPH: Record<string, LucideIcon> = {
 
 const LOG_POLL = 20_000;
 const HISTORY_POLL = 60_000;
+/** The Docker disk tile asks as often as the server keeps an answer (10
+ * minutes), or a failure (a minute). */
+const DISK_POLL_MS = 600_000;
+const DISK_RETRY_MS = 60_000;
 const DAY = 86_400;
 const CHART_COLOR: Record<string, string> = { cpu: "cpu", mem: "mem", disk: "disk", load1: "load", net_rx: "rx", net_tx: "tx", temp: "temp", swap: "swap" };
 const TOP_COLOR = { cpu: "--ch-cpu", memory: "--ch-mem" } as const;
@@ -399,24 +403,29 @@ function Attention({ expanded }: { expanded: boolean }) {
   </div>;
 }
 
-/** Docker's disk use and what could be reclaimed. Asked once when the tile
- * is drawn (the server keeps the answer ten minutes and never schedules
- * it); not in the picker's gallery, where browsing would measure. */
+/** Docker's disk use and what could be reclaimed. Asked when the tile is
+ * drawn and again every ten minutes while it shows (every minute after a
+ * failure): the server keeps one answer that long and never schedules it,
+ * so a board nobody has open costs nothing. Not in the picker's gallery,
+ * where browsing would measure. The tile's own title link is the way to
+ * the Host section; the body is text only. */
 function DockerDiskTile({ preview }: { preview: boolean }) {
   const boot = useBootstrap();
-  const { data, error } = useRead<DockerDisk>(diskAvailable(boot) && !preview ? DISK_PATH : null);
+  const [failed, setFailed] = useState(false);
+  const { data, error } = useRead<DockerDisk>(diskAvailable(boot) && !preview ? DISK_PATH : null, undefined, failed ? DISK_RETRY_MS : DISK_POLL_MS);
+  if (!!error !== failed) setFailed(!!error);
   if (boot?.scoped) return waiting("Docker disk is not available with board-scoped access.");
   if (boot && !boot.features.docker) return waiting("Docker discovery is off in the config, so its disk use is not measured.");
   if (preview) return waiting("What Docker’s images, containers, volumes and build cache take, and how much could be reclaimed. Measured once the tile is on a board.");
-  if (!data) return waiting(error || "Measuring Docker’s disk use…");
+  if (!data) return waiting(error ? `${error} The tile asks again every minute.` : "Measuring Docker’s disk use…");
   const s = data.summary;
   const rows = tileRows(s);
   return <div className="hw-disk" data-testid="hobnail-docker-disk">
-    <a className="hw-disk-head" href={DISK_HREF}>
+    <p className="hw-disk-head">
       <strong className="num">{s.reclaimable > 0 ? bytes(s.reclaimable) : "Nothing"}</strong><span>{s.reclaimable > 0 ? "reclaimable" : "to reclaim"}</span>
-    </a>
+    </p>
     {rows.length > 0 && <dl className="hw-disk-rows">{rows.map((row) => <div key={row.key}><dt>{row.label}</dt><dd className="num">{bytes(row.reclaimable)}</dd></div>)}</dl>}
-    <p className="hw-caption">{diskCaption(s)}, measured <RelativeTime at={data.at} /> · <a href={DISK_HREF}>Commands</a></p>
+    <p className="hw-caption">{diskCaption(s)}, measured <RelativeTime at={data.at} /></p>
   </div>;
 }
 

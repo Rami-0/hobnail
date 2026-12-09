@@ -346,7 +346,7 @@ a.stack-name,.side-foot .keys-btn{display:inline-flex;align-items:center;min-hei
    Its exit control is out of sight until the pointer moves, the screen is
    tapped or it has keyboard focus; it only fades (150 ms, opacity). ---- */
 :root[data-wall] .app{grid-template-columns:minmax(0,1fr);transition:none}
-:root[data-wall] .col{margin:0;border-radius:0;min-height:100vh;background:var(--canvas)}
+:root[data-wall] .col{margin:0;border-radius:0;min-height:100vh;min-height:100dvh;background:var(--canvas)}
 :root[data-wall] .frame{display:none}
 :root[data-wall] main{padding:var(--page-pad) var(--page-pad) calc(var(--page-pad) + env(safe-area-inset-bottom))}
 .wall-exit.btn{position:fixed;z-index:var(--z-side);top:calc(var(--s-3) + env(safe-area-inset-top));right:calc(var(--s-3) + env(safe-area-inset-right));background:var(--card);box-shadow:var(--shadow-xs);opacity:0;pointer-events:none;transition:opacity calc(150ms * var(--k)) var(--ease)}

@@ -44,20 +44,25 @@ type Focus = { item: BoardItem; resolved?: ResolvedItem; from: DOMRect; title: s
 /** A section on the read page: a heading that folds it smoothly and its
  * canvas, tiles in reading order (the phone layout is that order, one
  * column). A section folded at load draws its tiles the first time it opens. */
-function BoardGroup({ section, view, updates, onExpand }: { section: BoardSection; view: BoardView; updates: Record<string, WidgetView>; onExpand: (focus: Focus) => void }) {
+function BoardGroup({ section, view, updates, onExpand, wall }: { section: BoardSection; view: BoardView; updates: Record<string, WidgetView>; onExpand: (focus: Focus) => void; wall: boolean }) {
   const [open, setOpen] = useState(!section.collapsed);
   const [drawn, setDrawn] = useState(open);
   const rects = section.items.map(rectOf);
   const id = `section-${section.id}`;
   const summary = sectionSummary(view, section.items.map((item) => item.id));
+  const heading = <>
+    {wall && <i className="sec-bar" aria-hidden="true" />}<h2>{section.title}</h2>
+    <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
+    {summary && <span className="section-summary">{summary}</span>}
+  </>;
   // Not a landmark: two sections may share a title.
   return <section className="board-section" data-collapsed={open ? undefined : ""}>
     <header className="board-section-head">
-      <CardButton type="button" className="section-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setDrawn(true); }}>
-        <i className="sec-bar" aria-hidden="true" /><ChevronDownIcon aria-hidden="true" className="section-chevron" /><h2>{section.title}</h2>
-        <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
-        {summary && <span className="section-summary">{summary}</span>}
-      </CardButton>
+      {/* On a wall the heading is only a heading: nothing there to fold. */}
+      {wall ? <div className="section-toggle" data-static="">{heading}</div>
+        : <CardButton type="button" className="section-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setDrawn(true); }}>
+          <i className="sec-bar" aria-hidden="true" /><ChevronDownIcon aria-hidden="true" className="section-chevron" />{heading}
+        </CardButton>}
     </header>
     <div className="fold" id={id}><div>{drawn && <div className="canvas" style={canvasVars(rowCount(rects))}>{readingOrder(rects).map((index) => {
       const item = section.items[index];
@@ -224,7 +229,7 @@ export default function BoardPage() {
         <Button data-testid="board-empty-discover" onClick={() => void openEditor("discover", true)}>Browse containers</Button>
       </>}>
       {admin ? "Add live widgets, containers and links here: what this host shows, your services such as Pi-hole, or a clock or the weather." : "No sections or items have been added to this board yet."}
-    </EmptyState></div> : <div className="board-sections">{shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} onExpand={setFocus} />)}</div>}
+    </EmptyState></div> : <div className="board-sections" inert={!!wall}>{shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} onExpand={setFocus} wall={!!wall} />)}</div>}
     <BoardFocus focus={focus} onClose={() => setFocus(null)} />
     <Peek />
   </div>{editor}</>;

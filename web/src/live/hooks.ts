@@ -1,7 +1,7 @@
 // React hooks over the live layer (runtime.ts). Each hook asks for what it
 // shows while mounted: the stream's topics follow the mounted hooks, and
 // the first one to mount fetches the initial data.
-import { useCallback, useDeferredValue, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 
 import type { Bootstrap } from "../api/gen/Bootstrap.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
@@ -148,4 +148,29 @@ export function useNow(): number {
     };
   }, []);
   return useStore(clock);
+}
+
+/** Now in server time (unix seconds), read once. */
+export const serverNow = () => Math.floor(Date.now() / 1000 + skew.get());
+
+/**
+ * Whether server time has reached `at` (unix seconds; null is never),
+ * turning true at that very moment rather than on the next 30 s tick.
+ */
+export function useReached(at: number | null): boolean {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    if (at === null) return;
+    let timer = 0;
+    const arm = () => {
+      window.clearTimeout(timer);
+      const left = at - (Date.now() / 1000 + skew.get());
+      if (left <= 0) rerender((n) => n + 1);
+      else timer = window.setTimeout(arm, Math.min(left * 1000 + 50, 2 ** 31 - 1));
+    };
+    arm();
+    const off = skew.subscribe(arm);
+    return () => { off(); window.clearTimeout(timer); };
+  }, [at]);
+  return at !== null && Date.now() / 1000 + skew.get() >= at;
 }

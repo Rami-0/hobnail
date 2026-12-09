@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiskCategory } from "../../api/gen/DiskCategory.ts";
 import type { DiskSummary } from "../../api/gen/DiskSummary.ts";
-import { canRefresh, DISK_HREF, diskAvailable, diskRows, headline, partial, pruneCommands, tileRows, totalSize } from "./disk.ts";
+import { DISK_HREF, diskAvailable, diskRows, headline, nextAsk, partial, pruneCommands, tileRows, totalSize } from "./disk.ts";
 
 const MB = 1_000_000;
 const cat = (count: number, active: number, size: number, reclaimable: number, unknown = false): DiskCategory =>
@@ -63,9 +63,12 @@ test("the tile lists the largest reclaimable categories and links to the Host se
   assert.equal(DISK_HREF, "/app/host#docker-disk");
 });
 
-test("measuring again is offered once the summary is a minute old", () => {
-  assert.equal(canRefresh(1000, 1059), false);
-  assert.equal(canRefresh(1000, 1060), true);
+test("asking again reaches Docker a minute after a summary, ten seconds after a failure", () => {
+  assert.equal(nextAsk(null, null), null);
+  assert.equal(nextAsk(1000, null), 1060);
+  // A failure after a summary: the retry gap, not the summary's minute.
+  assert.equal(nextAsk(1000, 1100), 1110);
+  assert.equal(nextAsk(null, 1100), 1110);
 });
 
 const boot = (scoped: boolean, docker: boolean) => ({ scoped, features: { docker } });

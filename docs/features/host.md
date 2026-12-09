@@ -59,11 +59,14 @@ them**: Docker stays read-only (`GET /system/df` and nothing else).
 
 `/system/df` sizes every layer and volume and can take seconds on a big host,
 so it is asked for only when the section comes into view (never before the
-page's first paint), by the Docker disk board tile when it is drawn, or by
+page's first paint), by the Docker disk board tile while it shows, or by
 **Measure again**. The server keeps one summary for 10 minutes and asks
 Docker once however many people look (a request that arrives while Docker
 is being asked waits for that answer); Measure again is honoured once the
-summary is a minute old. Nothing measures in the background, so a host
+summary is a minute old (until then the button is off and says so). A
+failure is kept for a minute too, but **Try again** (or Measure again)
+asks Docker again once the failure is ten seconds old; until then the
+button waits and says so. Nothing measures in the background, so a host
 nobody is looking at never pays for it. When Docker does not answer within
 20 s the section says Docker took too long (and keeps the last figures
 when there are some); without a Docker socket it says Docker is not

@@ -5,6 +5,7 @@ import { signOut } from "./Account.tsx";
 import { containerHref, logsHref } from "./paths.ts";
 import { navigate, useRoute } from "./router.ts";
 import { diskAvailable } from "../routes/host/disk.ts";
+import { enterWall, exitWall } from "./wall.ts";
 import { addActions, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, wallActions, type PaletteItem, type PaletteKind } from "./palette.ts";
 import { readRecents, remember } from "./recents.ts";
 import { homeHref } from "./home.ts";
@@ -75,7 +76,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
     ...(edit ? addActions(target).map(({ name, href }) => ({ kind: "Action" as const, name, href, keywords: "new create" })) : []),
     ...THEMES.map((theme): PaletteItem => ({ kind: "Action", name: `Theme: ${THEME_LABEL[theme]}`, keywords: `colour color ${theme}`, run: () => chooseTheme(theme) })),
     ...MOTIONS.map((m): PaletteItem => ({ kind: "Action", name: `Motion: ${MOTION_LABEL[m]}`, keywords: "animation movement reduce", run: () => setMotion(m) })),
-    ...wallActions(wallBoard, boot?.boards.length ?? 0, route.name === "board" && !!route.wall),
+    ...wallActions(wallBoard, boot?.boards.length ?? 0, route.name === "board" && !!route.wall, { enter: enterWall, exit: exitWall }),
     { kind: "Action", name: "Keyboard shortcuts", run: onHelp },
     { kind: "Action", name: "Sign out", run: () => void signOut() },
     ...(data?.groups.flatMap((g) => g.containers.map((row): PaletteItem => {

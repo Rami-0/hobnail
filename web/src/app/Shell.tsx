@@ -20,7 +20,7 @@ import { LoadBoundary, LoadError } from "../ui/LoadBoundary.tsx";
 import { Account } from "./Account.tsx";
 import { isTyping, keyAction, moveRow, wallEscape, type GoPage, type KeyState } from "./keys.ts";
 import { StalePill } from "./Live.tsx";
-import { boardHref, interceptedPath, logsHref } from "./paths.ts";
+import { interceptedPath, logsHref } from "./paths.ts";
 import { settingsHref, local, readRail, readTreeOpen, readTreeQuery, session as tabStore, writeRail, writeTreeOpen } from "./prefs.ts";
 import { settingsTabs } from "./settings-tabs.ts";
 import { entryFor, play } from "../ui/motion.ts";
@@ -30,6 +30,7 @@ import { pageFilter } from "./page-filter.ts";
 import { openDialogs, subscribeDialogs } from "../ui/layers.ts";
 import { getToasts, subscribeToasts } from "../ui/toast.ts";
 import { useWall } from "./useWall.ts";
+import { enterWall, exitWall } from "./wall.ts";
 
 const Palette = lazy(() => import("./Palette.tsx"));
 const Shortcuts = lazy(() => import("./Shortcuts.tsx").then((m) => ({ default: m.Shortcuts })));
@@ -355,7 +356,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
       };
       if (!e.defaultPrevented && wallEscape(e, true, typing, layers) && boardId) {
         e.preventDefault();
-        navigate(boardHref(boardId), { replace: true });
+        exitWall(boardId);
       }
     };
     document.addEventListener("pointermove", show, { passive: true });
@@ -431,8 +432,8 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           // Only on a board: on, or off again.
           if (!boardId) return;
           e.preventDefault();
-          if (inWall) navigate(boardHref(boardId), { replace: true });
-          else navigate(boardHref(boardId, { cycle: null }));
+          if (inWall) exitWall(boardId);
+          else enterWall(boardId, null);
       }
     };
     const onFocus = (e: FocusEvent) => {
@@ -461,7 +462,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
       </a>
       {inWall && boardId && (
         <Button ref={exitRef} variant="ghost" className="wall-exit" data-testid="wall-exit" icon={<Minimize2Icon aria-hidden="true" />}
-          aria-keyshortcuts="Escape w" onClick={() => navigate(boardHref(boardId), { replace: true })}>
+          aria-keyshortcuts="Escape w" onClick={() => exitWall(boardId)}>
           Exit wall mode
         </Button>
       )}

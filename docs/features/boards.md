@@ -114,7 +114,7 @@ Docker measure. **Add** puts it on the board at once.
 | Stacks (4x4) | each compose stack, running of total, a pip per container in its state, linked to the stack filter | the container list |
 | Recent events (4x4) | what happened, newest first (5–20; new ones arrive at the top, read again when a container changes): started, exited (code), stopped, health, out of memory; a crash or out-of-memory is red; each container links to its page and its logs at that time. Option: include clean starts and stops (on) | `/api/v1/history?metric=none&events=all` |
 | Log tail (6x4) | the last 5–30 lines of one container, every 20 s (empty: the busiest running container) | `/api/logs/download?tail=` |
-| Docker disk (4x3) | what could be reclaimed (as `docker system df` sums it) and the largest reclaimable kinds (images, containers, volumes, build cache), Docker's whole footprint and when it was measured; it opens the Host page's Docker disk section with the commands. Asked once when the tile is drawn, never by the server on a schedule; Hobnail never removes anything | `/api/v1/docker/disk` (kept 10 minutes) |
+| Docker disk (4x3) | what could be reclaimed (as `docker system df` sums it) and the largest reclaimable kinds (images, containers, volumes, build cache), Docker's whole footprint and when it was measured; it opens the Host page's Docker disk section with the commands. Asked when the tile is drawn and again every 10 minutes while it shows (every minute after a failure), never by the server on a schedule; Hobnail never removes anything | `/api/v1/docker/disk` (kept 10 minutes) |
 | History chart (6x3) | one series (CPU, memory, disk, load, network in/out, temperature, swap) over 1, 6 or 24 h: the value now, the peak marked with its time, the scale and the first and last sample times | `/api/v1/history?metric=` |
 
 ### Sizes
@@ -289,8 +289,14 @@ on the wall: no sidebar, top bar or bottom bar, and nothing to edit.
   seconds. Esc first closes whatever is open (the palette, a dialog, a
   menu) and leaves wall mode only when nothing is.
 - The text is larger on wide screens (1400 px and up, again from 2200 px),
-  and the tile rows grow with it. Tiles do not react to the pointer, and
-  their expand and refresh controls are hidden.
+  and the tile rows grow with it; headings and big figures stay at 24 px at
+  most, the top of the type scale. The board is for looking at: its tiles
+  and section headings answer neither the pointer nor the keyboard (they
+  are inert, so Tab reaches only Exit wall mode), sections cannot be
+  folded, and the expand and refresh controls are hidden.
+- **Back** after leaving goes where it went before wall mode: turning it
+  on and off again (with `w`, the palette, Esc or the button) leaves the
+  browser history as it was.
 - Live updates keep coming over the one stream, as on any board.
 - **The screen stays on** while the wall shows, where the browser allows
   it (the Screen Wake Lock API). Browsers offer it only on a secure page:

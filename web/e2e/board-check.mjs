@@ -121,7 +121,8 @@ try {
   await inp.click('[data-testid="hobnail-add"][data-widget="docker_disk"]');
   await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "the Docker disk tile adds in one click");
   await wait(`document.querySelector('[data-testid="hobnail-docker-disk"] .hw-disk-head strong')?.textContent === "1.6 GiB"`, "the Docker disk tile shows the fixture's reclaimable total");
-  check(await tab.ev(`document.querySelector('[data-testid="hobnail-docker-disk"] .hw-disk-head')?.getAttribute("href") === "/app/host#docker-disk"`), "the Docker disk tile opens the Host section");
+  check(await tab.ev(`document.querySelector('[data-testid="hobnail-docker-disk"]')?.closest(".board-tile")?.querySelector(".tile-link")?.getAttribute("href") === "/app/host#docker-disk"`), "the Docker disk tile opens the Host section");
+  check(await tab.ev(`!document.querySelector('[data-testid="hobnail-docker-disk"] a')`), "the tile's own link is its one way there (no inner links)");
   // Drawn, then drawn again once the saved board comes back: at most two reads (the server answers both from one measurement).
   check(diskReads >= 1 && diskReads <= 2, `the Docker disk tile asks on mount only (${diskReads})`);
   await sleep(400); await tab.shot(path.join(OUT, "docker-disk-tile.png"));

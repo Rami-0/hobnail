@@ -97,5 +97,13 @@ export function tileRows(summary: DiskSummary, max = 4): DiskRow[] {
     .toSorted((a, b) => b.reclaimable - a.reclaimable).slice(0, max);
 }
 
-/** The refresh is honoured once the summary is a minute old. */
-export const canRefresh = (at: number, now: number) => now - at >= REFRESH_GAP_S;
+/** The server asks again on `?refresh=1` after a failure only after this long. */
+export const RETRY_GAP_S = 10;
+
+/** When asking again would reach Docker (server unix seconds): a failure
+ * (its time as seen here) ten seconds on, else the summary a minute on;
+ * null with neither. */
+export function nextAsk(dataAt: number | null, failedAt: number | null): number | null {
+  if (failedAt !== null) return failedAt + RETRY_GAP_S;
+  return dataAt === null ? null : dataAt + REFRESH_GAP_S;
+}

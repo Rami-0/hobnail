@@ -64,7 +64,8 @@ function subscribe(fn: () => void): () => void {
 /**
  * Use history navigation inside the app. Other targets load as documents.
  */
-export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boolean } = {}): void {
+/** `state`: kept on the new history entry (`history.state`). */
+export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boolean; state?: unknown } = {}): void {
   const u = new URL(to, window.location.href);
   if (u.href !== window.location.href && !permitNavigation(u.href)) return;
   if (u.origin !== window.location.origin || stripBase(u.pathname) === null) {
@@ -74,8 +75,8 @@ export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boo
   const target = u.pathname + u.search + u.hash;
   // Same page, another query (a filter, a range, a tab of the same path): the reader keeps their place.
   const samePage = u.pathname === window.location.pathname;
-  if (opts.replace) window.history.replaceState(null, "", target);
-  else window.history.pushState(null, "", target);
+  if (opts.replace) window.history.replaceState(opts.state ?? null, "", target);
+  else window.history.pushState(opts.state ?? null, "", target);
   notify();
   if (!u.hash && !opts.keepScroll && !samePage) window.scrollTo(0, 0);
 }

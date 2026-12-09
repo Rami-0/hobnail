@@ -108,6 +108,7 @@ try {
   await inp.move(tile.x, tile.y); await sleep(450);
   const hovered = await tab.ev(`(() => { const t = document.querySelector(".board-tile"); const s = getComputedStyle(t); return { transform: s.transform, shadow: s.boxShadow, hit: !!document.elementFromPoint(${tile.x}, ${tile.y})?.closest(".board-sections"), expand: [...document.querySelectorAll(".tile-expand")].some((e) => e.offsetParent !== null) }; })()`);
   check(hovered.transform === tile.transform && hovered.shadow === tile.shadow && !hovered.hit && !hovered.expand, "a hovered tile does not change and shows no tools");
+  check(await tab.ev(`document.querySelector(".board-sections")?.inert === true && !document.querySelector(".board-sections button.section-toggle")`), "the sections are inert, and a section heading is not a toggle");
 
   // ---- Esc: the palette and the shortcuts sheet close first ----
   await inp.key("k", { modifiers: 2 });

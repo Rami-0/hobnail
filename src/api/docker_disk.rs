@@ -7,7 +7,7 @@
 //! at a time: viewers who ask while it runs wait for that answer (single
 //! flight). Nothing schedules it; only a page or a board tile that asks
 //! does. `?refresh=1` measures again when the summary is at least a minute
-//! old. With `[docker] enabled = false` the socket is never asked.
+//! old, or a failure at least ten seconds old. With `[docker] enabled = false` the socket is never asked.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -27,6 +27,8 @@ pub const FRESH: Duration = Duration::from_secs(600);
 pub const REFRESH_GAP: Duration = Duration::from_secs(60);
 /// How long a failure is served before Docker is asked again.
 const FAILED: Duration = Duration::from_secs(60);
+/// The shortest gap before `?refresh=1` (Try again) asks again after a failure.
+pub const RETRY_GAP: Duration = Duration::from_secs(10);
 /// The blocking read has `DF_TIMEOUT` per read; this bounds the whole answer.
 const DEADLINE: Duration = Duration::from_secs(25);
 
@@ -57,7 +59,7 @@ impl DiskCache {
             let age = now.saturating_duration_since(*at);
             let keep = match outcome {
                 Ok(_) => age < FRESH && !(refresh && age >= REFRESH_GAP),
-                Err(_) => age < FAILED,
+                Err(_) => age < FAILED && !(refresh && age >= RETRY_GAP),
             };
             if keep {
                 return outcome.clone();
@@ -185,7 +187,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ten_minutes_fresh_refresh_after_a_minute_failures_for_a_minute() {
+    async fn cache_times_fresh_refresh_failure_retry() {
         let cache = DiskCache::default();
         let calls = AtomicUsize::new(0);
         let t0 = Instant::now();
@@ -223,15 +225,28 @@ mod tests {
             Err(unavailable())
         );
         assert_eq!(calls.load(Ordering::SeqCst), 3);
-        // A failure is kept for a minute, refresh or not.
+        // A failure is kept for a minute; an explicit retry asks again
+        // once it is ten seconds old.
         let failed_at = Instant::now();
         assert_eq!(
-            get(failed_at + Duration::from_secs(30), true, disk(4)).await,
+            get(failed_at + Duration::from_secs(5), true, disk(4)).await,
+            Err(unavailable()),
+            "retry within ten seconds"
+        );
+        assert_eq!(
+            get(failed_at + Duration::from_secs(30), false, disk(4)).await,
             Err(unavailable())
         );
         assert_eq!(calls.load(Ordering::SeqCst), 3);
-        assert_eq!(get(failed_at + FAILED, false, disk(5)).await.unwrap().at, 5);
+        assert_eq!(
+            get(failed_at + RETRY_GAP, true, Err(too_slow())).await,
+            Err(too_slow()),
+            "retry after ten seconds"
+        );
         assert_eq!(calls.load(Ordering::SeqCst), 4);
+        let failed_at = Instant::now();
+        assert_eq!(get(failed_at + FAILED, false, disk(5)).await.unwrap().at, 5);
+        assert_eq!(calls.load(Ordering::SeqCst), 5);
     }
 
     #[tokio::test]

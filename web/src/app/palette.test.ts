@@ -53,14 +53,20 @@ test("Docker disk opens the Host section, is found by what it does, and is not o
 
 test("wall mode: two actions on a board (cycling only with more than one), the way out while in it", () => {
   const id = "c".repeat(32);
-  assert.deepEqual(wallActions(null, 3, false), []);
-  const two = wallActions(id, 2, false);
+  const calls: string[] = [];
+  const go = { enter: (b: string, cycle: number | null) => calls.push(`enter ${b} ${cycle}`), exit: (b: string) => calls.push(`exit ${b}`) };
+  assert.deepEqual(wallActions(null, 3, false, go), []);
+  const two = wallActions(id, 2, false, go);
   assert.deepEqual(two.map((item) => [item.name, item.href]), [
     ["Wall mode", `/app/boards/${id}?wall=1`],
     ["Wall mode, cycling boards", `/app/boards/${id}?wall=1&cycle=60`],
   ]);
-  assert.deepEqual(wallActions(id, 1, false).map((item) => item.name), ["Wall mode"]);
-  assert.deepEqual(wallActions(id, 2, true).map((item) => [item.name, item.href]), [["Exit wall mode", `/app/boards/${id}`]]);
+  assert.deepEqual(wallActions(id, 1, false, go).map((item) => item.name), ["Wall mode"]);
+  const out = wallActions(id, 2, true, go);
+  assert.deepEqual(out.map((item) => [item.name, item.href]), [["Exit wall mode", `/app/boards/${id}`]]);
+  // Each runs the shared path (the keys and the Exit button take it too), not a plain link.
+  for (const item of [...two, ...out]) item.run?.();
+  assert.deepEqual(calls, [`enter ${id} null`, `enter ${id} 60`, `exit ${id}`]);
   // Found by what it is for.
   assert.equal(rankPalette(two, "kiosk")[0]?.name, "Wall mode");
   assert.equal(rankPalette(two, "rotate")[0]?.name, "Wall mode, cycling boards");
