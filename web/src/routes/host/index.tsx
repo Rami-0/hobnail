@@ -1,6 +1,6 @@
 import { LockIcon, ServerOffIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { lazy, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
 import type { HostValue } from "../../api/gen/HostValue.ts";
 import type { HostView } from "../../api/gen/HostView.ts";
@@ -17,13 +17,18 @@ import { ChartPlaceholder, Meter } from "../../ui/Sparkline.tsx";
 import { RANGES, windowSteps } from "../history/window.ts";
 import { DOCKER_DOCS } from "../../app/docs.ts";
 import { hostStatsUnavailable } from "./available.ts";
-import { DockerDisk } from "./DockerDisk.tsx";
+import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
 import { diskAvailable } from "./disk.ts";
 import { apiQuery, parseWindow } from "../container/range.ts";
 import { historyHref } from "../container/events.ts";
 import "../../styles/sheet.css";
 import "../history/history.css";
 import "./host.css";
+
+// Docker disk sits below the fold and asks Docker only once in view: its
+// code (and the copy helpers) loads after the page, off the first paint.
+const LazyDockerDisk = lazy(() => import("./DockerDisk.tsx").then((m) => ({ default: m.DockerDisk })));
+const DockerDisk = () => <LoadBoundary fallback={null}><LazyDockerDisk /></LoadBoundary>;
 import { SegThumb } from "../../ui/SegThumb.tsx";
 import { useGlides } from "../../ui/useGlides.ts";
 
