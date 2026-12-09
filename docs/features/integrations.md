@@ -146,8 +146,8 @@ out. Nothing is contacted.
 These are accepted pending owner sign-off at merge.
 
 - **Five providers have not been checked against a real instance.** On
-  2026-12-09, 22 of the 27 service providers were run against the official
-  image of a current release (each section's "Verified against" line, with
+  2026-12-09, every other service provider (23, counting Jellyseerr /
+  Overseerr once) was run against the official image of a current release (each section's "Verified against" line, with
   Plex only partly: an unclaimed server). Not run: Tailscale and GitHub
   (cloud services that need an account), Proxmox VE and TrueNAS (operating
   systems, not containers), and WireGuard (wg-easy), which needs the host's

@@ -355,7 +355,7 @@ image build passed. The image is available locally as `hobnail:branding-check`.
 
 ## Providers checked against live instances — 2026-12-09
 
-22 of the 27 service providers were run against throwaway containers of the
+23 service providers (all but five) were run against throwaway containers of the
 official image of a current release, through the new ignored
 `providers::live_test::live_provider` harness. Nine needed fixes, each with a
 regression test from the live response: Uptime Kuma 2.5 (`incidents` list),
