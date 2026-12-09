@@ -2873,3 +2873,39 @@ async fn an_unreadable_legacy_scan_still_pads_failed_logins() {
     assert_eq!(login_as(addr, "admin", "wrong horse").await.status, 401);
     assert!(sent.elapsed() >= crate::auth::MIN_CREDENTIAL_FLOOR);
 }
+
+/// `[docker] enabled = false`: the disk route refuses without touching the
+/// socket (a fake that counts every connection sees none), and says why.
+#[tokio::test]
+async fn docker_disk_asks_nothing_when_docker_is_off() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::UnixListener;
+    let path = std::env::temp_dir().join(format!("rh-api-dd-off-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = listener.accept().await {
+            counted.fetch_add(1, Ordering::SeqCst);
+            drop(s);
+        }
+    });
+    let mut st =
+        crate::testutil::state_with(crate::testutil::sample(), "[docker]\nenabled = false\n");
+    Arc::get_mut(&mut st)
+        .expect("a fresh state")
+        .env
+        .docker_socket = path.to_string_lossy().into_owned();
+    assert!(st.config.snapshot().error.is_none());
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let addr = start(st).await;
+    let (cookie, _) = login(addr).await;
+    let h = [("Cookie", cookie.as_str())];
+    for p in ["/api/v1/docker/disk", "/api/v1/docker/disk?refresh=1"] {
+        let r = req(addr, "GET", p, &h, "").await;
+        assert_api_error(&r, 409, "docker_disabled", p);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "the socket was asked");
+    let _ = std::fs::remove_file(&path);
+}

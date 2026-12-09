@@ -18,6 +18,7 @@ import { RANGES, windowSteps } from "../history/window.ts";
 import { DOCKER_DOCS } from "../../app/docs.ts";
 import { hostStatsUnavailable } from "./available.ts";
 import { DockerDisk } from "./DockerDisk.tsx";
+import { diskAvailable } from "./disk.ts";
 import { apiQuery, parseWindow } from "../container/range.ts";
 import { historyHref } from "../container/events.ts";
 import "../../styles/sheet.css";
@@ -58,6 +59,7 @@ function Cores({ cores }: { cores: HostValue[] }) {
 export default function Host() {
   const boot = useBootstrap();
   const allowed = boot?.scoped === false;
+  const disk = diskAvailable(boot);
   const { data: initial, error } = useRead<HostView>(allowed ? "/api/v1/host" : null);
   const [live, setLive] = useState<HostView>();
   useEffect(() => {
@@ -89,7 +91,7 @@ export default function Host() {
       <p>In Docker, mount them read-only the way the provided compose file does: <code className="wrap">-v /proc:/host/proc:ro -v /sys:/host/sys:ro</code></p>
       <p>On Docker Desktop (macOS, Windows) they describe Docker’s Linux VM rather than your computer.</p>
     </EmptyState></div>
-    <DockerDisk />
+    {disk && <DockerDisk />}
   </div>;
   return <div className="page hx" data-testid="host">
     <PageHeader title="Host" description={host
@@ -135,7 +137,7 @@ export default function Host() {
           </div>) : <p className="line muted">No hwmon temperatures or fans are exposed under /sys/class/hwmon.</p>}</div>
         </section>
       </div>
-      <DockerDisk />
+      {disk && <DockerDisk />}
       {host.processes && !viewer && <section className="sec">
         <div className="sec-h"><h2>Top processes</h2></div>
         {/* It scrolls sideways on phones; keyboard users need to reach it (axe scrollable-region-focusable), and a tab stop needs a name. */}

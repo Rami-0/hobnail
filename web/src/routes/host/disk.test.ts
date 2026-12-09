@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DiskCategory } from "../../api/gen/DiskCategory.ts";
 import type { DiskSummary } from "../../api/gen/DiskSummary.ts";
-import { canRefresh, DISK_HREF, diskRows, headline, partial, pruneCommands, tileRows, totalSize } from "./disk.ts";
+import { canRefresh, DISK_HREF, diskAvailable, diskRows, headline, partial, pruneCommands, tileRows, totalSize } from "./disk.ts";
 
 const MB = 1_000_000;
 const cat = (count: number, active: number, size: number, reclaimable: number, unknown = false): DiskCategory =>
@@ -66,4 +66,13 @@ test("the tile lists the largest reclaimable categories and links to the Host se
 test("measuring again is offered once the summary is a minute old", () => {
   assert.equal(canRefresh(1000, 1059), false);
   assert.equal(canRefresh(1000, 1060), true);
+});
+
+const boot = (scoped: boolean, docker: boolean) => ({ scoped, features: { docker } });
+
+test("Docker disk is offered only to unscoped accounts while Docker discovery is on", () => {
+  assert.equal(diskAvailable(boot(false, true)), true);
+  assert.equal(diskAvailable(boot(true, true)), false);
+  assert.equal(diskAvailable(boot(false, false)), false, "[docker] enabled = false: no section, no palette item, no request");
+  assert.equal(diskAvailable(null), false, "nothing is asked before the bootstrap arrives");
 });

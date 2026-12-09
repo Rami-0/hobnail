@@ -67,5 +67,8 @@ summary is a minute old. Nothing measures in the background, so a host
 nobody is looking at never pays for it. When Docker does not answer within
 20 s the section says Docker took too long (and keeps the last figures
 when there are some); without a Docker socket it says Docker is not
-reachable. The palette's **Docker disk** item and the tile open
-`/app/host#docker-disk`.
+reachable, and when Docker answers with an error or a summary over 16 MiB
+it says the answer could not be read. The palette's **Docker disk** item
+and the tile open `/app/host#docker-disk`. With `[docker] enabled = false`
+the section and the palette item are not shown, the tile says discovery is
+off, and the route refuses (`docker_disabled`) without asking the socket.

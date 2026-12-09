@@ -7,7 +7,7 @@
 //! at a time: viewers who ask while it runs wait for that answer (single
 //! flight). Nothing schedules it; only a page or a board tile that asks
 //! does. `?refresh=1` measures again when the summary is at least a minute
-//! old.
+//! old. With `[docker] enabled = false` the socket is never asked.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use hyper::{Response, StatusCode};
 use serde::Serialize;
 
 use super::error::ApiError;
-use crate::docker::DiskSummary;
+use crate::docker::{DiskSummary, GetError};
 use crate::http::server::Body;
 use crate::state::AppState;
 
@@ -77,6 +77,24 @@ fn unavailable() -> ApiError {
     )
 }
 
+/// Docker answered, but not with a disk summary Hobnail can read (an error
+/// status, a body over the limit, JSON that does not parse).
+fn unreadable() -> ApiError {
+    ApiError::new(
+        StatusCode::BAD_GATEWAY,
+        "docker_disk_unreadable",
+        "Docker answered, but its disk use could not be read. Try again later.",
+    )
+}
+
+fn disabled() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "docker_disabled",
+        "Docker discovery is off in the config, so its disk use is not measured.",
+    )
+}
+
 fn too_slow() -> ApiError {
     ApiError::new(
         StatusCode::GATEWAY_TIMEOUT,
@@ -96,8 +114,9 @@ async fn measure(socket: String) -> Outcome {
             "internal",
             "the request failed",
         )),
-        Ok(Ok(Err(e))) if e == crate::docker::TIMED_OUT => Err(too_slow()),
-        Ok(Ok(Err(_))) => Err(unavailable()),
+        Ok(Ok(Err(GetError::TimedOut))) => Err(too_slow()),
+        Ok(Ok(Err(GetError::Unreadable(_)))) => Err(unreadable()),
+        Ok(Ok(Err(GetError::Unreachable(_)))) => Err(unavailable()),
         Ok(Ok(Ok(usage))) => Ok(Arc::new(DockerDisk {
             at: crate::util::unix_now(),
             summary: crate::docker::reclaimable(&usage),
@@ -106,6 +125,12 @@ async fn measure(socket: String) -> Outcome {
 }
 
 pub(super) async fn get(state: &Arc<AppState>, query: &str) -> Response<Body> {
+    // Checked on every request, before the cache: turning Docker off stops
+    // the socket calls at once, and turning it back on is not held up by a
+    // cached refusal.
+    if !state.config.current().docker.enabled {
+        return disabled().response();
+    }
     let refresh = query.split('&').any(|pair| pair == "refresh=1");
     let st = state.clone();
     // Its own task: a viewer who leaves does not cancel the measurement
@@ -216,5 +241,27 @@ mod tests {
         assert_eq!(error.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(error.code, "docker_unavailable");
         assert!(!error.message.contains("nonexistent"), "{}", error.message);
+    }
+
+    #[tokio::test]
+    async fn an_error_answer_is_unreadable_not_unreachable() {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!("rh-dd-500-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf);
+            let _ = s.write_all(b"HTTP/1.0 500 Internal Server Error\r\n\r\n{\"message\":\"/var/lib/docker: boom\"}");
+        });
+        let error = measure(path.to_string_lossy().into_owned())
+            .await
+            .unwrap_err();
+        serve.join().unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(error.status, StatusCode::BAD_GATEWAY);
+        assert_eq!(error.code, "docker_disk_unreadable");
+        assert!(!error.message.contains("/var/lib"), "{}", error.message);
     }
 }

@@ -2,9 +2,11 @@
 # the app and on pushes to main:
 #   1. build the production image (the Dockerfile also runs fmt, clippy,
 #      the Rust and web tests and the bundle budgets);
-#   2. scripts/upgrade-check.sh: data made by the latest published release
+#   2. scripts/try-it-check.sh: the README's try-it commands answer
+#      /healthz (the release they name, and this build);
+#   3. scripts/upgrade-check.sh: data made by the latest published release
 #      must keep working in this build (owner, session, board, schema);
-#   3. scripts/e2e-ci.sh: the web/e2e browser checks, each on a fresh fake
+#   4. scripts/e2e-ci.sh: the web/e2e browser checks, each on a fresh fake
 #      instance (150 fake containers; no Docker socket of the runner is
 #      given to Hobnail).
 # Screenshots, evidence and logs are uploaded as the "e2e" artifact.
@@ -76,6 +78,12 @@ jobs:
           build-args: RH_GIT_SHA=${{ github.sha }}
           cache-from: type=gha,scope=e2e
           cache-to: type=gha,scope=e2e,mode=min
+
+      # README "Try it in one minute": each documented command, with the
+      # release it names and with this build, must answer /healthz.
+      - name: README try-it commands
+        if: steps.scope.outputs.app == 'true'
+        run: scripts/try-it-check.sh "$IMAGE"
 
       - name: Upgrade from the latest release
         if: steps.scope.outputs.app == 'true'

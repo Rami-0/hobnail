@@ -43,12 +43,12 @@ test("a container's Copy restart command child copies the quoted command and is 
   assert.deepEqual(rankPalette(list, "web").map((i) => i.name), ["Web", "Copy restart command: Web"]);
 });
 
-test("Docker disk opens the Host section, is found by what it does, and is not offered to scoped accounts", () => {
-  const [item] = dockerDiskItem(false);
+test("Docker disk opens the Host section, is found by what it does, and is not offered when unavailable", () => {
+  const [item] = dockerDiskItem(true);
   assert.equal(item?.href, "/app/host#docker-disk");
-  assert.deepEqual(rankPalette(dockerDiskItem(false), "prune").map((i) => i.name), ["Docker disk"]);
-  assert.deepEqual(rankPalette(dockerDiskItem(false), "reclaim").map((i) => i.name), ["Docker disk"]);
-  assert.deepEqual(dockerDiskItem(true), []);
+  assert.deepEqual(rankPalette(dockerDiskItem(true), "prune").map((i) => i.name), ["Docker disk"]);
+  assert.deepEqual(rankPalette(dockerDiskItem(true), "reclaim").map((i) => i.name), ["Docker disk"]);
+  assert.deepEqual(dockerDiskItem(false), []);
 });
 
 test("wall mode: two actions on a board (cycling only with more than one), the way out while in it", () => {

@@ -16,7 +16,7 @@ import type { OverviewView } from "../api/gen/OverviewView.ts";
 import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips, useSystem, useVitalsRings } from "../live/index.ts";
 import { useRead } from "../live/read.ts";
 import { NearCharts } from "../routes/container/NearCharts.tsx";
-import { DISK_HREF, DISK_PATH, tileRows } from "../routes/host/disk.ts";
+import { DISK_HREF, DISK_PATH, diskAvailable, tileRows } from "../routes/host/disk.ts";
 import { bytes } from "../format/index.ts";
 import { RelativeTime } from "../ui/RelativeTime.tsx";
 import { useFit } from "../ui/fit.ts";
@@ -404,8 +404,9 @@ function Attention({ expanded }: { expanded: boolean }) {
  * it); not in the picker's gallery, where browsing would measure. */
 function DockerDiskTile({ preview }: { preview: boolean }) {
   const boot = useBootstrap();
-  const { data, error } = useRead<DockerDisk>(boot?.scoped === false && !preview ? DISK_PATH : null);
+  const { data, error } = useRead<DockerDisk>(diskAvailable(boot) && !preview ? DISK_PATH : null);
   if (boot?.scoped) return waiting("Docker disk is not available with board-scoped access.");
+  if (boot && !boot.features.docker) return waiting("Docker discovery is off in the config, so its disk use is not measured.");
   if (preview) return waiting("What Docker’s images, containers, volumes and build cache take, and how much could be reclaimed. Measured once the tile is on a board.");
   if (!data) return waiting(error || "Measuring Docker’s disk use…");
   const s = data.summary;

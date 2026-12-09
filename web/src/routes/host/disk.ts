@@ -9,6 +9,14 @@ export const DISK_PATH = "/api/v1/docker/disk";
 /** The section's id on the Host page. */
 export const DISK_ID = "docker-disk";
 export const DISK_HREF = `/app/host#${DISK_ID}`;
+/** Whether this account gets Docker's disk use at all: not with board-scoped
+ * access (no Host page), not while `[docker] enabled = false` (the server
+ * refuses with `docker_disabled` and never asks the socket). The Host
+ * section, the palette item and the board tile all ask here. */
+export function diskAvailable(boot: { scoped: boolean; features: { docker: boolean } } | null | undefined): boolean {
+  return !!boot && !boot.scoped && boot.features.docker;
+}
+
 /** The server measures again on `?refresh=1` only after this long. */
 export const REFRESH_GAP_S = 60;
 

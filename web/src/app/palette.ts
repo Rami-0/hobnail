@@ -118,10 +118,10 @@ export function addActions(board: string | null): { name: string; href: string }
   ];
 }
 
-/** "Docker disk": the Host page's "What can I reclaim?" section. Not for
- * scoped accounts (no Host page). */
-export function dockerDiskItem(scoped: boolean): PaletteItem[] {
-  return scoped ? [] : [{ kind: "Page", name: "Docker disk", detail: "What can I reclaim?", keywords: "reclaim prune space images volumes build cache df", href: DISK_HREF }];
+/** "Docker disk": the Host page's "What can I reclaim?" section, when
+ * `available` (`diskAvailable`: not scoped, Docker discovery on). */
+export function dockerDiskItem(available: boolean): PaletteItem[] {
+  return !available ? [] : [{ kind: "Page", name: "Docker disk", detail: "What can I reclaim?", keywords: "reclaim prune space images volumes build cache df", href: DISK_HREF }];
 }
 
 /** A container's "Copy restart command" child: copies `docker restart <name>`

@@ -678,45 +678,74 @@ const DETAIL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// `GET path` on the Docker socket, blocking. Only ever a GET.
 pub fn get_blocking(socket: &str, path: &str) -> Result<Vec<u8>, String> {
-    get_blocking_with(socket, path, DETAIL_TIMEOUT, MAX_DETAIL_BODY)
+    get_blocking_with(socket, path, DETAIL_TIMEOUT, MAX_DETAIL_BODY).map_err(|e| e.to_string())
 }
 
-/// What `get_blocking_with` returns when Docker did not answer in time.
+/// How `GetError::TimedOut` reads.
 pub const TIMED_OUT: &str = "docker: timed out";
 
+/// Why a blocking GET failed. `Display` is the message callers log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GetError {
+    /// Nothing accepted the connection, or it broke mid-answer: Docker is
+    /// not there (or went away).
+    Unreachable(String),
+    /// Docker did not answer within the socket timeout.
+    TimedOut,
+    /// Docker answered, but not with a body Hobnail can use: a non-2xx
+    /// status, a body over the limit, a broken response or bad JSON.
+    Unreadable(String),
+}
+
+impl std::fmt::Display for GetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unreachable(m) | Self::Unreadable(m) => f.write_str(m),
+            Self::TimedOut => f.write_str(TIMED_OUT),
+        }
+    }
+}
+
 /// `get_blocking` with its own socket timeout and body limit (`/system/df`
-/// walks every layer and volume, and is slow on a big host).
+/// walks every layer and volume, and is slow on a big host). A response
+/// over `max_body` (plus room for the head) is refused, never cut short.
 fn get_blocking_with(
     socket: &str,
     path: &str,
     timeout: Duration,
     max_body: usize,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, GetError> {
     use std::io::{ErrorKind, Read, Write};
     if !path.starts_with('/') || path.bytes().any(|b| b <= b' ' || b == 0x7f) {
-        return Err("bad request path".into());
+        return Err(GetError::Unreadable("bad request path".into()));
     }
     let io = |e: std::io::Error| match e.kind() {
-        ErrorKind::WouldBlock | ErrorKind::TimedOut => TIMED_OUT.to_string(),
-        _ => format!("docker: {e}"),
+        ErrorKind::WouldBlock | ErrorKind::TimedOut => GetError::TimedOut,
+        _ => GetError::Unreachable(format!("docker: {e}")),
     };
     let mut s = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(|e| format!("cannot connect to {socket}: {e}"))?;
+        .map_err(|e| GetError::Unreachable(format!("cannot connect to {socket}: {e}")))?;
     let _ = s.set_read_timeout(Some(timeout));
     let _ = s.set_write_timeout(Some(timeout));
     s.write_all(format!("GET {path} HTTP/1.0\r\nHost: docker\r\n\r\n").as_bytes())
         .map_err(io)?;
+    let limit = max_body as u64 + 64 * 1024;
     let mut buf = Vec::new();
-    s.take(max_body as u64 + 64 * 1024)
-        .read_to_end(&mut buf)
-        .map_err(io)?;
-    let (status, body) = split_response(&buf)?;
+    s.take(limit + 1).read_to_end(&mut buf).map_err(io)?;
+    if buf.len() as u64 > limit {
+        return Err(GetError::Unreadable(format!(
+            "docker: response over {max_body} bytes"
+        )));
+    }
+    let (status, body) = split_response(&buf).map_err(GetError::Unreadable)?;
     if !(200..300).contains(&status) {
         let msg = serde_json::from_slice::<serde_json::Value>(&body)
             .ok()
             .and_then(|v| v.get("message")?.as_str().map(str::to_string))
             .unwrap_or_else(|| String::from_utf8_lossy(&body).trim().to_string());
-        return Err(format!("docker returned {status}: {msg}"));
+        return Err(GetError::Unreadable(format!(
+            "docker returned {status}: {msg}"
+        )));
     }
     Ok(body)
 }
@@ -1102,15 +1131,12 @@ pub fn parse_df(body: &[u8]) -> Result<DiskUsage, String> {
     serde_json::from_slice(body).map_err(|e| format!("docker: bad disk usage: {e}"))
 }
 
-/// `GET /system/df`, with `DF_TIMEOUT` (an error equal to `TIMED_OUT` when
-/// Docker took longer).
-pub fn system_df_blocking(socket: &str) -> Result<DiskUsage, String> {
-    parse_df(&get_blocking_with(
-        socket,
-        "/system/df",
-        DF_TIMEOUT,
-        MAX_DF_BODY,
-    )?)
+/// `GET /system/df`, with `DF_TIMEOUT`. A body over `MAX_DF_BODY`, a
+/// non-2xx status or JSON that does not parse is `Unreadable`: Docker is
+/// up, its answer is not usable.
+pub fn system_df_blocking(socket: &str) -> Result<DiskUsage, GetError> {
+    let body = get_blocking_with(socket, "/system/df", DF_TIMEOUT, MAX_DF_BODY)?;
+    parse_df(&body).map_err(GetError::Unreadable)
 }
 
 /// `docker system df`'s arithmetic (docker/cli `formatter/disk_usage.go`):
@@ -1813,8 +1839,63 @@ mod tests {
             1024,
         )
         .unwrap_err();
-        assert_eq!(err, TIMED_OUT);
+        assert_eq!(err, GetError::TimedOut);
+        assert_eq!(err.to_string(), TIMED_OUT);
         drop(hold.join());
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A socket that answers one request with `reply` and closes.
+    fn answering(tag: &str, reply: Vec<u8>) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!("rh-df-{tag}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 512];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut buf) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => req.extend_from_slice(&buf[..n]),
+                }
+            }
+            let _ = s.write_all(&reply);
+        });
+        (path.to_string_lossy().into_owned(), serve)
+    }
+
+    #[test]
+    fn an_answer_docker_gave_but_hobnail_cannot_use_is_unreadable() {
+        let error =
+            b"HTTP/1.0 500 Internal Server Error\r\n\r\n{\"message\":\"df failed\"}".to_vec();
+        let (path, serve) = answering("500", error);
+        assert_eq!(
+            system_df_blocking(&path).unwrap_err(),
+            GetError::Unreadable("docker returned 500: df failed".into())
+        );
+        serve.join().unwrap();
+        // Over the limit: refused, not cut short and then misread.
+        let mut big = b"HTTP/1.0 200 OK\r\n\r\n".to_vec();
+        big.resize(big.len() + 70 * 1024, b' ');
+        let (path, serve) = answering("big", big);
+        let err = get_blocking_with(&path, "/system/df", Duration::from_secs(2), 1024).unwrap_err();
+        assert!(
+            matches!(err, GetError::Unreadable(ref m) if m.contains("over 1024 bytes")),
+            "{err:?}"
+        );
+        serve.join().unwrap();
+        let (path, serve) = answering("json", b"HTTP/1.0 200 OK\r\n\r\n{\"Images\":".to_vec());
+        assert!(matches!(
+            system_df_blocking(&path),
+            Err(GetError::Unreadable(_))
+        ));
+        serve.join().unwrap();
+        // Nothing listening: unreachable.
+        assert!(matches!(
+            system_df_blocking("/nonexistent/hobnail-test/docker.sock"),
+            Err(GetError::Unreachable(_))
+        ));
     }
 }

@@ -89,7 +89,7 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/overview` | Viewer | Overview. |
 | GET | `/api/v1/host` | Viewer | Host. |
 | GET | `/api/v1/host/history` | Viewer | Host history: `range`, or `from`/`to`; `group` (space-separated key prefixes, e.g. `cpu`, `disk mount`) returns only those series. |
-| GET | `/api/v1/docker/disk` | Viewer | Docker disk use as `docker system df` reports it, what is reclaimable, and the ten largest unused images (tag, size, created). Measured on request only, kept 10 minutes, one measurement at a time; `refresh=1` measures again when the summary is at least a minute old. `503 docker_unavailable`, `504 docker_timeout` (over 20 s). Never removes anything. |
+| GET | `/api/v1/docker/disk` | Viewer | Docker disk use as `docker system df` reports it, what is reclaimable, and the ten largest unused images (tag, size, created). Measured on request only, kept 10 minutes, one measurement at a time; `refresh=1` measures again when the summary is at least a minute old. `409 docker_disabled` (`[docker] enabled = false`: the socket is not asked), `503 docker_unavailable` (the socket does not answer), `502 docker_disk_unreadable` (Docker answered with an error, a body over 16 MiB or JSON that does not parse), `504 docker_timeout` (over 20 s). Never removes anything. |
 | GET | `/api/v1/stream` | Viewer | Stream. |
 | GET | `/api/v1/onboarding/draft` | Owner | Read the guided setup draft or its completed board ID. |
 | PUT | `/api/v1/onboarding/draft` | Owner | Save draft fields and write-only credential changes. |
