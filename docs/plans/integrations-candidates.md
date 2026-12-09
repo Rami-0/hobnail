@@ -24,8 +24,9 @@ and full history, and the whole container peaked at 12.45 MiB without a limit an
 under a 20 MiB limit, with no errors (details and the M7 re-run:
 [measurements.md](../measurements.md)). The other 23 providers share the same connection
 context and caps (4 requests at once, 128 KiB per buffered response, a 5 s deadline) but
-were not in the benchmark. All ticked lines are built; none is verified against a real
-service instance.
+were not in the benchmark. All ticked lines are built. On 2026-12-09, 22 of the 27
+service providers were checked against a live instance of a current release; see
+[integrations.md](../features/integrations.md) for each result and the five not run.
 
 ---
 

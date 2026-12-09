@@ -145,11 +145,15 @@ out. Nothing is contacted.
 
 These are accepted pending owner sign-off at merge.
 
-- **No provider has been checked against a real instance.** Every provider
-  is tested against fake servers built from the public documentation and
-  source named in its "Verified from" line; "UNVERIFIED" lines list what
-  those sources could not settle. Check each provider against your own
-  service before relying on it.
+- **Five providers have not been checked against a real instance.** On
+  2026-12-09, 22 of the 27 service providers were run against the official
+  image of a current release (each section's "Verified against" line, with
+  Plex only partly: an unclaimed server). Not run: Tailscale and GitHub
+  (cloud services that need an account), Proxmox VE and TrueNAS (operating
+  systems, not containers), and WireGuard (wg-easy), which needs the host's
+  WireGuard kernel module. Every provider is also tested against fake
+  servers built from the sources in its "Verified from" line; "UNVERIFIED"
+  lines list what remains open.
 - **Reachability uses TCP connect, not ICMP ping.** Ping would need extra
   container privileges; TCP connect reports reachability and connect time.
 - **The GitHub releases watcher compares against a version you enter.** It
