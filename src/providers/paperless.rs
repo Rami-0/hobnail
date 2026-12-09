@@ -40,11 +40,6 @@ pub const PAPERLESS: Provider = Provider {
 };
 
 #[derive(Deserialize)]
-struct ApiRoot {
-    documents: String,
-}
-
-#[derive(Deserialize)]
 struct Statistics {
     documents_total: u64,
     documents_inbox: Option<u64>,
@@ -61,12 +56,11 @@ async fn get<T: serde::de::DeserializeOwned>(conn: &Conn<'_>, path: &str) -> Res
     )
 }
 
+/// Paperless-ngx 3.5 answers `GET /api/` with a redirect to its schema
+/// viewer, so the test reads the statistics the widget uses.
 fn test<'a>(conn: &'a Conn<'_>) -> Job<'a, ()> {
     Box::pin(async move {
-        let root: ApiRoot = get(conn, "api/").await?;
-        if !root.documents.ends_with("/api/documents/") {
-            return Err(Class::Protocol.into());
-        }
+        get::<Statistics>(conn, "api/statistics/").await?;
         Ok(())
     })
 }
@@ -94,13 +88,13 @@ mod tests {
 
     #[tokio::test]
     async fn reads_document_and_inbox_counts_and_handles_missing_inbox_tag() {
-        const ROOT: &str = "GET /prefix/api/ HTTP/1.1";
         const STATS: &str = "GET /prefix/api/statistics/ HTTP/1.1";
         let exchanges = [
+            // A live Paperless-ngx 3.5.1 statistics response.
             (
-                ROOT,
+                STATS,
                 200,
-                r#"{"documents":"http://fixture/prefix/api/documents/"}"#,
+                r#"{"documents_total":2,"documents_inbox":2,"inbox_tag":1,"inbox_tags":[1],"document_file_type_counts":[{"mime_type":"text/plain","mime_type_count":2}],"character_count":47,"tag_count":1,"correspondent_count":0,"document_type_count":0,"storage_path_count":0,"current_asn":0}"#,
             ),
             (STATS, 200, r#"{"documents_total":37,"documents_inbox":4}"#),
             (
@@ -108,8 +102,8 @@ mod tests {
                 200,
                 r#"{"documents_total":37,"documents_inbox":null}"#,
             ),
-            (ROOT, 401, ""),
-            (ROOT, 200, "{}"),
+            (STATS, 401, r#"{"detail":"Invalid token."}"#),
+            (STATS, 200, "{}"),
         ]
         .map(|(request, status, body)| Exchange {
             request,
