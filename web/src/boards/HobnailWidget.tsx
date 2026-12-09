@@ -414,17 +414,19 @@ function DockerDiskTile({ preview }: { preview: boolean }) {
   const [failed, setFailed] = useState(false);
   const { data, error } = useRead<DockerDisk>(diskAvailable(boot) && !preview ? DISK_PATH : null, undefined, failed ? DISK_RETRY_MS : DISK_POLL_MS);
   if (!!error !== failed) setFailed(!!error);
+  const rows = data ? tileRows(data.summary) : [];
+  // Whole rows only, as every list tile (a wall's larger text fits fewer).
+  const [box, shown] = useFit<HTMLDivElement>(rows.length, 0);
   if (boot?.scoped) return waiting("Docker disk is not available with board-scoped access.");
   if (boot && !boot.features.docker) return waiting("Docker discovery is off in the config, so its disk use is not measured.");
   if (preview) return waiting("What Docker’s images, containers, volumes and build cache take, and how much could be reclaimed. Measured once the tile is on a board.");
   if (!data) return waiting(error ? `${error} The tile asks again every minute.` : "Measuring Docker’s disk use…");
   const s = data.summary;
-  const rows = tileRows(s);
   return <div className="hw-disk" data-testid="hobnail-docker-disk">
     <p className="hw-disk-head">
       <strong className="num">{s.reclaimable > 0 ? bytes(s.reclaimable) : "Nothing"}</strong><span>{s.reclaimable > 0 ? "reclaimable" : "to reclaim"}</span>
     </p>
-    {rows.length > 0 && <dl className="hw-disk-rows">{rows.map((row) => <div key={row.key}><dt>{row.label}</dt><dd className="num">{bytes(row.reclaimable)}</dd></div>)}</dl>}
+    {rows.length > 0 && <div className="hw-fit fit" ref={box}><dl className="hw-disk-rows">{rows.slice(0, shown).map((row) => <div key={row.key} data-row=""><dt>{row.label}</dt><dd className="num">{bytes(row.reclaimable)}</dd></div>)}</dl></div>}
     <p className="hw-caption">{diskCaption(s)}, measured <RelativeTime at={data.at} /></p>
   </div>;
 }

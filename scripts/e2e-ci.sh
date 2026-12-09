@@ -29,6 +29,7 @@ pages-check    | --churn 12     |
 settings-check |                |
 logs-check     | --log-fixtures | LOG_FIXTURES=1
 board-check    |                |
+disk-check     | --df-forbidden |
 alerts-check   | --m2-fixtures  |
 chunk-check    |                |
 '

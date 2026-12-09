@@ -18,7 +18,9 @@ import { Skeleton } from "../../ui/Skeleton.tsx";
 import { DISK_ID, DISK_PATH, diskRows, headline, nextAsk, partial, pruneCommands, totalSize } from "./disk.ts";
 
 /** `at`: when it arrived, in server time. */
-type Failure = { kind: "unreachable" | "slow" | "other"; message: string; at: number };
+type Failure = { kind: "unreachable" | "slow" | "forbidden" | "other"; message: string; at: number };
+
+const KIND: Record<string, Failure["kind"]> = { docker_unavailable: "unreachable", docker_timeout: "slow", docker_disk_forbidden: "forbidden" };
 
 function useDockerDisk() {
   const [data, setData] = useState<DiskView | null>(null);
@@ -37,7 +39,7 @@ function useDockerDisk() {
       if (res.kind === "ok") { setData(res.data); setFailure(null); return; }
       const code = "code" in res ? res.code : undefined;
       setFailure({
-        kind: code === "docker_unavailable" ? "unreachable" : code === "docker_timeout" ? "slow" : "other",
+        kind: (code && KIND[code]) || "other",
         message: res.message,
         at: serverNow(),
       });
@@ -72,8 +74,12 @@ export function DockerDisk() {
   // again. Each waits until the server would ask Docker (a minute after a
   // summary, ten seconds after a failure) and says so in visible text.
   const ready = useReached(nextAsk(data?.at ?? null, failure?.at ?? null)) && !busy;
-  const wait = busy || ready ? null : failure ? "try again in a few seconds" : "you can measure again in a minute";
-  const retry = <Button size="sm" disabled={!ready} onClick={() => load(true)}>{busy ? "Trying…" : wait ? "Try again in a few seconds" : "Try again"}</Button>;
+  const wait = busy || ready ? null : failure ? "you can try again in a few seconds" : "you can measure again in a minute";
+  // A refusing socket proxy is a setting: asking again does not help.
+  const retry = failure?.kind === "forbidden" ? undefined
+    : <Button size="sm" disabled={!ready} onClick={() => load(true)}>{busy ? "Trying…" : "Try again"}</Button>;
+  // While Try again waits, the message says for how long (the button keeps its name).
+  const waitLine = failure && !data && retry && wait ? ` ${wait.charAt(0).toUpperCase()}${wait.slice(1)}.` : "";
   return <section className="sec dd" id={DISK_ID} ref={box} aria-labelledby="dd-h" aria-busy={busy} data-testid="docker-disk">
     <div className="sec-h">
       <h2 id="dd-h">Docker disk</h2>
@@ -84,12 +90,13 @@ export function DockerDisk() {
     {failure && (failure.kind === "unreachable" && !data
       ? <div className="card-list"><EmptyState compact level={3} icon={<ServerOffIcon aria-hidden="true" />} title="Docker is not reachable" testId="docker-disk-unreachable"
         actions={retry}>
-        <p>Hobnail reads Docker’s disk use through its socket, and the socket did not answer.</p>
+        <p>Hobnail reads Docker’s disk use through its socket, and the socket did not answer.{waitLine}</p>
       </EmptyState></div>
       : <Note kind={failure.kind === "slow" ? "warn" : "bad"} testId="docker-disk-error"
         action={data ? undefined : retry}>
         {failure.kind === "slow" ? "Docker took too long to measure its disk use." : failure.message}
         {data && " Showing the last measurement."}
+        {waitLine}
       </Note>)}
     {data ? <Summary data={data} /> : !failure && <div className="card-list dd-wait" role="status" aria-label="Measuring Docker’s disk use">
       <div className="dd-head"><Skeleton className="dd-sk-big" /><Skeleton /></div>

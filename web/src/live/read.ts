@@ -4,7 +4,9 @@ import { onConfigChange, watchReadTopic, type ReadTopic } from "./runtime.ts";
 
 type ScheduleCommit = (commit: () => void) => () => void;
 
-/** `nudge`: a value whose change refetches (debounced; the data on screen stays until the answer). */
+/** `nudge`: a value whose change refetches (debounced; the data on screen stays until the answer).
+ * `pollMs`: how often to read again while the page shows; a new value
+ * restarts that timer and does not read at once. */
 export function useRead<T>(path: string | null, topic?: ReadTopic, pollMs?: number, schedule?: ScheduleCommit, nudge?: unknown) {
   const reload = useRef<(() => void) | null>(null);
   const [result, setResult] = useState<{ path: string | null; data: T | null; error: string }>({ path, data: null, error: "" });
@@ -32,15 +34,21 @@ export function useRead<T>(path: string | null, topic?: ReadTopic, pollMs?: numb
     const refetch = () => load(true);
     reload.current = refetch;
     load(false);
-    const timer = pollMs ? window.setInterval(() => { if (!document.hidden) refetch(); }, pollMs) : undefined;
     const config = onConfigChange(refetch);
     let pending: number | undefined;
     const live = topic ? watchReadTopic(topic, () => {
       if (pending !== undefined) return;
       pending = window.setTimeout(() => { pending = undefined; refetch(); }, 500);
     }) : null;
-    return () => { reload.current = null; lifetime.abort(); cancelCommit?.(); config(); live?.(); window.clearInterval(timer); window.clearTimeout(pending); };
-  }, [path, topic, pollMs, schedule]);
+    return () => { reload.current = null; lifetime.abort(); cancelCommit?.(); config(); live?.(); window.clearTimeout(pending); };
+  }, [path, topic, schedule]);
+  // Its own effect: a tile that polls faster after a failure (and slower
+  // again after a success) changes only the timer, not one extra read.
+  useEffect(() => {
+    if (!path || !pollMs) return;
+    const timer = window.setInterval(() => { if (!document.hidden) reload.current?.(); }, pollMs);
+    return () => window.clearInterval(timer);
+  }, [path, pollMs]);
   const nudged = useRef(nudge);
   useEffect(() => {
     if (nudged.current === nudge) return;

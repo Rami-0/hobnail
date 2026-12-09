@@ -27,6 +27,9 @@
 //                    (web/e2e/readme-shots.mjs): 19 named containers in five
 //                    compose projects, one stopped, one unhealthy. Use with
 //                    --n 0.
+//   --df-forbidden   answer /system/df with 403 and an HTML page, as
+//                    tecnativa/docker-socket-proxy does without SYSTEM=1
+//                    (still counted in df-calls.json)
 //   --quiet          no request log
 // Names: svc001..svcNNN, service = name, project stackMM (round robin).
 // About 1 in 7 is stopped (exit codes 0 / 1 / 137 / 143 / 2), a few are
@@ -68,6 +71,7 @@ const SERVICES = flag("services");
 const LOG_FIXTURES = flag("log-fixtures");
 const DEMO = flag("demo");
 const QUIET = flag("quiet");
+const DF_FORBIDDEN = flag("df-forbidden");
 
 const T0 = Math.floor(Date.now() / 1000);
 const hex = (s) => crypto.createHash("sha256").update(s).digest("hex");
@@ -97,7 +101,7 @@ function make(i) {
   const labels = {};
   if (project) Object.assign(labels, {
     "com.docker.compose.project": project, "com.docker.compose.service": name, "com.docker.compose.oneoff": "False",
-    "com.docker.compose.container-number": "1", "com.docker.compose.project.working_dir": `/srv/${project}`,
+    "com.docker.compose.container-number": "1", "com.docker.compose.project.working_dir": `/srv/${project}`, "com.docker.compose.project.config_files": `/srv/${project}/compose.yaml`,
   });
   if (i % 10 === 0) labels["hobnail.name"] = `Service ${n}`;
   if (i % 17 === 0) labels["org.opencontainers.image.source"] = "https://example.com/source";
@@ -183,7 +187,7 @@ if (DEMO) {
     Object.assign(c, { name, image, project, state, health, exit: state === "exited" ? 137 : null,
       ports: port ? [[lan, port, port, "tcp"]] : [],
       labels: { "com.docker.compose.project": project, "com.docker.compose.service": name, "com.docker.compose.oneoff": "False",
-        "com.docker.compose.container-number": "1", "com.docker.compose.project.working_dir": `/srv/${project}` },
+        "com.docker.compose.container-number": "1", "com.docker.compose.project.working_dir": `/srv/${project}`, "com.docker.compose.project.config_files": `/srv/${project}/compose.yaml` },
       cpuBase: [9, 1.2, 0.8, 0.4, 0, 3.1, 0.2, 0.6, 1.1, 0.9, 0.3, 4.2, 6.5, 0.4, 2.2, 0.5, 0.3, 0.7, 1.4][k],
       memBase: [612, 188, 174, 96, 0, 498, 12, 84, 62, 48, 31, 356, 720, 58, 142, 18, 4, 92, 164][k] * 1024 * 1024 });
     c.id = name === "hobnail" ? (os.hostname() + hex("self")).slice(0, 64) : hex("fake-container-" + name);
@@ -378,6 +382,10 @@ const server = http.createServer((req, res) => {
   if (p === "/version") return json(res, 200, { Version: "29.0.0-fake", ApiVersion: "1.47", MinAPIVersion: "1.24", Os: "linux", Arch: "amd64", KernelVersion: "6.0.0-fake" });
   if (p === "/system/df") {
     dfCalls.push(Date.now()); saveDfReport();
+    if (DF_FORBIDDEN) {
+      res.writeHead(403, { "Content-Type": "text/html" });
+      return res.end("<html><body><h1>403 Forbidden</h1>\nRequest forbidden by administrative rules.\n</body></html>\n");
+    }
     return json(res, 200, JSON.parse(dfFixture));
   }
   if (p === "/info") return json(res, 200, { Containers: containers.length, ContainersRunning: containers.filter(running).length, Name: "fake-docker", ServerVersion: "29.0.0-fake" });
