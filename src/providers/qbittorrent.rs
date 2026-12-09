@@ -39,7 +39,7 @@ pub const QBITTORRENT: Provider = Provider {
                 "cookie_name",
                 "Session cookie name",
                 Kind::Text,
-                "Keep SID unless your WebUI uses a custom or port-qualified cookie name.",
+                "Keep SID for the default name (SID, or QBT_SID_<port> on 5.1 and later) unless your WebUI uses a custom one.",
             )
         },
         ENABLED,
@@ -101,11 +101,31 @@ async fn login(conn: &Conn<'_>) -> Result<Option<Session>, Fault> {
         })
         .await?,
     )?;
+    // 5.0 answers 200 "Ok." (or "Fails."); 5.3 answers 204 with no body,
+    // and 401 for a wrong password.
     match response.body.as_ref() {
-        b"Ok." => Ok(Some(conn.session_cookie(&response, cookie_name)?)),
+        b"Ok." | b"" => Ok(Some(
+            conn.session_cookie(&response, session_cookie_name(&response, cookie_name))?,
+        )),
         b"Fails." => Err(Class::Auth.into()),
         _ => Err(Class::Protocol.into()),
     }
+}
+
+/// The cookie to read: the configured name, except that the default `SID`
+/// also matches the port-qualified `QBT_SID_<port>` qBittorrent 5.1+ sets.
+fn session_cookie_name<'a>(response: &'a client::Response, configured: &'a str) -> &'a str {
+    if configured != "SID" {
+        return configured;
+    }
+    response
+        .headers
+        .get_all(hyper::header::SET_COOKIE)
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .filter_map(|value| value.split_once('=').map(|(name, _)| name.trim()))
+        .find(|name| *name == "SID" || name.starts_with("QBT_SID_"))
+        .unwrap_or(configured)
 }
 
 async fn get<T: serde::de::DeserializeOwned>(
@@ -680,5 +700,31 @@ mod tests {
             assert_test_fault(conn, &QBITTORRENT, Class::Auth).await;
             assert_test_fault(conn, &QBITTORRENT, Class::Protocol).await;
         }).await;
+    }
+
+    /// qBittorrent 5.3.1 answers a login with 204 and no body, names its
+    /// cookie after the WebUI port and refuses a wrong password with 401
+    /// (recorded from a live 5.3.1 WebUI; the SID value is replaced).
+    #[tokio::test]
+    async fn signs_in_to_5_3_with_a_port_qualified_cookie() {
+        const LOGIN: &str = "POST /prefix/api/v2/auth/login HTTP/1.1";
+        const INFO: &str = "GET /prefix/api/v2/transfer/info HTTP/1.1";
+        exercise(&QBITTORRENT, &[(USERNAME, "fake-user"), (PASSWORD, "fake-pass")], Values::new(), &[
+            Exchange { request: LOGIN, status: 204, body: "" },
+            Exchange { request: INFO, status: 200, body: r#"{"connection_status":"connected","dht_nodes":0,"dl_info_data":0,"dl_info_speed":0,"dl_rate_limit":0,"up_info_data":0,"up_info_speed":0,"up_rate_limit":0}"# },
+            Exchange { request: INFO, status: 403, body: "Forbidden" },
+            Exchange { request: LOGIN, status: 401, body: "Unauthorized" },
+        ], |index, wire| match index {
+            0 => "Set-Cookie: QBT_SID_8080=fake-port-sid; HttpOnly; SameSite=Lax; path=/\r\n",
+            1 => {
+                assert_header(wire, "cookie: QBT_SID_8080=fake-port-sid", "fake-port-sid");
+                ""
+            }
+            _ => "",
+        }, async |conn| {
+            conn.run((QBITTORRENT.test)(conn)).await.unwrap();
+            assert_test_fault(conn, &QBITTORRENT, Class::Auth).await;
+        })
+        .await;
     }
 }
