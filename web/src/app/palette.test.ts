@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addActions, copyRestartItem, paletteIndex, rankPalette, type PaletteItem } from "./palette.ts";
+import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, type PaletteItem } from "./palette.ts";
 
 const items: PaletteItem[] = [
   { kind: "Container", name: "prod-web", children: [{ kind: "Logs", name: "Logs: prod-web" }] },
@@ -40,4 +40,12 @@ test("a container's Copy restart command child copies the quoted command and is 
   const list: PaletteItem[] = [{ kind: "Container", name: "Web", children: [item] }];
   assert.deepEqual(rankPalette(list, "restart").map((i) => i.name), ["Copy restart command: Web"]);
   assert.deepEqual(rankPalette(list, "web").map((i) => i.name), ["Web", "Copy restart command: Web"]);
+});
+
+test("Docker disk opens the Host section, is found by what it does, and is not offered to scoped accounts", () => {
+  const [item] = dockerDiskItem(false);
+  assert.equal(item?.href, "/app/host#docker-disk");
+  assert.deepEqual(rankPalette(dockerDiskItem(false), "prune").map((i) => i.name), ["Docker disk"]);
+  assert.deepEqual(rankPalette(dockerDiskItem(false), "reclaim").map((i) => i.name), ["Docker disk"]);
+  assert.deepEqual(dockerDiskItem(true), []);
 });

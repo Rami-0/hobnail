@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { signOut } from "./Account.tsx";
 import { containerHref, logsHref } from "./paths.ts";
 import { navigate, useRoute } from "./router.ts";
-import { addActions, copyRestartItem, paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, type PaletteItem, type PaletteKind } from "./palette.ts";
 import { homeHref } from "./home.ts";
 import { chooseTheme } from "./ThemeButton.tsx";
 import { THEMES, THEME_LABEL } from "./theme.ts";
@@ -60,6 +60,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
     ...(home ? [{ kind: "Page" as const, name: "Home", href: home }] : []),
     page("Containers", "containers"),
     ...(!scoped ? PAGES.map(([name, path]) => page(name ?? "", path ?? "")) : []),
+    ...dockerDiskItem(scoped),
     ...(boot && boot.role !== "viewer" ? [{ kind: "Page" as const, name: "Settings", href: `/app${settingsHref(localStoragePrefs(), boot.role === "owner", scoped)}` }] : []),
     ...(edit ? Object.entries(settingsTabs).filter(([path]) => path !== "users" || boot.role === "owner").map(([path, name]) => page(name, `settings/${path}`, "Settings")) : []),
     ...bookmarks,

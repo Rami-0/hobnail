@@ -896,3 +896,13 @@ p.tile-foot{justify-content:flex-start}
   .tile-tools{gap:var(--s-3)}
   .tile-tools .btn{width:var(--ctl-icon);height:var(--ctl-icon)}
 }
+
+/* Docker disk: the reclaimable figure, the largest kinds, a caption; static */
+.hw-disk{display:flex;flex-direction:column;gap:var(--s-2);height:100%;min-height:0}
+.hw-disk-head{display:flex;align-items:baseline;gap:var(--s-2);min-width:0;color:inherit}
+.hw-disk-head strong{font:600 var(--fs-value)/var(--lh-tight) var(--font)}
+.hw-disk-head span{font-size:var(--fs-sm);color:var(--muted-foreground)}
+.hw-disk-rows{display:grid;gap:2px;margin:0;min-height:0;overflow:hidden;flex:1}
+.hw-disk-rows div{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-sm)}
+.hw-disk-rows dt{color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hw-disk-rows dd{margin:0}

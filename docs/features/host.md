@@ -37,6 +37,35 @@ temperatures appear under Sensors when the kernel exposes them), GPU busy %
 on Intel and NVIDIA (needs perf or device access), systemd failed units
 (needs the system D-Bus socket).
 
-The page and its host topic require login and unrestricted access. Scoped
+The page, its host topic and Docker disk require login and unrestricted access. Scoped
 accounts cannot read host-wide data. The host topic is released on leaving
 the page; open disclosures and focus survive JSON updates.
+
+## Docker disk: what can I reclaim?
+
+Under Sensors, **Docker disk** shows what Docker's images, containers,
+volumes and build cache take and how much of it could be reclaimed, summed
+the way `docker system df` sums it: images count shared layers once and
+only what no image in use holds; a container's writable layer is
+reclaimable unless it runs (or is paused or restarting); a volume when
+nothing mounts it; build cache when it is neither in use nor shared. Sizes
+Docker did not compute (`-1`) are left out and the headline says "at
+least". Then the ten largest unused images (tag, the space only that image
+holds, age) and the commands to copy: `docker image prune -a`,
+`docker builder prune`, `docker container prune` and `docker volume prune`
+(anonymous volumes only; named volumes can hold data, so `--all` is left to
+you). Only those with something to reclaim are listed. **Hobnail never runs
+them**: Docker stays read-only (`GET /system/df` and nothing else).
+
+`/system/df` sizes every layer and volume and can take seconds on a big host,
+so it is asked for only when the section comes into view (never before the
+page's first paint), by the Docker disk board tile when it is drawn, or by
+**Measure again**. The server keeps one summary for 10 minutes and asks
+Docker once however many people look (a request that arrives while Docker
+is being asked waits for that answer); Measure again is honoured once the
+summary is a minute old. Nothing measures in the background, so a host
+nobody is looking at never pays for it. When Docker does not answer within
+20 s the section says Docker took too long (and keeps the last figures
+when there are some); without a Docker socket it says Docker is not
+reachable. The palette's **Docker disk** item and the tile open
+`/app/host#docker-disk`.

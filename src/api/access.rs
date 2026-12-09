@@ -240,6 +240,7 @@ pub(crate) fn check_scope(
                     | Handler::Overview
                     | Handler::Host
                     | Handler::HostHistory
+                    | Handler::DockerDisk
             ) {
                 return Err(Denied::Role);
             }
@@ -329,6 +330,7 @@ pub enum Handler {
     Overview,
     Host,
     HostHistory,
+    DockerDisk,
     Strips,
     Stream,
     Onboard,
@@ -665,6 +667,12 @@ pub const ROUTES: &[Route] = &[
         pattern: "/api/v1/host/history",
         access: Access::Viewer,
         handler: Handler::HostHistory,
+    },
+    Route {
+        method: "GET",
+        pattern: "/api/v1/docker/disk",
+        access: Access::Viewer,
+        handler: Handler::DockerDisk,
     },
     Route {
         method: "GET",

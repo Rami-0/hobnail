@@ -6,7 +6,7 @@ import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import {
-  activityWindow, allAttention, attentionCounts, expands, stateWhy, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, lookAgain, metricValue,
+  activityWindow, allAttention, attentionCounts, diskCaption, expands, stateWhy, busiest, describeEvent, eventItems, historyFrame, hostTiles, logLines, lookAgain, metricValue,
   overviewPath, stackRows, withLive, stripRows, thin, topContainers, viewMeta, viewOptions,
 } from "./hobnail.ts";
 
@@ -162,6 +162,16 @@ test("view options from field values, and each tile's caption and page", () => {
   assert.equal(viewMeta("logs", { container: "db", count: 20 }).href, "/app/containers/db/logs");
   assert.equal(viewMeta("events", {}).href, "/app/history#events");
   assert.equal(viewMeta("host", {}).href, "/app/host");
+  assert.deepEqual(viewMeta("docker_disk", {}), { caption: "Docker disk, what you can reclaim", href: "/app/host#docker-disk" });
+});
+
+const diskCat = (size: number, reclaimable: number) => ({ count: 1, active: 0, size, reclaimable, unknown: false });
+
+test("the Docker disk tile's caption gives Docker's whole footprint", () => {
+  const c = diskCat;
+  const summary = { images: c(GiB, GiB / 2), containers: c(0, 0), volumes: c(GiB, 0), build_cache: c(0, 0), reclaimable: GiB / 2, unused_images: [], unused_image_count: 0 };
+  assert.equal(diskCaption(summary), "of 2.0 GiB Docker uses");
+  assert.equal(diskCaption({ ...summary, reclaimable: 0 }), "Docker uses 2.0 GiB");
 });
 
 test("history charts end with the live sample, so now ticks between reads", () => {

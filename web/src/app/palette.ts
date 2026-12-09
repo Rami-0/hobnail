@@ -1,4 +1,5 @@
 import { restartCommand } from "../routes/container/commands.ts";
+import { DISK_HREF } from "../routes/host/disk.ts";
 
 export type PaletteKind = "Page" | "Settings" | "Board" | "Bookmark" | "Container" | "Action" | "Logs" | "Open" | "Search";
 
@@ -64,6 +65,12 @@ export function addActions(board: string | null): { name: string; href: string }
     { name: "Add channel", href: "/app/alerts?add=channel" },
     { name: "Add alert rule", href: "/app/alerts?add=rule" },
   ];
+}
+
+/** "Docker disk": the Host page's "What can I reclaim?" section. Not for
+ * scoped accounts (no Host page). */
+export function dockerDiskItem(scoped: boolean): PaletteItem[] {
+  return scoped ? [] : [{ kind: "Page", name: "Docker disk", detail: "What can I reclaim?", keywords: "reclaim prune space images volumes build cache df", href: DISK_HREF }];
 }
 
 /** A container's "Copy restart command" child: copies `docker restart <name>`

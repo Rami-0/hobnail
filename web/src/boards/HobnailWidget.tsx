@@ -9,12 +9,15 @@ import {
 import { logsHref } from "../app/paths.ts";
 import { navigate } from "../app/router.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
+import type { DockerDisk } from "../api/gen/DockerDisk.ts";
 import type { HistoryView } from "../api/gen/HistoryView.ts";
 import type { HobnailOptions } from "../api/gen/HobnailOptions.ts";
 import type { OverviewView } from "../api/gen/OverviewView.ts";
 import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips, useSystem, useVitalsRings } from "../live/index.ts";
 import { useRead } from "../live/read.ts";
 import { NearCharts } from "../routes/container/NearCharts.tsx";
+import { DISK_HREF, DISK_PATH, tileRows } from "../routes/host/disk.ts";
+import { bytes } from "../format/index.ts";
 import { RelativeTime } from "../ui/RelativeTime.tsx";
 import { useFit } from "../ui/fit.ts";
 import { HealthStrip, Meter } from "../ui/Sparkline.tsx";
@@ -25,7 +28,7 @@ import { PulseWidget } from "./Pulse.tsx";
 import { openPeek } from "./peek.ts";
 import { useLook } from "./visit.ts";
 import {
-  activityWindow, allAttention, attentionCounts, axisTime, busiest, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
+  activityWindow, allAttention, attentionCounts, axisTime, busiest, diskCaption, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
   stackRows, stripRows, topContainers, withLive, type HostTile, type Live,
 } from "./hobnail.ts";
 
@@ -33,7 +36,7 @@ import {
 export const VIEW_GLYPH: Record<string, LucideIcon> = {
   pulse: BoxesIcon, activity: HistoryIcon, attention: TriangleAlertIcon, host: ServerIcon, strips: ChartGanttIcon, memory: MemoryStickIcon,
   charts: ChartLineIcon, containers: ChartBarDecreasingIcon, stacks: LayersIcon, events: ListClockIcon, logs: ScrollTextIcon,
-  history: ChartSplineIcon,
+  history: ChartSplineIcon, docker_disk: HardDriveIcon,
 };
 
 const LOG_POLL = 20_000;
@@ -396,6 +399,26 @@ function Attention({ expanded }: { expanded: boolean }) {
   </div>;
 }
 
+/** Docker's disk use and what could be reclaimed. Asked once when the tile
+ * is drawn (the server keeps the answer ten minutes and never schedules
+ * it); not in the picker's gallery, where browsing would measure. */
+function DockerDiskTile({ preview }: { preview: boolean }) {
+  const boot = useBootstrap();
+  const { data, error } = useRead<DockerDisk>(boot?.scoped === false && !preview ? DISK_PATH : null);
+  if (boot?.scoped) return waiting("Docker disk is not available with board-scoped access.");
+  if (preview) return waiting("What Docker’s images, containers, volumes and build cache take, and how much could be reclaimed. Measured once the tile is on a board.");
+  if (!data) return waiting(error || "Measuring Docker’s disk use…");
+  const s = data.summary;
+  const rows = tileRows(s);
+  return <div className="hw-disk" data-testid="hobnail-docker-disk">
+    <a className="hw-disk-head" href={DISK_HREF}>
+      <strong className="num">{s.reclaimable > 0 ? bytes(s.reclaimable) : "Nothing"}</strong><span>{s.reclaimable > 0 ? "reclaimable" : "to reclaim"}</span>
+    </a>
+    {rows.length > 0 && <dl className="hw-disk-rows">{rows.map((row) => <div key={row.key}><dt>{row.label}</dt><dd className="num">{bytes(row.reclaimable)}</dd></div>)}</dl>}
+    <p className="hw-caption">{diskCaption(s)}, measured <RelativeTime at={data.at} /> · <a href={DISK_HREF}>Commands</a></p>
+  </div>;
+}
+
 /** `preview`: drawn in the picker's gallery (inert); nothing is remembered. */
 export function HobnailWidget({ view, options, preview = false, expanded = false }: { view: string; options: HobnailOptions; preview?: boolean; expanded?: boolean }) {
   let body: ReactNode;
@@ -412,6 +435,7 @@ export function HobnailWidget({ view, options, preview = false, expanded = false
     case "events": body = <Events options={options} expanded={expanded} />; break;
     case "logs": body = <Logs options={options} expanded={expanded} />; break;
     case "history": body = <History options={options} />; break;
+    case "docker_disk": body = <DockerDiskTile preview={preview} />; break;
     default: body = waiting("This Hobnail widget needs a newer page. Reload to update.");
   }
   return <div className="widget-content hobnail-widget" data-view={view}>{body}</div>;

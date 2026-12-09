@@ -36,6 +36,8 @@
 // Endpoints (an optional /v1.NN prefix is ignored): GET /_ping, /version,
 // /info, /containers/json[?all=1], /containers/<id|name>/json, .../top,
 // .../logs (Tty, raw, timestamps, tail/since/until, follow), /images/<id>/json,
+// /system/df (src/fixtures/system-df.json, the same figures the Rust tests
+// sum; every call is counted in df-calls.json beside the socket),
 // /events (chunked, kept open). Anything else: 404 {"message": ...}.
 // Run it in a container, e.g.
 //   docker run -d --name <n> -u "$(id -u):$(id -g)" -v "$PWD":/repo:ro \
@@ -354,6 +356,12 @@ function logs(c, q, res) {
   } else res.end();
 }
 
+// ---- disk use: the shared fixture, and how often Hobnail asked ----
+const dfFixture = fs.readFileSync(new URL("../../src/fixtures/system-df.json", import.meta.url), "utf8");
+const dfReport = path.join(path.dirname(SOCK), "df-calls.json");
+const dfCalls = [];
+const saveDfReport = () => fs.writeFileSync(dfReport, JSON.stringify({ count: dfCalls.length, at: dfCalls }));
+
 // ---- the server ----
 const json = (res, status, body) => {
   const b = JSON.stringify(body);
@@ -368,6 +376,10 @@ const server = http.createServer((req, res) => {
   let m;
   if (p === "/_ping") { res.writeHead(200, { "Content-Type": "text/plain", "Api-Version": "1.47" }); return res.end("OK"); }
   if (p === "/version") return json(res, 200, { Version: "29.0.0-fake", ApiVersion: "1.47", MinAPIVersion: "1.24", Os: "linux", Arch: "amd64", KernelVersion: "6.0.0-fake" });
+  if (p === "/system/df") {
+    dfCalls.push(Date.now()); saveDfReport();
+    return json(res, 200, JSON.parse(dfFixture));
+  }
   if (p === "/info") return json(res, 200, { Containers: containers.length, ContainersRunning: containers.filter(running).length, Name: "fake-docker", ServerVersion: "29.0.0-fake" });
   if (p === "/containers/json") {
     const all = ["1", "true"].includes(u.searchParams.get("all") || "");

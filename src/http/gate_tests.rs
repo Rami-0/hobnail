@@ -652,6 +652,9 @@ async fn api_v1_errors_are_json_and_no_store() {
         let r = req(addr, m, "/api/v1/session", &ok, "{}").await;
         assert_api_error(&r, 405, "method_not_allowed", &format!("{m} session"));
         assert_eq!(header(&r.head, "allow").as_deref(), Some("GET, HEAD"));
+        // Docker disk is read only: it shows prune commands, never runs one.
+        let r = req(addr, m, "/api/v1/docker/disk", &ok, "{}").await;
+        assert_api_error(&r, 405, "method_not_allowed", &format!("{m} docker disk"));
         let r = req(addr, m, "/api/v1/nope", &ok, "{}").await;
         assert_api_error(&r, 404, "not_found", &format!("{m} nope"));
     }
@@ -877,7 +880,12 @@ async fn fake_docker_inspect(tag: &str) -> String {
                 }
                 let head = String::from_utf8_lossy(&req).to_string();
                 let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
-                let (status, body) = if path == format!("/containers/{web_id}/json") {
+                let (status, body) = if path == "/system/df" {
+                    (
+                        "200 OK",
+                        include_str!("../fixtures/system-df.json").to_string(),
+                    )
+                } else if path == format!("/containers/{web_id}/json") {
                     let body = serde_json::json!({
                         "Id": web_id, "Name": "/web",
                         "Config": {"Cmd": ["--token=SECRET-CMD"], "Env": ["PASSWORD=hunter2"], "Healthcheck": {"Test": ["CMD", "SECRET-HEALTH-TEST"]}},
@@ -1930,6 +1938,7 @@ async fn invite_roles_and_account_management() {
             "/api/v1/alerts",
             "/api/v1/host",
             "/api/v1/host/history",
+            "/api/v1/docker/disk",
             "/api/v1/stream?topics=host",
             "/api/v1/overview",
             "/api/v1/stream?topics=alerts",
@@ -2229,6 +2238,16 @@ async fn viewer_cannot_read_administrative_details() {
     assert!(facts["processes"].is_null());
     let series = req(addr, "GET", "/api/v1/host/history", &h, "").await;
     assert!(json_of(&series, "viewer host history")["metrics"].is_array());
+    // Docker disk: a viewer reads the summary, never a mount point or name.
+    let disk = req(addr, "GET", "/api/v1/docker/disk", &h, "").await;
+    assert!(!disk.body.contains("/var/lib"), "{}", disk.body);
+    assert!(!disk.body.contains("pgdata"), "{}", disk.body);
+    let disk = json_of(&disk, "viewer docker disk");
+    assert_eq!(disk["summary"]["reclaimable"], 1_753_000_000u64);
+    assert_eq!(
+        disk["summary"]["unused_images"][0]["tag"],
+        "example/app:1.0"
+    );
     let (mut stream, _) = Stream::open(addr, "/api/v1/stream?topics=host", &cookie).await;
     assert_eq!(stream.next().await.0, "hello");
     let (topic, live) = stream.next().await;

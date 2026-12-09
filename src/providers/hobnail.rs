@@ -71,7 +71,7 @@ pub(super) const HOBNAIL: Provider = Provider {
     docs: "https://github.com/Rami-0/hobnail/blob/main/docs/features/boards.md#hobnail-widgets",
     public_internet: false,
     widget_only: true,
-    contacts: "None. Drawn from Hobnail's own host, container, history and log data.",
+    contacts: "None. Drawn from Hobnail's own host, container, history and log data, and Docker's disk use read from the local socket.",
     fields: &[ENABLED],
     test: super::local_test,
     widgets: &[
@@ -219,6 +219,18 @@ pub(super) const HOBNAIL: Provider = Provider {
             fetch: history,
             validate: no_widget_options,
         },
+        Widget {
+            id: "docker_disk",
+            name: "Docker disk",
+            description: "What Docker's images, containers, volumes and build cache take, and how much of it could be reclaimed. Measured when the tile is shown (kept 10 minutes); Hobnail never removes anything.",
+            recommended: false,
+            default_size: size(4, 3),
+            min_size: size(3, 2),
+            sample: r#"{"kind":"stat_grid","rows":[["Reclaimable","1.6 GiB"],["Build cache","668 MiB"],["Volumes","573 MiB"],["Images","401 MiB"]]}"#,
+            fields: &[],
+            fetch: docker_disk,
+            validate: no_widget_options,
+        },
     ],
 };
 
@@ -256,9 +268,8 @@ fn flag(options: &Values, field: &Field) -> Option<bool> {
 /// Nothing is fetched, so boards show it at once.
 pub(super) fn body(widget: &str, options: &Values) -> Option<StructuredBody> {
     let options = match widget {
-        "pulse" | "activity" | "attention" | "host" | "strips" | "memory" | "charts" | "stacks" => {
-            HobnailOptions::default()
-        }
+        "pulse" | "activity" | "attention" | "host" | "strips" | "memory" | "charts" | "stacks"
+        | "docker_disk" => HobnailOptions::default(),
         "containers" => HobnailOptions {
             sort: text(options, &SORT),
             count: number(options, &COUNT),
@@ -328,6 +339,11 @@ fn logs<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
 fn history<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
     job("history", options)
 }
+/// Metadata only, like the others: the tile asks `GET /api/v1/docker/disk`
+/// when it is drawn, so nothing on the server ever schedules `/system/df`.
+fn docker_disk<'a>(_: &'a Conn<'_>, options: &'a Values) -> Job<'a, StructuredBody> {
+    job("docker_disk", options)
+}
 
 #[cfg(test)]
 mod tests {
@@ -373,7 +389,7 @@ mod tests {
                     get("events", json!({})).await,
                     json!({"kind":"hobnail","view":"events","options":{"count":8,"clean":true}})
                 );
-                for view in ["pulse", "activity", "strips", "memory", "charts"] {
+                for view in ["pulse", "activity", "strips", "memory", "charts", "docker_disk"] {
                     assert_eq!(
                         get(view, json!({})).await,
                         json!({"kind":"hobnail","view":view,"options":{}})

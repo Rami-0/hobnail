@@ -33,6 +33,8 @@ const login = async () => { const response = await fetch(base + "/api/login", { 
 let boardPuts = 0; const responseTasks = []; const SECRET = "m2-browser-secret-never-return-836291";
 const integrationResponses = new Set();
 tab.on("Network.requestWillBeSent", ({ request }) => { if (boardId && request.method === "PUT" && new URL(request.url).pathname === `/api/v1/boards/${boardId}`) boardPuts++; });
+let diskReads = 0;
+tab.on("Network.requestWillBeSent", ({ request }) => { if (new URL(request.url).pathname === "/api/v1/docker/disk") diskReads++; });
 tab.on("Network.responseReceived", ({ requestId, response }) => { if (/\/api\/v1\/integrations/.test(response.url)) integrationResponses.add(requestId); });
 tab.on("Network.loadingFinished", ({ requestId }) => { if (integrationResponses.delete(requestId)) responseTasks.push(tab.send("Network.getResponseBody", { requestId }).then((result) => { const body = result.result?.body ?? ""; if (body.includes(SECRET)) throw new Error("credential leaked in an integration response"); })); });
 // Other integrations (Hobnail, the clock added above) list beside the one under test.
@@ -108,6 +110,16 @@ try {
   await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "a clock adds in one click and the board is saved");
   await wait(`!!document.querySelector('[data-testid="board"] .clock .clock-hm')`, "the new clock draws at once");
   check(await tab.ev(`document.querySelectorAll(".board-section").length === ${homeSections}`), "Add widget adds no section to a board that has some");
+  // Docker disk: the gallery never measures; the added tile asks once, from the browser.
+  check(diskReads === 0, "the Add widget gallery does not ask Docker for its disk use");
+  await inp.click('[data-testid="board-add-widget"]'); await wait(visible("hobnail-widgets"), "Add widget opens again");
+  await inp.click('[data-testid="hobnail-add"][data-widget="docker_disk"]');
+  await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "the Docker disk tile adds in one click");
+  await wait(`document.querySelector('[data-testid="hobnail-docker-disk"] .hw-disk-head strong')?.textContent === "1.6 GiB"`, "the Docker disk tile shows the fixture's reclaimable total");
+  check(await tab.ev(`document.querySelector('[data-testid="hobnail-docker-disk"] .hw-disk-head')?.getAttribute("href") === "/app/host#docker-disk"`), "the Docker disk tile opens the Host section");
+  // Drawn, then drawn again once the saved board comes back: at most two reads (the server answers both from one measurement).
+  check(diskReads >= 1 && diskReads <= 2, `the Docker disk tile asks on mount only (${diskReads})`);
+  await sleep(400); await tab.shot(path.join(OUT, "docker-disk-tile.png"));
   // Options change where the widget is.
   await edit();
   const top = await tab.ev(`(() => { const c = [...document.querySelectorAll(".canvas-item")].find((c) => c.querySelector('[data-view="containers"]')); return c.dataset.section + "," + c.dataset.item; })()`);

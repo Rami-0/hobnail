@@ -1,0 +1,25 @@
+{
+  "LayersSize": 970000000,
+  "Images": [
+    {"Id": "sha256:aaaa000000000000000000000000000000000000000000000000000000000001", "ParentId": "", "RepoTags": ["nginx:1.27"], "RepoDigests": [], "Created": 1790000000, "Size": 200000000, "SharedSize": 50000000, "VirtualSize": 200000000, "Labels": {}, "Containers": 2},
+    {"Id": "sha256:aaaa000000000000000000000000000000000000000000000000000000000002", "ParentId": "", "RepoTags": ["postgres:16"], "RepoDigests": [], "Created": 1791000000, "Size": 400000000, "SharedSize": 0, "VirtualSize": 400000000, "Labels": null, "Containers": 1},
+    {"Id": "sha256:aaaa000000000000000000000000000000000000000000000000000000000003", "ParentId": "", "RepoTags": ["example/app:1.0"], "RepoDigests": [], "Created": 1780000000, "Size": 300000000, "SharedSize": 50000000, "VirtualSize": 300000000, "Labels": null, "Containers": 0},
+    {"Id": "sha256:bbbb111122223333444455556666777788889999000011112222333344445555", "ParentId": "", "RepoTags": null, "RepoDigests": ["<none>@<none>"], "Created": 1770000000, "Size": 120000000, "SharedSize": -1, "VirtualSize": 120000000, "Labels": null, "Containers": 0}
+  ],
+  "Containers": [
+    {"Id": "c1", "Names": ["/web"], "Image": "nginx:1.27", "SizeRw": 10000000, "SizeRootFs": 210000000, "State": "running", "Status": "Up 2 days"},
+    {"Id": "c2", "Names": ["/db"], "Image": "postgres:16", "SizeRw": 5000000, "SizeRootFs": 405000000, "State": "running", "Status": "Up 2 days"},
+    {"Id": "c3", "Names": ["/job"], "Image": "nginx:1.27", "SizeRw": 30000000, "SizeRootFs": 230000000, "State": "exited", "Status": "Exited (0) 3 days ago"},
+    {"Id": "c4", "Names": ["/migrate"], "Image": "postgres:16", "SizeRw": 2000000, "SizeRootFs": 402000000, "State": "created", "Status": "Created"}
+  ],
+  "Volumes": [
+    {"Name": "pgdata", "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/pgdata/_data", "Labels": null, "Scope": "local", "UsageData": {"Size": 800000000, "RefCount": 1}},
+    {"Name": "old_data", "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/old_data/_data", "Labels": null, "Scope": "local", "UsageData": {"Size": 600000000, "RefCount": 0}},
+    {"Name": "0f3c9a", "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/0f3c9a/_data", "Labels": null, "Scope": "local", "UsageData": {"Size": 1000000, "RefCount": 0}}
+  ],
+  "BuildCache": [
+    {"ID": "r1", "Type": "regular", "Description": "pulled from docker.io/library/node", "InUse": false, "Shared": false, "Size": 700000000, "CreatedAt": "2026-11-01T10:00:00Z", "LastUsedAt": "2026-11-02T10:00:00Z", "UsageCount": 3},
+    {"ID": "r2", "Type": "regular", "Description": "mount / from exec", "InUse": true, "Shared": false, "Size": 100000000, "CreatedAt": "2026-12-01T10:00:00Z", "LastUsedAt": null, "UsageCount": 1},
+    {"ID": "r3", "Type": "source.local", "Description": "local source", "InUse": false, "Shared": true, "Size": 50000000, "CreatedAt": "2026-12-01T10:00:00Z", "LastUsedAt": null, "UsageCount": 1}
+  ]
+}

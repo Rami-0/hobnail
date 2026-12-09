@@ -97,8 +97,9 @@ Live widgets drawn in the browser from data Hobnail already collects, so
 they need no service, credential or extra server memory. They belong to the
 built-in `hobnail` integration, created the first time one is added and
 never listed under Settings → Integrations. The picker draws each one live
-from this host (inert, with its default options), not an example. **Add**
-puts it on the board at once.
+from this host (inert, with its default options), not an example, except
+Docker disk, which only describes itself there so browsing never makes
+Docker measure. **Add** puts it on the board at once.
 
 | Widget | Shows | Data |
 |---|---|---|
@@ -113,6 +114,7 @@ puts it on the board at once.
 | Stacks (4x4) | each compose stack, running of total, a pip per container in its state, linked to the stack filter | the container list |
 | Recent events (4x4) | what happened, newest first (5–20; new ones arrive at the top, read again when a container changes): started, exited (code), stopped, health, out of memory; a crash or out-of-memory is red; each container links to its page and its logs at that time. Option: include clean starts and stops (on) | `/api/v1/history?metric=none&events=all` |
 | Log tail (6x4) | the last 5–30 lines of one container, every 20 s (empty: the busiest running container) | `/api/logs/download?tail=` |
+| Docker disk (4x3) | what could be reclaimed (as `docker system df` sums it) and the largest reclaimable kinds (images, containers, volumes, build cache), Docker's whole footprint and when it was measured; it opens the Host page's Docker disk section with the commands. Asked once when the tile is drawn, never by the server on a schedule; Hobnail never removes anything | `/api/v1/docker/disk` (kept 10 minutes) |
 | History chart (6x3) | one series (CPU, memory, disk, load, network in/out, temperature, swap) over 1, 6 or 24 h: the value now, the peak marked with its time, the scale and the first and last sample times | `/api/v1/history?metric=` |
 
 ### Sizes
