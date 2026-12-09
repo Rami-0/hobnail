@@ -418,9 +418,14 @@ Verified from:
 - [Queue status](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/Queue/QueueStatusController.cs), [missing episodes](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/Wanted/MissingController.cs) and [calendar](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/Calendar/CalendarController.cs)
 - [Wanted sort key](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/frontend/src/Store/Actions/wantedActions.js) (`episodes.airDateUtc`)
 
-UNVERIFIED: the `timeleft` text format `[d.]hh:mm:ss` (a .NET TimeSpan;
-anything else falls back to the status), compatibility outside the
-inspected release and live proxies.
+Verified against `lscr.io/linuxserver/sonarr:latest` (4.0.20.3014) on
+2026-12-09: all four widgets with a daily and an ended series, and a queue
+row from a real qBittorrent download. Sonarr sent `timeleft` as
+`hh:mm:ss` (`17:32:52`), shown as "13h 8m left", and leaves it out while
+the download is stalled (the row shows the status instead).
+
+UNVERIFIED: the `d.hh:mm:ss` form above one day (a .NET TimeSpan; anything
+else falls back to the status), other releases and live proxies.
 
 ## Radarr
 
@@ -441,9 +446,14 @@ Verified from:
 - [Radarr API v3 OpenAPI at 25a2124](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/openapi.json), [queue status](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/Queue/QueueStatusController.cs), [missing movies](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/Wanted/MissingController.cs), [calendar](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/Calendar/CalendarController.cs) and [release-window query](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/NzbDrone.Core/Movies/MovieRepository.cs)
 - [Wanted sort key](https://github.com/Radarr/Radarr/blob/develop/frontend/src/Store/Actions/wantedActions.js) (`movieMetadata.sortTitle`)
 
-UNVERIFIED: the serialised MovieStatusType values (`tba`, `announced`,
-`inCinemas`, `released`; others show "Unknown"), the `timeleft` format,
-compatibility outside the inspected revisions and live proxies.
+Verified against `lscr.io/linuxserver/radarr:latest` (7.0.3.10918) on
+2026-12-09: all four widgets with announced, in-cinemas and released
+movies, and a queue row from a real qBittorrent download. The live API
+serialises the status values as `announced`, `inCinemas` and `released`,
+and `timeleft` as `hh:mm:ss`.
+
+UNVERIFIED: the `tba` status, the `d.hh:mm:ss` form above one day, other
+releases and live proxies.
 
 ## Prowlarr
 
@@ -467,8 +477,14 @@ Verified from:
 - [Indexer status](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/Prowlarr.Api.V1/Indexers/IndexerStatusController.cs) and [blocked-provider filter](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/NzbDrone.Core/ThingiProvider/Status/ProviderStatusServiceBase.cs)
 - [Indexer stats](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/Prowlarr.Api.V1/Indexers/IndexerStatsController.cs) and [grab aggregation](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/NzbDrone.Core/IndexerStats/IndexerStatisticsService.cs)
 
-UNVERIFIED: `averageResponseTime` is in milliseconds (the spec gives no
-unit); compatibility outside the inspected revisions and live proxies.
+Verified against `lscr.io/linuxserver/prowlarr:latest` (3.1.0.5799) on
+2026-12-09: both widgets with two Torznab indexers that answered searches
+and were then temporarily blocked after failures ("Blocked until …").
+`averageResponseTime` read 30–33 for a local indexer answering in about
+30 ms, so it is milliseconds.
+
+UNVERIFIED: grab counts (no grab succeeded without a download client) and
+live proxies.
 
 ## Jellyseerr / Overseerr
 
