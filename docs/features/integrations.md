@@ -1171,8 +1171,9 @@ to issue and PR counts between the two requests.
 
 Enter the Paperless-ngx URL and an API token from your Paperless account.
 Grant the account view permission for the documents and inbox tags you
-want counted. Hobnail sends the token in `Authorization: Token …` and
-checks `GET /api/`.
+want counted. Hobnail sends the token in `Authorization: Token …`; the
+connection test reads `GET /api/statistics/` (3.5 redirects `GET /api/` to
+its schema viewer).
 
 **Documents and inbox** reads `GET /api/statistics/` for the visible document
 total and inbox count. It reports when the account has no visible inbox tag.
@@ -1182,7 +1183,14 @@ Verified from the [Paperless-ngx REST API](https://paperless-ngx-docs.readthedoc
 [v2.20.15 routes](https://github.com/paperless-ngx/paperless-ngx/blob/v2.20.15/src/paperless/urls.py)
 and [statistics source](https://github.com/paperless-ngx/paperless-ngx/blob/v2.20.15/src/documents/views.py).
 
-UNVERIFIED: other API versions, reverse-proxy auth and live permission setups.
+Verified against `ghcr.io/paperless-ngx/paperless-ngx:latest` (3.5.1) on
+2026-12-09 with the administrator's token: two consumed documents in the
+inbox, and a wrong token (401). Before this check the connection test
+failed on 3.5.1, because `GET /api/` answers 302; fixed, with the test now
+built on the live statistics response.
+
+UNVERIFIED: accounts with limited permissions, older API versions and
+reverse-proxy auth.
 
 ## SSL certificate expiry
 
