@@ -263,6 +263,15 @@ export function Shell({ title: routeTitle, children }: { title: string; children
     if (wide) setOpen(false);
   }, [wide, setOpen]);
 
+  // Into wall mode with the drawer open (its "Jump to…" opens the palette,
+  // whose Wall mode goes there): the drawer closes, so no scrim covers the
+  // wall and Esc leaves wall mode instead of closing a drawer that is not
+  // there. Its history entry stays under the wall's, so leaving wall mode
+  // the way it came steps back onto it and the drawer opens again.
+  useLayoutEffect(() => {
+    if (inWall && openRef.current) setOpen(false, { viaBack: true });
+  }, [inWall, setOpen]);
+
   // Leaving through a link in the open drawer replaces its history entry,
   // so Back from the next page comes straight back here. (Attached again
   // when the sidebar comes back after wall mode.)
@@ -344,6 +353,11 @@ export function Shell({ title: routeTitle, children }: { title: string; children
       window.clearTimeout(timer);
       timer = window.setTimeout(() => { delete el.dataset.shown; }, 3000);
     };
+    // A cycle swap runs this again with the same button: shown when the
+    // pointer moved just before, it fades now rather than stay up until the
+    // next move.
+    const shown = exitRef.current;
+    if (shown && "shown" in shown.dataset) timer = window.setTimeout(() => { delete shown.dataset.shown; }, 3000);
     const onEsc = (e: KeyboardEvent) => {
       const a = document.activeElement;
       const typing = a instanceof HTMLElement && isTyping(a.tagName, a instanceof HTMLInputElement ? a.type : "", a.isContentEditable);
@@ -450,7 +464,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   // ---- banners ----
   const dockerError = b?.features.docker ? (ctrs.data?.docker_error ?? b.docker_error) : null;
   const anyCtr = !!ctrs.data?.groups.some((g) => g.containers.length > 0);
-  const overPage = open && !wide;
+  const overPage = open && !wide && !inWall;
   const r = loc.route.name;
 
   return (
@@ -489,7 +503,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
         ) : (
           <aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />
         )}
-        <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />
+        {!inWall && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
         {/* The page is a sheet on the canvas: this frame keeps its corners round while the window scrolls. */}
         <div className="frame" aria-hidden="true" />
         <div className="col" inert={overPage}>

@@ -7,7 +7,10 @@
 // connected past 30 s; a 30 s cycle swaps to the next board without the
 // page-entry animation; Esc closes the palette and the shortcuts sheet
 // first and leaves wall mode only when nothing is open; `w` toggles it; a
-// phone width has no sideways scroll; an ended session lands on the normal
+// phone width has no sideways scroll; wall mode picked in the palette from
+// the open tablet drawer closes the drawer (no scrim over the wall, Esc
+// leaves wall mode); the exit control still fades after a cycle swap that
+// came just after a pointer move; an ended session lands on the normal
 // sign-in redirect with the wall address as the return target. Dark and
 // light desktop and phone screenshots go to OUT. No npm dependencies.
 import fs from "node:fs";
@@ -128,6 +131,21 @@ try {
   await inp.key("Escape");
   await wait(shell, "Esc with nothing open leaves wall mode");
 
+  // ---- from the tablet drawer's Jump to…: the drawer closes ----
+  await setWidth(900);
+  await go(`/app/boards/${home}`, `${visible("board")} && ${shell}`, "Home board at 900 px");
+  await inp.click("#side .rail-toggle");
+  await wait(`document.documentElement.classList.contains("side-open")`, "the rail opens over the page");
+  await inp.click('#side [data-testid="palette-open"]');
+  await wait(`!!document.querySelector('[data-testid="palette"][data-open]')`, "Jump to… opens the palette");
+  await inp.type("wall mode"); await sleep(200); await inp.key("Enter");
+  await wait(walled, "the palette's Wall mode opens the wall");
+  const over = await tab.ev(`(() => { const t = document.querySelector(".board-tile")?.getBoundingClientRect(); const hit = t ? document.elementFromPoint(t.left + t.width / 2, t.top + 20) : null; return { open: document.documentElement.classList.contains("side-open"), inert: !!document.querySelector(".col")?.inert, scrim: !!document.querySelector(".scrim"), hit: hit?.className ?? null, inBoard: !!hit?.closest(".col") }; })()`);
+  check(!over.open && !over.inert && !over.scrim && over.inBoard, `the drawer closed: no scrim, nothing inert over the wall (${JSON.stringify(over)})`);
+  await inp.key("Escape");
+  await wait(`!document.documentElement.hasAttribute("data-wall") && location.search === ""`, "Esc leaves wall mode, back on the board");
+  await setWidth(1440);
+
   // ---- the stream stays connected; screenshots ----
   await go(`/app/boards/${home}?wall=1`, walled, "back on the wall");
   await wait(`!!document.querySelector(".hobnail-widget")`, "the wall's widgets draw");
@@ -147,10 +165,15 @@ try {
 
   // ---- the cycle: the next board, at once ----
   await go(`/app/boards/${home}?wall=1&cycle=30`, walled, "?wall=1&cycle=30");
+  const cycleAt = Date.now();
   const historyBefore = await tab.ev("history.length");
   await tab.ev(`window.__wallAnims = 0; new MutationObserver(() => { for (const el of document.querySelectorAll("main > *")) window.__wallAnims += el.getAnimations().length; }).observe(document.querySelector("main"), { childList: true })`);
+  // The pointer moves a moment before the swap: the exit control shows.
+  await sleep(Math.max(0, 28000 - (Date.now() - cycleAt)));
+  await inp.move(640, 420);
   await wait(`location.pathname !== ${JSON.stringify(`/app/boards/${home}`)} && location.search === "?wall=1&cycle=30"`, "after 30 s the wall moves on to the next board", 40000);
   await wait(walled, "still in wall mode, cycle kept");
+  await wait(`!document.querySelector('[data-testid="wall-exit"]')?.hasAttribute("data-shown")`, "the exit control shown just before the swap fades within 3 s after it", 4500);
   check(await tab.ev(`window.__wallAnims === 0 && history.length === ${historyBefore}`), "the swap plays no page animation and replaces the history entry");
 
   // ---- an ended session goes to sign-in, back to this wall ----
