@@ -191,12 +191,18 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 /* the foot: live state, shortcuts, version */
 .side-foot{display:flex;align-items:center;gap:var(--s-2);flex:none;min-height:32px;padding:0 4px;font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap;overflow:hidden}
 .side-foot .grow{flex:1}
-/* Hobnail's own memory: plain text, no transition (it changes rarely) */
-.self-rss{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Hobnail's own memory: plain text, no transition (it changes rarely). It
+   sits in the foot's spare room, right-aligned after a growing spacer; when
+   it does not fit whole it wraps onto a second line the fixed height hides,
+   so it is never cut and never cuts the version. */
+.side-foot .foot-fill{display:flex;flex-wrap:wrap;justify-content:flex-end;min-width:0;height:1.6em;line-height:1.6em;overflow:hidden}
+.foot-fill::before{content:"";flex:1 0 0}
+.self-rss{flex:none;white-space:nowrap}
 .live{display:flex;align-items:center;gap:6px;font-weight:600}
 .btn.keys-btn{flex:none;width:var(--ctl-icon);height:var(--ctl-icon);min-width:0;padding:0;color:var(--text-3);background:none}
 .keys-btn:hover{color:var(--text)}
-.ver{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the version (or the update notice) is never shortened */
+.ver{flex:none;white-space:nowrap}
 /* a newer release: the version becomes a copper link to its notes */
 .ver-new{display:inline-flex;align-items:center;gap:4px;color:var(--copper);font-weight:600;text-decoration:none}
 .ver-new svg{flex:none;width:14px;height:14px}

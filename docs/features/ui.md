@@ -17,7 +17,9 @@ OS, the ◐ button overrides it per browser.
   The foot has the live indicator, Hobnail's own memory ("Hobnail · 4.1 MiB",
   VmRSS of its own process from `/proc/self/status`, shown with the usage
   rings to accounts that see them; it moves only for a change of 0.1 MiB or
-  once a minute), the shortcuts button and the version.
+  once a minute; it takes only the room left beside the version and shows
+  whole or not at all), the shortcuts button and the version, which is never
+  shortened.
 - **Phones (under 700 px):** a bottom bar (Home, Containers, Logs,
   Alerts, More). "More" opens the drawer. "More" is marked current on Host, History and
   Settings. A closed drawer is out of the tab order; an open one makes the

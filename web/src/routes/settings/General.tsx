@@ -52,10 +52,13 @@ function FootprintSection() {
 function FootprintNow() {
   const s = useSystem();
   const now = footprintDetail(s?.self_rss, s?.self_rss_anon, bytes);
-  return <dl>
-    <dt>Memory now</dt>
-    <dd className="num" data-testid="self-rss-detail">{now ?? (s ? "Not available on this system" : "Waiting for the first reading")}</dd>
-  </dl>;
+  return <>
+    <p className="muted">The memory Hobnail itself uses right now: resident in RAM, and in brackets its private part, which no other process shares.</p>
+    <div className="card-list"><dl className="kv"><div className="kv-r">
+      <dt>Memory now</dt>
+      <dd className="num" data-testid="self-rss-detail">{now ?? (s ? "Not available on this system" : "Waiting for the first reading")}</dd>
+    </div></dl></div>
+  </>;
 }
 
 function UpdatesSection({ hash, updates, reload }: { hash: string; updates: Updates; reload: () => Promise<void> }) {

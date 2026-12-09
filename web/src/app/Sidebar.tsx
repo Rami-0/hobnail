@@ -736,8 +736,9 @@ export function Sidebar({
       {b && !b.scoped && b.features.system && (!phone || open) && <Usage />}
       <div className="side-foot">
         <LiveIndicator />
-        <span className="grow" />
-        {b && !b.scoped && b.features.system && (!phone || open) && <SelfRss />}
+        {/* The footprint takes only the room the version and the shortcuts
+            leave: whole, or not at all (it wraps out of sight). */}
+        <span className="grow foot-fill">{b && !b.scoped && b.features.system && (!phone || open) && <SelfRss />}</span>
         <Button variant="ghost" type="button" className="linklike keys-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onKeys}>
           <KeyboardIcon aria-hidden="true" />
         </Button>
