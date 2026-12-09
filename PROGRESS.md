@@ -357,7 +357,7 @@ image build passed. The image is available locally as `hobnail:branding-check`.
 
 23 service providers (all but five) were run against throwaway containers of the
 official image of a current release, through the new ignored
-`providers::live_test::live_provider` harness. Nine needed fixes, each with a
+`providers::live_test::live_provider` harness. Eight needed fixes, each with a
 regression test from the live response: Uptime Kuma 2.5 (`incidents` list),
 qBittorrent 5.3 (204 login, `QBT_SID_<port>`), Glances 5 (`/api/5` only) and
 4.5 (bare history lists), SABnzbd and Duplicati (host-name refusals reported
