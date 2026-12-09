@@ -16,7 +16,7 @@ export interface CommandSource {
   name: string;
   /** Docker's state ("running", "exited", …): `exec` needs a running container. */
   state: string;
-  /** Compose facts; `working_dir` reaches Admin and Owner only. */
+  /** Compose facts; `working_dir` and `config_files` reach Admin and Owner only. */
   compose: ComposeRef | null;
 }
 
@@ -50,14 +50,27 @@ export function commandsFor(c: CommandSource): Command[] {
     if (c.state === "running") out.push({ label: "Open a shell", text: `docker exec -it ${n} sh`, testId: "cmd-exec" });
   }
   const svc = c.compose?.service ? shellWord(c.compose.service) : null;
-  const dir = c.compose?.working_dir ? shellWord(c.compose.working_dir, true) : null;
   const project = c.compose ? shellWord(c.compose.project) : null;
-  if (svc && dir) {
-    out.push({ label: "Update with Compose", text: `cd ${dir} && docker compose pull ${svc} && docker compose up -d ${svc}`, testId: "cmd-compose" });
+  const compose = c.compose && project ? composeBase(project, c.compose.working_dir, c.compose.config_files) : null;
+  if (svc && compose) {
+    out.push({ label: "Update with Compose", text: `${compose} pull ${svc} && ${compose} up -d ${svc}`, testId: "cmd-compose" });
   } else if (svc && project) {
-    // Without the project folder Compose cannot read the file, so no pull or
-    // up; `restart` works from the project name alone.
+    // Without the stack's folder and files Compose cannot read them, so no
+    // pull or up; `restart` works from the project name alone.
     out.push({ label: "Restart with Compose", text: `docker compose -p ${project} restart ${svc}`, testId: "cmd-compose" });
   }
   return out;
+}
+
+/** `docker compose` aimed at the stack as it was started: its project name,
+ * its folder (where `.env` and relative paths resolve) and each of its
+ * files, so a stack started with `-f` (or from a folder with no default
+ * file) is the one updated, from any directory. Null when a part is missing
+ * or cannot be quoted. */
+function composeBase(project: string, workingDir: string | null, files: readonly string[] | null | undefined): string | null {
+  const dir = workingDir ? shellWord(workingDir, true) : null;
+  if (!dir || !workingDir || !files?.length) return null;
+  const quoted = files.map((f) => shellWord(f.startsWith("/") ? f : `${workingDir.replace(/\/+$/, "")}/${f}`, true));
+  if (quoted.some((f) => !f)) return null;
+  return `docker compose -p ${project} --project-directory ${dir} ${quoted.map((f) => `-f ${f}`).join(" ")}`;
 }

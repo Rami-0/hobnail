@@ -148,22 +148,34 @@ pub struct ComposeRef {
     /// `com.docker.compose.project.working_dir`: a host path, so Admin and
     /// Owner only (null for others, who get `docker compose -p` commands).
     pub working_dir: Option<String>,
+    /// `com.docker.compose.project.config_files`, split at commas: the
+    /// files the stack was started with (`-f`), host paths, so Admin and
+    /// Owner only. Null when Compose did not record them.
+    pub config_files: Option<Vec<String>>,
 }
 
-/// The Compose facts of `c`; `working_dir` only for `admin`.
+/// The Compose facts of `c`; the host paths only for `admin`.
 pub(crate) fn compose_ref(c: &Container, admin: bool) -> Option<ComposeRef> {
     let project = c.project.clone().filter(|p| !p.is_empty())?;
+    let label = |key: &str| {
+        admin
+            .then(|| c.labels.get(key))
+            .flatten()
+            .filter(|v| !v.is_empty())
+    };
     Some(ComposeRef {
         project,
         service: c.service.clone().filter(|s| !s.is_empty()),
-        working_dir: admin
-            .then(|| {
-                c.labels
-                    .get("com.docker.compose.project.working_dir")
-                    .cloned()
+        working_dir: label("com.docker.compose.project.working_dir").cloned(),
+        config_files: label("com.docker.compose.project.config_files")
+            .map(|v| {
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|f| !f.is_empty())
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
             })
-            .flatten()
-            .filter(|d| !d.is_empty()),
+            .filter(|files| !files.is_empty()),
     })
 }
 
@@ -749,12 +761,24 @@ mod tests {
     fn compose_ref_reads_labels_and_keeps_the_path_for_admins() {
         let mut c = ctr("web", Some("shop"), "running");
         c.labels.insert(DIR.into(), "/srv/shop".into());
+        c.labels.insert(
+            "com.docker.compose.project.config_files".into(),
+            "/srv/shop/compose.local.yml,/srv/shop/.local/compose.extra.yml".into(),
+        );
         let admin = compose_ref(&c, true).unwrap();
         assert_eq!(admin.project, "shop");
         assert_eq!(admin.service.as_deref(), Some("web"));
         assert_eq!(admin.working_dir.as_deref(), Some("/srv/shop"));
+        assert_eq!(
+            admin.config_files.unwrap(),
+            [
+                "/srv/shop/compose.local.yml",
+                "/srv/shop/.local/compose.extra.yml"
+            ]
+        );
         // A host path is Admin's: others get the project only.
-        assert_eq!(compose_ref(&c, false).unwrap().working_dir, None);
+        let viewer = compose_ref(&c, false).unwrap();
+        assert_eq!((viewer.working_dir, viewer.config_files), (None, None));
         // Not created by Compose, or an empty project label: nothing.
         assert_eq!(compose_ref(&ctr("solo", None, "running"), true), None);
         c.project = Some(String::new());

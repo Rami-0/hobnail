@@ -117,10 +117,11 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 ### Added since 0.1.3
 
 - **`GET /api/v1/containers/<name>`** carries `compose` (`ComposeRef`, or
-  `null` outside Compose): `project`, `service` and `working_dir`, read from
-  the `com.docker.compose.*` labels (which `labels` leaves out).
-  `working_dir` is a host path, so only Admin and Owner receive it; it is
-  `null` for everyone else. The container page's Commands menu builds its
+  `null` outside Compose): `project`, `service`, `working_dir` and
+  `config_files` (the `-f` files, split at commas), read from the
+  `com.docker.compose.*` labels (which `labels` leaves out).
+  `working_dir` and `config_files` are host paths, so only Admin and Owner
+  receive them; they are `null` for everyone else. The container page's Commands menu builds its
   copy-paste commands from it ([containers](features/containers.md)).
 - **The `system` stream event** (`SystemView`, topic `system`) carries
   `self_rss` and `self_rss_anon`: Hobnail's own resident memory and its

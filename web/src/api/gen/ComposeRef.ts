@@ -16,4 +16,10 @@ service: string | null,
  * `com.docker.compose.project.working_dir`: a host path, so Admin and
  * Owner only (null for others, who get `docker compose -p` commands).
  */
-working_dir: string | null, };
+working_dir: string | null,
+/**
+ * `com.docker.compose.project.config_files`, split at commas: the
+ * files the stack was started with (`-f`), host paths, so Admin and
+ * Owner only. Null when Compose did not record them.
+ */
+config_files: Array<string> | null, };
