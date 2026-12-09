@@ -819,8 +819,15 @@ Verified from:
 - [Upstream v2.5.6 OpenAPI schemas and permissions](https://github.com/immich-app/immich/blob/v2.5.6/open-api/immich-openapi-specs.json)
 - [Upstream main OpenAPI (3.4.0-rc.0)](https://github.com/immich-app/immich/blob/main/open-api/immich-openapi-specs.json) (ServerStatsResponseDto `usage`, `usageByUser`; UsageByUserDto `userName`, `usage`, `quotaSizeInBytes`; QueueStatisticsDto `active`, `waiting`, `failed`)
 
-UNVERIFIED: releases without the legacy GET /api/jobs endpoint and live
-reverse proxies; queue names are shown by splitting their camelCase keys.
+Verified against `ghcr.io/immich-app/immich-server:v3.4.2` (machine learning
+off) on 2026-12-09 with a key limited to `server.statistics`,
+`server.storage` and `job.read`: all three widgets with one uploaded
+photo. v3.4.2 still serves the deprecated `GET /api/jobs` (it also has
+`/api/queues`).
+
+UNVERIFIED: a release that removes `GET /api/jobs`, live reverse proxies,
+and per-user quotas; queue names are shown by splitting their camelCase
+keys.
 
 ## Transmission
 
