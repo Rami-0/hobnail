@@ -942,8 +942,13 @@ Verified from: [REST API](https://docs.syncthing.net/dev/rest.html),
 [v2.0.11 API source](https://github.com/syncthing/syncthing/blob/v2.0.11/lib/api/api.go)
 and [folder summary](https://github.com/syncthing/syncthing/blob/v2.0.11/lib/model/folder_summary.go).
 
-UNVERIFIED: older releases and remote-device folder completion; the
-`/rest/config/devices` fields beyond `deviceID` and `name`.
+Verified against `syncthing/syncthing:latest` (v2.2.0) on 2026-12-09, with
+two paired instances: all three widgets with a shared folder in sync, a
+paused folder, a folder in error ("folder marker missing"), a connected and
+a never-reachable device, device names from `/rest/config/devices`, and a
+wrong key.
+
+UNVERIFIED: releases before v2 and remote-device folder completion.
 
 ## Duplicati
 
@@ -1070,7 +1075,15 @@ Verified from the [Gitea 1.26 API](https://github.com/go-gitea/gitea/blob/v1.26.
 [Gitea 1.24 Actions API](https://docs.gitea.com/api/1.24/operations/list-action-tasks/)
 and [Forgejo 15 API](https://codeberg.org/forgejo/forgejo/src/tag/v15.0.0/templates/swagger/v1_json.tmpl).
 
-UNVERIFIED: older API releases, private installations and custom token middleware.
+Verified against `gitea/gitea:latest` (28.4.0) and
+`codeberg.org/forgejo/forgejo:17` (17.0.2) on 2026-12-09 with a scoped token:
+the visible repository count (including a private repository), issue and
+pull request counts, the latest Actions run (no runner, so Gitea reported
+it `queued` and Forgejo `waiting`), and "Repository unavailable" for a
+missing repository.
+
+UNVERIFIED: the Actions task fallback on Gitea 1.24, older API releases and
+custom token middleware.
 
 ## GitHub
 
