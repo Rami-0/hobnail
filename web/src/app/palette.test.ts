@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, wallActions, type PaletteItem } from "./palette.ts";
+import { addActions, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, rankPalette, recentItems, RECENT_SHOWN, score, subsequence, wallActions, type PaletteItem } from "./palette.ts";
+import { CAP, KEY, readRecents, remember, resetRecents, type Store } from "./recents.ts";
 
 const items: PaletteItem[] = [
   { kind: "Container", name: "prod-web", children: [{ kind: "Logs", name: "Logs: prod-web" }] },
@@ -63,4 +64,97 @@ test("wall mode: two actions on a board (cycling only with more than one), the w
   // Found by what it is for.
   assert.equal(rankPalette(two, "kiosk")[0]?.name, "Wall mode");
   assert.equal(rankPalette(two, "rotate")[0]?.name, "Wall mode, cycling boards");
+});
+
+test("subsequence: the letters in order find a name (nxc finds Nextcloud), below every other tier", () => {
+  const list: PaletteItem[] = [
+    { kind: "Container", name: "Nextcloud" },
+    { kind: "Container", name: "nginx" },
+    { kind: "Page", name: "Containers" },
+  ];
+  assert.deepEqual(rankPalette(list, "nxc").map((i) => i.name), ["Nextcloud"]);
+  assert.ok(subsequence("nextcloud", "nxc") > 0);
+  assert.equal(subsequence("nextcloud", "xn"), 0, "order matters");
+  // One letter never matches scattered.
+  assert.equal(score({ kind: "Page", name: "Containers" }, "x"), 0);
+  // Word starts score a little higher among subsequence matches.
+  assert.ok(subsequence("home assistant", "has") > subsequence("hashing", "hss"));
+});
+
+test("ordering guard: a subsequence match never outranks a word start, a substring or a keyword", () => {
+  const names = ["nextcloud", "app-nc", "sync", "home assistant", "a-b-c-d-e-f", "abcdef", "Logs: prod-web", "x.y/z:w_v"];
+  const queries = ["nc", "abc", "ab", "ace", "has", "lpw", "xyzwv", "a-b", "x y"];
+  for (const name of names) for (const query of queries) {
+    const s = subsequence(name.toLowerCase(), query);
+    assert.ok(s < 8, `${query} in ${name}: ${s}`);
+    const full = score({ kind: "Page", name }, query);
+    if (full >= 8) assert.ok(full > s);
+  }
+  const list: PaletteItem[] = [
+    { kind: "Container", name: "nextcloud" },
+    { kind: "Container", name: "sync" },
+    { kind: "Container", name: "app-nc" },
+    { kind: "Container", name: "other", keywords: "nc" },
+  ];
+  assert.deepEqual(rankPalette(list, "nc").map((i) => i.name), ["app-nc", "sync", "other", "nextcloud"]);
+});
+
+function memoryStore(): Store & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } };
+}
+
+test("recents: newest first, once each, at most 20, kept in storage", () => {
+  resetRecents();
+  const store = memoryStore();
+  assert.deepEqual(readRecents(store), []);
+  remember("a", store);
+  remember("b", store);
+  assert.deepEqual(remember("a", store), ["a", "b"]);
+  for (let i = 0; i < 30; i++) remember(`x${i}`, store);
+  const list = readRecents(store);
+  assert.equal(list.length, CAP);
+  assert.equal(list[0], "x29");
+  resetRecents();
+  assert.deepEqual(readRecents(store), list, "read back from storage");
+  resetRecents();
+  store.data.set(KEY, "{not json");
+  assert.deepEqual(readRecents(store), []);
+  resetRecents();
+  store.data.set(KEY, JSON.stringify(["ok", 3, null, "ok", ""]));
+  assert.deepEqual(readRecents(store), ["ok"]);
+  resetRecents();
+});
+
+test("recents: a storage that throws keeps the list in memory and never throws", () => {
+  resetRecents();
+  const broken: Store = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceededError"); } };
+  assert.deepEqual(readRecents(broken), []);
+  assert.deepEqual(remember("a", broken), ["a"]);
+  assert.deepEqual(readRecents(broken), ["a"]);
+  resetRecents();
+  assert.deepEqual(remember("b", null), ["b"]);
+  resetRecents();
+});
+
+test("the empty palette shows recent picks first, only ones still offered, then the rest without them", () => {
+  const restart: PaletteItem = { kind: "Action", name: "Copy restart command: Web" };
+  const alerts: PaletteItem = { kind: "Page", name: "Alerts", href: "/app/alerts" };
+  const base: PaletteItem[] = [
+    { kind: "Page", name: "Host", href: "/app/host" },
+    alerts,
+    { kind: "Container", name: "Web", href: "/app/containers/web", children: [restart] },
+  ];
+  const gone = JSON.stringify(["Page", "Users", "/app/settings/users"]);
+  const ids = [itemId(restart), gone, itemId(alerts)].filter((v): v is string => !!v);
+  assert.deepEqual(recentItems(base, ids).map((i) => i.name), ["Copy restart command: Web", "Alerts"]);
+  const { rows, recent } = paletteRows(base, "", ids);
+  assert.equal(recent, 2);
+  assert.deepEqual(rows.map((i) => i.name), ["Copy restart command: Web", "Alerts", "Host", "Web"]);
+  // A query ignores recents.
+  assert.deepEqual(paletteRows(base, "host", ids), { rows: [base[0]], recent: 0 });
+  // Web searches are not remembered; at most RECENT_SHOWN are shown.
+  assert.equal(itemId({ kind: "Search", name: "secret words" }), null);
+  const many: PaletteItem[] = Array.from({ length: 9 }, (_, i) => ({ kind: "Page", name: `P${i}`, href: `/p${i}` }));
+  assert.equal(recentItems(many, many.map((i) => itemId(i) ?? "")).length, RECENT_SHOWN);
 });

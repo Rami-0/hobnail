@@ -33,7 +33,14 @@ OS, the ◐ button overrides it per browser.
   (its display name, group, icon, link). Signed in, "Add bookmark", "Add
   widget", "Add channel" and "Add alert rule" open those dialogs (in place
   when the page has them). One action per theme ("Theme: Light", …), plus
-  "Keyboard shortcuts" and "Sign in" or "Sign out". A query
+  "Keyboard shortcuts" and "Sign in" or "Sign out". Matching runs from
+  whole name, to name start, to word start, to anywhere in the name, to
+  keywords; last come names holding the typed letters in order (2 or more:
+  "nxc" finds Nextcloud), which never rank above any earlier tier. With no
+  query, the last 5 picks still on offer come first under **Recent**; the
+  browser keeps up to 20 (`localStorage["rh-palette-recent"]`, never sent
+  to the server; web searches are not kept; with storage blocked they last
+  until the page reloads). A query
   that matches nothing selects nothing: Enter does not send it to the search
   engine; arrow down to the "search the web" row (`page.search_url`; a typed
   `http(s)://` address opens as it is). Home,

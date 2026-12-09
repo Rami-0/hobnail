@@ -1,10 +1,11 @@
 import { local as localStoragePrefs, settingsHref } from "./prefs.ts";
 import { settingsTabs } from "./settings-tabs.ts";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "./Account.tsx";
 import { containerHref, logsHref } from "./paths.ts";
 import { navigate, useRoute } from "./router.ts";
-import { addActions, copyRestartItem, dockerDiskItem, paletteIndex, rankPalette, wallActions, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { addActions, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, wallActions, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { readRecents, remember } from "./recents.ts";
 import { homeHref } from "./home.ts";
 import { chooseTheme } from "./ThemeButton.tsx";
 import { THEMES, THEME_LABEL } from "./theme.ts";
@@ -42,6 +43,8 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [bookmarks, setBookmarks] = useState<PaletteItem[]>([]);
+  // Read once per opening: a pick made now shows next time.
+  const [recentIds] = useState(readRecents);
   const scoped = boot?.scoped ?? true;
   const edit = boot && !scoped && boot.role !== "viewer";
   const { route } = useRoute();
@@ -86,7 +89,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
       return { kind: "Container", name: row.title, detail: row.stack, keywords: row.name, href, children };
     })) ?? []),
   ];
-  const local = rankPalette(base, query);
+  const { rows: local, recent } = paletteRows(base, query, recentIds);
   const text = query.trim();
   const web: PaletteItem[] = text ? [{
     kind: "Search", name: text, detail: "Search the web",
@@ -105,6 +108,8 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   }, [active, id]);
   const open = (item: PaletteItem | undefined) => {
     if (!item) return;
+    const picked = itemId(item);
+    if (picked) remember(picked);
     onClose();
     if (item.run) item.run();
     else if (item.href) {
@@ -112,6 +117,14 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
       else navigate(item.href);
     }
   };
+  const option = (row: PaletteItem, i: number) => <Button variant="ghost" tabIndex={-1} key={JSON.stringify([row.kind, row.name, row.href, row.detail])}
+    role="option" id={`${id}-${i}`} aria-selected={i === active} onPointerMove={() => setSelected(i)} onClick={() => open(row)}>
+    <small>{row.kind}</small><span>{row.name}</span>{row.detail && <small>{row.detail}</small>}
+  </Button>;
+  // A labelled run of options (the heading is read through aria-labelledby).
+  const group = (key: string, label: string, options: ReactNode[]) => options.length ? <div role="group" aria-labelledby={`${id}-${key}`} data-testid={`palette-${key}`}>
+    <div className="palette-group" id={`${id}-${key}`} aria-hidden="true">{label}</div>{options}
+  </div> : null;
   return <Dialog open title="Search and commands" onClose={onClose} initialFocus={input} testId="palette" wide>
     <TextInput ref={input} className="palette-input" value={query} placeholder="Search pages, containers and actions" role="combobox"
       aria-label="Search and commands" aria-expanded="true" aria-controls={id}
@@ -125,10 +138,10 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
       }} />
     {text && !local.length && <p role="status">No matches. Press Arrow Down to select web search.</p>}
     <div ref={list} className="palette-results" role="listbox" id={id} aria-label="Results">
-      {rows.map((row, i) => <Button variant="ghost" tabIndex={-1} key={JSON.stringify([row.kind, row.name, row.href, row.detail])}
-        role="option" id={`${id}-${i}`} aria-selected={i === active} onPointerMove={() => setSelected(i)} onClick={() => open(row)}>
-        <small>{row.kind}</small><span>{row.name}</span>{row.detail && <small>{row.detail}</small>}
-      </Button>)}
+      {recent ? <>
+        {group("recent", "Recent", rows.slice(0, recent).map((row, i) => option(row, i)))}
+        {group("all", "Everything else", rows.slice(recent).map((row, i) => option(row, recent + i)))}
+      </> : rows.map((row, i) => option(row, i))}
     </div>
   </Dialog>;
 }

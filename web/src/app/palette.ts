@@ -16,14 +16,55 @@ export interface PaletteItem {
 
 const ORDER: Partial<Record<PaletteKind, number>> = { Page: 0, Board: 1, Bookmark: 2, Action: 3, Container: 4 };
 
+const WORD_START = /[\s\-_./:]/;
+
 export function score(item: PaletteItem, query: string): number {
   const name = item.name.toLowerCase();
   if (name === query) return 100;
   if (name.startsWith(query)) return 50;
   const i = name.indexOf(query);
-  if (i > 0 && /[\s\-_./:]/.test(name.charAt(i - 1))) return 30;
+  if (i > 0 && WORD_START.test(name.charAt(i - 1))) return 30;
   if (i >= 0) return 20;
-  return `${item.keywords ?? ""} ${item.detail ?? ""}`.toLowerCase().includes(query) ? 8 : 0;
+  if (`${item.keywords ?? ""} ${item.detail ?? ""}`.toLowerCase().includes(query)) return 8;
+  return query.length >= 2 ? subsequence(name, query) : 0;
+}
+
+/** The last tier: every character of `query` in `name`, in order ("nxc" in
+ * "nextcloud"). 4 to 7 points, more when the letters fall on word starts, so
+ * it ranks below every other tier and never above a word start (30). 0 when
+ * the letters are not all there. */
+export function subsequence(name: string, query: string): number {
+  let at = 0;
+  let starts = 0;
+  for (const c of query) {
+    if (c === " ") continue;
+    const i = name.indexOf(c, at);
+    if (i < 0) return 0;
+    if (i === 0 || WORD_START.test(name.charAt(i - 1))) starts++;
+    at = i + 1;
+  }
+  return 4 + Math.min(3, starts);
+}
+
+/** What a recent pick is remembered by. Web searches (free text) are not
+ * remembered. */
+export function itemId(item: PaletteItem): string | null {
+  return item.kind === "Search" ? null : JSON.stringify([item.kind, item.name, item.href ?? null]);
+}
+
+/** How many recent picks the empty palette shows. */
+export const RECENT_SHOWN = 5;
+
+/** The recent picks among what the palette offers now (children included),
+ * in `ids` order. An id no longer offered (a removed container, another
+ * account's page) is skipped. */
+export function recentItems(base: PaletteItem[], ids: readonly string[], limit = RECENT_SHOWN): PaletteItem[] {
+  const byId = new Map<string, PaletteItem>();
+  for (const item of base.flatMap((b) => [b, ...(b.children ?? [])])) {
+    const id = itemId(item);
+    if (id && !byId.has(id)) byId.set(id, item);
+  }
+  return ids.flatMap((id) => byId.get(id) ?? []).slice(0, limit);
 }
 
 export function rankPalette(base: PaletteItem[], text: string): PaletteItem[] {
@@ -42,6 +83,15 @@ export function rankPalette(base: PaletteItem[], text: string): PaletteItem[] {
     seen.add(id);
     return true;
   }).slice(0, 59);
+}
+
+/** The palette's rows: with a query, the ranked matches; without one, the
+ * recent picks first (`recent` of them), then the usual list without them. */
+export function paletteRows(base: PaletteItem[], text: string, recentIds: readonly string[]): { rows: PaletteItem[]; recent: number } {
+  if (text.trim()) return { rows: rankPalette(base, text), recent: 0 };
+  const recent = recentItems(base, recentIds);
+  const shown = new Set(recent.map(itemId));
+  return { rows: [...recent, ...rankPalette(base, "").filter((item) => !shown.has(itemId(item)))], recent: recent.length };
 }
 
 export function paletteIndex(key: string, current: number, count: number): number | undefined {
