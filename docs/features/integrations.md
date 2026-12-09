@@ -657,7 +657,15 @@ Verified from:
 - [Upstream v2.12.3 token exchange](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/v2.12.3/backend/internal/token.js)
 - [Upstream v2.12.3 list permissions](https://github.com/NginxProxyManager/nginx-proxy-manager/tree/v2.12.3/backend/lib/access)
 
-UNVERIFIED: Other releases, database-specific display formats and live reverse proxies.
+Verified against `jc21/nginx-proxy-manager:latest` (2.17.1, SQLite) on
+2026-12-09, as the administrator and as a regular user with View on proxy
+hosts and certificates: the token exchange, the counts and a custom
+certificate's expiry. NPM answers a wrong email or password with 400
+`error.invalid-auth`, which Hobnail reported as a non-success status before
+this check; fixed, with a test built from the live response.
+
+UNVERIFIED: Let's Encrypt certificates, accounts with two-factor
+authentication, MySQL/MariaDB display formats and live reverse proxies.
 
 ## Glances
 
