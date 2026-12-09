@@ -507,9 +507,15 @@ Verified from:
 - [Jellyseerr develop API spec](https://github.com/Fallenbagel/jellyseerr/blob/develop/seerr-api.yml) (`/request/count` fields including `processing`, `available`; `/issue/count` `open`, `closed`, `video`, `audio`, `subtitles`, `others`; MediaRequest without a title)
 - [Overseerr 1.35.0 OpenAPI](https://github.com/sct/overseerr/blob/v1.35.0/overseerr-api.yml), [request counts](https://github.com/sct/overseerr/blob/v1.35.0/server/routes/request.ts) and [key authentication](https://github.com/sct/overseerr/blob/v1.35.0/server/middleware/auth.ts)
 
+Verified against `ghcr.io/seerr-team/seerr:v3.5.2` (Seerr, the successor
+of Jellyseerr, whose image is now marked deprecated) and
+`sctx/overseerr:1.35.0` on 2026-12-09: both widgets with pending, approved
+and processing requests and an open audio issue, and a wrong key. The
+administrator was inserted directly into each test database, because both
+need a Plex or Jellyfin sign-in to finish setup.
+
 UNVERIFIED: `/issue/count` on Overseerr releases before issues existed
-(they answer 404, shown as a status error); compatibility outside the
-inspected releases and live proxies.
+(they answer 404, shown as a status error), and live proxies.
 
 ## AdGuard Home
 
@@ -986,6 +992,11 @@ JWT as a Bearer token, and tests `GET /api/v1/serverstate`. Duplicati web
 credentials permit server administration. The provider makes read requests
 after login.
 
+Duplicati refuses host names it does not allow (`--webservice-allowed-hostnames`,
+or `DUPLICATI__WEBSERVICE_ALLOWED_HOSTNAMES` in its container) with 403
+"Invalid hostname" before it checks the password; Hobnail reports that as a
+non-success status. Add the name you use in the URL, or use the IP address.
+
 **Recent backups** reads `GET /api/v1/backups` and shows the latest recorded
 completion and examined source size for up to ten jobs. An oversized backup
 list is shown as unavailable. A recorded completion alone cannot establish a
@@ -994,6 +1005,12 @@ job's success, warning or error result.
 Verified from Duplicati 2.1.0.5 [login](https://github.com/duplicati/duplicati/blob/d41bac323831c7490b27c8ae1a8028d81a524417/Duplicati/WebserverCore/Endpoints/V1/Auth.cs),
 [backups](https://github.com/duplicati/duplicati/blob/d41bac323831c7490b27c8ae1a8028d81a524417/Duplicati/WebserverCore/Endpoints/V1/Backups.cs)
 and [metadata writer](https://github.com/duplicati/duplicati/blob/d41bac323831c7490b27c8ae1a8028d81a524417/Duplicati/Library/RestAPI/Runner.cs).
+
+Verified against `duplicati/duplicati:latest` (2.4.1.2) on 2026-12-09: the
+password login, a job that ran (completion and source size) and one that
+never ran, a wrong password (401), and the host-name refusal above, which
+Hobnail reported as a wrong password before this check (fixed, with a test
+built from the live response).
 
 UNVERIFIED: job result (the backup metadata has no authoritative per-run
 result), legacy 2.0 authentication and deployments using a pre-shared key.
