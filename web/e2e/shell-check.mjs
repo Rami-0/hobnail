@@ -129,7 +129,7 @@ try {
         assert.match(rss, /^Hobnail · \d+(\.\d)? MiB$/, `footprint text: ${rss}`);
         // Neither the version nor the footprint is cut: the footprint shows
         // whole, or wraps out of sight when the foot has no room for it.
-        const foot = await tab.ev(`(() => { const box = (el) => el.getBoundingClientRect(); const f = box(document.querySelector('.side-foot')); const v = document.querySelector('.side-foot .ver'); const fill = box(document.querySelector('.foot-fill')); const r = box(document.querySelector('[data-testid=self-rss]')); return { ver: v.scrollWidth <= v.clientWidth + 1 && box(v).right <= f.right + 1, rss: r.top >= fill.bottom - 1 || (r.left >= fill.left - 1 && r.right <= fill.right + 1), shown: r.top < fill.bottom - 1 }; })()`);
+        const foot = await tab.ev(`(() => { const box = (el) => el.getBoundingClientRect(); const f = box(document.querySelector('.side-foot')); const v = document.querySelector('.side-foot .ver'); const el = document.querySelector('[data-testid=self-rss]'); const fill = box(el.parentElement); const r = box(el); return { ver: v.scrollWidth <= v.clientWidth + 1 && box(v).right <= f.right + 1, rss: r.top >= fill.bottom - 1 || (el.scrollWidth <= el.clientWidth + 1 && r.left >= fill.left - 1 && r.right <= fill.right + 1), shown: r.top < fill.bottom - 1 }; })()`);
         assert.ok(foot.ver, "the version is shown whole");
         assert.ok(foot.rss, "the footprint is whole or out of sight, never cut");
         assert.ok(foot.shown, "at 1440 the footprint has room");
