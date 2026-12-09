@@ -847,6 +847,12 @@ SABnzbd answers 403 with a plain message (4.5.x) or a JSON
 `{"status":false,"error":"API Key Incorrect"}` report. Any other JSON
 error report is an unexpected response.
 
+SABnzbd checks the host name in the URL against Config → Special →
+`host_whitelist` before it reads the key. If you enter a host name (such
+as a Compose service name) that is not listed there, it answers 403
+"Hostname verification failed" and Hobnail reports a non-success status:
+add the name to `host_whitelist`, or use the IP address.
+
 Verified from:
 
 - [Upstream queue API reference](https://sabnzbd.org/wiki/advanced/api)
@@ -855,8 +861,15 @@ Verified from:
 - [Upstream v4.5.5 history fields](https://github.com/sabnzbd/sabnzbd/blob/4.5.5/sabnzbd/database.py)
 - [Upstream v4.5.5 API key validation](https://github.com/sabnzbd/sabnzbd/blob/4.5.5/sabnzbd/interface.py)
 
-UNVERIFIED: Releases outside v4.5.5 and live reverse proxies; the full set
-of post-processing status strings (shown as in progress).
+Verified against `lscr.io/linuxserver/sabnzbd:latest` (5.1.3) on 2026-12-09:
+the queue tiles running and paused, the queued-jobs list, an empty
+history, 403 `API Key Incorrect` for a wrong key and for the NZB key, and
+the host-name check above (reported as an authentication failure before
+this check; fixed, with a test built from the live response).
+
+UNVERIFIED: history rows for completed and failed jobs (no news server was
+available), the full set of post-processing status strings (shown as in
+progress) and live reverse proxies.
 
 ## Home Assistant
 
