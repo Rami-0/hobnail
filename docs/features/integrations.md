@@ -928,7 +928,14 @@ Verified from: [Home Assistant REST API](https://contributors.home-assistant.io/
 [developer REST API reference](https://developers.home-assistant.io/docs/api/rest/)
 and [Core 2025.11.0 API source](https://github.com/home-assistant/core/blob/2025.11.0/homeassistant/components/api/__init__.py).
 
-UNVERIFIED: live installations and the permissions of custom authentication providers.
+Verified against `ghcr.io/home-assistant/home-assistant:stable` (2026.12.1)
+on 2026-12-09 with an owner access token (the same Bearer token type as a
+long-lived one): both widgets with on, off, unit-bearing, locked,
+unavailable and unknown entities and a missing entity ID, and a wrong
+token (401).
+
+UNVERIFIED: non-owner users and the permissions of custom authentication
+providers.
 
 ## Nextcloud
 
