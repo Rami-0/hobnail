@@ -40,7 +40,29 @@ test("a container's Copy restart command child copies the quoted command and is 
   assert.equal(copyRestartItem("-bad", "Bad", () => {}), null);
   const list: PaletteItem[] = [{ kind: "Container", name: "Web", children: [item] }];
   assert.deepEqual(rankPalette(list, "restart").map((i) => i.name), ["Copy restart command: Web"]);
-  assert.deepEqual(rankPalette(list, "web").map((i) => i.name), ["Web", "Copy restart command: Web"]);
+  assert.deepEqual(rankPalette(list, "restart web").map((i) => i.name), ["Copy restart command: Web"]);
+  assert.deepEqual(rankPalette(list, "copy").map((i) => i.name), ["Copy restart command: Web"]);
+  // Quiet: a container's name alone lists the container and its pages, not
+  // every container's second path to its Commands menu.
+  assert.deepEqual(rankPalette(list, "web").map((i) => i.name), ["Web"]);
+  assert.deepEqual(rankPalette(list, "restart other").map((i) => i.name), []);
+});
+
+test("a recent Copy restart command copies for the container picked, not another with its title", () => {
+  // Two stacks' "db" services: the same title, different containers.
+  const copied: string[] = [];
+  const db = (name: string): PaletteItem => ({ kind: "Container", name: "db", href: `/app/containers/${name}`,
+    children: [copyRestartItem(name, "db", (t) => copied.push(t)) as PaletteItem] });
+  const base = [db("app1-db-1"), db("app2-db-1")];
+  const picked = rankPalette(base, "restart").find((i) => i.detail === "docker restart app2-db-1");
+  assert.ok(picked);
+  const [first, second] = base.map((c) => itemId(c.children?.[0] as PaletteItem));
+  assert.notEqual(first, second);
+  const { rows, recent } = paletteRows(base, "", [itemId(picked) ?? ""]);
+  assert.equal(recent, 1);
+  assert.equal(rows[0]?.detail, "docker restart app2-db-1");
+  rows[0]?.run?.();
+  assert.deepEqual(copied, ["docker restart app2-db-1"]);
 });
 
 test("Docker disk opens the Host section, is found by what it does, and is not offered when unavailable", () => {

@@ -12,6 +12,14 @@ export interface PaletteItem {
   href?: string;
   run?: () => void;
   children?: PaletteItem[];
+  /** What a recent pick is remembered by when `href` does not tell items
+   * apart (an action on one container: two stacks' "db" share a title). */
+  key?: string;
+  /** An action on its parent that is listed only when the query names the
+   * action: one query word starts one of these words, and any other words
+   * are in the item ("restart", "restart db"). Not every container's
+   * second path for its Commands menu. */
+  quiet?: string;
 }
 
 const ORDER: Partial<Record<PaletteKind, number>> = { Page: 0, Board: 1, Bookmark: 2, Action: 3, Container: 4 };
@@ -49,7 +57,18 @@ export function subsequence(name: string, query: string): number {
 /** What a recent pick is remembered by. Web searches (free text) are not
  * remembered. */
 export function itemId(item: PaletteItem): string | null {
-  return item.kind === "Search" ? null : JSON.stringify([item.kind, item.name, item.href ?? null]);
+  return item.kind === "Search" ? null : JSON.stringify([item.kind, item.name, item.key ?? item.href ?? null]);
+}
+
+/** A quiet item's points for `query` (see `PaletteItem.quiet`): 20 when it
+ * names the action, else 0. */
+export function quietScore(item: PaletteItem, query: string): number {
+  const words = query.split(/\s+/).filter(Boolean);
+  const verbs = (item.quiet ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const at = words.findIndex((w) => w.length >= 3 && verbs.some((v) => v.startsWith(w)));
+  if (at < 0) return 0;
+  const text = `${item.name} ${item.keywords ?? ""} ${item.detail ?? ""}`.toLowerCase();
+  return words.every((w, i) => i === at || text.includes(w)) ? 20 : 0;
 }
 
 /** How many recent picks the empty palette shows. */
@@ -71,11 +90,12 @@ export function rankPalette(base: PaletteItem[], text: string): PaletteItem[] {
   const q = text.trim().toLowerCase();
   if (!q) return base.filter((item) => ORDER[item.kind] !== undefined)
     .toSorted((a, b) => (ORDER[a.kind] ?? 0) - (ORDER[b.kind] ?? 0)).slice(0, 60);
-  const rank = (items: PaletteItem[], min: number) => items.map((item) => ({ item, points: score(item, q) }))
+  const pointsOf = (item: PaletteItem) => item.quiet ? quietScore(item, q) : score(item, q);
+  const rank = (items: PaletteItem[], min: number) => items.map((item) => ({ item, points: pointsOf(item) }))
     .filter(({ points }) => points >= min).toSorted((a, b) => b.points - a.points).map(({ item }) => item);
   const seen = new Set<string>();
   return [
-    ...rank(base, 1).flatMap((item) => [item].concat(item.children ?? [])),
+    ...rank(base, 1).flatMap((item) => [item].concat((item.children ?? []).filter((child) => !child.quiet || pointsOf(child) > 0))),
     ...rank(base.flatMap((item) => item.children ?? []), 20),
   ].filter((item) => {
     const id = JSON.stringify([item.kind, item.name, item.href, item.detail]);
@@ -125,10 +145,16 @@ export function dockerDiskItem(available: boolean): PaletteItem[] {
 }
 
 /** A container's "Copy restart command" child: copies `docker restart <name>`
- * (Hobnail never runs it). Null when the name cannot be quoted for a shell. */
+ * (Hobnail never runs it). Quiet: listed when the query says "restart" or
+ * "copy", not under every container. Its key is the container's name, not
+ * its title, so a recent pick copies for the same container. Null when the
+ * name cannot be quoted for a shell. */
 export function copyRestartItem(name: string, title: string, copy: (text: string) => void): PaletteItem | null {
   const text = restartCommand(name);
-  return text ? { kind: "Action", name: `Copy restart command: ${title}`, detail: text, keywords: "docker restart shell", run: () => copy(text) } : null;
+  return text ? {
+    kind: "Action", name: `Copy restart command: ${title}`, detail: text, keywords: `docker restart shell ${name}`,
+    key: `restart:${name}`, quiet: "copy restart command", run: () => copy(text),
+  } : null;
 }
 
 /** The board cycle the palette offers, in seconds. */
@@ -148,6 +174,6 @@ export function wallActions(board: string | null, boards: number, inWall: boolea
   if (inWall) return [{ kind: "Action", name: "Exit wall mode", keywords, href: boardHref(board), run: () => go.exit(board) }];
   return [
     { kind: "Action", name: "Wall mode", detail: "This board, full screen", keywords, href: boardHref(board, { cycle: null }), run: () => go.enter(board, null) },
-    ...(boards > 1 ? [{ kind: "Action" as const, name: "Wall mode, cycling boards", detail: "Next board every minute", keywords: `${keywords} rotate cycle`, href: boardHref(board, { cycle: WALL_CYCLE }), run: () => go.enter(board, WALL_CYCLE) }] : []),
+    ...(boards > 1 ? [{ kind: "Action" as const, name: "Wall mode, cycling boards", detail: "Every minute", keywords: `${keywords} rotate cycle`, href: boardHref(board, { cycle: WALL_CYCLE }), run: () => go.enter(board, WALL_CYCLE) }] : []),
   ];
 }

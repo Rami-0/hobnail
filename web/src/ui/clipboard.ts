@@ -53,18 +53,23 @@ export function copyText(text: string): Promise<void> {
   return copyWith(browser(), text);
 }
 
-/** The toast after a copy: what was copied, or how to copy it by hand. */
-export function copyNotice(ok: boolean, what: string): { text: string; kind: "ok" | "warn" } {
-  return ok
-    ? { text: `Copied ${what}`, kind: "ok" }
-    : { text: `Could not copy: select the ${what} and copy it by hand.`, kind: "warn" };
+/** How much of the copied text the toast quotes. */
+export const NOTICE_QUOTE = 60;
+
+/** The toast after a copy: the text that was copied (so it can be checked
+ * before it is pasted into a shell), or how to copy it by hand. */
+export function copyNotice(ok: boolean, what: string, text?: string): { text: string; kind: "ok" | "warn" } {
+  if (!ok) return { text: `Could not copy: select the ${what} and copy it by hand.`, kind: "warn" };
+  if (!text) return { text: `Copied ${what}`, kind: "ok" };
+  const line = text.replace(/\s+/g, " ").trim();
+  return { text: `Copied: ${line.length > NOTICE_QUOTE ? `${line.slice(0, NOTICE_QUOTE - 1)}…` : line}`, kind: "ok" };
 }
 
 /** Copy `text` and confirm it with a toast. Resolves to whether it was copied. */
 export async function copyAndTell(text: string, what = "command", copy: (text: string) => Promise<void> = copyText): Promise<boolean> {
   let ok = true;
   try { await copy(text); } catch { ok = false; }
-  const n = copyNotice(ok, what);
+  const n = copyNotice(ok, what, text);
   toast(n.text, { kind: n.kind });
   return ok;
 }

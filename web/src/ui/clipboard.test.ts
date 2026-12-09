@@ -42,13 +42,17 @@ test("both refused: it throws, and the notice says how to copy by hand", async (
   try { await copyWith(env({ secure: false, fallback: () => false }), "x"); } catch { threw = true; }
   assert.ok(threw);
   assert.deepEqual(copyNotice(true, "command"), { text: "Copied command", kind: "ok" });
+  // With the text: it says what was copied, on one line, cut when long.
+  assert.deepEqual(copyNotice(true, "command", "docker restart svc043"), { text: "Copied: docker restart svc043", kind: "ok" });
+  const long = copyNotice(true, "command", `cd /srv/app &&\n docker compose ${"x".repeat(80)}`).text;
+  assert.ok(long.startsWith("Copied: cd /srv/app && docker compose x") && long.endsWith("…") && long.length === "Copied: ".length + 60, long);
   assert.equal(copyNotice(false, "command").kind, "warn");
   assert.match(copyNotice(false, "command").text, /by hand/);
 });
 
 test("copyAndTell resolves to whether it copied", async () => {
   assert.equal(await copyAndTell("x", "command", async () => {}), true);
-  assert.equal(getToasts().shown.at(-1)?.text, "Copied command");
+  assert.equal(getToasts().shown.at(-1)?.text, "Copied: x");
   assert.equal(await copyAndTell("x", "command", async () => { throw new Error("no"); }), false);
   assert.equal(getToasts().shown.at(-1)?.kind, "warn");
 });
