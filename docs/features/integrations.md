@@ -664,8 +664,9 @@ UNVERIFIED: Other releases, database-specific display formats and live reverse p
 Enter the Glances web server URL. If authentication is enabled, enter both
 the username and password for HTTP Basic authentication; they are sent only
 in the `Authorization` header. Glances does not expose a plugin-specific
-account scope. Hobnail uses the REST API v4 and falls back to v3 if the v4
-CPU route (`/api/4/cpu`, also the connection test) returns 404.
+account scope. Hobnail uses the REST API v4, then v5, then v3, whichever
+answers the CPU route (`/api/<version>/cpu`, also the connection test);
+Glances 5 serves only `/api/5`.
 
 - **Host resources** (recommended, 4×3): meters for CPU, memory and swap
   (when the host has swap) and the three fullest filesystems, with
@@ -674,8 +675,11 @@ CPU route (`/api/4/cpu`, also the connection test) returns 404.
   sparkline of their last 24 history points, and the 1, 5 and 15-minute
   load averages with the core count, amber when the 5-minute load exceeds
   it (`cpu`, `mem`, `load`, `cpu/total/history/24`,
-  `mem/percent/history/24`). A server that keeps no history, or refuses
-  the history request, shows the tiles without a trend line.
+  `mem/percent/history/24`; on v5 `cpu/history?nb=24&field=total` and
+  `mem/history?nb=24&field=percent`). A server that keeps no history, or
+  refuses the history request, shows the tiles without a trend line.
+  Glances 4.5 keeps no CPU `total` history, so its CPU tile has no trend
+  line; v5 does.
 - **Top processes** (4×4): the ten busiest processes with PID, user, CPU
   and memory share (`processlist/top/10`).
 - **Sensors** (4×3): up to ten temperature, fan and battery readings with
@@ -693,11 +697,19 @@ Verified from:
 - [Upstream v4 REST API](https://glances.readthedocs.io/en/latest/api/restful.html)
 - [Upstream v3.4.0 REST API](https://glances.readthedocs.io/en/v3.4.0/api.html)
 
-UNVERIFIED: v5 (which wraps plugin data differently), platform-specific
-plugins and live reverse proxies; v3 history and process list (v3 has no
-`/top`, so a large v3 process list shows as too large); that v4 lists
-processes busiest first (Hobnail sorts the ten it receives by CPU); sensor
-unit codes other than `C` and `R`.
+Verified against `nicolargo/glances:latest` (5.0.0) and
+`nicolargo/glances:4.5.10` on 2026-12-09: all four widgets, with
+temperature and battery sensors. Before this check Hobnail could not
+connect to Glances 5 (it has no `/api/4` and moved history to
+`/<plugin>/history?nb&field`), and the v4.5 memory trend was missing (4.5
+sends a field's history as a bare list); both fixed, with tests built
+from the live responses. The v5 plugin shapes match v4 apart from added
+`_levels` keys.
+
+UNVERIFIED: Basic authentication against a live server, v3, platform-specific
+plugins and live reverse proxies; that the process list arrives busiest
+first (Hobnail sorts the ten it receives by CPU); sensor unit codes other
+than `C`, `%` and `R`.
 
 ## Beszel
 
