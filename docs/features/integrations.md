@@ -258,10 +258,13 @@ schema files, and the tagged [v5.21 summary, `topItems` and `getQuerySources`](h
 (authorization in [api.php](https://github.com/pi-hole/web/blob/v5.21/api.php))
 and [token handling](https://github.com/pi-hole/web/blob/v5.21/scripts/pi-hole/php/password.php)
 source. The v6 summary schema gives totals without specifying a calendar-day
-window, so the widget labels that count **Queries**. Request flow and response
-parsing were exercised against fakes. Compatibility across older minor
-releases and live reverse-proxy configurations remains unverified.
-UNVERIFIED: that every v6 release serves `/api/history` (handled as optional).
+window, so the widget labels that count **Queries**.
+
+Verified against `pihole/pihole:latest` (Core v6.6, Web v6.6.1, FTL v6.9) on
+2026-12-09: the session login, all four widgets, the 145-slot
+`/api/history` sparkline and the 401 for a wrong password. v5 (end of life)
+was not run against a live instance.
+UNVERIFIED: v5 and live reverse-proxy configurations.
 
 ## Uptime Kuma
 
@@ -279,7 +282,9 @@ Widgets:
 - **Status summary** (4x2): tiles counting monitors up, down and
   pending/other, and their average 24-hour uptime.
 
-Both read the same two public routes. Kuma's
+Both read the same two public routes. Kuma 1.23 and 2.0 send the pinned
+incident as `incident`; 2.5 sends every pinned, active incident as an
+`incidents` list, newest first, and Hobnail shows the newest. Kuma's
 public JSON routes supply these together. Its documented Prometheus metrics
 expose monitor state and response time, but do not include the status page's
 uptime or pinned incident.
@@ -298,7 +303,12 @@ Verified from:
 - [Status page model](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/model/status_page.js), [heartbeat model](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/model/heartbeat.js) and [incident model](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/model/incident.js)
 - [Prometheus setup](https://github.com/louislam/uptime-kuma/wiki/Prometheus-Integration) and [exported metrics](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/prometheus.js)
 
-UNVERIFIED: Compatibility outside the inspected releases and live proxies.
+Verified against `louislam/uptime-kuma:2` (2.5.13, SQLite) on 2026-12-09:
+both widgets with HTTP and port monitors that are up and down, and a pinned
+incident. Before this check the pinned incident was missing on 2.5, which
+renamed the field; fixed, with a test built from the live response.
+
+UNVERIFIED: 1.23 and 2.0 against a live instance, and live proxies.
 
 ## Jellyfin
 
@@ -501,9 +511,12 @@ Verified from:
 - [Upstream OpenAPI for v0.107.73](https://github.com/AdguardTeam/AdGuardHome/blob/v0.107.73/openapi/openapi.yaml)
   (`Stats`, `TopArrayEntry` one-key objects, `GetStatsConfigResponse`)
 
-UNVERIFIED: Other versions and live reverse proxies. `TopArrayEntry` is
-loosely typed (`additionalProperties: number`); Hobnail reads each entry's
-first key.
+Verified against `adguard/adguardhome:v1.0.2` on 2026-12-09: all four
+widgets with statistics on, and the "Statistics: Off" tiles and top-list
+message after turning statistics off. v1.0.2 still sends each top-list entry
+as a one-key object (`{"example.com":3}`), which Hobnail reads by its first key.
+
+UNVERIFIED: releases before v0.107.73 and live reverse proxies.
 
 ## Technitium DNS
 
@@ -527,13 +540,15 @@ default):
 - **Top clients** (4x4): `topClients` with the host name as the title and
   the address as secondary text.
 
-Verified against Technitium DNS Server v14.3.0.
+Verified against `technitium/dns-server:15.6.2` on 2026-12-09: the token
+connection test, all four widgets (the "Total" dataset gives the 60
+per-minute points), a blocked domain and a zone count.
 
 Verified from:
 
 - [Upstream v14.3.0 API reference](https://github.com/TechnitiumSoftware/DnsServer/blob/v14.3.0/APIDOCS.md) ("Get Stats", "List Zones")
 
-UNVERIFIED: Older pagination contracts, cluster aggregation and live reverse proxies.
+UNVERIFIED: releases before v14.3, cluster aggregation and live reverse proxies.
 
 ## Tailscale
 
