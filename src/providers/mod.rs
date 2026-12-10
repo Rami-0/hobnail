@@ -79,6 +79,8 @@ mod wg_easy;
 #[cfg(test)]
 mod batch_test;
 #[cfg(test)]
+mod live_test;
+#[cfg(test)]
 mod malformed_test;
 
 #[allow(unused_imports)] // Available to credential-free probe providers.

@@ -78,8 +78,26 @@ struct Metadata {
     source_files_size: Option<String>,
 }
 
+/// Duplicati refuses a host name outside `--webservice-allowed-hostnames`
+/// with 403 `{"Error":"Invalid hostname: …"}`: the URL, not the password,
+/// needs changing.
+fn checked(response: client::Response) -> Result<client::Response, Fault> {
+    #[derive(Deserialize)]
+    struct Refusal {
+        #[serde(rename = "Error")]
+        error: String,
+    }
+    if response.status == 403
+        && serde_json::from_slice::<Refusal>(&response.body)
+            .is_ok_and(|refusal| refusal.error.starts_with("Invalid hostname"))
+    {
+        return Err(Class::HttpStatus.into());
+    }
+    Ok(response)
+}
+
 async fn login(conn: &Conn<'_>) -> Result<Option<Session>, Fault> {
-    let login: Login = parse_json(
+    let login: Login = parse_json(checked(
         conn.request(Step {
             verb: Verb::Post,
             body: Some(Body::Json(
@@ -89,7 +107,7 @@ async fn login(conn: &Conn<'_>) -> Result<Option<Session>, Fault> {
             ..Step::get("api/v1/auth/login")
         })
         .await?,
-    )?;
+    )?)?;
     Ok(Some(conn.session(&login.access_token)?))
 }
 
@@ -98,13 +116,13 @@ async fn get<T: serde::de::DeserializeOwned>(conn: &Conn<'_>, path: &str) -> Res
         || login(conn),
         |session| async move {
             let session = session.ok_or(Class::Auth)?;
-            parse_json(
+            parse_json(checked(
                 conn.request(Step {
                     auth: &[Auth::Bearer(Input::Session(&session))],
                     ..Step::get(path)
                 })
                 .await?,
-            )
+            )?)
         },
     )
     .await
@@ -238,5 +256,26 @@ mod tests {
                 assert_test_fault(conn, &DUPLICATI, Class::Protocol).await;
             }
         ).await;
+    }
+
+    /// Duplicati 2.4.1.2 refuses a host name it does not allow with this
+    /// 403 before checking the password (recorded live).
+    #[tokio::test]
+    async fn refused_host_name_is_not_an_auth_failure() {
+        exercise(
+            &DUPLICATI,
+            &[(PASSWORD, "fake-pass")],
+            Values::new(),
+            &[Exchange {
+                request: "POST /prefix/api/v1/auth/login HTTP/1.1",
+                status: 403,
+                body: r#"{"Error":"Invalid hostname: hv-duplicati","Code":403}"#,
+            }],
+            |_, _| "",
+            async |conn| {
+                assert_test_fault(conn, &DUPLICATI, Class::HttpStatus).await;
+            },
+        )
+        .await;
     }
 }

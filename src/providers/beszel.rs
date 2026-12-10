@@ -122,8 +122,10 @@ struct Info {
     mp: f64,
     /// Root disk used, percent.
     dp: f64,
-    /// CPU cores.
+    /// CPU cores (agents before 0.18; later ones move it to the details).
     c: u32,
+    /// CPU threads, still in `info`.
+    t: u32,
 }
 
 fn percent(value: f64) -> u8 {
@@ -275,6 +277,8 @@ fn resources<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
             let info = system.info;
             let cores = if info.c > 0 {
                 format!("{:.1}% of {} cores", info.cpu, info.c)
+            } else if info.t > 0 {
+                format!("{:.1}% of {} threads", info.cpu, info.t)
             } else {
                 format!("{:.1}%", info.cpu)
             };
@@ -497,6 +501,32 @@ mod tests {
                 assert_eq!(tiles["tiles"][1]["tone"], "down");
                 assert_test_fault(conn, &BESZEL, Class::Protocol).await;
                 assert_test_fault(conn, &BESZEL, Class::Auth).await;
+            },
+        )
+        .await;
+    }
+
+    /// Beszel 0.21.1 moved `c` (cores) out of `info` and keeps `t`
+    /// (threads); recorded from a live hub, the system name replaced.
+    #[tokio::test]
+    async fn shows_threads_when_info_has_no_cores() {
+        const LOGIN: &str = "POST /prefix/api/collections/users/auth-with-password HTTP/1.1";
+        const SYSTEMS: &str = "GET /prefix/api/collections/systems/records?perPage=50&sort=name&fields=name%2Cstatus%2Cinfo HTTP/1.1";
+        exercise(
+            &BESZEL,
+            &[(IDENTITY, "fake@example.invalid"), (SECRET, "fake-pass")],
+            Values::new(),
+            &[
+                Exchange { request: LOGIN, status: 200, body: r#"{"token":"fake-token","record":{"id":"fake"}}"# },
+                Exchange { request: SYSTEMS, status: 200, body: r#"{"page":1,"perPage":50,"totalItems":1,"totalPages":1,"items":[{"name":"host","status":"up","info":{"ct":1,"mp":52.15,"dp":51.55,"dt":76,"la":[6.04,5.68,3.71],"bat":[59,5],"t":4,"u":4009729,"cpu":78.38,"v":"0.21.1","bb":113}}]}"# },
+            ],
+            |_, _| "",
+            async |conn| {
+                let body = super::super::fetch(conn, &BESZEL.widgets[1], &Values::new()).await.unwrap();
+                assert_eq!(
+                    serde_json::to_value(body).unwrap()["rows"][0],
+                    json!({"label":"CPU","percent":78,"detail":"78.4% of 4 threads"})
+                );
             },
         )
         .await;

@@ -62,7 +62,11 @@ pub const UPTIME_KUMA: Provider = Provider {
 #[serde(rename_all = "camelCase")]
 struct Page {
     public_group_list: Vec<Group>,
+    /// Kuma 1.23 and 2.0 send the one pinned incident.
     incident: Option<Incident>,
+    /// Kuma 2.5 sends every pinned, active incident, newest first.
+    #[serde(default)]
+    incidents: Vec<Incident>,
 }
 
 #[derive(Deserialize)]
@@ -256,7 +260,7 @@ async fn board(conn: &Conn<'_>) -> Result<Board, Fault> {
         heartbeats(conn, slug, shown.iter().map(|monitor| monitor.id)).await,
     )?;
     Ok(Board {
-        incident: page.incident,
+        incident: page.incident.or_else(|| page.incidents.into_iter().next()),
         shown,
         data,
         remaining: monitors.count(),
@@ -493,6 +497,33 @@ mod tests {
                     let fault = conn.run((UPTIME_KUMA.test)(conn)).await.unwrap_err();
                     assert_eq!(fault.class.message(), class.message());
                 }
+            },
+        ).await;
+    }
+
+    /// Kuma 2.5.13 answers with an `incidents` list in place of `incident`
+    /// (recorded from a live 2.5.13 status page, beats trimmed to two).
+    #[tokio::test]
+    async fn kuma_2_5_lists_pinned_incidents() {
+        const PAGE: &str = "GET /prefix/api/status-page/home HTTP/1.1";
+        const BODY: &str = r#"{"config":{"slug":"home","title":"Home","description":"","icon":"/icon.svg","autoRefreshInterval":300,"theme":"auto","published":true,"showTags":false,"customCSS":"","footerText":"","showPoweredBy":true,"analyticsId":null,"analyticsScriptUrl":null,"analyticsType":null,"showCertificateExpiry":false,"showOnlyLastHeartbeat":false,"rssTitle":null},"incidents":[{"id":1,"style":"warning","title":"Planned work","content":"Testing","pin":true,"active":true,"createdDate":"2026-12-09 17:38:15","lastUpdatedDate":null,"status_page_id":1}],"publicGroupList":[{"id":1,"name":"Services","weight":1,"monitorList":[{"id":1,"name":"Docs","sendUrl":0,"type":"http"},{"id":2,"name":"Broken","sendUrl":0,"type":"http"}]}],"maintenanceList":[]}"#;
+        const BEATS: &str = r#"{"heartbeatList":{"1":[{"status":1,"time":"2026-12-09 17:38:15.811","msg":"","ping":357},{"status":1,"time":"2026-12-09 17:38:35.812","msg":"","ping":316}],"2":[{"status":0,"time":"2026-12-09 17:38:15.854","msg":"","ping":null},{"status":0,"time":"2026-12-09 17:38:35.854","msg":"","ping":null}]},"uptimeList":{"1_24":1,"2_24":0}}"#;
+        exercise(
+            &UPTIME_KUMA,
+            &[],
+            [("slug".into(), "home".into())].into_iter().collect(),
+            &[
+                Exchange { request: PAGE, status: 200, body: BODY },
+                Exchange { request: "GET /prefix/api/status-page/heartbeat/home HTTP/1.1", status: 200, body: BEATS },
+            ],
+            |_, _| "",
+            async |conn| {
+                let body = super::super::fetch(conn, &UPTIME_KUMA.widgets[0], &Values::new()).await.unwrap();
+                assert_eq!(serde_json::to_value(body).unwrap(), serde_json::json!({"kind":"rows","rows":[
+                    {"title":"Incident: Planned work","secondary":"Testing","status":"warn"},
+                    {"title":"Docs","secondary":"Up · 316 ms","value":"100.0%","status":"up","bars":["up","up"]},
+                    {"title":"Broken","secondary":"Down","value":"0.0%","status":"down","bars":["down","down"]}
+                ]}));
             },
         ).await;
     }

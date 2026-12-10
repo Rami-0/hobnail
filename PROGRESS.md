@@ -352,3 +352,16 @@ been changed. No software license was added. See README for cutover notes.
 Validation: formatting, Clippy with warnings denied, 349 passing tests (one
 ignored), JavaScript and shell syntax, Compose config, and the release Docker
 image build passed. The image is available locally as `hobnail:branding-check`.
+
+## Providers checked against live instances — 2026-12-09
+
+23 service providers (all but five) were run against throwaway containers of the
+official image of a current release, through the new ignored
+`providers::live_test::live_provider` harness. Eight needed fixes, each with a
+regression test from the live response: Uptime Kuma 2.5 (`incidents` list),
+qBittorrent 5.3 (204 login, `QBT_SID_<port>`), Glances 5 (`/api/5` only) and
+4.5 (bare history lists), SABnzbd and Duplicati (host-name refusals reported
+as bad credentials), Nginx Proxy Manager (400 for a wrong password),
+Paperless-ngx 3.5 (`/api/` redirects) and Beszel 0.21 (no core count). Not
+run: Tailscale, GitHub, Proxmox VE, TrueNAS and wg-easy. Details per
+provider in docs/features/integrations.md.

@@ -145,11 +145,15 @@ out. Nothing is contacted.
 
 These are accepted pending owner sign-off at merge.
 
-- **No provider has been checked against a real instance.** Every provider
-  is tested against fake servers built from the public documentation and
-  source named in its "Verified from" line; "UNVERIFIED" lines list what
-  those sources could not settle. Check each provider against your own
-  service before relying on it.
+- **Five providers have not been checked against a real instance.** On
+  2026-12-09, every other service provider (23, counting Jellyseerr /
+  Overseerr once) was run against the official image of a current release (each section's "Verified against" line, with
+  Plex only partly: an unclaimed server). Not run: Tailscale and GitHub
+  (cloud services that need an account), Proxmox VE and TrueNAS (operating
+  systems, not containers), and WireGuard (wg-easy), which needs the host's
+  WireGuard kernel module. Every provider is also tested against fake
+  servers built from the sources in its "Verified from" line; "UNVERIFIED"
+  lines list what remains open.
 - **Reachability uses TCP connect, not ICMP ping.** Ping would need extra
   container privileges; TCP connect reports reachability and connect time.
 - **The GitHub releases watcher compares against a version you enter.** It
@@ -258,10 +262,13 @@ schema files, and the tagged [v5.21 summary, `topItems` and `getQuerySources`](h
 (authorization in [api.php](https://github.com/pi-hole/web/blob/v5.21/api.php))
 and [token handling](https://github.com/pi-hole/web/blob/v5.21/scripts/pi-hole/php/password.php)
 source. The v6 summary schema gives totals without specifying a calendar-day
-window, so the widget labels that count **Queries**. Request flow and response
-parsing were exercised against fakes. Compatibility across older minor
-releases and live reverse-proxy configurations remains unverified.
-UNVERIFIED: that every v6 release serves `/api/history` (handled as optional).
+window, so the widget labels that count **Queries**.
+
+Verified against `pihole/pihole:latest` (Core v6.6, Web v6.6.1, FTL v6.9) on
+2026-12-09: the session login, all four widgets, the 145-slot
+`/api/history` sparkline and the 401 for a wrong password. v5 (end of life)
+was not run against a live instance.
+UNVERIFIED: v5 and live reverse-proxy configurations.
 
 ## Uptime Kuma
 
@@ -279,7 +286,9 @@ Widgets:
 - **Status summary** (4x2): tiles counting monitors up, down and
   pending/other, and their average 24-hour uptime.
 
-Both read the same two public routes. Kuma's
+Both read the same two public routes. Kuma 1.23 and 2.0 send the pinned
+incident as `incident`; 2.5 sends every pinned, active incident as an
+`incidents` list, newest first, and Hobnail shows the newest. Kuma's
 public JSON routes supply these together. Its documented Prometheus metrics
 expose monitor state and response time, but do not include the status page's
 uptime or pinned incident.
@@ -298,7 +307,12 @@ Verified from:
 - [Status page model](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/model/status_page.js), [heartbeat model](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/model/heartbeat.js) and [incident model](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/model/incident.js)
 - [Prometheus setup](https://github.com/louislam/uptime-kuma/wiki/Prometheus-Integration) and [exported metrics](https://github.com/louislam/uptime-kuma/blob/2.0.2/server/prometheus.js)
 
-UNVERIFIED: Compatibility outside the inspected releases and live proxies.
+Verified against `louislam/uptime-kuma:2` (2.5.13, SQLite) on 2026-12-09:
+both widgets with HTTP and port monitors that are up and down, and a pinned
+incident. Before this check the pinned incident was missing on 2.5, which
+renamed the field; fixed, with a test built from the live response.
+
+UNVERIFIED: 1.23 and 2.0 against a live instance, and live proxies.
 
 ## Jellyfin
 
@@ -323,15 +337,19 @@ Verified from:
 - [Authorization parser and API key lookup](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Server.Implementations/Security/AuthorizationContext.cs)
 - [Sessions](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Api/Controllers/SessionController.cs), [server-wide item queries](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Api/Controllers/ItemsController.cs) and [user-specific latest media](https://github.com/jellyfin/jellyfin/blob/v10.11.10/Jellyfin.Api/Controllers/UserLibraryController.cs)
 
-UNVERIFIED: compatibility outside the inspected releases and live proxies.
+Verified against `jellyfin/jellyfin:latest` (12.4.0) on 2026-12-09: an API
+key from the Dashboard, all three widgets with a movie and a music library,
+and a playing then paused session.
+
+UNVERIFIED: releases before 10.11 and live proxies.
 
 ## qBittorrent
 
 Enter the WebUI URL, username and password. qBittorrent exposes its WebUI
 account without separate read-only scopes. Hobnail only logs in and reads
-transfer data. Keep the session cookie name at `SID` for a default 5.0.5
-WebUI. If your WebUI uses a custom or port-qualified name, enter the exact
-configured name, such as `QBT_SID_8080`. Keep WebUI CSRF protection enabled.
+transfer data. Keep the session cookie name at `SID` for a default WebUI:
+it matches `SID` (5.0) and the port-qualified `QBT_SID_<port>` that 5.1 and
+later set, such as `QBT_SID_8080`. If your WebUI uses another name, enter it. Keep WebUI CSRF protection enabled.
 Every request after login carries only the `SID` cookie and the bound
 target's `Origin` and `Referer`; the session is renewed once on a 403.
 
@@ -371,10 +389,16 @@ Verified from:
   Released branches reset an `offset` past the end to 0, so paging cannot
   find the end of a list. Hobnail streams the unpaged list for counts.
 
-UNVERIFIED: Compatibility outside the inspected version and live proxies;
-the `8640000` "unknown ETA" value (from qBittorrent clients, not the wiki);
-`stoppedUP`/`stoppedDL` and `forcedMetaDL` as the 5.x names of the paused
-and forced-metadata states.
+Verified against `qbittorrentofficial/qbittorrent-nox:latest` (5.3.1) on
+2026-12-09: both widgets with seeding, stopped and metadata-only torrents,
+and a wrong password. 5.3.1 answers a sign-in with 204 and no body (5.0:
+200 `Ok.`), a wrong password with 401 (5.0: 200 `Fails.`), and names the
+cookie `QBT_SID_8080`. Before this check Hobnail could not sign in to it;
+fixed, with a test built from the live exchange. The live instance also
+confirmed the `8640000` unknown ETA and the `stoppedUP` and `forcedMetaDL`
+state names.
+
+UNVERIFIED: `stoppedDL` and live proxies.
 
 ## Sonarr
 
@@ -398,9 +422,14 @@ Verified from:
 - [Queue status](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/Queue/QueueStatusController.cs), [missing episodes](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/Wanted/MissingController.cs) and [calendar](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/src/Sonarr.Api.V3/Calendar/CalendarController.cs)
 - [Wanted sort key](https://github.com/Sonarr/Sonarr/blob/v4.0.17.2952/frontend/src/Store/Actions/wantedActions.js) (`episodes.airDateUtc`)
 
-UNVERIFIED: the `timeleft` text format `[d.]hh:mm:ss` (a .NET TimeSpan;
-anything else falls back to the status), compatibility outside the
-inspected release and live proxies.
+Verified against `lscr.io/linuxserver/sonarr:latest` (4.0.20.3014) on
+2026-12-09: all four widgets with a daily and an ended series, and a queue
+row from a real qBittorrent download. Sonarr sent `timeleft` as
+`hh:mm:ss` (`17:32:52`), shown as "13h 8m left", and leaves it out while
+the download is stalled (the row shows the status instead).
+
+UNVERIFIED: the `d.hh:mm:ss` form above one day (a .NET TimeSpan; anything
+else falls back to the status), other releases and live proxies.
 
 ## Radarr
 
@@ -421,9 +450,14 @@ Verified from:
 - [Radarr API v3 OpenAPI at 25a2124](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/openapi.json), [queue status](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/Queue/QueueStatusController.cs), [missing movies](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/Wanted/MissingController.cs), [calendar](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/Radarr.Api.V3/Calendar/CalendarController.cs) and [release-window query](https://github.com/Radarr/Radarr/blob/25a2124d7d5bb10aae6b89726577303f4bd60f75/src/NzbDrone.Core/Movies/MovieRepository.cs)
 - [Wanted sort key](https://github.com/Radarr/Radarr/blob/develop/frontend/src/Store/Actions/wantedActions.js) (`movieMetadata.sortTitle`)
 
-UNVERIFIED: the serialised MovieStatusType values (`tba`, `announced`,
-`inCinemas`, `released`; others show "Unknown"), the `timeleft` format,
-compatibility outside the inspected revisions and live proxies.
+Verified against `lscr.io/linuxserver/radarr:latest` (7.0.3.10918) on
+2026-12-09: all four widgets with announced, in-cinemas and released
+movies, and a queue row from a real qBittorrent download. The live API
+serialises the status values as `announced`, `inCinemas` and `released`,
+and `timeleft` as `hh:mm:ss`.
+
+UNVERIFIED: the `tba` status, the `d.hh:mm:ss` form above one day, other
+releases and live proxies.
 
 ## Prowlarr
 
@@ -447,8 +481,14 @@ Verified from:
 - [Indexer status](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/Prowlarr.Api.V1/Indexers/IndexerStatusController.cs) and [blocked-provider filter](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/NzbDrone.Core/ThingiProvider/Status/ProviderStatusServiceBase.cs)
 - [Indexer stats](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/Prowlarr.Api.V1/Indexers/IndexerStatsController.cs) and [grab aggregation](https://github.com/Prowlarr/Prowlarr/blob/46c468c443ff3ebb86fc99347d3a15885d41d1e1/src/NzbDrone.Core/IndexerStats/IndexerStatisticsService.cs)
 
-UNVERIFIED: `averageResponseTime` is in milliseconds (the spec gives no
-unit); compatibility outside the inspected revisions and live proxies.
+Verified against `lscr.io/linuxserver/prowlarr:latest` (3.1.0.5799) on
+2026-12-09: both widgets with two Torznab indexers that answered searches
+and were then temporarily blocked after failures ("Blocked until …").
+`averageResponseTime` read 30–33 for a local indexer answering in about
+30 ms, so it is milliseconds.
+
+UNVERIFIED: grab counts (no grab succeeded without a download client) and
+live proxies.
 
 ## Jellyseerr / Overseerr
 
@@ -471,9 +511,15 @@ Verified from:
 - [Jellyseerr develop API spec](https://github.com/Fallenbagel/jellyseerr/blob/develop/seerr-api.yml) (`/request/count` fields including `processing`, `available`; `/issue/count` `open`, `closed`, `video`, `audio`, `subtitles`, `others`; MediaRequest without a title)
 - [Overseerr 1.35.0 OpenAPI](https://github.com/sct/overseerr/blob/v1.35.0/overseerr-api.yml), [request counts](https://github.com/sct/overseerr/blob/v1.35.0/server/routes/request.ts) and [key authentication](https://github.com/sct/overseerr/blob/v1.35.0/server/middleware/auth.ts)
 
+Verified against `ghcr.io/seerr-team/seerr:v3.5.2` (Seerr, the successor
+of Jellyseerr, whose image is now marked deprecated) and
+`sctx/overseerr:1.35.0` on 2026-12-09: both widgets with pending, approved
+and processing requests and an open audio issue, and a wrong key. The
+administrator was inserted directly into each test database, because both
+need a Plex or Jellyfin sign-in to finish setup.
+
 UNVERIFIED: `/issue/count` on Overseerr releases before issues existed
-(they answer 404, shown as a status error); compatibility outside the
-inspected releases and live proxies.
+(they answer 404, shown as a status error), and live proxies.
 
 ## AdGuard Home
 
@@ -501,9 +547,12 @@ Verified from:
 - [Upstream OpenAPI for v0.107.73](https://github.com/AdguardTeam/AdGuardHome/blob/v0.107.73/openapi/openapi.yaml)
   (`Stats`, `TopArrayEntry` one-key objects, `GetStatsConfigResponse`)
 
-UNVERIFIED: Other versions and live reverse proxies. `TopArrayEntry` is
-loosely typed (`additionalProperties: number`); Hobnail reads each entry's
-first key.
+Verified against `adguard/adguardhome:v1.0.2` on 2026-12-09: all four
+widgets with statistics on, and the "Statistics: Off" tiles and top-list
+message after turning statistics off. v1.0.2 still sends each top-list entry
+as a one-key object (`{"example.com":3}`), which Hobnail reads by its first key.
+
+UNVERIFIED: releases before v0.107.73 and live reverse proxies.
 
 ## Technitium DNS
 
@@ -527,13 +576,15 @@ default):
 - **Top clients** (4x4): `topClients` with the host name as the title and
   the address as secondary text.
 
-Verified against Technitium DNS Server v14.3.0.
+Verified against `technitium/dns-server:15.6.2` on 2026-12-09: the token
+connection test, all four widgets (the "Total" dataset gives the 60
+per-minute points), a blocked domain and a zone count.
 
 Verified from:
 
 - [Upstream v14.3.0 API reference](https://github.com/TechnitiumSoftware/DnsServer/blob/v14.3.0/APIDOCS.md) ("Get Stats", "List Zones")
 
-UNVERIFIED: Older pagination contracts, cluster aggregation and live reverse proxies.
+UNVERIFIED: releases before v14.3, cluster aggregation and live reverse proxies.
 
 ## Tailscale
 
@@ -616,15 +667,24 @@ Verified from:
 - [Upstream v2.12.3 token exchange](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/v2.12.3/backend/internal/token.js)
 - [Upstream v2.12.3 list permissions](https://github.com/NginxProxyManager/nginx-proxy-manager/tree/v2.12.3/backend/lib/access)
 
-UNVERIFIED: Other releases, database-specific display formats and live reverse proxies.
+Verified against `jc21/nginx-proxy-manager:latest` (2.17.1, SQLite) on
+2026-12-09, as the administrator and as a regular user with View on proxy
+hosts and certificates: the token exchange, the counts and a custom
+certificate's expiry. NPM answers a wrong email or password with 400
+`error.invalid-auth`, which Hobnail reported as a non-success status before
+this check; fixed, with a test built from the live response.
+
+UNVERIFIED: Let's Encrypt certificates, accounts with two-factor
+authentication, MySQL/MariaDB display formats and live reverse proxies.
 
 ## Glances
 
 Enter the Glances web server URL. If authentication is enabled, enter both
 the username and password for HTTP Basic authentication; they are sent only
 in the `Authorization` header. Glances does not expose a plugin-specific
-account scope. Hobnail uses the REST API v4 and falls back to v3 if the v4
-CPU route (`/api/4/cpu`, also the connection test) returns 404.
+account scope. Hobnail uses the REST API v4, then v5, then v3, whichever
+answers the CPU route (`/api/<version>/cpu`, also the connection test);
+Glances 5 serves only `/api/5`.
 
 - **Host resources** (recommended, 4×3): meters for CPU, memory and swap
   (when the host has swap) and the three fullest filesystems, with
@@ -633,8 +693,11 @@ CPU route (`/api/4/cpu`, also the connection test) returns 404.
   sparkline of their last 24 history points, and the 1, 5 and 15-minute
   load averages with the core count, amber when the 5-minute load exceeds
   it (`cpu`, `mem`, `load`, `cpu/total/history/24`,
-  `mem/percent/history/24`). A server that keeps no history, or refuses
-  the history request, shows the tiles without a trend line.
+  `mem/percent/history/24`; on v5 `cpu/history?nb=24&field=total` and
+  `mem/history?nb=24&field=percent`). A server that keeps no history, or
+  refuses the history request, shows the tiles without a trend line.
+  Glances 4.5 keeps no CPU `total` history, so its CPU tile has no trend
+  line; v5 does.
 - **Top processes** (4×4): the ten busiest processes with PID, user, CPU
   and memory share (`processlist/top/10`).
 - **Sensors** (4×3): up to ten temperature, fan and battery readings with
@@ -652,11 +715,19 @@ Verified from:
 - [Upstream v4 REST API](https://glances.readthedocs.io/en/latest/api/restful.html)
 - [Upstream v3.4.0 REST API](https://glances.readthedocs.io/en/v3.4.0/api.html)
 
-UNVERIFIED: v5 (which wraps plugin data differently), platform-specific
-plugins and live reverse proxies; v3 history and process list (v3 has no
-`/top`, so a large v3 process list shows as too large); that v4 lists
-processes busiest first (Hobnail sorts the ten it receives by CPU); sensor
-unit codes other than `C` and `R`.
+Verified against `nicolargo/glances:latest` (5.0.0) and
+`nicolargo/glances:4.5.10` on 2026-12-09: all four widgets, with
+temperature and battery sensors. Before this check Hobnail could not
+connect to Glances 5 (it has no `/api/4` and moved history to
+`/<plugin>/history?nb&field`), and the v4.5 memory trend was missing (4.5
+sends a field's history as a bare list); both fixed, with tests built
+from the live responses. The v5 plugin shapes match v4 apart from added
+`_levels` keys.
+
+UNVERIFIED: Basic authentication against a live server, v3, platform-specific
+plugins and live reverse proxies; that the process list arrives busiest
+first (Hobnail sorts the ten it receives by CPU); sensor unit codes other
+than `C`, `%` and `R`.
 
 ## Beszel
 
@@ -676,7 +747,8 @@ sorted by name, only `name`, `status` and `info`):
 - **Systems** (recommended, 4x3): up to twelve systems with a status dot
   (up, down, paused or pending), "CPU · RAM · Disk" percentages, uptime,
   and a bar for the fullest of the three.
-- **System resources** (4x3): CPU (with cores), memory and disk meters for
+- **System resources** (4x3): CPU (with cores, or threads from agents
+  that no longer report cores in `info`), memory and disk meters for
   up to four systems that are up; one system's rows are just CPU, Memory
   and Disk.
 - **Fleet summary** (4x2): systems up, down and paused, and the average CPU
@@ -688,9 +760,16 @@ Verified from:
 - [Beszel `system.Info`](https://github.com/henrygd/beszel/blob/main/internal/entities/system/system.go) (`u`, `cpu`, `mp`, `dp`, `c`)
 - [Beszel hub system records](https://github.com/henrygd/beszel/blob/main/internal/hub/systems/system.go) (`status`, `info`, `name`)
 
-UNVERIFIED: live hubs, releases before the `info` keys above, users with
-multi-factor authentication or OAuth-only sign-in, and API tokens (tokens
-expire, so Hobnail signs in with the password instead).
+Verified against `henrygd/beszel:latest` and `henrygd/beszel-agent:latest`
+(0.21.1) on 2026-12-09: all three widgets with an agent that is up, an
+unreachable system (down) and a paused one, and a wrong password. 0.21.1
+moved cores (`c`) out of `info` to a separate details record and keeps
+threads (`t`), so the CPU meter now says "of 4 threads"; before this check
+it showed no count. Fixed, with a test built from the live record.
+
+UNVERIFIED: hub releases before 0.18, users with multi-factor
+authentication or OAuth-only sign-in, and API tokens (tokens expire, so
+Hobnail signs in with the password instead).
 
 ## Plex
 
@@ -714,9 +793,16 @@ Verified from:
 - [Upstream Media Server API reference](https://developer.plex.tv/pms/) (session and recently-added response samples: `grandparentTitle`, `parentIndex`, `index`, `duration`, `viewOffset`, `User.title`, `Player.title`/`product`/`state`, `librarySectionTitle`, `year`; library section `type`)
 - [Upstream Media Server diagnostic trace for the global recently-added route](https://forums.plex.tv/t/library-scan-not-recognizing-video-files-after-update/898898)
 
-UNVERIFIED: live token privilege combinations; `Player.state` values other
-than playing, paused and buffering (shown as playing); the pagination of
-the global recently-added route.
+Verified against `plexinc/pms-docker:latest` (1.43.6.11212) on 2026-12-09,
+partly: the server was not claimed (claiming needs a plex.tv account), so
+it was reached from an allowed network where Plex ignores the token. All
+three widgets worked with a movie library and a client session reported
+playing, then paused. Plex applies the allowed-network bypass only to IP
+addresses: by host name the same request got 401.
+
+UNVERIFIED: real owner and shared-user tokens and their privileges;
+`Player.state` values other than playing, paused and buffering (shown as
+playing); the pagination of the global recently-added route.
 
 ## Immich
 
@@ -744,8 +830,15 @@ Verified from:
 - [Upstream v2.5.6 OpenAPI schemas and permissions](https://github.com/immich-app/immich/blob/v2.5.6/open-api/immich-openapi-specs.json)
 - [Upstream main OpenAPI (3.4.0-rc.0)](https://github.com/immich-app/immich/blob/main/open-api/immich-openapi-specs.json) (ServerStatsResponseDto `usage`, `usageByUser`; UsageByUserDto `userName`, `usage`, `quotaSizeInBytes`; QueueStatisticsDto `active`, `waiting`, `failed`)
 
-UNVERIFIED: releases without the legacy GET /api/jobs endpoint and live
-reverse proxies; queue names are shown by splitting their camelCase keys.
+Verified against `ghcr.io/immich-app/immich-server:v3.4.2` (machine learning
+off) on 2026-12-09 with a key limited to `server.statistics`,
+`server.storage` and `job.read`: all three widgets with one uploaded
+photo. v3.4.2 still serves the deprecated `GET /api/jobs` (it also has
+`/api/queues`).
+
+UNVERIFIED: a release that removes `GET /api/jobs`, live reverse proxies,
+and per-user quotas; queue names are shown by splitting their camelCase
+keys.
 
 ## Transmission
 
@@ -774,9 +867,14 @@ Verified from:
   `pausedTorrentCount` and `torrentCount`)
 - [Upstream 4.0.6 statistics and torrent selection implementation](https://github.com/transmission/transmission/blob/4.0.6/libtransmission/rpcimpl.cc)
 
+Verified against `lscr.io/linuxserver/transmission:latest` (transmission-daemon
+4.1.4) on 2026-12-09: the 409 session handshake with Basic credentials, both
+widgets and both filters, with a seeding torrent and a metadata-only magnet.
+4.1.4 still serves the legacy RPC Hobnail uses.
+
 UNVERIFIED: Nonstandard RPC path suffixes, releases that remove legacy RPC
-and live reverse proxies; the `eta` values -1 (not available) and -2
-(unknown) beyond the `transmission.h` comments.
+and live reverse proxies; the raw `eta` values -1 (not available) and -2
+(unknown), which the live magnet showed as no time left.
 
 ## SABnzbd
 
@@ -801,6 +899,12 @@ SABnzbd answers 403 with a plain message (4.5.x) or a JSON
 `{"status":false,"error":"API Key Incorrect"}` report. Any other JSON
 error report is an unexpected response.
 
+SABnzbd checks the host name in the URL against Config → Special →
+`host_whitelist` before it reads the key. If you enter a host name (such
+as a Compose service name) that is not listed there, it answers 403
+"Hostname verification failed" and Hobnail reports a non-success status:
+add the name to `host_whitelist`, or use the IP address.
+
 Verified from:
 
 - [Upstream queue API reference](https://sabnzbd.org/wiki/advanced/api)
@@ -809,8 +913,15 @@ Verified from:
 - [Upstream v4.5.5 history fields](https://github.com/sabnzbd/sabnzbd/blob/4.5.5/sabnzbd/database.py)
 - [Upstream v4.5.5 API key validation](https://github.com/sabnzbd/sabnzbd/blob/4.5.5/sabnzbd/interface.py)
 
-UNVERIFIED: Releases outside v4.5.5 and live reverse proxies; the full set
-of post-processing status strings (shown as in progress).
+Verified against `lscr.io/linuxserver/sabnzbd:latest` (5.1.3) on 2026-12-09:
+the queue tiles running and paused, the queued-jobs list, an empty
+history, 403 `API Key Incorrect` for a wrong key and for the NZB key, and
+the host-name check above (reported as an authentication failure before
+this check; fixed, with a test built from the live response).
+
+UNVERIFIED: history rows for completed and failed jobs (no news server was
+available), the full set of post-processing status strings (shown as in
+progress) and live reverse proxies.
 
 ## Home Assistant
 
@@ -835,7 +946,14 @@ Verified from: [Home Assistant REST API](https://contributors.home-assistant.io/
 [developer REST API reference](https://developers.home-assistant.io/docs/api/rest/)
 and [Core 2025.11.0 API source](https://github.com/home-assistant/core/blob/2025.11.0/homeassistant/components/api/__init__.py).
 
-UNVERIFIED: live installations and the permissions of custom authentication providers.
+Verified against `ghcr.io/home-assistant/home-assistant:stable` (2026.12.1)
+on 2026-12-09 with an owner access token (the same Bearer token type as a
+long-lived one): both widgets with on, off, unit-bearing, locked,
+unavailable and unknown entities and a missing entity ID, and a wrong
+token (401).
+
+UNVERIFIED: non-owner users and the permissions of custom authentication
+providers.
 
 ## Nextcloud
 
@@ -850,6 +968,13 @@ provides activity counts in place of an event feed.
 
 Verified from: [serverinfo API and example](https://github.com/nextcloud/serverinfo)
 and the [Nextcloud 32 controller](https://github.com/nextcloud/serverinfo/blob/672a40b96e9a502122e6217fcd326b72b559d651/lib/Controller/ApiController.php).
+
+Verified against `nextcloud:latest` (35.0.3, serverinfo 7.0.0, SQLite) on
+2026-12-09 with an administrator app password: free space, users, the three
+activity windows and a public share; a regular user and a wrong password
+are refused (401). The Users figure is serverinfo's `num_users`, which
+counts only accounts that have signed in at least once (an account created
+with `occ` appeared after its first sign-in).
 
 UNVERIFIED: other Nextcloud generations and storage backends, quota-derived
 used space and the separate Activity app.
@@ -883,8 +1008,13 @@ Verified from: [REST API](https://docs.syncthing.net/dev/rest.html),
 [v2.0.11 API source](https://github.com/syncthing/syncthing/blob/v2.0.11/lib/api/api.go)
 and [folder summary](https://github.com/syncthing/syncthing/blob/v2.0.11/lib/model/folder_summary.go).
 
-UNVERIFIED: older releases and remote-device folder completion; the
-`/rest/config/devices` fields beyond `deviceID` and `name`.
+Verified against `syncthing/syncthing:latest` (v2.2.0) on 2026-12-09, with
+two paired instances: all three widgets with a shared folder in sync, a
+paused folder, a folder in error ("folder marker missing"), a connected and
+a never-reachable device, device names from `/rest/config/devices`, and a
+wrong key.
+
+UNVERIFIED: releases before v2 and remote-device folder completion.
 
 ## Duplicati
 
@@ -894,6 +1024,11 @@ JWT as a Bearer token, and tests `GET /api/v1/serverstate`. Duplicati web
 credentials permit server administration. The provider makes read requests
 after login.
 
+Duplicati refuses host names it does not allow (`--webservice-allowed-hostnames`,
+or `DUPLICATI__WEBSERVICE_ALLOWED_HOSTNAMES` in its container) with 403
+"Invalid hostname" before it checks the password; Hobnail reports that as a
+non-success status. Add the name you use in the URL, or use the IP address.
+
 **Recent backups** reads `GET /api/v1/backups` and shows the latest recorded
 completion and examined source size for up to ten jobs. An oversized backup
 list is shown as unavailable. A recorded completion alone cannot establish a
@@ -902,6 +1037,12 @@ job's success, warning or error result.
 Verified from Duplicati 2.1.0.5 [login](https://github.com/duplicati/duplicati/blob/d41bac323831c7490b27c8ae1a8028d81a524417/Duplicati/WebserverCore/Endpoints/V1/Auth.cs),
 [backups](https://github.com/duplicati/duplicati/blob/d41bac323831c7490b27c8ae1a8028d81a524417/Duplicati/WebserverCore/Endpoints/V1/Backups.cs)
 and [metadata writer](https://github.com/duplicati/duplicati/blob/d41bac323831c7490b27c8ae1a8028d81a524417/Duplicati/Library/RestAPI/Runner.cs).
+
+Verified against `duplicati/duplicati:latest` (2.4.1.2) on 2026-12-09: the
+password login, a job that ran (completion and source size) and one that
+never ran, a wrong password (401), and the host-name refusal above, which
+Hobnail reported as a wrong password before this check (fixed, with a test
+built from the live response).
 
 UNVERIFIED: job result (the backup metadata has no authoritative per-run
 result), legacy 2.0 authentication and deployments using a pre-shared key.
@@ -1011,7 +1152,15 @@ Verified from the [Gitea 1.26 API](https://github.com/go-gitea/gitea/blob/v1.26.
 [Gitea 1.24 Actions API](https://docs.gitea.com/api/1.24/operations/list-action-tasks/)
 and [Forgejo 15 API](https://codeberg.org/forgejo/forgejo/src/tag/v15.0.0/templates/swagger/v1_json.tmpl).
 
-UNVERIFIED: older API releases, private installations and custom token middleware.
+Verified against `gitea/gitea:latest` (28.4.0) and
+`codeberg.org/forgejo/forgejo:17` (17.0.2) on 2026-12-09 with a scoped token:
+the visible repository count (including a private repository), issue and
+pull request counts, the latest Actions run (no runner, so Gitea reported
+it `queued` and Forgejo `waiting`), and "Repository unavailable" for a
+missing repository.
+
+UNVERIFIED: the Actions task fallback on Gitea 1.24, older API releases and
+custom token middleware.
 
 ## GitHub
 
@@ -1054,8 +1203,9 @@ to issue and PR counts between the two requests.
 
 Enter the Paperless-ngx URL and an API token from your Paperless account.
 Grant the account view permission for the documents and inbox tags you
-want counted. Hobnail sends the token in `Authorization: Token …` and
-checks `GET /api/`.
+want counted. Hobnail sends the token in `Authorization: Token …`; the
+connection test reads `GET /api/statistics/` (3.5 redirects `GET /api/` to
+its schema viewer).
 
 **Documents and inbox** reads `GET /api/statistics/` for the visible document
 total and inbox count. It reports when the account has no visible inbox tag.
@@ -1065,7 +1215,14 @@ Verified from the [Paperless-ngx REST API](https://paperless-ngx-docs.readthedoc
 [v2.20.15 routes](https://github.com/paperless-ngx/paperless-ngx/blob/v2.20.15/src/paperless/urls.py)
 and [statistics source](https://github.com/paperless-ngx/paperless-ngx/blob/v2.20.15/src/documents/views.py).
 
-UNVERIFIED: other API versions, reverse-proxy auth and live permission setups.
+Verified against `ghcr.io/paperless-ngx/paperless-ngx:latest` (3.5.1) on
+2026-12-09 with the administrator's token: two consumed documents in the
+inbox, and a wrong token (401). Before this check the connection test
+failed on 3.5.1, because `GET /api/` answers 302; fixed, with the test now
+built on the live statistics response.
+
+UNVERIFIED: accounts with limited permissions, older API versions and
+reverse-proxy auth.
 
 ## SSL certificate expiry
 

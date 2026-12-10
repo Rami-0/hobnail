@@ -69,8 +69,8 @@ struct Certificate {
 }
 
 async fn login(conn: &Conn<'_>) -> Result<Option<Session>, Fault> {
-    let token: Token = parse_json(
-        conn.request(Step {
+    let response = conn
+        .request(Step {
             verb: Verb::Post,
             body: Some(Body::Json(
                 Values::new(),
@@ -81,9 +81,31 @@ async fn login(conn: &Conn<'_>) -> Result<Option<Session>, Fault> {
             )),
             ..Step::get("api/tokens")
         })
-        .await?,
-    )?;
+        .await?;
+    // NPM's AuthError answers a wrong email or password with 400.
+    if response.status == 400 && invalid_auth(&response.body) {
+        return Err(Class::Auth.into());
+    }
+    let token: Token = parse_json(response)?;
     Ok(Some(conn.session(&token.token)?))
+}
+
+fn invalid_auth(body: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Answer {
+        error: Detail,
+    }
+    #[derive(Deserialize)]
+    struct Detail {
+        #[serde(default)]
+        message: String,
+        #[serde(default)]
+        message_i18n: String,
+    }
+    serde_json::from_slice::<Answer>(body).is_ok_and(|answer| {
+        answer.error.message_i18n == "error.invalid-auth"
+            || answer.error.message == "Invalid email or password"
+    })
 }
 
 async fn get<T: serde::de::DeserializeOwned>(
@@ -253,6 +275,26 @@ mod tests {
                     ])
                 );
                 assert_test_fault(conn, &NGINX_PROXY_MANAGER, Class::Protocol).await;
+                assert_test_fault(conn, &NGINX_PROXY_MANAGER, Class::Auth).await;
+            },
+        )
+        .await;
+    }
+
+    /// NPM 2.17.1 refuses a wrong email or password with 400 (recorded live).
+    #[tokio::test]
+    async fn wrong_password_is_an_auth_fault() {
+        exercise(
+            &NGINX_PROXY_MANAGER,
+            &[(IDENTITY, "fake@example.invalid"), (SECRET, "fake-npm-pass")],
+            Values::new(),
+            &[Exchange {
+                request: "POST /prefix/api/tokens HTTP/1.1",
+                status: 400,
+                body: r#"{"error":{"code":400,"message":"Invalid email or password","message_i18n":"error.invalid-auth"}}"#,
+            }],
+            |_, _| "",
+            async |conn| {
                 assert_test_fault(conn, &NGINX_PROXY_MANAGER, Class::Auth).await;
             },
         )

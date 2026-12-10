@@ -145,8 +145,8 @@ async fn api<T: serde::de::DeserializeOwned>(
         history: Option<Value>,
         error: Option<String>,
     }
-    let response: Envelope = parse_json(
-        conn.request(Step {
+    let response = conn
+        .request(Step {
             verb: Verb::Post,
             body: Some(Body::Form(&[
                 ("mode", Input::Text(mode)),
@@ -156,8 +156,17 @@ async fn api<T: serde::de::DeserializeOwned>(
             ])),
             ..Step::get("api")
         })
-        .await?,
-    )?;
+        .await?;
+    // SABnzbd refuses a host name missing from its host_whitelist with a
+    // 403 before reading the key: the URL, not the key, needs changing.
+    if response.status == 403
+        && response
+            .body
+            .starts_with(b"Access denied - Hostname verification failed")
+    {
+        return Err(Class::HttpStatus.into());
+    }
+    let response: Envelope = parse_json(response)?;
     if let Some(error) = response.error {
         return Err(match error.as_str() {
             "API Key Incorrect" | "API Key Required" | "Missing authentication" => Class::Auth,
@@ -455,6 +464,27 @@ mod tests {
                 assert_eq!(fetch(1).await.unwrap()["message"], "The queue is empty.");
                 assert!(matches!(fetch(1).await.unwrap_err().class, Class::Protocol));
                 assert!(matches!(fetch(2).await.unwrap_err().class, Class::Auth));
+            },
+        )
+        .await;
+    }
+
+    /// SABnzbd 5.1.3 answers a host name missing from host_whitelist with
+    /// this 403 (recorded live); it is a URL problem, not a key problem.
+    #[tokio::test]
+    async fn hostname_verification_is_not_an_auth_failure() {
+        exercise(
+            &SABNZBD,
+            &[(KEY, "fake&sab")],
+            Values::new(),
+            &[Exchange {
+                request: PATH,
+                status: 403,
+                body: "Access denied - Hostname verification failed: https://sabnzbd.org/hostname-check",
+            }],
+            |_, _| "",
+            async |conn| {
+                assert_test_fault(conn, &SABNZBD, Class::HttpStatus).await;
             },
         )
         .await;

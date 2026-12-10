@@ -120,7 +120,7 @@ struct Sensor {
     critical: Option<f64>,
 }
 
-/// List plugins read only their first items on v4 (`/top/<n>`).
+/// List plugins read only their first items on v4 and v5 (`/top/<n>`).
 fn top(plugin: &str) -> Option<&'static str> {
     match plugin {
         "fs" | "sensors" => Some("/top/10"),
@@ -136,7 +136,7 @@ async fn get<T: serde::de::DeserializeOwned>(
 ) -> Result<Option<T>, Fault> {
     let optional = top(plugin).is_some();
     let suffix = match top(plugin) {
-        Some(suffix) if version == 4 => suffix,
+        Some(suffix) if version >= 4 => suffix,
         _ => "",
     };
     request(
@@ -156,11 +156,23 @@ async fn request<T: serde::de::DeserializeOwned>(
     plugin: &str,
     optional: bool,
 ) -> Result<Option<T>, Fault> {
+    request_with(conn, version, resource, &[], plugin, optional).await
+}
+
+async fn request_with<T: serde::de::DeserializeOwned>(
+    conn: &Conn<'_>,
+    version: u8,
+    resource: &str,
+    query: &[(&str, Input<'_>)],
+    plugin: &str,
+    optional: bool,
+) -> Result<Option<T>, Fault> {
     let path = format!("api/{version}/{resource}");
     let basic = optional_basic(conn)?;
     let response = conn
         .request(Step {
             auth: basic.as_slice(),
+            query,
             ..Step::get(&path)
         })
         .await?;
@@ -183,9 +195,13 @@ async fn request<T: serde::de::DeserializeOwned>(
     parse_json(response).map(Some)
 }
 
+/// The API version and CPU reading: Glances 4 serves only `/api/4`, 5 only
+/// `/api/5` and 3 only `/api/3`; each answers the others with 404.
 async fn cpu(conn: &Conn<'_>) -> Result<(u8, Cpu), Fault> {
-    if let Some(cpu) = get(conn, 4, "cpu").await? {
-        return Ok((4, cpu));
+    for version in [4, 5] {
+        if let Some(cpu) = get(conn, version, "cpu").await? {
+            return Ok((version, cpu));
+        }
     }
     let cpu = get(conn, 3, "cpu").await?.ok_or(Class::HttpStatus)?;
     Ok((3, cpu))
@@ -265,31 +281,63 @@ fn overview<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
 /// Points in a trend line.
 const HISTORY: usize = 24;
 
-/// A plugin field's recent values, oldest first (`/<plugin>/<field>/history/<n>`
-/// answers `{"<field>": [[time, value], …]}`). A server that keeps no history
-/// or refuses the request only loses the trend line; an authentication
-/// failure still fails the widget.
+/// A plugin field's recent values, oldest first. v3 and v4 answer
+/// `/<plugin>/<field>/history/<n>` with `{"<field>": [[time, value], …]}`
+/// (4.5 drops the wrapper and sends the list, or `null` for a field it does
+/// not historise, such as `cpu` `total`);
+/// v5 answers `/<plugin>/history?nb=<n>&field=<field>` with
+/// `{"timestamps": […], "series": {"<field>": [value, …]}}`. A server that
+/// keeps no history or refuses the request only loses the trend line; an
+/// authentication failure still fails the widget.
 async fn history(
     conn: &Conn<'_>,
     version: u8,
     plugin: &str,
     field: &str,
 ) -> Result<Vec<f32>, Fault> {
-    let resource = format!("{plugin}/{field}/history/{HISTORY}");
-    let answer = request::<Map<String, Value>>(conn, version, &resource, plugin, false).await;
-    let mut points = match answer {
-        Ok(Some(mut fields)) => fields.remove(field).unwrap_or_default(),
+    let count = HISTORY.to_string();
+    let answer = if version >= 5 {
+        let query = [("nb", Input::Text(&count)), ("field", Input::Text(field))];
+        let resource = format!("{plugin}/history");
+        request_with::<Map<String, Value>>(conn, version, &resource, &query, plugin, false)
+            .await
+            .map(|fields| {
+                fields.map(|mut fields| match fields.remove("series") {
+                    Some(Value::Object(mut series)) => series.remove(field).unwrap_or_default(),
+                    _ => Value::Null,
+                })
+            })
+    } else {
+        let resource = format!("{plugin}/{field}/history/{HISTORY}");
+        request::<Value>(conn, version, &resource, plugin, false)
+            .await
+            .map(|answer| {
+                answer.map(|answer| match answer {
+                    Value::Object(mut fields) => fields.remove(field).unwrap_or_default(),
+                    points => points,
+                })
+            })
+    };
+    let points = match answer {
+        Ok(Some(points)) => points,
         Ok(None) => return Ok(Vec::new()),
         Err(fault) if matches!(fault.class, Class::Auth) => return Err(fault),
         Err(_) => return Ok(Vec::new()),
     };
-    let points = points
-        .as_array_mut()
-        .map(std::mem::take)
-        .unwrap_or_default();
+    let points = match points {
+        Value::Array(points) => points,
+        _ => Vec::new(),
+    };
+    let value = |point: &Value| {
+        if version >= 5 {
+            point.as_f64()
+        } else {
+            point.get(1)?.as_f64()
+        }
+    };
     Ok(points
         .iter()
-        .filter_map(|point| point.get(1)?.as_f64())
+        .filter_map(value)
         .filter(|value| value.is_finite())
         .map(|value| value as f32)
         .collect())
@@ -620,7 +668,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tries_v3_only_when_v4_cpu_is_missing() {
+    async fn tries_v3_only_when_v4_and_v5_cpu_are_missing() {
         exercise(
             &GLANCES,
             &[],
@@ -630,6 +678,11 @@ mod tests {
                     request: "GET /prefix/api/4/cpu HTTP/1.1",
                     status: 404,
                     body: "",
+                },
+                Exchange {
+                    request: "GET /prefix/api/5/cpu HTTP/1.1",
+                    status: 404,
+                    body: r#"{"detail":"Not Found"}"#,
                 },
                 Exchange {
                     request: "GET /prefix/api/3/cpu HTTP/1.1",
@@ -643,6 +696,78 @@ mod tests {
             },
             async |conn| {
                 conn.run(test(conn)).await.unwrap();
+            },
+        )
+        .await;
+    }
+
+    /// Glances 5.0.0 serves only `/api/5`, keeps the v4 plugin shapes (with
+    /// `_levels`) and moved history to `/<plugin>/history?nb&field`
+    /// (recorded from a live 5.0.0 server; the device name is replaced).
+    #[tokio::test]
+    async fn reads_v5_resources_and_history() {
+        const V4: &str = "GET /prefix/api/4/cpu HTTP/1.1";
+        const V5: &str = "GET /prefix/api/5/cpu HTTP/1.1";
+        const NOT_FOUND: &str = r#"{"detail":"Not Found"}"#;
+        const CPU5: &str = r#"{"user":61.6,"system":6.3,"idle":30.5,"nice":0.0,"iowait":1.1,"irq":0.0,"steal":0.0,"guest":0.0,"total":69.5,"ctx_switches":15708.30537992955,"interrupts":11530.41052033678,"soft_interrupts":3385.3632862992345,"syscalls":0.0,"cpucore":4,"time_since_update":2.0024438817054033,"_levels":{"total":{"level":"careful","prominent":true}}}"#;
+        const MEM5: &str = r#"{"total":7679397888,"available":3909804032,"percent":49.1,"used":3769593856,"free":348561408,"time_since_update":2.002856736071408,"_show_available":false,"_levels":{"percent":{"level":"ok","prominent":true}}}"#;
+        exercise(
+            &GLANCES,
+            &[],
+            Values::new(),
+            &[
+                Exchange { request: V4, status: 404, body: NOT_FOUND },
+                Exchange { request: V5, status: 200, body: CPU5 },
+                Exchange { request: V4, status: 404, body: NOT_FOUND },
+                Exchange { request: V5, status: 200, body: CPU5 },
+                Exchange { request: "GET /prefix/api/5/mem HTTP/1.1", status: 200, body: MEM5 },
+                Exchange { request: "GET /prefix/api/5/memswap HTTP/1.1", status: 200, body: r#"{"total":21474832384,"used":6389837824,"free":15084994560,"percent":29.8,"sin":718225.2316077749,"sout":0.0,"time_since_update":2.0017341868951917,"_levels":{"percent":{"level":"ok","prominent":true}}}"# },
+                Exchange { request: "GET /prefix/api/5/fs/top/10 HTTP/1.1", status: 200, body: r#"[{"mnt_point":"/etc/hosts","device_name":"/dev/sda1","fs_type":"ext4","options":"rw,relatime","size":468191526912,"used":231191973888,"free":213141516288,"percent":52.0}]"# },
+                Exchange { request: V4, status: 404, body: NOT_FOUND },
+                Exchange { request: V5, status: 200, body: CPU5 },
+                Exchange { request: "GET /prefix/api/5/mem HTTP/1.1", status: 200, body: MEM5 },
+                Exchange { request: "GET /prefix/api/5/load HTTP/1.1", status: 200, body: r#"{"min1":10.791015625,"min5":8.6748046875,"min15":9.54150390625,"cpucore":4,"time_since_update":2.0029770573601127,"_levels":{"min5":{"level":"warning","prominent":false}}}"# },
+                Exchange { request: "GET /prefix/api/5/cpu/history?nb=24&field=total HTTP/1.1", status: 200, body: r#"{"timestamps":[1796846623.3332949,1796846625.3344855,1796846627.3363812],"series":{"total":[74.9,48.2,36.5]}}"# },
+                Exchange { request: "GET /prefix/api/5/mem/history?nb=24&field=percent HTTP/1.1", status: 404, body: r#"{"detail":"'mem' keeps no history for field 'percent'"}"# },
+            ],
+            |_, _| "",
+            async |conn| {
+                conn.run(test(conn)).await.unwrap();
+                assert_eq!(fetch(conn, 0).await.unwrap(), json!({"kind":"meters","rows":[
+                    {"label":"CPU","percent":70,"detail":"69.5%"},
+                    {"label":"Memory","percent":49,"detail":"3.5 GiB of 7.2 GiB"},
+                    {"label":"Swap","percent":30,"detail":"6.0 GiB of 20.0 GiB"},
+                    {"label":"/etc/hosts","percent":52,"detail":"215 GiB of 436 GiB"}
+                ]}));
+                let activity = fetch(conn, 1).await.unwrap();
+                assert_eq!(activity["tiles"][0]["series"], json!([74.9_f32, 48.2_f32, 36.5_f32]));
+                assert!(activity["tiles"][1].get("series").is_none());
+                assert_eq!(activity["tiles"][2]["value"], "10.79 · 8.67 · 9.54");
+            },
+        )
+        .await;
+    }
+
+    /// Glances 4.5.10 sends a field's history as a bare list, and `null` for
+    /// `cpu` `total`, which it does not historise (recorded live).
+    #[tokio::test]
+    async fn reads_v4_5_bare_history_lists() {
+        exercise(
+            &GLANCES,
+            &[],
+            Values::new(),
+            &[
+                Exchange { request: CPU, status: 200, body: CPU_BODY },
+                Exchange { request: "GET /prefix/api/4/mem HTTP/1.1", status: 200, body: r#"{"total": 7679397888, "percent": 65.9, "used": 5060706304}"# },
+                Exchange { request: "GET /prefix/api/4/load HTTP/1.1", status: 200, body: r#"{"min1": 13.7626953125, "min5": 9.2724609375, "min15": 9.1201171875, "cpucore": 4}"# },
+                Exchange { request: "GET /prefix/api/4/cpu/total/history/24 HTTP/1.1", status: 200, body: "null" },
+                Exchange { request: "GET /prefix/api/4/mem/percent/history/24 HTTP/1.1", status: 200, body: r#"[["2026-12-09T20:11:04.597401+00:00", 65.9], ["2026-12-09T20:11:13.924147+00:00", 70.0], ["2026-12-09T20:11:19.467865+00:00", 71.9]]"# },
+            ],
+            |_, _| "",
+            async |conn| {
+                let activity = fetch(conn, 1).await.unwrap();
+                assert!(activity["tiles"][0].get("series").is_none());
+                assert_eq!(activity["tiles"][1]["series"], json!([65.9_f32, 70.0_f32, 71.9_f32]));
             },
         )
         .await;

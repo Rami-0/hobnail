@@ -11,8 +11,9 @@ draft and a skippable tour) and the provider catalog are built: 27 service
 providers, 8 widgets that need no service, Generic HTTP and native Docker,
 covering all 37 ticked lines of
 [the integrations list](docs/plans/integrations-candidates.md). Every provider
-is tested against fake servers; none has been checked against a real instance
-yet ([integrations.md](docs/features/integrations.md)).
+is tested against fake servers, and all but five service providers were checked
+against a live instance of a current release on 2026-12-09
+([integrations.md](docs/features/integrations.md)).
 The spec is [docs/DESIGN.md](docs/DESIGN.md); current measurements are in
 [the React results](docs/plans/react-port-phase-2-5.md). The table below records
 the historical 2026-11-17 measurements, not the React deployment.
