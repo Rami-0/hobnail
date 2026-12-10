@@ -4,6 +4,30 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## 0.1.5
+
+### Fixed
+Each integration was checked against the current release of the service
+itself, run in a throwaway container. Eight of them broke; each fix comes
+with a test built from the service's real answer. Which version each one was
+checked against is listed in [Integrations](docs/features/integrations.md).
+(#43)
+- **qBittorrent** (5.3): sign-in always failed. qBittorrent now answers the
+  login with an empty 204 and names its cookie after the port.
+- **Glances**: version 5 could not be reached at all (it serves only
+  `/api/5`) and its history moved; with 4.5 the memory trend was missing.
+- **Uptime Kuma** (2.5): the pinned incident never showed, because 2.5
+  sends a list of incidents.
+- **Paperless-ngx** (3.5): the connection test always failed, because
+  `/api/` now redirects.
+- **Beszel** (0.21): the CPU meter now shows threads; the core count moved.
+- **Nginx Proxy Manager**: a wrong password was reported as an unexpected
+  status instead of a wrong password.
+- **SABnzbd** and **Duplicati**: a refused host name ("Hostname
+  verification failed", "Invalid hostname") was reported as a wrong key or
+  password. The message now says so, and the docs explain SABnzbd's
+  `host_whitelist`.
+
 ## 0.1.4
 
 ### New
