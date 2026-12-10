@@ -11,7 +11,11 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN --mount=type=cache,id=hobnail-npm,target=/root/.npm npm ci --ignore-scripts
 COPY web/ ./
-RUN npm run check && npm run test && npm run build && npm run size
+# RH_CHECKS=0 skips the checks and tests that CI's rust and web jobs already
+# run (the E2E workflow sets it); the bundle budgets always run.
+ARG RH_CHECKS=1
+RUN if [ "$RH_CHECKS" = 1 ]; then npm run check && npm run test; fi \
+ && npm run build && npm run size
 
 FROM rust:1.100-alpine@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS build
 RUN apk add --no-cache musl-dev busybox-static && rustup component add rustfmt clippy
@@ -27,6 +31,7 @@ COPY web/src/format/fixtures.json ./web/src/format/fixtures.json
 COPY --from=web /web/dist ./web/dist
 ARG RH_GIT_SHA=dev
 ARG RH_BUILD_TIME=unknown
+ARG RH_CHECKS=1
 ENV RH_GIT_SHA=${RH_GIT_SHA} RH_BUILD_TIME=${RH_BUILD_TIME} CARGO_TARGET_DIR=/target RH_REQUIRE_WEB_DIST=1
 # Hobnail's schemas and queries use neither full-text and spatial indexes nor
 # the dbstat virtual table or extension loader. Keep SQLite JSON and STAT4.
@@ -44,9 +49,11 @@ RUN --mount=type=cache,id=rh-cargo-registry,target=/usr/local/cargo/registry \
         | LC_ALL=C sort | while IFS= read -r f; do printf '%s\n' "$f"; sha256sum < "$f"; done \
         | sha256sum | cut -c1-64)" \
  && echo "content hash $RH_CONTENT_HASH" \
- && cargo fmt --check \
- && cargo clippy --locked --all-targets -- -D warnings \
- && cargo test --locked \
+ && if [ "$RH_CHECKS" = 1 ]; then \
+      cargo fmt --check \
+      && cargo clippy --locked --all-targets -- -D warnings \
+      && cargo test --locked; \
+    fi \
  && cargo rustc --locked --release -- -Clink-arg=-Wl,-z,pack-relative-relocs \
  && v="$(/target/release/hobnail version)" && echo "$v" \
  && case "$v" in *"($RH_GIT_SHA "*"content $RH_CONTENT_HASH") ;; \
