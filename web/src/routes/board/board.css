@@ -896,3 +896,31 @@ p.tile-foot{justify-content:flex-start}
   .tile-tools{gap:var(--s-3)}
   .tile-tools .btn{width:var(--ctl-icon);height:var(--ctl-icon)}
 }
+
+/* Docker disk: the reclaimable figure, the largest kinds, a caption; static */
+.hw-disk{display:flex;flex-direction:column;gap:var(--s-2);height:100%;min-height:0}
+.hw-disk-head{display:flex;align-items:baseline;gap:var(--s-2);min-width:0;margin:0}
+.hw-disk-head strong{font:600 var(--fs-value)/var(--lh-tight) var(--font)}
+.hw-disk-head span{font-size:var(--fs-sm);color:var(--muted-foreground)}
+/* rows sit together at the top (never spread over a tall tile) and keep
+   label and figure close on a wide one */
+.hw-disk-rows{display:grid;align-content:start;gap:2px;margin:0;max-width:360px}
+.hw-disk-rows div{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-sm)}
+.hw-disk-rows dt{color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hw-disk-rows dd{margin:0}
+
+/* ---- wall mode: larger text from across the room, the rows grow with
+   it, while headings and figures stay within the type scale (24 px at
+   most). The sections are inert (index.tsx): nothing on a card answers the
+   pointer or the keyboard, and a section heading is a plain heading ---- */
+@media (min-width:1400px){:root[data-wall]{font-size:100%}}
+@media (min-width:2200px){:root[data-wall]{font-size:125%}}
+:root[data-wall]{--fs-h1:min(calc(26rem/14),24px);--fs-h2:min(calc(20rem/14),24px);--fs-value:min(calc(24rem/14),24px)}
+:root[data-wall] .board-page{--cv-row:calc(80rem/14);--cv-gap:calc(14rem/14)}
+:root[data-wall] .board-page[data-density="compact"]{--cv-row:calc(64rem/14);--cv-gap:calc(8rem/14)}
+:root[data-wall] .board-sections{pointer-events:none}
+:root[data-wall] :is(.tile-expand,.tile-refresh,.drag-handle,.resize-handle){display:none}
+/* The ribbon's "Select one for details" has nothing to select on an inert
+   wall; without it the key stays on one line at the larger text. */
+:root[data-wall] .rb-key p{display:none}
+.section-toggle[data-static]{cursor:default}

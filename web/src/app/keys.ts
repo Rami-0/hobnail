@@ -11,7 +11,8 @@ export type KeyAction =
   | { kind: "help" }
   | { kind: "palette" }
   | { kind: "row"; dir: 1 | -1 }
-  | { kind: "logs" };
+  | { kind: "logs" }
+  | { kind: "wall" };
 
 export type GoPage = "overview" | "containers" | "host" | "logs" | "history" | "alerts" | "settings";
 
@@ -71,9 +72,30 @@ export function keyAction(
       return { action: { kind: "row", dir: -1 }, state: none };
     case "l":
       return { action: { kind: "logs" }, state: none };
+    case "w":
+      return { action: { kind: "wall" }, state: none };
     default:
       return { action: null, state: none };
   }
+}
+
+/** What is open over the page and takes Esc for itself. */
+export interface Layers {
+  palette: boolean;
+  /** Any dialog (a tile's expanded view, the peek, the shortcuts sheet). */
+  dialog: boolean;
+  /** An open menu or list popup. */
+  menu: boolean;
+  /** The sidebar drawer. */
+  drawer: boolean;
+}
+
+/** Whether Esc leaves wall mode: only when nothing else would take it
+ * (the palette, a dialog, a menu or the drawer close first) and not in a
+ * text field. */
+export function wallEscape(e: KeyPress, wall: boolean, typing: boolean, layers: Layers): boolean {
+  if (!wall || e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey || typing) return false;
+  return !(layers.palette || layers.dialog || layers.menu || layers.drawer);
 }
 
 /** Input types that do not take text: shortcuts stay on there (NAV-64). */

@@ -1,0 +1,447 @@
+{
+ "LayersSize": 88579780503,
+ "Images": [
+  {
+   "Containers": 1,
+   "Created": 1796737356,
+   "Id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "Labels": {},
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "size": 1607
+   },
+   "RepoDigests": [],
+   "RepoTags": [
+    "example/db:16"
+   ],
+   "SharedSize": 2,
+   "Size": 15134822
+  },
+  {
+   "Containers": 1,
+   "Created": 1796780746,
+   "Id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "Labels": {},
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "size": 855
+   },
+   "RepoDigests": [],
+   "RepoTags": [
+    "example/web:2"
+   ],
+   "SharedSize": 0,
+   "Size": 15237268
+  },
+  {
+   "Containers": 0,
+   "Created": 1776849986,
+   "Id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "Labels": {},
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "size": 856
+   },
+   "RepoDigests": [],
+   "RepoTags": [
+    "example/builder:1"
+   ],
+   "SharedSize": 32,
+   "Size": 5921486773
+  },
+  {
+   "Containers": 0,
+   "Created": 1794609652,
+   "Id": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+   "Labels": {},
+   "ParentId": "",
+   "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "size": 705
+   },
+   "RepoDigests": [],
+   "RepoTags": [],
+   "SharedSize": 0,
+   "Size": 3670126342
+  }
+ ],
+ "Containers": [
+  {
+   "Id": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+   "Names": [
+    "/app-0"
+   ],
+   "Image": "example/db:16",
+   "ImageID": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "Created": 1796834312,
+   "SizeRw": 20480,
+   "SizeRootFs": 302948352,
+   "Labels": {},
+   "State": "running",
+   "Status": "Up 1 hour",
+   "Mounts": []
+  },
+  {
+   "Id": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "Names": [
+    "/app-1"
+   ],
+   "Image": "example/web:2",
+   "ImageID": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "Created": 1796780757,
+   "SizeRw": 28672,
+   "SizeRootFs": 10145792,
+   "Labels": {},
+   "State": "running",
+   "Status": "Up 1 hour",
+   "Mounts": []
+  },
+  {
+   "Id": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+   "Names": [
+    "/app-2"
+   ],
+   "Image": "example/db:16",
+   "ImageID": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "Created": 1796807098,
+   "SizeRw": 28672,
+   "SizeRootFs": 2695086080,
+   "Labels": {},
+   "State": "exited",
+   "Status": "Exited (0) 2 days ago",
+   "Mounts": []
+  }
+ ],
+ "Volumes": [
+  {
+   "CreatedAt": "2026-12-01T10:00:00Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/docker/volumes/vol0/_data",
+   "Name": "vol0",
+   "Options": null,
+   "Scope": "local",
+   "UsageData": {
+    "RefCount": 1,
+    "Size": 18614926
+   }
+  },
+  {
+   "CreatedAt": "2026-12-01T10:00:00Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/docker/volumes/vol1/_data",
+   "Name": "vol1",
+   "Options": null,
+   "Scope": "local",
+   "UsageData": {
+    "RefCount": 0,
+    "Size": 15408192118
+   }
+  },
+  {
+   "CreatedAt": "2026-12-01T10:00:00Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/docker/volumes/vol2/_data",
+   "Name": "vol2",
+   "Options": null,
+   "Scope": "local",
+   "UsageData": {
+    "RefCount": 0,
+    "Size": 5070997870
+   }
+  }
+ ],
+ "BuildCache": [
+  {
+   "ID": "rec0",
+   "Parents": [],
+   "Type": "regular",
+   "Description": "step 0",
+   "InUse": false,
+   "Shared": true,
+   "Size": 4079616,
+   "CreatedAt": "2026-12-05T20:50:22Z",
+   "LastUsedAt": "2026-12-05T20:55:32Z",
+   "UsageCount": 1
+  },
+  {
+   "ID": "rec1",
+   "Parents": [],
+   "Type": "regular",
+   "Description": "step 1",
+   "InUse": true,
+   "Shared": false,
+   "Size": 20925,
+   "CreatedAt": "2026-12-05T20:50:22Z",
+   "LastUsedAt": "2026-12-05T20:55:32Z",
+   "UsageCount": 1
+  },
+  {
+   "ID": "rec2",
+   "Parents": [],
+   "Type": "regular",
+   "Description": "step 2",
+   "InUse": false,
+   "Shared": false,
+   "Size": 48631808,
+   "CreatedAt": "2026-12-05T20:50:22Z",
+   "LastUsedAt": "2026-12-05T20:55:32Z",
+   "UsageCount": 1
+  },
+  {
+   "ID": "rec3",
+   "Parents": [],
+   "Type": "source.local",
+   "Description": "step 3",
+   "InUse": false,
+   "Shared": false,
+   "Size": 8192,
+   "CreatedAt": "2026-12-05T20:50:22Z",
+   "LastUsedAt": "2026-12-05T20:55:32Z",
+   "UsageCount": 1
+  }
+ ],
+ "ImageUsage": {
+  "ActiveCount": 23,
+  "Items": [
+   {
+    "Containers": 1,
+    "Created": 1796737356,
+    "Id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Labels": {},
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "size": 1607
+    },
+    "RepoDigests": [],
+    "RepoTags": [
+     "example/db:16"
+    ],
+    "SharedSize": 2,
+    "Size": 15134822
+   },
+   {
+    "Containers": 1,
+    "Created": 1796780746,
+    "Id": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Labels": {},
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "size": 855
+    },
+    "RepoDigests": [],
+    "RepoTags": [
+     "example/web:2"
+    ],
+    "SharedSize": 0,
+    "Size": 15237268
+   },
+   {
+    "Containers": 0,
+    "Created": 1776849986,
+    "Id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "Labels": {},
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "size": 856
+    },
+    "RepoDigests": [],
+    "RepoTags": [
+     "example/builder:1"
+    ],
+    "SharedSize": 32,
+    "Size": 5921486773
+   },
+   {
+    "Containers": 0,
+    "Created": 1794609652,
+    "Id": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "Labels": {},
+    "ParentId": "",
+    "Descriptor": {
+     "mediaType": "application/vnd.oci.image.index.v1+json",
+     "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "size": 705
+    },
+    "RepoDigests": [],
+    "RepoTags": [],
+    "SharedSize": 0,
+    "Size": 3670126342
+   }
+  ],
+  "Reclaimable": 23815423696,
+  "TotalCount": 68,
+  "TotalSize": 88579780503
+ },
+ "ContainerUsage": {
+  "ActiveCount": 21,
+  "Items": [
+   {
+    "Id": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+    "Names": [
+     "/app-0"
+    ],
+    "Image": "example/db:16",
+    "ImageID": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Created": 1796834312,
+    "SizeRw": 20480,
+    "SizeRootFs": 302948352,
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 1 hour",
+    "Mounts": []
+   },
+   {
+    "Id": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+    "Names": [
+     "/app-1"
+    ],
+    "Image": "example/web:2",
+    "ImageID": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Created": 1796780757,
+    "SizeRw": 28672,
+    "SizeRootFs": 10145792,
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 1 hour",
+    "Mounts": []
+   },
+   {
+    "Id": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+    "Names": [
+     "/app-2"
+    ],
+    "Image": "example/db:16",
+    "ImageID": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Created": 1796807098,
+    "SizeRw": 28672,
+    "SizeRootFs": 2695086080,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (0) 2 days ago",
+    "Mounts": []
+   }
+  ],
+  "Reclaimable": 847872,
+  "TotalCount": 45,
+  "TotalSize": 2306048
+ },
+ "VolumeUsage": {
+  "ActiveCount": 26,
+  "Items": [
+   {
+    "CreatedAt": "2026-12-01T10:00:00Z",
+    "Driver": "local",
+    "Labels": {},
+    "Mountpoint": "/var/lib/docker/volumes/vol0/_data",
+    "Name": "vol0",
+    "Options": null,
+    "Scope": "local",
+    "UsageData": {
+     "RefCount": 1,
+     "Size": 18614926
+    }
+   },
+   {
+    "CreatedAt": "2026-12-01T10:00:00Z",
+    "Driver": "local",
+    "Labels": {},
+    "Mountpoint": "/var/lib/docker/volumes/vol1/_data",
+    "Name": "vol1",
+    "Options": null,
+    "Scope": "local",
+    "UsageData": {
+     "RefCount": 0,
+     "Size": 15408192118
+    }
+   },
+   {
+    "CreatedAt": "2026-12-01T10:00:00Z",
+    "Driver": "local",
+    "Labels": {},
+    "Mountpoint": "/var/lib/docker/volumes/vol2/_data",
+    "Name": "vol2",
+    "Options": null,
+    "Scope": "local",
+    "UsageData": {
+     "RefCount": 0,
+     "Size": 5070997870
+    }
+   }
+  ],
+  "Reclaimable": 41116651977,
+  "TotalCount": 102,
+  "TotalSize": 46141361550
+ },
+ "BuildCacheUsage": {
+  "ActiveCount": 5,
+  "Items": [
+   {
+    "ID": "rec0",
+    "Parents": [],
+    "Type": "regular",
+    "Description": "step 0",
+    "InUse": false,
+    "Shared": true,
+    "Size": 4079616,
+    "CreatedAt": "2026-12-05T20:50:22Z",
+    "LastUsedAt": "2026-12-05T20:55:32Z",
+    "UsageCount": 1
+   },
+   {
+    "ID": "rec1",
+    "Parents": [],
+    "Type": "regular",
+    "Description": "step 1",
+    "InUse": true,
+    "Shared": false,
+    "Size": 20925,
+    "CreatedAt": "2026-12-05T20:50:22Z",
+    "LastUsedAt": "2026-12-05T20:55:32Z",
+    "UsageCount": 1
+   },
+   {
+    "ID": "rec2",
+    "Parents": [],
+    "Type": "regular",
+    "Description": "step 2",
+    "InUse": false,
+    "Shared": false,
+    "Size": 48631808,
+    "CreatedAt": "2026-12-05T20:50:22Z",
+    "LastUsedAt": "2026-12-05T20:55:32Z",
+    "UsageCount": 1
+   },
+   {
+    "ID": "rec3",
+    "Parents": [],
+    "Type": "source.local",
+    "Description": "step 3",
+    "InUse": false,
+    "Shared": false,
+    "Size": 8192,
+    "CreatedAt": "2026-12-05T20:50:22Z",
+    "LastUsedAt": "2026-12-05T20:55:32Z",
+    "UsageCount": 1
+   }
+  ],
+  "Reclaimable": 44391817608,
+  "TotalCount": 1085,
+  "TotalSize": 56702322366
+ }
+}

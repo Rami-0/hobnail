@@ -588,3 +588,13 @@ img.feed-avatar{background:#fff!important;padding:2px;box-shadow:0 0 0 1px color
 .btn.chip .n{font-weight:700;font-size:var(--fs-xs);color:inherit}
 /* touch: wrapped rows of chips keep their 44 px tap areas apart */
 @media (pointer:coarse),(max-width:699px){.chips{row-gap:14px}}
+/* clipboard.ts: the off-screen field of the selection copy */
+.clip-field{position:fixed;left:-10000px;top:0;opacity:0}
+/* CopyCommand: a command to copy; wraps on a phone, never reacts to hover */
+.copy-cmd{display:flex;align-items:center;gap:var(--s-2);min-width:0;padding:var(--s-1) var(--s-1) var(--s-1) var(--s-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+/* the box frames the command: no second chip inside it */
+.copy-cmd-text{flex:1;min-width:0;padding:0;border:0;background:none;font-size:var(--fs-sm);overflow-wrap:anywhere;user-select:all}
+/* The container Commands menu: each item shows what it does and the exact command */
+.menu-body.wide{width:min(440px,calc(100vw - 32px))}
+.menu-cmd{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:var(--s-1) 0}
+.menu-cmd code{font-size:var(--fs-xs);color:var(--text-3);overflow-wrap:anywhere;text-align:left}

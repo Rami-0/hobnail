@@ -259,6 +259,19 @@ try {
       await wait(`document.querySelector(${q(samples)}).dataset.sampledAt !== ${q(sample)}`, "Host updates after the initial sample");
       await wait(`document.querySelector(${q(disclosure)}).parentElement.open`, "Host disclosure survives updates");
       await tab.shot(path.join(out, `${label}-host.png`));
+      // Docker disk: asked when the section comes into view, never before
+      // the page's first paint; the fixture's figures; commands to copy only.
+      // Its code loads after the page (a lazy chunk).
+      await wait(`!!document.getElementById("docker-disk")`, "the Docker disk section loads after the page");
+      await tab.ev(`document.getElementById("docker-disk").scrollIntoView({ block: "start" })`);
+      await wait(`document.querySelector('[data-testid="docker-disk-headline"]')?.textContent === "You can reclaim 1.6 GiB"`, "Docker disk shows the fixture's reclaimable total");
+      assert.equal(await tab.ev(`document.querySelectorAll("#docker-disk .dd-rows li").length`), 4, "a row per kind");
+      assert.equal(await tab.ev(`[...document.querySelectorAll("#docker-disk .copy-cmd-text")].map((c) => c.textContent).join("|")`),
+        "docker image prune -a|docker builder prune|docker container prune|docker volume prune", "the prune commands to copy");
+      assert.equal(await tab.ev(`document.querySelector("#docker-disk .dd-images tbody code")?.textContent`), "example/app:1.0", "largest unused image first");
+      assert.ok(await tab.ev(`document.getElementById("docker-disk").textContent.includes("Hobnail never runs these")`), "says Hobnail never runs them");
+      await wait(`document.documentElement.scrollWidth <= innerWidth + 1`, `no horizontal overflow at ${width} with Docker disk`);
+      await tab.shot(path.join(out, `${label}-docker-disk.png`));
 
       const root = "/app/containers/svc043";
       await load(root + "?range=24h&tab=metrics", "main .charts.two");

@@ -18,3 +18,5 @@
 .palette-results .btn>span+small{order:2;color:var(--text-3)}
 .palette-results small:last-child:not(:first-child){margin-inline-start:var(--s-2)}
 .palette-input{height:42px}
+/* the empty palette's groups: Recent picks first, the rest after */
+.palette-group{padding:var(--s-2) var(--s-2) var(--s-1);color:var(--muted-foreground);font-size:var(--fs-xs);font-weight:500}

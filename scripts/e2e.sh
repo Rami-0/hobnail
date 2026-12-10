@@ -15,7 +15,9 @@
 # WIDTHS, REPORT, plus any names listed in E2E_ENV (space separated, e.g.
 # E2E_ENV="CPU_SECONDS PARTS"). OUT (default: a fresh directory under
 # ${TMPDIR:-/tmp}) is mounted read-write at /out and the check sees OUT=/out;
-# the host path is printed at the end. Exit status is the check's.
+# the host path is printed at the end. E2E_FAKE_DIR (a fake-instance's fake/
+# dir, as scripts/e2e-ci.sh sets it) is mounted read-only at /fake and the
+# check sees FAKE_DIR=/fake. Exit status is the check's.
 set -eu
 [ $# -ge 1 ] || { echo "usage: scripts/e2e.sh <check.mjs relative to the repo> [args...]" >&2; exit 2; }
 dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -61,6 +63,12 @@ for v in HB_PASSWORD HB_COOKIE WIDTHS REPORT ${E2E_ENV:-}; do
   if eval "[ -n \"\${$v+x}\" ]"; then envs="$envs -e $v"; fi
 done
 
+fake=""
+if [ -n "${E2E_FAKE_DIR:-}" ]; then
+  [ -d "$E2E_FAKE_DIR" ] || { echo "e2e: no such dir: $E2E_FAKE_DIR" >&2; exit 2; }
+  fake="-v $(cd "$E2E_FAKE_DIR" && pwd):/fake:ro -e FAKE_DIR=/fake"
+fi
+
 tty=; [ -t 0 ] && [ -t 1 ] && tty=-t
 set +e
 # shellcheck disable=SC2086
@@ -69,7 +77,7 @@ docker run --rm -i $tty --init \
   -u "$(id -u):$(id -g)" \
   -v "$dir":/repo:ro -w /repo \
   -v "$OUT":/out -e OUT=/out \
-  $envs \
+  $envs $fake \
   "$IMG" node "/repo/$check" "$@"
 rc=$?
 set -e

@@ -6,7 +6,9 @@
 //   only src/main.tsx may import @ui-sdk/core/web.css);
 // - src/charts/ reached other than by a lazy `import("…/charts/…")` from
 //   a chart-bearing route (the charts chunk is never on the first route;
-//   `import type` is fine, it is erased).
+//   `import type` is fine, it is erased);
+// - the clipboard written anywhere but src/ui/clipboard.ts (one way to copy,
+//   with its plain-HTTP fallback and its toast).
 // Comments are not exempt: rewording a comment is cheaper than an
 // allow-list that hides a real use.
 import { readdirSync, readFileSync } from "node:fs";
@@ -69,6 +71,9 @@ for (const file of files(src)) {
   if (/\.[jt]sx$/.test(rel) && !rel.startsWith("src/ui/")) {
     const count = [...text.matchAll(/<(?:button|input|select|textarea|dialog)(?:\s|>)/g)].length;
     if (count > 0) problems.push(`${rel}: use interactive controls from src/ui/`);
+  }
+  if (rel !== "src/ui/clipboard.ts" && /navigator\s*\.\s*clipboard|\bexecCommand\b/.test(text)) {
+    problems.push(`${rel}: copy through src/ui/clipboard.ts (copyText / copyAndTell)`);
   }
   const lines = text.split("\n");
   lines.forEach((line, i) => {

@@ -169,7 +169,7 @@ async function click(sel) {
   if (!r) throw new Error("no visible element " + sel);
   await clickAt(r[0], r[1]);
 }
-const VK = { Enter: 13, Backspace: 8, Tab: 9, a: 65 };
+const VK = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, a: 65 };
 async function key(k, modifiers = 0) {
   const code = VK[k] ?? k.toUpperCase().charCodeAt(0);
   const base = { key: k, code: k.length === 1 ? "Key" + k.toUpperCase() : k, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers };
@@ -294,6 +294,54 @@ async function runPass(size, scheme) {
   check(s1.status === 200 && s1.body?.user?.name === "admin" && s1.body?.user?.role === "owner" && typeof s1.body?.csrf === "string", "GET /api/v1/session: user admin with a csrf token", s1);
   await sleep(300);
   await shot(name + "-4-signed-in");
+
+  // 4b. the container page's Commands menu copies a command (Hobnail never runs it)
+  const ctr = await ev(`fetch("/api/v1/containers", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((v) => v?.groups?.flatMap((g) => g.containers).find((c) => c.state === "running")?.name ?? null)`);
+  if (!ctr) pass.notes.push("no running container (no Docker?): Commands menu not checked");
+  else await step("Commands menu copies the restart command", async () => {
+    await send("Browser.grantPermissions", { origin: ORIGIN, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+    await send("Page.navigate", { url: `${base}/app/containers/${encodeURIComponent(ctr)}` });
+    if (!(await until(`${ready} && !!document.querySelector('[data-testid="commands"]')`))) return false;
+    await click('[data-testid="commands"]');
+    if (!(await until(`!!document.querySelector('[data-testid="cmd-restart"]')`, 3000))) return false;
+    await until(`!document.querySelector('.menu-body')?.getAnimations().length`, 2000);
+    const menu = await ev(`document.querySelector('.menu-body')?.textContent ?? ""`);
+    check(/read-only; run these on the host/.test(menu), "the menu says Hobnail is read-only", menu);
+    check(/docker logs -f --tail 200 /.test(menu) && /docker exec -it /.test(menu), "logs and exec commands are offered", menu);
+    await shot(name + "-4b-commands");
+    await click('[data-testid="cmd-restart"]');
+    const text = await ev(`navigator.clipboard.readText()`);
+    return check(text === `docker restart ${ctr}` || text === `docker restart '${ctr}'`, "the clipboard holds the restart command", text);
+  });
+
+  // 4c. the palette remembers a pick (Recent, on an empty query) and finds
+  // scattered letters ("hst" finds Host)
+  await step("palette: a pick shows under Recent; letters in order find a page", async () => {
+    const openPalette = async () => {
+      const r = await ev(`(() => { const e = [...document.querySelectorAll('[data-testid="palette-open"]')].find((b) => b.getBoundingClientRect().width > 0); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+      if (!r) throw new Error("no visible palette button");
+      await clickAt(r[0], r[1]);
+      return until(`document.activeElement?.classList.contains("palette-input")`, 3000);
+    };
+    const options = (sel) => ev(`[...document.querySelectorAll(${q(sel)})].map((o) => o.querySelector("span")?.textContent ?? "")`);
+    await send("Page.navigate", { url: base + "/app" });
+    if (!(await until(ready))) return false;
+    if (!(await openPalette())) return false;
+    await typeText("host");
+    await key("Enter");
+    if (!check(await until(`location.pathname === "/app/host"`), "picking Host opens it", await pathname())) return false;
+    if (!(await openPalette())) return false;
+    const recent = await options('[data-testid="palette-recent"] [role="option"]');
+    check(recent[0] === "Host", "the empty palette lists Host first under Recent", recent);
+    const label = await ev(`(() => { const g = document.querySelector('[data-testid="palette-recent"]'); return g && document.getElementById(g.getAttribute("aria-labelledby"))?.textContent; })()`);
+    check(label === "Recent", "the group is labelled Recent", label);
+    await shot(name + "-4c-palette-recent");
+    await typeText("hst");
+    const found = await options('[data-testid="palette"] [role="option"]');
+    check(found.includes("Host") && !(await ev(`!!document.querySelector('[data-testid="palette-recent"]')`)), "hst finds Host, and a query hides Recent", found);
+    await key("Escape");
+    return until(`!document.querySelector('[data-testid="palette"][data-open]')`, 3000);
+  });
 
   // 5. sign out
   await step('signing out returns to the login form', async () => {

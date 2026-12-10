@@ -99,6 +99,10 @@ pub struct SystemStats {
     /// CPU package temperature in °C.
     pub temp_c: Option<f64>,
     pub uptime_secs: u64,
+    /// Hobnail's own resident memory (VmRSS of `/proc/self/status`).
+    pub self_rss: Option<u64>,
+    /// The private (anonymous) part of it (RssAnon).
+    pub self_rss_anon: Option<u64>,
     /// Unix seconds when sampled.
     pub sampled_at: u64,
 }

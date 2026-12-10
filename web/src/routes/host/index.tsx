@@ -1,6 +1,6 @@
 import { LockIcon, ServerOffIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
-import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { lazy, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { NearCharts } from "../container/NearCharts.tsx";
 import type { HostValue } from "../../api/gen/HostValue.ts";
 import type { HostView } from "../../api/gen/HostView.ts";
@@ -17,11 +17,18 @@ import { ChartPlaceholder, Meter } from "../../ui/Sparkline.tsx";
 import { RANGES, windowSteps } from "../history/window.ts";
 import { DOCKER_DOCS } from "../../app/docs.ts";
 import { hostStatsUnavailable } from "./available.ts";
+import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
+import { diskAvailable } from "./disk.ts";
 import { apiQuery, parseWindow } from "../container/range.ts";
 import { historyHref } from "../container/events.ts";
 import "../../styles/sheet.css";
 import "../history/history.css";
 import "./host.css";
+
+// Docker disk sits below the fold and asks Docker only once in view: its
+// code (and the copy helpers) loads after the page, off the first paint.
+const LazyDockerDisk = lazy(() => import("./DockerDisk.tsx").then((m) => ({ default: m.DockerDisk })));
+const DockerDisk = () => <LoadBoundary fallback={null}><LazyDockerDisk /></LoadBoundary>;
 import { SegThumb } from "../../ui/SegThumb.tsx";
 import { useGlides } from "../../ui/useGlides.ts";
 
@@ -57,6 +64,7 @@ function Cores({ cores }: { cores: HostValue[] }) {
 export default function Host() {
   const boot = useBootstrap();
   const allowed = boot?.scoped === false;
+  const disk = diskAvailable(boot);
   const { data: initial, error } = useRead<HostView>(allowed ? "/api/v1/host" : null);
   const [live, setLive] = useState<HostView>();
   useEffect(() => {
@@ -88,6 +96,7 @@ export default function Host() {
       <p>In Docker, mount them read-only the way the provided compose file does: <code className="wrap">-v /proc:/host/proc:ro -v /sys:/host/sys:ro</code></p>
       <p>On Docker Desktop (macOS, Windows) they describe Docker’s Linux VM rather than your computer.</p>
     </EmptyState></div>
+    {disk && <DockerDisk />}
   </div>;
   return <div className="page hx" data-testid="host">
     <PageHeader title="Host" description={host
@@ -133,6 +142,7 @@ export default function Host() {
           </div>) : <p className="line muted">No hwmon temperatures or fans are exposed under /sys/class/hwmon.</p>}</div>
         </section>
       </div>
+      {disk && <DockerDisk />}
       {host.processes && !viewer && <section className="sec">
         <div className="sec-h"><h2>Top processes</h2></div>
         {/* It scrolls sideways on phones; keyboard users need to reach it (axe scrollable-region-focusable), and a tab stop needs a name. */}

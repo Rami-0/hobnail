@@ -89,6 +89,7 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/overview` | Viewer | Overview. |
 | GET | `/api/v1/host` | Viewer | Host. |
 | GET | `/api/v1/host/history` | Viewer | Host history: `range`, or `from`/`to`; `group` (space-separated key prefixes, e.g. `cpu`, `disk mount`) returns only those series. |
+| GET | `/api/v1/docker/disk` | Viewer | Docker disk use as Docker reports it (the daemon's own totals on API 1.52+, else `docker system df`'s arithmetic), what is reclaimable, and the ten largest unused images (tag, size, created). Measured on request only, kept 10 minutes, one measurement at a time; `refresh=1` measures again when the summary is at least a minute old. `409 docker_disabled` (`[docker] enabled = false`: the socket is not asked), `503 docker_unavailable` (the socket does not answer), `502 docker_disk_forbidden` (the socket, or a socket proxy without `SYSTEM=1`, refuses `/system/df` with 401/403), `502 docker_disk_unreadable` (Docker answered with another error, a body over 16 MiB or JSON that does not parse), `504 docker_timeout` (the whole answer took over 60 s). A refresh that fails while the last summary is under 10 minutes old answers that caller with the error and everyone else with the summary. Never removes anything. |
 | GET | `/api/v1/stream` | Viewer | Stream. |
 | GET | `/api/v1/onboarding/draft` | Owner | Read the guided setup draft or its completed board ID. |
 | PUT | `/api/v1/onboarding/draft` | Owner | Save draft fields and write-only credential changes. |
@@ -112,6 +113,25 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/account/sessions` | Viewer | Sessions. |
 | DELETE | `/api/v1/account/sessions/<id>` | Viewer | Session revoke. |
 | DELETE | `/api/v1/account/sessions` | Viewer | Sessions revoke. |
+
+### Added since 0.1.3
+
+- **`GET /api/v1/containers/<name>`** carries `compose` (`ComposeRef`, or
+  `null` outside Compose): `project`, `service`, `working_dir` and
+  `config_files` (the `-f` files, split at commas), read from the
+  `com.docker.compose.*` labels (which `labels` leaves out).
+  `working_dir` and `config_files` are host paths, so only Admin and Owner
+  receive them; they are `null` for everyone else. The container page's Commands menu builds its
+  copy-paste commands from it ([containers](features/containers.md)).
+- **The `system` stream event** (`SystemView`, topic `system`) carries
+  `self_rss` and `self_rss_anon`: Hobnail's own resident memory and its
+  private (anonymous) part, in bytes, read from `/proc/self/status`
+  (`VmRSS`, `RssAnon`). Either is `null` when the kernel does not report it.
+  Like the rest of the event, scoped accounts never receive it and it is
+  sent only while host stats are on ([UI](features/ui.md)).
+- **`GET /api/v1/docker/disk`** is new (table above;
+  [Docker disk](features/host.md#docker-disk-what-can-i-reclaim)). Scoped
+  accounts are refused, and other methods get `405`.
 
 ### Board documents
 

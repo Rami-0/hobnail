@@ -33,6 +33,13 @@ const login = async () => { const response = await fetch(base + "/api/login", { 
 let boardPuts = 0; const responseTasks = []; const SECRET = "m2-browser-secret-never-return-836291";
 const integrationResponses = new Set();
 tab.on("Network.requestWillBeSent", ({ request }) => { if (boardId && request.method === "PUT" && new URL(request.url).pathname === `/api/v1/boards/${boardId}`) boardPuts++; });
+let diskReads = 0;
+// The fake Docker's own count of /system/df calls (fake-docker.mjs writes
+// df-calls.json beside its socket; scripts/e2e-ci.sh mounts that dir at
+// FAKE_DIR). No file yet means no call yet.
+const FAKE_DIR = process.env.FAKE_DIR;
+const dfCalls = () => { try { return JSON.parse(fs.readFileSync(path.join(FAKE_DIR, "df-calls.json"), "utf8")).count; } catch (e) { if (e.code === "ENOENT") return 0; throw e; } };
+tab.on("Network.requestWillBeSent", ({ request }) => { if (new URL(request.url).pathname === "/api/v1/docker/disk") diskReads++; });
 tab.on("Network.responseReceived", ({ requestId, response }) => { if (/\/api\/v1\/integrations/.test(response.url)) integrationResponses.add(requestId); });
 tab.on("Network.loadingFinished", ({ requestId }) => { if (integrationResponses.delete(requestId)) responseTasks.push(tab.send("Network.getResponseBody", { requestId }).then((result) => { const body = result.result?.body ?? ""; if (body.includes(SECRET)) throw new Error("credential leaked in an integration response"); })); });
 // Other integrations (Hobnail, the clock added above) list beside the one under test.
@@ -108,6 +115,31 @@ try {
   await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "a clock adds in one click and the board is saved");
   await wait(`!!document.querySelector('[data-testid="board"] .clock .clock-hm')`, "the new clock draws at once");
   check(await tab.ev(`document.querySelectorAll(".board-section").length === ${homeSections}`), "Add widget adds no section to a board that has some");
+  // Docker disk: the gallery never measures; the added tile asks once, from the browser.
+  check(diskReads === 0, "the Add widget gallery does not ask Docker for its disk use");
+  await inp.click('[data-testid="board-add-widget"]'); await wait(visible("hobnail-widgets"), "Add widget opens again");
+  await inp.click('[data-testid="hobnail-add"][data-widget="docker_disk"]');
+  await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "the Docker disk tile adds in one click");
+  await wait(`document.querySelector('[data-testid="hobnail-docker-disk"] .hw-disk-head strong')?.textContent === "1.6 GiB"`, "the Docker disk tile shows the fixture's reclaimable total");
+  check(await tab.ev(`document.querySelector('[data-testid="hobnail-docker-disk"]')?.closest(".board-tile")?.querySelector(".tile-link")?.getAttribute("href") === "/app/host#docker-disk"`), "the Docker disk tile opens the Host section");
+  check(await tab.ev(`!document.querySelector('[data-testid="hobnail-docker-disk"] a')`), "the tile's own link is its one way there (no inner links)");
+  // Drawn, then drawn again once the saved board comes back: at most two reads (the server answers both from one measurement).
+  check(diskReads >= 1 && diskReads <= 2, `the Docker disk tile asks on mount only (${diskReads})`);
+  await sleep(400); await tab.shot(path.join(OUT, "docker-disk-tile.png"));
+  if (FAKE_DIR) {
+    // Docker's side: the tile's reads, and two viewers at once, cost one /system/df.
+    check(dfCalls() === 1, `drawing the tile made one Docker df call (${dfCalls()})`);
+    const both = await Promise.all([api("GET", "/docker/disk"), api("GET", "/docker/disk")]);
+    check(both.every((r) => r.status === 200 && r.data?.summary), "two parallel reads of the disk route succeed");
+    check(dfCalls() === 1, `two parallel reads are answered from that one measurement (${dfCalls()})`);
+    // Nobody has a board open: the server never measures on its own.
+    const reads = diskReads;
+    await tab.send("Page.navigate", { url: "about:blank" });
+    await sleep(120_000);
+    check(dfCalls() === 1, `no Docker df call in 2 min with the board closed (${dfCalls()})`);
+    check(diskReads === reads, "and no disk read from the browser");
+    await go("/app/overview", `${visible("board-edit")} && !!document.querySelector('[data-testid="hobnail-docker-disk"]')`);
+  } else console.log("skip: Docker-side df count (no FAKE_DIR; scripts/e2e-ci.sh sets it)");
   // Options change where the widget is.
   await edit();
   const top = await tab.ev(`(() => { const c = [...document.querySelectorAll(".canvas-item")].find((c) => c.querySelector('[data-view="containers"]')); return c.dataset.section + "," + c.dataset.item; })()`);

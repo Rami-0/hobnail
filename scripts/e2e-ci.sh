@@ -29,6 +29,7 @@ pages-check    | --churn 12     |
 settings-check |                |
 logs-check     | --log-fixtures | LOG_FIXTURES=1
 board-check    |                |
+disk-check     | --df-forbidden |
 alerts-check   | --m2-fixtures  |
 chunk-check    |                |
 '
@@ -67,8 +68,10 @@ echo "$SUITE" | while IFS='|' read -r check opts envs extra; do
     case " $opts " in *" --m2-fixtures "*) args="$args http://$(docker port "hobnail-p0-h-fd-$port" 8081/tcp | head -1)" ;; esac
     args="$args $extra"
     names=""; for kv in $envs; do export "$kv"; names="$names ${kv%%=*}"; done
+    # The fake Docker's files (df-calls.json): the check reads them at /fake.
+    fake_dir=$(docker inspect -f '{{ index .Config.Labels "io.hobnail.e2e.dir" }}' "hobnail-p0-h-fd-$port")/fake
     # shellcheck disable=SC2086
-    if ! OUT="$OUT/$tag" E2E_ENV="$names" "$dir/scripts/e2e.sh" "web/e2e/$check.mjs" $args </dev/null >"$OUT/$tag/check.log" 2>&1; then
+    if ! OUT="$OUT/$tag" E2E_ENV="$names" E2E_FAKE_DIR="$fake_dir" "$dir/scripts/e2e.sh" "web/e2e/$check.mjs" $args </dev/null >"$OUT/$tag/check.log" 2>&1; then
       result=FAIL
     fi
     for kv in $envs; do unset "${kv%%=*}"; done

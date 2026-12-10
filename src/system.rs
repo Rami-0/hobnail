@@ -203,6 +203,8 @@ impl Sampler {
             s.swap_used = m.swap_total.saturating_sub(m.swap_free);
         }
 
+        (s.self_rss, s.self_rss_anon) = self_memory(Path::new(SELF_STATUS), &mut self.buf);
+
         self.sample_net(cfg, now, &mut s);
         s.temp_c = self.sample_temp(cfg, now);
         s.disks = sample_disks(cfg);
@@ -292,6 +294,42 @@ impl Sampler {
         }
         t
     }
+}
+
+/// Hobnail's own process status. Always this process's `/proc`, never the
+/// host's (`RH_HOST_PROC` is the host's view, where `self` is not us).
+const SELF_STATUS: &str = "/proc/self/status";
+
+/// `(VmRSS, RssAnon)` in bytes from the status file at `path`, or `None`s
+/// when it cannot be read.
+fn self_memory(path: &Path, buf: &mut String) -> (Option<u64>, Option<u64>) {
+    if read_into(path, buf) {
+        parse_self_status(buf)
+    } else {
+        (None, None)
+    }
+}
+
+/// `(VmRSS, RssAnon)` in bytes from a `/proc/<pid>/status` text. RssAnon
+/// is missing before Linux 4.5.
+fn parse_self_status(s: &str) -> (Option<u64>, Option<u64>) {
+    let (mut rss, mut anon) = (None, None);
+    for line in s.lines() {
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        let slot = match k {
+            "VmRSS" => &mut rss,
+            "RssAnon" => &mut anon,
+            _ => continue,
+        };
+        *slot = v
+            .split_ascii_whitespace()
+            .next()
+            .and_then(|n| n.parse::<u64>().ok())
+            .map(|kb| kb.saturating_mul(1024));
+    }
+    (rss, anon)
 }
 
 /// Read a whole (small) file into `buf`. False if it cannot be read.
@@ -812,6 +850,43 @@ veth1f5102b: 77777777777 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0\n"
         f.write("proc/1/net/dev", &net_dev(10, 10));
         let b = s.sample(&cfg);
         assert_eq!(b.net_rx_bps, None);
+    }
+
+    const SELF: &str = "Name:\thobnail\nVmPeak:\t   20480 kB\nVmRSS:\t    4200 kB\nRssAnon:\t    1800 kB\nRssFile:\t    2400 kB\nThreads:\t4\n";
+
+    #[test]
+    fn parses_self_status() {
+        assert_eq!(
+            parse_self_status(SELF),
+            (Some(4200 * 1024), Some(1800 * 1024))
+        );
+        // Linux before 4.5 has no RssAnon.
+        assert_eq!(
+            parse_self_status("Name:\tx\nVmRSS:\t  64 kB\n"),
+            (Some(64 * 1024), None)
+        );
+        assert_eq!(parse_self_status(""), (None, None));
+        assert_eq!(parse_self_status("VmRSS:\tjunk kB\n"), (None, None));
+    }
+
+    #[test]
+    fn self_memory_reads_own_process() {
+        // Always this process, never the host's /proc.
+        assert_eq!(SELF_STATUS, "/proc/self/status");
+        let mut buf = String::new();
+        let f = Fixture::new("self");
+        f.write("status", SELF);
+        assert_eq!(
+            self_memory(&f.root.join("status"), &mut buf),
+            (Some(4200 * 1024), Some(1800 * 1024))
+        );
+        assert_eq!(self_memory(&f.root.join("missing"), &mut buf), (None, None));
+        // A sample reads our own status even with no host /proc at all.
+        let mut s = Sampler::new("/nonexistent/proc", "/nonexistent/sys");
+        let x = s.sample(&SystemConfig::default());
+        if Path::new(SELF_STATUS).exists() {
+            assert!(x.self_rss.is_some_and(|b| b > 0));
+        }
     }
 
     #[test]

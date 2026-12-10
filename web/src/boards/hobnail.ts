@@ -3,6 +3,7 @@
 // overview, log text) to what the views draw. The hooks and markup live in
 // HobnailWidget.tsx.
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
+import type { DiskSummary } from "../api/gen/DiskSummary.ts";
 import type { EventRow } from "../api/gen/EventRow.ts";
 import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { Health } from "../api/gen/Health.ts";
@@ -13,12 +14,19 @@ import type { SystemView } from "../api/gen/SystemView.ts";
 import { containerHref, logsHref } from "../app/paths.ts";
 import { ago, bytes, clockTime, duration, pct } from "../format/index.ts";
 import { eventLabel } from "../routes/container/events.ts";
+import { DISK_HREF, totalSize } from "../routes/host/disk.ts";
 import type { PipState } from "../ui/trend.ts";
 
 const MAX_SERIES = 48;
 const newest = (values: readonly number[]) => values.slice(-MAX_SERIES);
 const round = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The Docker disk tile's caption under its figure. */
+export function diskCaption(summary: DiskSummary): string {
+  const total = bytes(totalSize(summary));
+  return summary.reclaimable > 0 ? `of ${total} Docker uses` : `Docker uses ${total}`;
+}
 
 /** Bytes per second as "1.2 MiB/s". */
 export const rate = (bps: number | null) => bps === null ? "—" : `${bytes(bps)}/s`;
@@ -390,6 +398,7 @@ export function viewMeta(view: string, options: HobnailOptions): { caption: stri
     case "logs": return options.container
       ? { caption: `${options.container} · ${options.count ?? 12} lines`, href: logsHref(options.container) }
       : { caption: `Busiest container · ${options.count ?? 12} lines`, href: "/app/logs" };
+    case "docker_disk": return { caption: "Docker disk, what you can reclaim", href: DISK_HREF };
     case "history": return { caption: `${METRIC_LABEL[options.metric ?? "cpu"] ?? options.metric} · ${RANGE_WORDS[options.range ?? "6h"] ?? options.range}`, href: "/app/history" };
     default: return { caption: "Hobnail", href: "/app" };
   }

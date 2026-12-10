@@ -20,11 +20,41 @@ export type Route =
   | { name: "overview" }
   | { name: "host" }
   | { name: "alerts" }
-  | { name: "board"; id: string }
+  /** `wall`: wall mode (`?wall=1`), present only when on. */
+  | { name: "board"; id: string; wall?: Wall }
   | { name: "settings"; tab: SettingsTab }
   /** One container's page; `ctr` is the decoded container name. */
   | { name: "container"; ctr: string }
   | { name: "not_found"; path: string };
+
+/** Wall mode: a board full screen with no shell; `cycle` moves on to the
+ * next board every that many seconds (null: stay on this one). */
+export interface Wall { cycle: number | null }
+
+/** The shortest and longest board cycle in wall mode, in seconds. */
+export const WALL_CYCLE_MIN = 30;
+export const WALL_CYCLE_MAX = 3600;
+
+/** `?cycle=` as whole seconds in 30..3600, else null (no cycling). */
+export function parseCycle(raw: string | null): number | null {
+  if (raw === null || !/^[0-9]{1,4}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= WALL_CYCLE_MIN && n <= WALL_CYCLE_MAX ? n : null;
+}
+
+/** Wall mode from a query string (`?wall=1&cycle=60`), or undefined when off. */
+export function parseWall(query: string): Wall | undefined {
+  const q = new URLSearchParams(query);
+  return q.get("wall") === "1" ? { cycle: parseCycle(q.get("cycle")) } : undefined;
+}
+
+/** A board's path, in wall mode when `wall` is given (a cycle outside 30..3600 s is left out). */
+export function boardHref(id: string, wall?: Wall): string {
+  const path = `${BASE}/boards/${id}`;
+  if (!wall) return path;
+  const cycle = wall.cycle === null ? null : parseCycle(String(wall.cycle));
+  return cycle === null ? `${path}?wall=1` : `${path}?wall=1&cycle=${cycle}`;
+}
 
 /** The route's parameters by name (`{ name: "web-1" }` on /app/containers/web-1). */
 export function routeParams(r: Route): Record<string, string> {
@@ -44,8 +74,9 @@ export function appHref(path: string): string {
   return BASE + (path.startsWith("/") ? path : "/" + path);
 }
 
-/** Which page a document path shows. Trailing slashes do not matter. */
-export function matchRoute(pathname: string): Route {
+/** Which page a document path shows. Trailing slashes do not matter.
+ * `query` only matters to a board (wall mode). */
+export function matchRoute(pathname: string, query = ""): Route {
   const p = stripBase(pathname);
   if (p === null) return { name: "not_found", path: pathname };
   const clean = p.length > 1 ? p.replace(/\/+$/, "") : p;
@@ -78,7 +109,10 @@ export function matchRoute(pathname: string): Route {
     return { name: "not_found", path: pathname };
   }
   const board = /^\/boards\/([a-f0-9]{32})$/.exec(clean);
-  if (board?.[1]) return { name: "board", id: board[1] };
+  if (board?.[1]) {
+    const wall = parseWall(query);
+    return wall ? { name: "board", id: board[1], wall } : { name: "board", id: board[1] };
+  }
   const tab = clean.startsWith("/settings/") ? clean.slice(10) : "";
   if (clean === "/settings") return { name: "settings", tab: "general" };
   if (isSettingsTab(tab)) return { name: "settings", tab };

@@ -1,10 +1,66 @@
 # Hobnail
 
+[![CI](https://github.com/Rami-0/hobnail/actions/workflows/ci.yml/badge.svg)](https://github.com/Rami-0/hobnail/actions/workflows/ci.yml)
+[![E2E](https://github.com/Rami-0/hobnail/actions/workflows/e2e.yml/badge.svg)](https://github.com/Rami-0/hobnail/actions/workflows/e2e.yml)
+[![Release](https://github.com/Rami-0/hobnail/actions/workflows/release.yml/badge.svg)](https://github.com/Rami-0/hobnail/releases/latest)
+
+[Latest release](https://github.com/Rami-0/hobnail/releases/latest) ·
+[MIT license](LICENSE) ·
+[signed build provenance](docs/install.md#install-run-and-redeploy) for the
+image and every release file
+
 Hobnail is a self-hosted dashboard for your home server. Build a board with your
 services and links, see what your Docker containers are doing, and check live
 logs, host metrics, history, and alerts from the same app.
 
-[Install](#install) · [First sign-in](#first-sign-in) · [Screenshots](#screenshots) · [Docs](#documentation)
+**It idles at about 4 MiB of memory** (container memory, measured
+2026-11-23). The Homepage container it replaced idled at about 112 MiB on the
+same host. Your own instance shows its resident memory at the foot of the
+sidebar and in Settings › General; that figure also counts the program file
+mapped into memory, so it reads a few MiB above `docker stats`.
+
+| Container memory, same host | MiB | Source |
+| --- | ---: | --- |
+| Hobnail, idle, no viewers (median) | 4.0 to 4.4 | [measurements](docs/measurements.md#finish-hobnail-final-gate-m7-2026-11-23), 2026-11-23 |
+| Hobnail, peak: 25 dashboards, full history reads | 12.4 | [measurements](docs/measurements.md#finish-hobnail-final-gate-m7-2026-11-23), 2026-11-23 |
+| Homepage (gethomepage) | 112 | [GOALS.md](GOALS.md#1-resource-usage-the-headline-goal) baseline, 2026-11-15 |
+| Arcane (memory-capped; 83 without) | 59 | [GOALS.md](GOALS.md#1-resource-usage-the-headline-goal) baseline, 2026-11-15 |
+| Dozzle | 41 | [GOALS.md](GOALS.md#1-resource-usage-the-headline-goal) baseline, 2026-11-15 |
+| Beszel hub | 37 | [GOALS.md](GOALS.md#1-resource-usage-the-headline-goal) baseline, 2026-11-15 |
+
+Method, limits and the full tables: [GOALS.md](GOALS.md#1-resource-usage-the-headline-goal)
+and [docs/measurements.md](docs/measurements.md).
+
+[Try it](#try-it-in-one-minute) · [Install](#install) · [First sign-in](#first-sign-in) · [Screenshots](#screenshots) · [Docs](#documentation)
+
+## Try it in one minute
+
+On any Linux machine with Docker, start a throwaway instance:
+
+```sh
+docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
+  ghcr.io/rami-0/hobnail:0.1.3
+```
+
+Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
+guided setup. It listens on this machine only. Its data lives inside the
+container, so Ctrl+C removes everything. If port 3200 is taken, use
+`-p 127.0.0.1:3201:3200` and open port 3201 instead.
+
+Without access to Docker, leave out the socket line. Boards, links, widgets
+and host metrics work; the container pages say Docker is unavailable:
+
+```sh
+docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
+  -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
+  ghcr.io/rami-0/hobnail:0.1.3
+```
+
+Access to the Docker socket is equivalent to root on the host, even with a
+read-only mount. Hobnail only ever sends GET requests to it. To keep Hobnail,
+use an [install](#install) below. Details: [Try it first](docs/install.md#try-it-first).
 
 ## Install
 
@@ -54,9 +110,12 @@ The installer starts `hobnail.service` and stores its data in
 
 2. Create the **Owner** account. The first visitor can claim the instance, so
    complete this step before [opening access on your LAN or VPN](docs/install.md#open-it-to-your-network).
-3. Go to **Settings → Boards → Create board**. Open **Edit board**, use **Add**
-   to pick containers, links, or widgets, then **Save**. The **Containers**
-   page lists discovered containers as soon as Docker access is available.
+3. Guided setup opens next: pick a look, tick the services and links Hobnail
+   found (Docker services are grouped by Compose stack), set any addresses,
+   then **Create board**. Your **Home** board opens with your picks under its
+   host widgets. Add more later with **Add widget** on the board. The
+   **Containers** page lists discovered containers as soon as Docker access
+   is available.
 
 ### Verify, update, and remove
 
@@ -87,11 +146,16 @@ The installer starts `hobnail.service` and stores its data in
 | --- | --- |
 | ![Per-core CPU usage, memory breakdown, and pressure stall metrics](docs/screenshots/host-light.png) | <img src="docs/screenshots/board-phone-dark.png" alt="A Hobnail board with mobile navigation" width="260"> |
 
+| What Docker can reclaim | Wall mode |
+| --- | --- |
+| ![Docker disk use by images, containers, volumes and build cache, the largest unused images, and prune commands to copy](docs/screenshots/docker-disk-dark.png) | ![A board shown full screen without navigation, for a wall display](docs/screenshots/wall-dark.png) |
+
 ## Documentation
 
 - [Installation, manual Compose setup, networking, and upgrades](docs/install.md)
-- [Boards](docs/features/boards.md), [integrations](docs/features/integrations.md), and [widgets](docs/features/widgets.md)
-- [Containers](docs/features/containers.md), [logs](docs/features/logs.md), [host metrics](docs/features/host.md), [history](docs/features/history.md), and [alerts](docs/features/notifications.md)
+- [Boards](docs/features/boards.md) (including [wall mode](docs/features/boards.md#wall-mode)), [integrations](docs/features/integrations.md), and [widgets](docs/features/widgets.md)
+- [Containers](docs/features/containers.md) (including copy-paste host commands), [logs](docs/features/logs.md), [host metrics](docs/features/host.md) (including [Docker disk](docs/features/host.md#docker-disk-what-can-i-reclaim)), [history](docs/features/history.md), and [alerts](docs/features/notifications.md)
+- [The app: navigation, the command palette, keyboard shortcuts](docs/features/ui.md)
 - [Accounts and access](docs/features/login.md), [configuration](docs/configuration.md), and [HTTP API](docs/api.md)
 - [Changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md), [measurements](docs/measurements.md), and [security reporting](SECURITY.md)
 

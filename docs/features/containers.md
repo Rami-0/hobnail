@@ -19,6 +19,23 @@ config at all. The Docker events stream keeps the list current within ~0.3 s.
 - Why a container is red is one click from the Home board's Needs attention. Admin/Owner can see
   probe diagnostics and recent health checks; Viewers never receive them.
   Since-times are clamped to the current container start.
+- Commands (container page header, for anyone signed in): copy-paste shell
+  commands to run on the host. Hobnail never runs them; the Docker socket stays
+  read-only. `docker restart`, `docker logs -f --tail 200`, `docker exec -it
+  … sh` (running containers only), and for a Compose container either
+  `docker compose -p <project> --project-directory <dir> -f <file> … pull <svc>
+  && docker compose … up -d <svc>` (Admin/Owner, who receive the project
+  folder and files, `com.docker.compose.project.working_dir` and
+  `.config_files`: the stack as it was started, every `-f` file, from any
+  directory) or `docker compose -p <project> restart <svc>` (everyone else,
+  or no folder or files label). A name outside `[A-Za-z0-9_.-]` is
+  single-quoted; one that cannot be quoted safely (empty, control
+  characters, a leading dash) drops the command. The palette (Ctrl+K)
+  offers "Copy restart command" for a container when the query names it
+  ("restart", "restart db"); a Recent pick of it copies for the same
+  container, not another with the same title. Every copy in the app goes
+  through `web/src/ui/clipboard.ts`, which falls back to the selection copy
+  on a plain-HTTP LAN page; its toast quotes what was copied.
 - Overrides (config or Settings → Containers and groups): name, group, icon,
   url, description, hide, order; `[docker] exclude` globs; `[[groups]]`.
   `size` is still accepted and offered ("Card size") but has no effect: there

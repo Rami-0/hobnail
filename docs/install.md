@@ -15,6 +15,38 @@ Every file and the image carry a signed build-provenance attestation: check
 one with `gh attestation verify <file> -R Rami-0/hobnail`, or the image with
 `gh attestation verify oci://ghcr.io/rami-0/hobnail:<version> -R Rami-0/hobnail`.
 
+## Try it first
+
+A throwaway instance needs only Docker. Nothing is installed, and its data
+lives inside the container:
+
+```sh
+docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
+  ghcr.io/rami-0/hobnail:0.1.3
+```
+
+Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
+guided setup. Stop it with Ctrl+C; `--rm` deletes the container and
+everything it stored.
+
+- `-e RH_LISTEN=0.0.0.0:3200` is needed inside a container: the binary
+  listens on 127.0.0.1 by default, which Docker cannot publish. The `-p`
+  line still publishes it on this machine's loopback only.
+- The socket line lets Hobnail list containers and read their logs. Leave it
+  out to try it without Docker access: the container pages then say Docker
+  is unavailable, and boards, links, widgets and host metrics still work.
+  Access to the socket is equivalent to root on the host, even read-only.
+- The `/proc` and `/sys` lines give the Host page the host's figures
+  instead of the container's.
+- The container runs as root here, so it can read the socket without
+  `DOCKER_GID`. The installed setup below runs as uid 1000.
+- Port 3200 already in use (an installed Hobnail, for example)? Use
+  `-p 127.0.0.1:3201:3200` and open port 3201.
+
+To keep it, install it as below; the try-out's data is not carried over.
+
 ## First run
 
 ```sh
@@ -36,7 +68,8 @@ To upgrade, download the latest installer and run `sh install.sh upgrade`
 Open <http://127.0.0.1:3200/app> on the server or follow the
 [SSH instructions](../README.md#first-sign-in) from your workstation. Set the
 owner username and password in the browser before allowing network access.
-Use Settings → Boards to create a board and choose what to display.
+Guided setup then asks which services and links to show and opens the Home
+board with them ([guided setup](features/login.md#guided-setup)).
 Discovery is available on the Containers page, subject to account scopes.
 
 Use a fresh, writable data directory for a new installation or a throwaway test.
@@ -220,8 +253,11 @@ your own addresses, never `0.0.0.0` unless the host is firewalled:
 
 `deploy.sh` also applies a `deploy/compose.local.yaml` if you create one, so
 those lines can live outside git. Consider a socket proxy (e.g.
-`tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`) and point
-`RH_DOCKER_SOCKET` at it if you want to restrict the API further.
+`tecnativa/docker-socket-proxy` with only `CONTAINERS=1 EVENTS=1`, plus
+`SYSTEM=1` for the Host page's Docker disk section, which reads
+`GET /system/df`) and point `RH_DOCKER_SOCKET` at it if you want to restrict
+the API further. Without `SYSTEM=1` the proxy refuses that read, and the
+section says so instead of showing figures.
 
 ## Backup and restore
 
@@ -434,7 +470,8 @@ so arm64 memory figures are not measured.
 ## Releasing
 
 1. Set `version` in `Cargo.toml` (and `web/package.json`), update `Cargo.lock`
-   (`scripts/cargo.sh check`), merge to `main`.
+   (`scripts/cargo.sh check`), set the image tag in the "Try it" commands of
+   `README.md` and this file, merge to `main`.
 2. `git tag v0.2.0 && git push origin v0.2.0`. A tag with a suffix
    (`v0.2.0-rc.1`) makes a pre-release and does not move `latest`.
 

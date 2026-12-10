@@ -678,27 +678,99 @@ const DETAIL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// `GET path` on the Docker socket, blocking. Only ever a GET.
 pub fn get_blocking(socket: &str, path: &str) -> Result<Vec<u8>, String> {
-    use std::io::{Read, Write};
-    if !path.starts_with('/') || path.bytes().any(|b| b <= b' ' || b == 0x7f) {
-        return Err("bad request path".into());
+    get_blocking_with(socket, path, DETAIL_TIMEOUT, MAX_DETAIL_BODY).map_err(|e| e.to_string())
+}
+
+/// How `GetError::TimedOut` reads.
+pub const TIMED_OUT: &str = "docker: timed out";
+
+/// Why a blocking GET failed. `Display` is the message callers log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GetError {
+    /// Nothing accepted the connection, or it broke mid-answer: Docker is
+    /// not there (or went away).
+    Unreachable(String),
+    /// Docker did not answer within the socket timeout.
+    TimedOut,
+    /// Docker answered, but not with a body Hobnail can use: a non-2xx
+    /// status, a body over the limit, a broken response or bad JSON.
+    Unreadable(String),
+    /// The socket refused this path (`401`/`403`): a socket proxy's access
+    /// list, which asking again does not change.
+    Forbidden(String),
+}
+
+impl std::fmt::Display for GetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unreachable(m) | Self::Unreadable(m) | Self::Forbidden(m) => f.write_str(m),
+            Self::TimedOut => f.write_str(TIMED_OUT),
+        }
     }
+}
+
+/// `get_blocking` with its own deadline and body limit (`/system/df` walks
+/// every layer and volume, and is slow on a big host). `timeout` bounds the
+/// whole exchange, not each read: an answer that trickles in still ends by
+/// then, so the blocking thread is free again (the runtime has two). A
+/// response over `max_body` (plus room for the head) is refused, never cut
+/// short.
+fn get_blocking_with(
+    socket: &str,
+    path: &str,
+    timeout: Duration,
+    max_body: usize,
+) -> Result<Vec<u8>, GetError> {
+    use std::io::{ErrorKind, Read, Write};
+    if !path.starts_with('/') || path.bytes().any(|b| b <= b' ' || b == 0x7f) {
+        return Err(GetError::Unreadable("bad request path".into()));
+    }
+    let io = |e: std::io::Error| match e.kind() {
+        ErrorKind::WouldBlock | ErrorKind::TimedOut => GetError::TimedOut,
+        _ => GetError::Unreachable(format!("docker: {e}")),
+    };
+    let deadline = Instant::now() + timeout;
+    // What is left of `timeout`; none left is a timeout.
+    let left = || {
+        deadline
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+            .ok_or(GetError::TimedOut)
+    };
     let mut s = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(|e| format!("cannot connect to {socket}: {e}"))?;
-    let _ = s.set_read_timeout(Some(DETAIL_TIMEOUT));
-    let _ = s.set_write_timeout(Some(DETAIL_TIMEOUT));
+        .map_err(|e| GetError::Unreachable(format!("cannot connect to {socket}: {e}")))?;
+    let _ = s.set_write_timeout(Some(left()?));
     s.write_all(format!("GET {path} HTTP/1.0\r\nHost: docker\r\n\r\n").as_bytes())
-        .map_err(|e| format!("docker: {e}"))?;
+        .map_err(io)?;
+    let limit = max_body as u64 + 64 * 1024;
     let mut buf = Vec::new();
-    s.take(MAX_DETAIL_BODY as u64 + 64 * 1024)
-        .read_to_end(&mut buf)
-        .map_err(|e| format!("docker: {e}"))?;
-    let (status, body) = split_response(&buf)?;
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        let _ = s.set_read_timeout(Some(left()?));
+        match s.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(io(e)),
+        }
+        if buf.len() as u64 > limit {
+            return Err(GetError::Unreadable(format!(
+                "docker: response over {max_body} bytes"
+            )));
+        }
+    }
+    let (status, body) = split_response(&buf).map_err(GetError::Unreadable)?;
     if !(200..300).contains(&status) {
         let msg = serde_json::from_slice::<serde_json::Value>(&body)
             .ok()
             .and_then(|v| v.get("message")?.as_str().map(str::to_string))
             .unwrap_or_else(|| String::from_utf8_lossy(&body).trim().to_string());
-        return Err(format!("docker returned {status}: {msg}"));
+        let msg = format!("docker returned {status}: {msg}");
+        return Err(if matches!(status, 401 | 403) {
+            GetError::Forbidden(msg)
+        } else {
+            GetError::Unreadable(msg)
+        });
     }
     Ok(body)
 }
@@ -973,6 +1045,332 @@ pub fn top_blocking(socket: &str, id: &str) -> Result<Top, String> {
         Ok(b) => parse_top(&b),
         Err(_) => parse_top(&get_blocking(socket, &format!("/containers/{id}/top"))?),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Disk use: `GET /system/df`, as Docker reports it: the daemon's own totals
+// when it sends them (API 1.52+, Docker 29), else summed the way `docker
+// system df` sums the lists. Read only: Hobnail shows what could be reclaimed
+// and the commands that would do it, and never runs them.
+
+/// `/system/df` sizes every layer, container and volume: 5 s on a quiet
+/// dev host with ~60 images and 1,000 build-cache records, 26 s on the same
+/// host under heavy load. The whole answer must arrive within this.
+pub const DF_TIMEOUT: Duration = Duration::from_secs(60);
+/// Largest `/system/df` body accepted (a build cache can list thousands of records).
+const MAX_DF_BODY: usize = 16 * 1024 * 1024;
+/// How many unused images the summary names.
+pub const UNUSED_IMAGES_SHOWN: usize = 10;
+
+/// The parts of `GET /system/df` the summary needs. Docker writes `-1` for a
+/// size or count it did not compute, and `null` for an empty list. API 1.52+
+/// (Docker 29) adds the `*Usage` objects: the daemon's own totals, which
+/// differ from the classic arithmetic with the containerd image store, and
+/// the same lists again as `Items` (the top-level lists may go away).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DiskUsage {
+    pub layers_size: i64,
+    pub images: Option<Vec<DfImage>>,
+    pub containers: Option<Vec<DfContainer>>,
+    pub volumes: Option<Vec<DfVolume>>,
+    pub build_cache: Option<Vec<DfBuildCache>>,
+    pub image_usage: Option<DfUsage<DfImage>>,
+    pub container_usage: Option<DfUsage<DfContainer>>,
+    pub volume_usage: Option<DfUsage<DfVolume>>,
+    pub build_cache_usage: Option<DfUsage<DfBuildCache>>,
+}
+
+/// One kind's totals as the daemon computed them (`ImageUsage` and the
+/// others, API 1.52+). `-1`: not computed.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DfUsage<T> {
+    pub total_count: i64,
+    pub active_count: i64,
+    pub total_size: i64,
+    pub reclaimable: i64,
+    pub items: Option<Vec<T>>,
+}
+
+impl<T> Default for DfUsage<T> {
+    fn default() -> Self {
+        Self {
+            total_count: -1,
+            active_count: -1,
+            total_size: -1,
+            reclaimable: -1,
+            items: None,
+        }
+    }
+}
+
+impl<T> DfUsage<T> {
+    /// The daemon's figures in place of the ones summed from the list. A
+    /// figure it did not compute keeps the summed one and marks the kind
+    /// `unknown`.
+    fn apply(&self, category: &mut DiskCategory) {
+        let known = |n: i64| u64::try_from(n).ok();
+        let mut unknown = false;
+        for (n, slot) in [
+            (self.total_size, &mut category.size),
+            (self.reclaimable, &mut category.reclaimable),
+        ] {
+            match known(n) {
+                Some(n) => *slot = n,
+                None => unknown = true,
+            }
+        }
+        for (n, slot) in [
+            (self.total_count, &mut category.count),
+            (self.active_count, &mut category.active),
+        ] {
+            match known(n).and_then(|n| u32::try_from(n).ok()) {
+                Some(n) => *slot = n,
+                None => unknown = true,
+            }
+        }
+        category.unknown |= unknown;
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DfImage {
+    pub id: String,
+    pub repo_tags: Option<Vec<String>>,
+    pub created: i64,
+    pub size: i64,
+    pub shared_size: i64,
+    /// Containers using the image (`-1`: not counted).
+    pub containers: i64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DfContainer {
+    pub size_rw: i64,
+    pub state: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DfVolume {
+    pub usage_data: Option<DfVolumeUsage>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DfVolumeUsage {
+    pub size: i64,
+    pub ref_count: i64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct DfBuildCache {
+    pub size: i64,
+    pub in_use: bool,
+    pub shared: bool,
+}
+
+/// One row of `docker system df`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DiskCategory {
+    pub count: u32,
+    /// In use: an image with a container, a running container, a volume
+    /// something mounts, a build cache record in use.
+    pub active: u32,
+    pub size: u64,
+    pub reclaimable: u64,
+    /// Docker did not size some of these (`-1`): the figures leave them out.
+    pub unknown: bool,
+}
+
+/// An image no container uses: `docker image prune -a` would remove it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UnusedImage {
+    /// Its first tag, or `<none>` and the short id when it has none.
+    pub tag: String,
+    /// The space only this image holds (shared layers stay for the others).
+    pub size: u64,
+    /// Unix seconds.
+    pub created: i64,
+}
+
+/// What `docker system df` reports, and the largest unused images.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DiskSummary {
+    pub images: DiskCategory,
+    pub containers: DiskCategory,
+    pub volumes: DiskCategory,
+    pub build_cache: DiskCategory,
+    /// The four reclaimable figures added up.
+    pub reclaimable: u64,
+    /// Largest first, at most `UNUSED_IMAGES_SHOWN`.
+    pub unused_images: Vec<UnusedImage>,
+    pub unused_image_count: u32,
+}
+
+pub fn parse_df(body: &[u8]) -> Result<DiskUsage, String> {
+    serde_json::from_slice(body).map_err(|e| format!("docker: bad disk usage: {e}"))
+}
+
+/// `GET /system/df`, with `DF_TIMEOUT`. A body over `MAX_DF_BODY`, a
+/// non-2xx status or JSON that does not parse is `Unreadable`: Docker is
+/// up, its answer is not usable.
+pub fn system_df_blocking(socket: &str) -> Result<DiskUsage, GetError> {
+    let body = get_blocking_with(socket, "/system/df", DF_TIMEOUT, MAX_DF_BODY)?;
+    parse_df(&body).map_err(GetError::Unreadable)
+}
+
+/// The lists from the top level, else from the `*Usage` objects' `Items`.
+fn items<'a, T>(list: &'a Option<Vec<T>>, usage: &'a Option<DfUsage<T>>) -> &'a [T] {
+    list.as_deref()
+        .or_else(|| usage.as_ref()?.items.as_deref())
+        .unwrap_or_default()
+}
+
+/// Docker's disk use, kind by kind, as Docker reports it. When the daemon
+/// sends its own totals (`ImageUsage` and the others, API 1.52+), those are
+/// the figures: with the containerd image store (Docker 29's default) the
+/// classic arithmetic below overstates reclaimable images several times.
+/// Otherwise `docker system df`'s arithmetic (docker/cli
+/// `formatter/disk_usage.go`): images are the layer total less what images in
+/// use hold alone, so shared layers count once; containers' writable layers
+/// are reclaimable unless the container runs; volumes nothing mounts; build
+/// cache not in use and not shared. A `-1` is left out and marks its category
+/// `unknown`. The unused images are always listed from the images.
+pub fn reclaimable(df: &DiskUsage) -> DiskSummary {
+    let mut out = classic(df);
+    if let Some(usage) = &df.image_usage {
+        usage.apply(&mut out.images);
+    }
+    if let Some(usage) = &df.container_usage {
+        usage.apply(&mut out.containers);
+    }
+    if let Some(usage) = &df.volume_usage {
+        usage.apply(&mut out.volumes);
+    }
+    if let Some(usage) = &df.build_cache_usage {
+        usage.apply(&mut out.build_cache);
+    }
+    out.reclaimable = out.images.reclaimable
+        + out.containers.reclaimable
+        + out.volumes.reclaimable
+        + out.build_cache.reclaimable;
+    out
+}
+
+/// The classic arithmetic over the lists (see `reclaimable`).
+fn classic(df: &DiskUsage) -> DiskSummary {
+    let known = |n: i64| u64::try_from(n).ok();
+    let mut out = DiskSummary::default();
+
+    let images = items(&df.images, &df.image_usage);
+    let mut used = 0u64;
+    let mut unused = Vec::new();
+    for image in images {
+        let category = &mut out.images;
+        category.count += 1;
+        if image.size < 0 || image.containers < 0 {
+            category.unknown = true;
+        }
+        if image.containers != 0 {
+            category.active += 1;
+            match (known(image.size), known(image.shared_size)) {
+                (Some(size), Some(shared)) => used += size.saturating_sub(shared),
+                _ => category.unknown = true,
+            }
+        } else if let Some(size) = known(image.size) {
+            // An unknown SharedSize: the whole image (an upper bound).
+            let unique = size.saturating_sub(known(image.shared_size).unwrap_or(0));
+            unused.push(UnusedImage {
+                tag: image_tag(image),
+                size: unique,
+                created: image.created,
+            });
+        }
+    }
+    out.images.size = known(df.layers_size).unwrap_or_else(|| {
+        out.images.unknown = true;
+        0
+    });
+    out.images.reclaimable = out.images.size.saturating_sub(used);
+    out.unused_image_count = unused.len() as u32;
+    unused.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.tag.cmp(&b.tag)));
+    unused.truncate(UNUSED_IMAGES_SHOWN);
+    out.unused_images = unused;
+
+    for c in items(&df.containers, &df.container_usage) {
+        let category = &mut out.containers;
+        category.count += 1;
+        let active = matches!(c.state.as_str(), "running" | "paused" | "restarting");
+        category.active += u32::from(active);
+        let Some(size) = known(c.size_rw) else {
+            category.unknown = true;
+            continue;
+        };
+        category.size += size;
+        if !active {
+            category.reclaimable += size;
+        }
+    }
+
+    for v in items(&df.volumes, &df.volume_usage) {
+        let category = &mut out.volumes;
+        category.count += 1;
+        let Some(usage) = &v.usage_data else {
+            category.unknown = true;
+            continue;
+        };
+        category.active += u32::from(usage.ref_count > 0);
+        let Some(size) = known(usage.size) else {
+            category.unknown = true;
+            continue;
+        };
+        category.size += size;
+        match usage.ref_count {
+            0 => category.reclaimable += size,
+            n if n < 0 => category.unknown = true,
+            _ => {}
+        }
+    }
+
+    for record in items(&df.build_cache, &df.build_cache_usage) {
+        let category = &mut out.build_cache;
+        category.count += 1;
+        category.active += u32::from(record.in_use);
+        let Some(size) = known(record.size) else {
+            category.unknown = true;
+            continue;
+        };
+        if !record.shared {
+            category.size += size;
+            if !record.in_use {
+                category.reclaimable += size;
+            }
+        }
+    }
+    out
+}
+
+/// An image's first real tag; `<none>` and its short id when it has none.
+fn image_tag(image: &DfImage) -> String {
+    image
+        .repo_tags
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .find(|t| !t.is_empty() && t.as_str() != "<none>:<none>")
+        .cloned()
+        .unwrap_or_else(|| {
+            let id = image.id.strip_prefix("sha256:").unwrap_or(&image.id);
+            format!("<none> {}", id.chars().take(12).collect::<String>())
+        })
 }
 
 /// RFC 3339 (as Docker writes it) to unix seconds. `None` for Docker's
@@ -1429,5 +1827,304 @@ mod tests {
         let s = StatsSampler::new(tmp.0.to_str().unwrap());
         assert_eq!(s.cgroup_dir("ee55"), Some(d));
         assert_eq!(s.cgroup_dir("ff66"), None);
+    }
+
+    const MB: u64 = 1_000_000;
+
+    #[test]
+    fn disk_usage_sums_like_docker_system_df() {
+        let df = parse_df(include_bytes!("fixtures/system-df.json")).unwrap();
+        let d = reclaimable(&df);
+        let cat = |count, active, size, reclaimable| DiskCategory {
+            count,
+            active,
+            size: size * MB,
+            reclaimable: reclaimable * MB,
+            unknown: false,
+        };
+        // LayersSize 970 MB less what images in use hold alone (150 + 400).
+        assert_eq!(d.images, cat(4, 2, 970, 420));
+        // The stopped and the created container's writable layers.
+        assert_eq!(d.containers, cat(4, 2, 47, 32));
+        // Volumes nothing mounts.
+        assert_eq!(d.volumes, cat(3, 1, 1401, 601));
+        // A shared record counts nowhere; the one in use is not reclaimable.
+        assert_eq!(d.build_cache, cat(3, 1, 800, 700));
+        assert_eq!(d.reclaimable, (420 + 32 + 601 + 700) * MB);
+        // Largest first; the shared layer stays with nginx; no tag: the short id.
+        assert_eq!(d.unused_image_count, 2);
+        assert_eq!(
+            d.unused_images,
+            [
+                UnusedImage {
+                    tag: "example/app:1.0".into(),
+                    size: 250 * MB,
+                    created: 1_780_000_000
+                },
+                UnusedImage {
+                    tag: "<none> bbbb11112222".into(),
+                    size: 120 * MB,
+                    created: 1_770_000_000
+                },
+            ]
+        );
+        // No mount points or container names leave the summary.
+        let json = serde_json::to_string(&d).unwrap();
+        for leak in ["/var/lib", "pgdata", "/web", "node"] {
+            assert!(!json.contains(leak), "{leak}");
+        }
+    }
+
+    /// Docker 29.5.2 (API 1.54) with the containerd image store, trimmed: the
+    /// four `*Usage` totals are the daemon's own answer on a real host; the
+    /// lists keep a few anonymised entries of it. There the layer total
+    /// (88.6 GB) is far above what the images add up to, so the classic
+    /// arithmetic said 88.5 GB of images were reclaimable where Docker says
+    /// 23.8 GB, and it left out the 12 GB of shared build cache.
+    #[test]
+    fn disk_usage_takes_the_daemons_own_totals_when_it_sends_them() {
+        const FIXTURE: &[u8] = include_bytes!("fixtures/system-df-containerd.json");
+        let df = parse_df(FIXTURE).unwrap();
+        let d = reclaimable(&df);
+        let cat = |count, active, size, reclaimable| DiskCategory {
+            count,
+            active,
+            size,
+            reclaimable,
+            unknown: false,
+        };
+        assert_eq!(d.images, cat(68, 23, 88_579_780_503, 23_815_423_696));
+        assert_eq!(d.containers, cat(45, 21, 2_306_048, 847_872));
+        assert_eq!(d.volumes, cat(102, 26, 46_141_361_550, 41_116_651_977));
+        assert_eq!(d.build_cache, cat(1085, 5, 56_702_322_366, 44_391_817_608));
+        assert_eq!(
+            d.reclaimable,
+            23_815_423_696 + 847_872 + 41_116_651_977 + 44_391_817_608
+        );
+        // What the classic arithmetic makes of the same answer.
+        let summed = classic(&df);
+        assert_eq!(
+            summed.images.reclaimable,
+            88_579_780_503 - (15_134_822 - 2) - 15_237_268
+        );
+        // The unused images still come from the list.
+        assert_eq!(d.unused_image_count, 2);
+        assert_eq!(d.unused_images[0].tag, "example/builder:1");
+        assert_eq!(d.unused_images[0].size, 5_921_486_773 - 32);
+        assert!(d.unused_images[1].tag.starts_with("<none> dddd"));
+
+        // Only the `Items` lists (the top-level ones gone): the same summary.
+        let mut v: serde_json::Value = serde_json::from_slice(FIXTURE).unwrap();
+        for key in ["Images", "Containers", "Volumes", "BuildCache"] {
+            v.as_object_mut().unwrap().remove(key);
+        }
+        let only_items = parse_df(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!(reclaimable(&only_items), d);
+    }
+
+    #[test]
+    fn a_total_the_daemon_did_not_compute_keeps_the_summed_one() {
+        let df = parse_df(
+            br#"{"LayersSize":100,
+            "Images":[{"Id":"sha256:1","RepoTags":["a:1"],"Size":60,"SharedSize":0,"Containers":1}],
+            "ImageUsage":{"TotalCount":1,"ActiveCount":1,"TotalSize":90,"Reclaimable":-1},
+            "VolumeUsage":{}}"#,
+        )
+        .unwrap();
+        let d = reclaimable(&df);
+        // Size from the daemon; reclaimable summed (100 - 60) and marked.
+        assert_eq!((d.images.size, d.images.reclaimable), (90, 40));
+        assert!(d.images.unknown);
+        // An empty object: nothing computed, nothing to show either.
+        assert!(d.volumes.unknown);
+        assert_eq!(d.volumes.size, 0);
+    }
+
+    #[test]
+    fn disk_usage_leaves_out_what_docker_did_not_size() {
+        let df = parse_df(
+            br#"{"LayersSize":-1,
+            "Images":[{"Id":"sha256:1","RepoTags":["<none>:<none>"],"Size":-1,"SharedSize":-1,"Containers":0},
+                      {"Id":"sha256:2","RepoTags":["a:1"],"Size":10,"SharedSize":-1,"Containers":1},
+                      {"Id":"sha256:3","RepoTags":["b:1"],"Size":7,"SharedSize":-1,"Containers":-1}],
+            "Containers":null,
+            "Volumes":[{"Name":"v","UsageData":{"Size":-1,"RefCount":-1}},{"Name":"w","UsageData":null},
+                       {"Name":"x","UsageData":{"Size":5,"RefCount":0}}],
+            "BuildCache":[{"ID":"r","InUse":false,"Shared":false,"Size":-1},
+                          {"ID":"s","InUse":false,"Shared":false,"Size":9}]}"#,
+        )
+        .unwrap();
+        let d = reclaimable(&df);
+        assert!(d.images.unknown);
+        assert_eq!((d.images.count, d.images.active), (3, 2));
+        assert_eq!((d.images.size, d.images.reclaimable), (0, 0));
+        // An unsized unused image is not listed.
+        assert_eq!(d.unused_image_count, 0);
+        assert_eq!(d.containers, DiskCategory::default());
+        assert!(d.volumes.unknown);
+        assert_eq!(
+            (d.volumes.count, d.volumes.size, d.volumes.reclaimable),
+            (3, 5, 5)
+        );
+        assert!(d.build_cache.unknown);
+        assert_eq!((d.build_cache.size, d.build_cache.reclaimable), (9, 9));
+        assert_eq!(d.reclaimable, 14);
+        // Everything absent or null: zeros, nothing unknown.
+        assert_eq!(
+            reclaimable(&parse_df(b"{}").unwrap()),
+            DiskSummary::default()
+        );
+        assert!(parse_df(b"\"df\"").is_err());
+    }
+
+    #[test]
+    fn unused_images_are_capped_and_counted() {
+        let images = (0..15)
+            .map(|i| DfImage {
+                id: format!("sha256:{i:064}"),
+                repo_tags: Some(vec![format!("img:{i}")]),
+                size: i,
+                containers: 0,
+                ..Default::default()
+            })
+            .collect();
+        let d = reclaimable(&DiskUsage {
+            images: Some(images),
+            ..Default::default()
+        });
+        assert_eq!(d.unused_image_count, 15);
+        assert_eq!(d.unused_images.len(), UNUSED_IMAGES_SHOWN);
+        assert_eq!(d.unused_images[0].tag, "img:14");
+    }
+
+    /// The client is read-only: every request this file builds is a GET.
+    #[test]
+    fn only_get_requests_are_built() {
+        let src = include_str!("docker.rs");
+        for method in ["POST", "PUT", "PATCH", "DELETE"] {
+            assert!(!src.contains(&format!("Method::{method}")), "{method}");
+            assert!(!src.contains(&format!("\"{method} ")), "{method}");
+        }
+        assert!(src.contains("format!(\"GET {path} HTTP/1.0"));
+    }
+
+    #[test]
+    fn a_silent_socket_times_out() {
+        let path = std::env::temp_dir().join(format!("rh-df-silent-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let hold = std::thread::spawn(move || listener.accept().map(|(s, _)| s));
+        let err = get_blocking_with(
+            path.to_str().unwrap(),
+            "/system/df",
+            Duration::from_millis(100),
+            1024,
+        )
+        .unwrap_err();
+        assert_eq!(err, GetError::TimedOut);
+        assert_eq!(err.to_string(), TIMED_OUT);
+        drop(hold.join());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// An answer that trickles in (a byte at a time, each read well inside
+    /// the timeout) still ends at the deadline: the blocking thread is not
+    /// held for as long as the socket keeps sending.
+    #[test]
+    fn a_trickling_answer_ends_at_the_deadline() {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!("rh-df-trickle-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf);
+            for b in b"HTTP/1.0 200 OK\r\n\r\n{\"Images\":[]}"
+                .iter()
+                .cycle()
+                .take(400)
+            {
+                if s.write_all(&[*b]).is_err() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let started = Instant::now();
+        let err = get_blocking_with(
+            path.to_str().unwrap(),
+            "/system/df",
+            Duration::from_millis(300),
+            1024,
+        )
+        .unwrap_err();
+        let took = started.elapsed();
+        assert_eq!(err, GetError::TimedOut);
+        assert!(took < Duration::from_millis(1500), "{took:?}");
+        serve.join().unwrap();
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A socket that answers one request with `reply` and closes.
+    fn answering(tag: &str, reply: Vec<u8>) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!("rh-df-{tag}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let serve = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 512];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut buf) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => req.extend_from_slice(&buf[..n]),
+                }
+            }
+            let _ = s.write_all(&reply);
+        });
+        (path.to_string_lossy().into_owned(), serve)
+    }
+
+    #[test]
+    fn an_answer_docker_gave_but_hobnail_cannot_use_is_unreadable() {
+        let error =
+            b"HTTP/1.0 500 Internal Server Error\r\n\r\n{\"message\":\"df failed\"}".to_vec();
+        let (path, serve) = answering("500", error);
+        assert_eq!(
+            system_df_blocking(&path).unwrap_err(),
+            GetError::Unreadable("docker returned 500: df failed".into())
+        );
+        serve.join().unwrap();
+        // Over the limit: refused, not cut short and then misread.
+        let mut big = b"HTTP/1.0 200 OK\r\n\r\n".to_vec();
+        big.resize(big.len() + 70 * 1024, b' ');
+        let (path, serve) = answering("big", big);
+        let err = get_blocking_with(&path, "/system/df", Duration::from_secs(2), 1024).unwrap_err();
+        assert!(
+            matches!(err, GetError::Unreadable(ref m) if m.contains("over 1024 bytes")),
+            "{err:?}"
+        );
+        serve.join().unwrap();
+        let (path, serve) = answering("json", b"HTTP/1.0 200 OK\r\n\r\n{\"Images\":".to_vec());
+        assert!(matches!(
+            system_df_blocking(&path),
+            Err(GetError::Unreadable(_))
+        ));
+        serve.join().unwrap();
+        // A proxy's access list refusing the path: forbidden, not unreadable.
+        let refusal = b"HTTP/1.0 403 Forbidden\r\nContent-Type: text/html\r\n\r\n<html><body><h1>403 Forbidden</h1></body></html>".to_vec();
+        let (path, serve) = answering("403", refusal);
+        assert!(matches!(
+            system_df_blocking(&path),
+            Err(GetError::Forbidden(ref m)) if m.starts_with("docker returned 403")
+        ));
+        serve.join().unwrap();
+        // Nothing listening: unreachable.
+        assert!(matches!(
+            system_df_blocking("/nonexistent/hobnail-test/docker.sock"),
+            Err(GetError::Unreachable(_))
+        ));
     }
 }

@@ -7,7 +7,7 @@ import { Menu as SdkMenu, MenuContent, MenuItem as SdkMenuItem, MenuSeparator, M
 
 import type { MenuProps } from "./Menu.tsx";
 
-export default function MenuImpl({ label, trigger, items, header, testId, triggerClassName, align = "end" }: MenuProps) {
+export default function MenuImpl({ label, trigger, items, header, testId, triggerClassName, align = "end", wide = false }: MenuProps) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
@@ -20,7 +20,7 @@ export default function MenuImpl({ label, trigger, items, header, testId, trigge
           aria-label={label} title={label} data-testid={testId}>
           {trigger}
         </MenuTrigger>
-        <MenuContent className={`menu-body ${align}`} aria-label={label} align={align} sideOffset={6}>
+        <MenuContent className={`menu-body ${align}${wide ? " wide" : ""}`} aria-label={label} align={align} sideOffset={6}>
           {header && <div className="menu-who">{header}</div>}
           {items.map((it, i) => (
             // Items are a fixed list for each menu.

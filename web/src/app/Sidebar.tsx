@@ -5,7 +5,8 @@
 // Settings) and Settings' own pages, which slide in when a Settings page is
 // open, with a back row. The current item sits on a surface that glides
 // from item to item, and a lighter pill follows the pointer. At the bottom:
-// the host's usage rings, then the foot (live state, shortcuts, version).
+// the host's usage rings, then the foot (live state, Hobnail's own memory,
+// shortcuts, version).
 //
 // Stack tree: every stack with its running/total count, a problem dot, its
 // 24 h strip and (compose projects only) its merged logs; under it each
@@ -57,7 +58,7 @@ import { local, readFolded, readTreeQuery, session, settingsHref, writeFolded, w
 import { appHref, containerHref, navigate, type Route } from "./router.ts";
 import { logsHref } from "./paths.ts";
 import { availableTabs, settingsTabs } from "./settings-tabs.ts";
-import { backTarget, ringDash, stripCounts, stripLabel } from "./sidebar.ts";
+import { backTarget, holdFootprint, ringDash, stripCounts, stripLabel, type Footprint } from "./sidebar.ts";
 import { filterTree, treeOf, treeRows, treeTotals, type TreeCtr, type TreeStack } from "./tree.ts";
 import { useAlertCount } from "./useAlertCount.ts";
 
@@ -549,6 +550,28 @@ function Usage() {
   );
 }
 
+/**
+ * Hobnail's own memory (VmRSS of its process) in the foot. It holds still:
+ * it moves only for a change of 0.1 MiB or more, or once a minute
+ * (sidebar.ts holdFootprint), with no transition.
+ */
+function SelfRss() {
+  const s = useSystem();
+  const [held, setHeld] = useState<Footprint | null>(null);
+  const rss = s?.self_rss;
+  useEffect(() => {
+    setHeld((h) => holdFootprint(h, rss, Date.now()));
+  }, [rss]);
+  if (!held) return null;
+  const anon = s?.self_rss_anon;
+  return (
+    <span className="self-rss num" data-testid="self-rss"
+      title={`Hobnail's own memory: ${bytes(held.bytes)} resident${anon ? `, ${bytes(anon)} private` : ""}`}>
+      Hobnail · {bytes(held.bytes)}
+    </span>
+  );
+}
+
 export interface SidebarProps {
   route: Route;
   site: string | null;
@@ -713,7 +736,9 @@ export function Sidebar({
       {b && !b.scoped && b.features.system && (!phone || open) && <Usage />}
       <div className="side-foot">
         <LiveIndicator />
-        <span className="grow" />
+        {/* The footprint takes only the room the version and the shortcuts
+            leave: whole, or not at all (it wraps out of sight). */}
+        <span className="grow foot-fill">{b && !b.scoped && b.features.system && (!phone || open) && <SelfRss />}</span>
         <Button variant="ghost" type="button" className="linklike keys-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onKeys}>
           <KeyboardIcon aria-hidden="true" />
         </Button>

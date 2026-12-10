@@ -26,6 +26,8 @@ export interface MenuProps {
   triggerClassName?: string;
   /** Which edge of the button the list lines up with (default "end"). */
   align?: "start" | "end";
+  /** A wider list, for items that show a line of text under the label (a command). */
+  wide?: boolean;
 }
 
 export function Menu(props: MenuProps) {

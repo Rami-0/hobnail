@@ -652,6 +652,9 @@ async fn api_v1_errors_are_json_and_no_store() {
         let r = req(addr, m, "/api/v1/session", &ok, "{}").await;
         assert_api_error(&r, 405, "method_not_allowed", &format!("{m} session"));
         assert_eq!(header(&r.head, "allow").as_deref(), Some("GET, HEAD"));
+        // Docker disk is read only: it shows prune commands, never runs one.
+        let r = req(addr, m, "/api/v1/docker/disk", &ok, "{}").await;
+        assert_api_error(&r, 405, "method_not_allowed", &format!("{m} docker disk"));
         let r = req(addr, m, "/api/v1/nope", &ok, "{}").await;
         assert_api_error(&r, 404, "not_found", &format!("{m} nope"));
     }
@@ -877,7 +880,12 @@ async fn fake_docker_inspect(tag: &str) -> String {
                 }
                 let head = String::from_utf8_lossy(&req).to_string();
                 let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
-                let (status, body) = if path == format!("/containers/{web_id}/json") {
+                let (status, body) = if path == "/system/df" {
+                    (
+                        "200 OK",
+                        include_str!("../fixtures/system-df.json").to_string(),
+                    )
+                } else if path == format!("/containers/{web_id}/json") {
                     let body = serde_json::json!({
                         "Id": web_id, "Name": "/web",
                         "Config": {"Cmd": ["--token=SECRET-CMD"], "Env": ["PASSWORD=hunter2"], "Healthcheck": {"Test": ["CMD", "SECRET-HEALTH-TEST"]}},
@@ -921,6 +929,14 @@ async fn privacy_state(tag: &str) -> Arc<AppState> {
     web.health = Some("unhealthy".into());
     web.status = "Up 3 hours (unhealthy)".into();
     web.created = 1_700_000_000;
+    web.labels.insert(
+        "com.docker.compose.project.working_dir".into(),
+        "/srv/SECRET-DIR".into(),
+    );
+    web.labels.insert(
+        "com.docker.compose.project.config_files".into(),
+        "/srv/SECRET-DIR/compose.yaml".into(),
+    );
     let mut lbl = ctr("secret-lbl", Some("shop"), "running");
     lbl.labels.insert("hobnail.hide".into(), "true".into());
     let containers = vec![
@@ -1103,6 +1119,12 @@ async fn api_v1_reads_with_a_session_add_probe_checks_and_config_error() {
     assert_eq!(why["title"], "Health check failing, 3 in a row", "{v}");
     // The exact start from the inspect.
     assert_eq!(v["row"]["started_at"], 1_794_690_000, "{v}");
+    // Compose facts for the Commands menu, the host path for an Admin.
+    assert_eq!(
+        v["compose"],
+        serde_json::json!({"project": "shop", "service": "web", "working_dir": "/srv/SECRET-DIR", "config_files": ["/srv/SECRET-DIR/compose.yaml"]}),
+        "{v}"
+    );
     assert!(
         v["events"]
             .as_array()
@@ -1920,6 +1942,7 @@ async fn invite_roles_and_account_management() {
             "/api/v1/alerts",
             "/api/v1/host",
             "/api/v1/host/history",
+            "/api/v1/docker/disk",
             "/api/v1/stream?topics=host",
             "/api/v1/overview",
             "/api/v1/stream?topics=alerts",
@@ -2201,6 +2224,11 @@ async fn viewer_cannot_read_administrative_details() {
     );
     assert!(detail["why"]["probe"].is_null());
     assert_eq!(detail["why"]["checks"], serde_json::json!([]));
+    // A viewer gets the project, not the host path.
+    assert_eq!(detail["compose"]["project"], "shop");
+    assert!(detail["compose"]["working_dir"].is_null());
+    assert!(detail["compose"]["config_files"].is_null());
+    assert!(!detail.to_string().contains("SECRET-DIR"));
     assert!(!detail.to_string().contains("auth.login_failed"));
     for path in ["/api/events", "/api/events?kind=auth."] {
         let response = req(addr, "GET", path, &h, "").await;
@@ -2215,6 +2243,16 @@ async fn viewer_cannot_read_administrative_details() {
     assert!(facts["processes"].is_null());
     let series = req(addr, "GET", "/api/v1/host/history", &h, "").await;
     assert!(json_of(&series, "viewer host history")["metrics"].is_array());
+    // Docker disk: a viewer reads the summary, never a mount point or name.
+    let disk = req(addr, "GET", "/api/v1/docker/disk", &h, "").await;
+    assert!(!disk.body.contains("/var/lib"), "{}", disk.body);
+    assert!(!disk.body.contains("pgdata"), "{}", disk.body);
+    let disk = json_of(&disk, "viewer docker disk");
+    assert_eq!(disk["summary"]["reclaimable"], 1_753_000_000u64);
+    assert_eq!(
+        disk["summary"]["unused_images"][0]["tag"],
+        "example/app:1.0"
+    );
     let (mut stream, _) = Stream::open(addr, "/api/v1/stream?topics=host", &cookie).await;
     assert_eq!(stream.next().await.0, "hello");
     let (topic, live) = stream.next().await;
@@ -2839,4 +2877,40 @@ async fn an_unreadable_legacy_scan_still_pads_failed_logins() {
     let sent = std::time::Instant::now();
     assert_eq!(login_as(addr, "admin", "wrong horse").await.status, 401);
     assert!(sent.elapsed() >= crate::auth::MIN_CREDENTIAL_FLOOR);
+}
+
+/// `[docker] enabled = false`: the disk route refuses without touching the
+/// socket (a fake that counts every connection sees none), and says why.
+#[tokio::test]
+async fn docker_disk_asks_nothing_when_docker_is_off() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::UnixListener;
+    let path = std::env::temp_dir().join(format!("rh-api-dd-off-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = listener.accept().await {
+            counted.fetch_add(1, Ordering::SeqCst);
+            drop(s);
+        }
+    });
+    let mut st =
+        crate::testutil::state_with(crate::testutil::sample(), "[docker]\nenabled = false\n");
+    Arc::get_mut(&mut st)
+        .expect("a fresh state")
+        .env
+        .docker_socket = path.to_string_lossy().into_owned();
+    assert!(st.config.snapshot().error.is_none());
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let addr = start(st).await;
+    let (cookie, _) = login(addr).await;
+    let h = [("Cookie", cookie.as_str())];
+    for p in ["/api/v1/docker/disk", "/api/v1/docker/disk?refresh=1"] {
+        let r = req(addr, "GET", p, &h, "").await;
+        assert_api_error(&r, 409, "docker_disabled", p);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "the socket was asked");
+    let _ = std::fs::remove_file(&path);
 }

@@ -22,6 +22,7 @@ mod container_tabs;
 pub mod containers;
 mod dashboard_settings;
 mod detect;
+pub(crate) mod docker_disk;
 pub mod error;
 pub(crate) mod feed_media;
 mod history;
@@ -210,6 +211,7 @@ pub(crate) async fn route(
             )
             .await
         }
+        Handler::DockerDisk => docker_disk::get(state, query).await,
         Handler::Overview => {
             overview::get(state, query, principal.expect("viewer gate").account.role).await
         }

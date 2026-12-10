@@ -35,7 +35,7 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
           {f ? `This page's filter: “${f.placeholder || f.getAttribute("aria-label") || "Filter"}”` : "Search and commands"}
         </Row>
         <Row k={["?"]}>This list</Row>
-        <Row k={["Esc"]}>Close</Row>
+        <Row k={["Esc"]}>Close; with nothing open, leave wall mode</Row>
         <Row k={[mod, "↵"]}>Save, in a dialog</Row>
       </dl>
       <h3 className="keys-h">Go to, press g first</h3>
@@ -64,6 +64,10 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
         <Row k={["↵"]}>Open the row</Row>
         <Row k={["l"]}>Logs of the focused or open container</Row>
         {LOG_KEYS.map((binding) => <Row key={binding.description} k={binding.keys}>{binding.description}</Row>)}
+      </dl>
+      <h3 className="keys-h">Boards</h3>
+      <dl className="keys-l">
+        <Row k={["w"]}>Wall mode on or off: the board alone, full screen</Row>
       </dl>
       <h3 className="keys-h">Board editor</h3>
       <dl className="keys-l">

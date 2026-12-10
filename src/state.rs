@@ -200,6 +200,8 @@ pub struct AppState {
     /// Feed media ids to URLs from each feed's last good fetch, and the
     /// images the media proxy served.
     pub(crate) feed_media: crate::api::feed_media::Registry,
+    /// The last `docker system df` summary (`GET /api/v1/docker/disk`).
+    pub(crate) docker_disk: crate::api::docker_disk::DiskCache,
 }
 
 impl AppState {
@@ -241,6 +243,7 @@ impl AppState {
             provider_connections: Default::default(),
             provider_requests: Arc::new(tokio::sync::Semaphore::new(4)),
             feed_media: Default::default(),
+            docker_disk: Default::default(),
             env,
         })
     }

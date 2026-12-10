@@ -14,7 +14,12 @@ OS, the ◐ button overrides it per browser.
   collapses it to an icon rail (remembered); from 700 to 1100 px it is a rail
   that the toggle opens over the page (the page keeps its place under the
   scrim). The rail's "Stacks" item opens the sidebar with the filter focused.
-  The foot has the live indicator, the shortcuts button and the version.
+  The foot has the live indicator, Hobnail's own memory ("Hobnail · 4.1 MiB",
+  VmRSS of its own process from `/proc/self/status`, shown with the usage
+  rings to accounts that see them; it moves only for a change of 0.1 MiB or
+  once a minute; it takes only the room left beside the version and shows
+  whole or not at all), the shortcuts button and the version, which is never
+  shortened.
 - **Phones (under 700 px):** a bottom bar (Home, Containers, Logs,
   Alerts, More). "More" opens the drawer. "More" is marked current on Host, History and
   Settings. A closed drawer is out of the tab order; an open one makes the
@@ -30,7 +35,14 @@ OS, the ◐ button overrides it per browser.
   (its display name, group, icon, link). Signed in, "Add bookmark", "Add
   widget", "Add channel" and "Add alert rule" open those dialogs (in place
   when the page has them). One action per theme ("Theme: Light", …), plus
-  "Keyboard shortcuts" and "Sign in" or "Sign out". A query
+  "Keyboard shortcuts" and "Sign in" or "Sign out". Matching runs from
+  whole name, to name start, to word start, to anywhere in the name, to
+  keywords; last come names holding the typed letters in order (2 or more:
+  "nxc" finds Nextcloud), which never rank above any earlier tier. With no
+  query, the last 5 picks still on offer come first under **Recent**; the
+  browser keeps up to 20 (`localStorage["rh-palette-recent"]`, never sent
+  to the server; web searches are not kept; with storage blocked they last
+  until the page reloads). A query
   that matches nothing selects nothing: Enter does not send it to the search
   engine; arrow down to the "search the web" row (`page.search_url`; a typed
   `http(s)://` address opens as it is). Home,
@@ -104,7 +116,8 @@ OS, the ◐ button overrides it per browser.
   Containers, Host, Logs, History, Alerts, Settings), `j/k` moves in lists
   and Enter opens the row, `l` opens a container's logs, `/` filters the page
   where it has a filter (Containers, logs) and opens the palette elsewhere,
-  `?` shows all shortcuts. They are off while you type in a field.
+  `w` turns a board's wall mode on and off (see
+  [Wall mode](boards.md#wall-mode)), `?` shows all shortcuts. They are off while you type in a field.
 - **Themes:** Dark, Light, Ember, High contrast (the theme button steps
   through Auto, Dark, Light, Ember, High contrast, one click per step, and
   says the theme it switched to; the choice is kept per browser, and
@@ -235,7 +248,7 @@ ghost panels; **24 h health strips** per container and stack; charts with a
 shared crosshair, drag-to-zoom (History, Host), event markers, a "yesterday" line and
 legend toggles; ranked "Needs attention" on the Home board. Themes: Dark, Light, Ember, High contrast (contrast-tested).
 Keyboard: `Ctrl/⌘ K` palette, `g` then `o c h l y a s` for pages, `j/k` rows,
-`?` cheat sheet, `l` logs of the current container. The tab title and favicon
+`?` cheat sheet, `l` logs of the current container, `w` wall mode on a board. The tab title and favicon
 show the number of problems. Installable as an app (manifest and icons; no
 service worker, no offline page, no data caching); a bottom bar on phones. Decisions: DESIGN.md §10.
 

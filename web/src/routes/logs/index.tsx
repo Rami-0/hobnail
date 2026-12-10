@@ -17,6 +17,7 @@ import { logsHref } from "../../app/paths.ts";
 import { navigate, setSearch, useRoute } from "../../app/router.ts";
 import { useContainers } from "../../live/index.ts";
 import { Button } from "../../ui/Button.tsx";
+import { copyText } from "../../ui/clipboard.ts";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { Switch } from "../../ui/Switch.tsx";
@@ -25,7 +26,7 @@ import { PageHeader } from "../../ui/PageHeader.tsx";
 import { EASE_OUT, flipFrom, glide, ms, play, still, type Entry } from "../../ui/motion.ts";
 import { ServiceIcon } from "../containers/parts.tsx";
 import { matcher, names, paneHref, permalink, searchState, type Row } from "./model.ts";
-import { copyLogText, LogPane, type PaneStatus, type ViewOptions } from "./pane.ts";
+import { LogPane, type PaneStatus, type ViewOptions } from "./pane.ts";
 import { ContainerContext } from "./ContainerContext.tsx";
 import "../containers/containers.css";
 import "../../styles/sheet.css";
@@ -107,10 +108,10 @@ const Pane = memo(function Pane({ title, query, picker, options, range, target, 
     window.addEventListener("rh:logs-latest", latest); window.addEventListener("rh:logs-step", step);
     return () => { window.removeEventListener("rh:logs-latest", latest); window.removeEventListener("rh:logs-step", step); };
   }, []);
-  const copyText = async (link: boolean) => {
+  const copySelected = async (link: boolean) => {
     if (!selected) return;
     const text = link ? `${location.origin}${location.pathname}${location.search}#t=${selected.t}` : selected.plain;
-    try { await copyLogText(text); setCopied(link ? "Link copied" : "Line copied"); } catch { setCopied("Copy unavailable; select the line text to copy."); }
+    try { await copyText(text); setCopied(link ? "Link copied" : "Line copied"); } catch { setCopied("Copy unavailable; select the line text to copy."); }
   };
   // Close: the pane fades and shrinks away, then the URL loses it.
   const onClose = (e: ReactMouseEvent<HTMLAnchorElement>) => {
@@ -151,7 +152,7 @@ const Pane = memo(function Pane({ title, query, picker, options, range, target, 
     {selected && <div className="log-actions" role="group" aria-label="Line actions" onKeyDown={(e) => {
       if (e.key === "Escape") { e.stopPropagation(); controller.current?.clearSelection(); box.current?.focus(); }
       if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); controller.current?.moveSelected(e.key === "ArrowUp" ? -1 : 1); }
-    }}><Button size="sm" ref={copy} onClick={() => void copyText(false)}>Copy line</Button><Button size="sm" variant="ghost" onClick={() => void copyText(true)}>Copy link</Button><output>{copied}</output></div>}
+    }}><Button size="sm" ref={copy} onClick={() => void copySelected(false)}>Copy line</Button><Button size="sm" variant="ghost" onClick={() => void copySelected(true)}>Copy link</Button><output>{copied}</output></div>}
     <footer className="log-pane-foot">
       <span>{status.count.toLocaleString()} / {picker.ring.toLocaleString()} lines{options.paused && status.waiting > 0 ? `, ${status.waiting} waiting` : ""}</span>
       <span className="grow" />

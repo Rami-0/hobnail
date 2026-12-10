@@ -97,8 +97,9 @@ Live widgets drawn in the browser from data Hobnail already collects, so
 they need no service, credential or extra server memory. They belong to the
 built-in `hobnail` integration, created the first time one is added and
 never listed under Settings → Integrations. The picker draws each one live
-from this host (inert, with its default options), not an example. **Add**
-puts it on the board at once.
+from this host (inert, with its default options), not an example, except
+Docker disk, which only describes itself there so browsing never makes
+Docker measure. **Add** puts it on the board at once.
 
 | Widget | Shows | Data |
 |---|---|---|
@@ -113,6 +114,7 @@ puts it on the board at once.
 | Stacks (4x4) | each compose stack, running of total, a pip per container in its state, linked to the stack filter | the container list |
 | Recent events (4x4) | what happened, newest first (5–20; new ones arrive at the top, read again when a container changes): started, exited (code), stopped, health, out of memory; a crash or out-of-memory is red; each container links to its page and its logs at that time. Option: include clean starts and stops (on) | `/api/v1/history?metric=none&events=all` |
 | Log tail (6x4) | the last 5–30 lines of one container, every 20 s (empty: the busiest running container) | `/api/logs/download?tail=` |
+| Docker disk (4x3) | what could be reclaimed (as Docker reports it) and the largest reclaimable kinds (images, containers, volumes, build cache), Docker's whole footprint and when it was measured; it opens the Host page's Docker disk section with the commands. Asked when the tile is drawn and again every 10 minutes while it shows (every minute after a failure), never by the server on a schedule; Hobnail never removes anything | `/api/v1/docker/disk` (kept 10 minutes) |
 | History chart (6x3) | one series (CPU, memory, disk, load, network in/out, temperature, swap) over 1, 6 or 24 h: the value now, the peak marked with its time, the scale and the first and last sample times | `/api/v1/history?metric=` |
 
 ### Sizes
@@ -265,6 +267,46 @@ picker.
 
 There is no board tour: the board's controls (Add widget, Edit board) are
 labelled and explain themselves.
+
+## Wall mode
+
+Wall mode shows one board on its own, full screen, for a TV or a tablet
+on the wall: no sidebar, top bar or bottom bar, and nothing to edit.
+
+- **Turn it on** with `w` on a board, from the palette (**Wall mode**, or
+  **Wall mode, cycling boards** when there is more than one board), or by
+  adding `?wall=1` to a board's address:
+  `/app/boards/<id>?wall=1`.
+- **Cycle boards** with `&cycle=<seconds>`, from 30 to 3600
+  (`/app/boards/<id>?wall=1&cycle=120`). The boards come in the order of
+  the sidebar and wrap round. The next board is read before the swap, so
+  it appears at once; if it cannot be read, the wall stays where it is and
+  tries again next turn. A cycle outside 30 to 3600, or not whole seconds,
+  is ignored: the wall shows its one board.
+- **Leave it** with `w`, with Esc, or with **Exit wall mode** in the top
+  right corner. The button shows when the pointer moves, the screen is
+  tapped or it has keyboard focus (Tab once), and fades out again after 3
+  seconds. Esc first closes whatever is open (the palette, a dialog, a
+  menu) and leaves wall mode only when nothing is.
+- The text is larger on wide screens (1400 px and up, again from 2200 px),
+  and the tile rows grow with it; headings and big figures stay at 24 px at
+  most, the top of the type scale. The board is for looking at: its tiles
+  and section headings answer neither the pointer nor the keyboard (they
+  are inert, so Tab reaches only Exit wall mode), sections cannot be
+  folded, and the expand and refresh controls are hidden.
+- **Back** after leaving goes where it went before wall mode: turning it
+  on and off again (with `w`, the palette, Esc or the button) leaves the
+  browser history as it was.
+- Live updates keep coming over the one stream, as on any board.
+- **The screen stays on** while the wall shows, where the browser allows
+  it (the Screen Wake Lock API). Browsers offer it only on a secure page:
+  HTTPS, or `localhost`. Over plain HTTP on a LAN address the screen
+  follows the device's own sleep settings; turn those off on the device
+  instead.
+- **When the session ends** (signed out elsewhere, or expired), the wall
+  notices on its next board read or when the live stream drops, and goes to
+  the normal sign-in page. Signing in returns to the same wall address,
+  cycle included.
 
 ## Refresh failures
 

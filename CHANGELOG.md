@@ -4,6 +4,46 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## Unreleased
+
+### New
+- **Copy-paste host commands.** A container page's **Commands** menu
+  offers `docker restart`, `docker logs -f --tail 200`, `docker exec -it …
+  sh` (running containers) and, for a Compose service, either the
+  pull-and-recreate commands in its project folder (Admin and Owner) or
+  `docker compose -p <project> restart <service>`. Hobnail never runs them:
+  the Docker socket stays read-only. The palette (Ctrl+K) has "Copy restart
+  command" for every container.
+- **Hobnail's own memory** shows at the foot of the sidebar
+  ("Hobnail · 7.5 MiB") and in Settings › General › Footprint, from the
+  live host samples, while host stats are on. It changes only when it moves
+  by 0.1 MiB or once a minute.
+- **What can I reclaim?** The Host page's **Docker disk** section (and a
+  Docker disk board widget) shows what images, containers, volumes and build
+  cache take, how much is reclaimable, the ten largest unused images, and
+  the prune commands to copy. Docker is asked (`GET /system/df`, read-only)
+  only when someone looks, and the answer is kept 10 minutes; nothing
+  measures in the background. `GET /api/v1/docker/disk`.
+- **Wall mode** for a TV or tablet: a board alone, full screen, no
+  navigation, larger text on wide screens and the screen kept on where the
+  browser allows it. `w` on a board, the palette, or
+  `/app/boards/<id>?wall=1`; add `&cycle=<seconds>` (30 to 3600) to cycle
+  boards.
+- **The palette remembers.** With nothing typed it lists your 5 most recent
+  picks first (kept in this browser only), and letters typed in order find
+  a name ("nxc" finds Nextcloud), ranked below every closer match.
+- **Try it in one minute**: the README and the install guide start with a
+  throwaway `docker run`, and the README's first-sign-in steps follow the
+  guided setup.
+
+### Changed
+- Every copy button (logs, invite links, the container Edit dialog, the new
+  commands) goes through one helper, which also works on a plain-HTTP LAN
+  page where the browser offers no clipboard API.
+- API: a container's detail carries `compose` (project, service, and the
+  project folder for Admin and Owner); the `system` stream event carries
+  `self_rss` and `self_rss_anon` ([HTTP API](docs/api.md#added-since-013)).
+
 ## 0.1.3
 
 ### New

@@ -77,6 +77,7 @@ the JSON API. Same origin, no Node in production.
 - Hooks: `useBootstrap`, `useContainers` (`{data, error}`), `useSystem`,
   `useVitalsRings`, `useStrips`, `useLiveStatus`, `useLiveInfo`,
   `useNewBuild`, `useNow` (server-corrected seconds, every 30 s),
+  `useReached(at)` (true from that server second on), `serverNow()`,
   `onConfigChange(cb)`.
 
 ## Commands (from the repository root; Node runs in a container)
@@ -222,6 +223,11 @@ server draft endpoint. Never put credentials in drafts, URLs or storage.
 its minimum, a middle and a large size, with real scrollbars), like app-check and slice-check. It writes screenshots and recorder
 data to OUT. Saved link metadata never counts as health evidence. Widget tiles render
 the structured widget read model and subscribe to its live updates.
+
+`web/e2e/wall-check.mjs` checks wall mode (`?wall=1&cycle=<s>` on a board;
+`<html data-wall>`, `[data-testid="wall-exit"]`, `boards/wall.ts`) on a
+throwaway port: no shell, the exit control's fade, Esc priority, `w`, the
+stream past 30 s, a 30 s cycle and the sign-in redirect of an ended session.
 
 `web/e2e/board-motion-check.mjs` (after board-check, on the same instance)
 samples in real time that an expanded tile, the peek and the Add widget tray
