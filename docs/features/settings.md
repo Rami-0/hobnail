@@ -167,7 +167,8 @@ atomically (temp file + rename, same mode) → add a revision → record a
   "Host vitals" under Widgets), then Recording on / off (saves when
   switched), Sample interval, the database figures, export, and Clear
   history, which asks in the confirm dialog with the phrase "clear history"
-  typed. Then **Backups**: scheduled backups on / off (`[backup] enabled`,
+  typed. Authentication and administration events are kept until normal event
+  retention expires. Then **Backups**: scheduled backups on / off (`[backup] enabled`,
   off by default), Every and Keep, the last backup and the error if the
   last one failed, Back up now, and the snapshots, newest first. Restore…
   (owner only) asks with the phrase "restore" typed, optionally restores
@@ -179,7 +180,7 @@ atomically (temp file + rename, same mode) → add a revision → record a
   the script loads in place; a save or restore goes back to the first page),
   View (with "Open in the editor") and Diff in a dialog, Restore after a
   confirm.
-- *Security:* recent authentication events. Password and session
+- *Security:* recent authentication and administration events. Password and session
   management live on `/app/account` only; password changes revoke sessions.
 
 ### Reorder a legacy collection

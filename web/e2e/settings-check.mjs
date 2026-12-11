@@ -49,7 +49,7 @@ const board = ok(await call("/api/v1/boards", "POST", { name: `Settings scope ${
 const browser = await launch();
 const pages = [
   ["general", "Page"], ["containers", "Hidden containers"], ["appearance", "Custom CSS"],
-  ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
+  ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Authentication and administration"],
   ["boards", "Your boards"], ["integrations", "Provider internet access"], ["users", "Invitations"],
 ];
 const present = (selector) => `!!document.querySelector(${q(selector)})`;
@@ -371,7 +371,7 @@ try {
         await button(dialog, "Clear history");
         await wait(`!${present(dialog)} && ${text('[data-testid="toast"]', "History cleared")}`, "typed phrase actually clears history");
         // Sessions are on Account only; Security keeps recent sign-ins.
-        await go("/app/settings/security", text("h2", "Recent sign-ins"));
+        await go("/app/settings/security", text("h2", "Authentication and administration"));
         assert.ok(!(await tab.ev(present('[data-testid="account-sessions"]'))), `${label}: no Sessions copy in Security`);
         await credentials("/api/login", { username: "admin", password });
         await go("/app/account", present('[data-testid="account-sessions"] .settings-row'));

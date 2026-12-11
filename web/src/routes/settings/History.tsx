@@ -87,7 +87,7 @@ export default function HistorySettings() {
         else setProblem(result);
         setBusy(false);
       }}>Clear history</Button>}>
-      <p>This permanently deletes recorded samples and events. Config revisions and accounts are kept.</p>
+      <p>This permanently deletes recorded samples and operational events. Authentication and administration events, config revisions and accounts are kept.</p>
       <Field id="clear-history-phrase" label='Type “clear history” to continue'><TextInput autoComplete="off" value={phrase} onChange={(event) => setPhrase(event.target.value)} /></Field>
       <FailureNote failure={problem} />
     </Dialog>

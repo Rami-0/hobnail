@@ -529,6 +529,44 @@ pub(super) fn connection_changed(
         }))
 }
 
+/// Save credentials and their audit event in the caller's transaction.
+pub(super) fn save_audited(
+    conn: &Connection,
+    id: Option<&str>,
+    input: IntegrationInput,
+    actor: &str,
+) -> Result<IntegrationView, ApiError> {
+    let before = credential_snapshot(conn, id.unwrap_or_default())?;
+    let saved = save(conn, id, input)?;
+    if before != credential_snapshot(conn, &saved.id)? {
+        audit_credentials(conn, actor, &saved.id)?;
+    }
+    Ok(saved)
+}
+
+fn credential_snapshot(
+    conn: &Connection,
+    id: &str,
+) -> rusqlite::Result<Vec<(String, String, String)>> {
+    conn.prepare("SELECT field,origin,secret FROM integration_credentials WHERE integration_id=?1 ORDER BY field")?
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect()
+}
+
+fn audit_credentials(conn: &Connection, actor: &str, id: &str) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO events(ts,kind,level,subject,detail) VALUES (?1,'auth.integration_credentials_changed','info',?2,?3)",
+        params![crate::auth::now_s(), actor, serde_json::json!({"target":id}).to_string()],
+    )?;
+    // These writes share dashboard transactions, rather than Db::record_event's
+    // lock. Apply the same row cap here; hourly maintenance handles age.
+    conn.execute(
+        "DELETE FROM events WHERE id <= (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET ?1)",
+        [crate::db::EVENTS_MAX],
+    )?;
+    Ok(())
+}
+
 pub(super) fn save(
     conn: &Connection,
     id: Option<&str>,
@@ -810,7 +848,7 @@ pub(super) async fn route(
             let digest = draft_digest(&input, (!create).then_some(id));
             let saved = db.dashboard(|c| {
                 let connection_changed = !create && connection_changed(c, id, &input)?;
-                let mut view = save(c, (!create).then_some(id), input)?;
+                let mut view = save_audited(c, (!create).then_some(id), input, &user.name)?;
                 if connection_changed {
                     super::provider_widgets::invalidate(state, Some(id));
                     state.integration_checks.lock().unwrap().remove(id);
@@ -846,6 +884,7 @@ pub(super) async fn route(
             };
             db.dashboard(|c| {
                 let saved = get(c, id, true)?;
+                let before = credential_snapshot(c, id)?;
                 credential_field(provider(&saved.kind)?, "secret", None)?;
                 if let Some((origin, token)) = replacement {
                     if saved.origin != origin {
@@ -858,6 +897,9 @@ pub(super) async fn route(
                 } else {
                     c.execute("DELETE FROM integration_credentials WHERE integration_id=?1 AND field='secret'", [id])?;
                 }
+                if before != credential_snapshot(c, id)? {
+                    audit_credentials(c, &user.name, id)?;
+                }
                 super::provider_widgets::invalidate(state, Some(id));
                 state.integration_checks.lock().unwrap().remove(id);
                 get(c, id, true)
@@ -865,9 +907,13 @@ pub(super) async fn route(
         }
         Handler::IntegrationDelete => {
             db.dashboard(|c| -> Result<_, ApiError> {
+                let had_credentials = !credential_snapshot(c, id)?.is_empty();
                 super::provider_widgets::forget(state, id);
                 if c.execute("DELETE FROM integrations WHERE id=?1", [id])? == 0 {
                     return Err(ApiError::not_found());
+                }
+                if had_credentials {
+                    audit_credentials(c, &user.name, id)?;
                 }
                 crate::db::accounts::revoke_target_invites(
                     c,

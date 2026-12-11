@@ -2954,3 +2954,42 @@ async fn update_check_switch_and_notice() {
         assert_eq!(s, StatusCode::BAD_REQUEST);
     }
 }
+
+#[test]
+fn channel_administration_is_audited_for_every_config_commit_path() {
+    let text =
+        "[channels.example]\ntype = \"slack\"\nwebhook_url_env = \"EXAMPLE_CHANNEL_TOKEN\"\n";
+    let Some((dir, st)) = state_with_db(text) else {
+        return;
+    };
+    let changed = text.replace("EXAMPLE_CHANNEL_TOKEN", "EXAMPLE_REPLACEMENT_TOKEN");
+    for (before, after, kind) in [
+        (text, changed.as_str(), "config.saved"),
+        (changed.as_str(), text, "config.restored"),
+    ] {
+        let _lock = store::lock();
+        store::commit(
+            &st,
+            &cur(before),
+            "owner",
+            store::Draft {
+                text: after.into(),
+                note: "channel settings".into(),
+                kind,
+                fields: &[],
+                warnings: vec![],
+            },
+        )
+        .unwrap();
+    }
+    let events = st.db.events(&crate::db::EventFilter {
+        kind_prefix: Some("auth.channel_changed".into()),
+        ..Default::default()
+    });
+    assert_eq!(events.len(), 2);
+    assert!(events
+        .iter()
+        .all(|e| e.subject == "owner" && e.detail == r#"{"target":"example"}"#));
+    assert!(events.iter().all(|e| !e.detail.contains("EXAMPLE_")));
+    std::fs::remove_dir_all(dir).unwrap();
+}

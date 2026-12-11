@@ -515,14 +515,14 @@ pub(crate) fn change_password_for(
     Ok(())
 }
 
-/// Recent `auth.login` / `auth.login_failed` events, newest first.
+/// Recent authentication and administration events, newest first.
 pub fn recent_logins(state: &AppState, limit: usize) -> Vec<crate::db::Event> {
     login_events(&state.db, limit)
 }
 
 fn login_events(db: &Db, limit: usize) -> Vec<crate::db::Event> {
     db.events(&EventFilter {
-        kind_prefix: Some("auth.login".into()),
+        kind_prefix: Some("auth.".into()),
         limit,
         ..Default::default()
     })
@@ -1206,14 +1206,21 @@ fn authenticate(
         match invite_hash.filter(|_| action == CredentialAction::Accept) {
             Some(invite) => {
                 let now = now_s();
-                db.accept_invite(
+                let public_id = db.validate_invite(&invite, now).map(|i| i.id);
+                let accepted = db.accept_invite(
                     &invite,
                     &username,
                     &stored,
                     &hash,
                     now,
                     now + SESSION_TTL_SECS,
-                )
+                );
+                if accepted.is_ok() {
+                    if let Some(id) = public_id {
+                        db.record_administration("auth.invite_accepted", &username, &id);
+                    }
+                }
+                accepted
             }
             None => db.create_owner(&username, &stored, &hash, now, expires),
         }
@@ -1247,6 +1254,11 @@ fn authenticate(
 
 fn logout(state: &AppState, session: &Session, secure: bool) -> Response<Body> {
     state.db.delete_session(&session.hash);
+    state.db.record_administration(
+        "auth.logout",
+        &session.account.name,
+        &session.account.id.to_string(),
+    );
     let mut r = json_response(StatusCode::OK, &serde_json::json!({ "ok": true }));
     set(&mut r, SET_COOKIE, &session_cookie("", 0, secure));
     r

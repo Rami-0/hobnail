@@ -195,3 +195,11 @@ board when there is none), which opens immediately. Its Add and Discover
 actions are described in [Boards](boards.md#the-home-board).
 
 All routed responses, including API errors, disable MIME sniffing and framing.
+
+Settings › Security shows authentication and administration events: account role,
+access and status changes, account deletion, sign-out and session revocation,
+invitations, password changes, channel changes and integration credential changes.
+Events identify the actor and affected account or resource, with a timestamp;
+passwords, invitation tokens and credential values are never included. Clear
+history preserves these events. The usual event retention still applies
+(180 days, capped at 100,000 rows).

@@ -271,10 +271,10 @@ pub(super) fn clear(db: &Db) {
             "ctr_names",
             "sys_roll",
             "sys_samples",
-            "events",
         ] {
             tx.execute(&format!("DELETE FROM {t}"), [])?;
         }
+        tx.execute("DELETE FROM events WHERE kind NOT GLOB 'auth.*'", [])?;
         tx.execute(
             "DELETE FROM kv WHERE key IN ('hist.w60', 'hist.w600', 'hostx.w60', 'hostx.w600', 'ctrx.w60', 'ctrx.w600')",
             [],

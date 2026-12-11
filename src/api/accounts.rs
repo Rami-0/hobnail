@@ -2,6 +2,7 @@
 use std::sync::Arc;
 
 use hyper::{body::Incoming, Request, Response, StatusCode};
+use rusqlite::OptionalExtension;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
 
@@ -235,12 +236,16 @@ async fn handle(
                 now,
                 now + INVITE_TTL,
             )?;
+            db.record_administration("auth.invite_created", &user.name, &invite.id);
             return Ok(super::json(
                 StatusCode::CREATED,
                 &IssuedInvite { invite, token },
             ));
         }
-        Handler::InviteRevoke => db.revoke_invite(id, now)?,
+        Handler::InviteRevoke => {
+            db.revoke_invite(id, now)?;
+            db.record_administration("auth.invite_revoked", &user.name, id);
+        }
         Handler::Users => {
             return Ok(super::json(
                 StatusCode::OK,
@@ -268,8 +273,14 @@ async fn handle(
                 &db.other_sessions(user.id, &session.hash, now)?,
             ))
         }
-        Handler::SessionsRevoke => db.sign_out_other_sessions(user.id, &session.hash, None)?,
-        Handler::SessionRevoke => db.sign_out_other_sessions(user.id, &session.hash, Some(id))?,
+        Handler::SessionsRevoke => {
+            db.sign_out_other_sessions(user.id, &session.hash, None)?;
+            db.record_administration("auth.sessions_revoked", &user.name, &user.id.to_string());
+        }
+        Handler::SessionRevoke => {
+            db.sign_out_other_sessions(user.id, &session.hash, Some(id))?;
+            db.record_administration("auth.session_revoked", &user.name, id);
+        }
         handler => {
             let id = id.parse::<i64>().map_err(|_| ApiError::not_found())?;
             let change = match handler {
@@ -286,7 +297,21 @@ async fn handle(
                 Handler::UserDelete => AccountChange::Delete,
                 _ => unreachable!("account route"),
             };
+            let kind = match &change {
+                AccountChange::Role(_) => "auth.role_changed",
+                AccountChange::Disabled(true) => "auth.account_disabled",
+                AccountChange::Disabled(false) => "auth.account_enabled",
+                AccountChange::Scopes(_) => "auth.scopes_changed",
+                AccountChange::SignOut => "auth.account_signed_out",
+                AccountChange::Delete => "auth.account_deleted",
+            };
+            let target_name: String = db.dashboard(|c| -> Result<_, ApiError> {
+                c.query_row("SELECT name FROM users WHERE id=?1", [id], |r| r.get(0))
+                    .optional()?
+                    .ok_or_else(ApiError::not_found)
+            })?;
             db.change_account(id, change, now)?;
+            db.record_administration(kind, &user.name, &format!("account {id} ({target_name})"));
             if handler == Handler::UserScopes {
                 state.changed("reload");
             }

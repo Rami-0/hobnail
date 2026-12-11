@@ -809,7 +809,7 @@ async fn scoped_viewers_only_read_containers_on_their_boards() {
 async fn stolen_admin_session_cannot_read_or_retarget_a_secret() {
     let st = crate::testutil::state_with(Vec::new(), "[http]\nallow_hosts=['127.0.0.1']\n");
     crate::auth::set_password_for_tests(&st.db, PW);
-    let owner = Client::owner(start(st).await).await;
+    let owner = Client::owner(start(st.clone()).await).await;
     let admin = owner.guest("stolen-admin", "admin", Value::Null).await;
     let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let redirect = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -920,6 +920,24 @@ async fn stolen_admin_session_cannot_read_or_retarget_a_secret() {
     assert_eq!(set["has_secret"], true);
     assert_eq!(set["admin"]["secret_origin"], other);
     assert!(!set.to_string().contains("write-only"));
+    let count = || {
+        st.db.events(&crate::db::EventFilter {
+            kind_prefix: Some("auth.integration_credentials_changed".into()),
+            ..Default::default()
+        })
+    };
+    let before_delete = count();
+    assert_eq!(before_delete.len(), 4);
+    assert_eq!(before_delete[0].subject, "stolen-admin");
+    assert!(before_delete
+        .iter()
+        .all(|e| !e.detail.contains(secret) && !e.detail.contains("write-only")));
+    assert_eq!(admin.call("DELETE", &path, Value::Null).await.status, 204);
+    assert_eq!(
+        count().len(),
+        5,
+        "deleting saved credentials is recorded too"
+    );
 }
 
 #[tokio::test]
@@ -2721,7 +2739,7 @@ async fn provider_placements_keep_options_and_share_only_identical_fetch_inputs(
 async fn provider_credentials_keep_replace_and_clear_independently() {
     let st = state();
     crate::auth::set_password_for_tests(&st.db, PW);
-    let owner = Client::owner(start(st).await).await;
+    let owner = Client::owner(start(st.clone()).await).await;
     let url = "http://pihole.invalid";
     let input = |url: &str, credentials: Value| {
         json!({
@@ -2786,6 +2804,21 @@ async fn provider_credentials_keep_replace_and_clear_independently() {
         .json("PUT", &path, input(other, json!({"password":null})), 200)
         .await;
     assert_eq!(saved["admin"]["credentials"], json!({}));
+    let events = st.db.events(&crate::db::EventFilter {
+        kind_prefix: Some("auth.integration_credentials_changed".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        events.len(),
+        4,
+        "only successful credential changes are recorded"
+    );
+    assert!(events
+        .iter()
+        .all(|e| e.subject == "admin" && !e.detail.contains("fixture")));
+    assert!(events
+        .iter()
+        .all(|e| serde_json::from_str::<Value>(&e.detail).unwrap()["target"] == saved["id"]));
 }
 
 #[tokio::test]
@@ -2827,6 +2860,15 @@ async fn guided_setup_saves_the_registry_provider_and_all_staged_fields() {
         json!({"password":url,"api_token":url})
     );
     assert!(!integrations.to_string().contains("test-fixture"));
+    let audit = owner
+        .json("GET", "/api/settings/security", Value::Null, 200)
+        .await;
+    assert!(audit["recent_logins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["kind"] == "auth.integration_credentials_changed" && e["subject"] == "admin"));
+    assert!(!audit.to_string().contains("test-fixture"));
 }
 
 #[tokio::test]
@@ -4440,4 +4482,138 @@ async fn board_navigation_carries_tile_widths_in_reading_order() {
         scoped["boards"],
         json!([{"id":empty,"name":"Empty","icon":null,"tiles":[]}])
     );
+}
+
+#[tokio::test]
+async fn administration_events_identify_actor_and_target_and_survive_history_clear() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let admin = owner.guest("editor", "admin", Value::Null).await;
+    let guest = owner.guest("guest", "viewer", Value::Null).await;
+    let id = st
+        .db
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == "guest")
+        .unwrap()
+        .id;
+    let base = format!("/api/v1/users/{id}");
+    for (method, suffix, body) in [
+        ("PATCH", "/role", json!({"role":"admin"})),
+        ("PATCH", "/disabled", json!({"disabled":true})),
+        ("PATCH", "/disabled", json!({"disabled":false})),
+        ("PUT", "/scopes", json!({"scopes":null})),
+        ("POST", "/sign-out", Value::Null),
+        ("DELETE", "", Value::Null),
+    ] {
+        owner
+            .json(method, &format!("{base}{suffix}"), body, 200)
+            .await;
+    }
+    let invite = owner
+        .json("POST", "/api/v1/invites", json!({"role":"viewer"}), 201)
+        .await;
+    owner
+        .json(
+            "DELETE",
+            &format!(
+                "/api/v1/invites/{}",
+                invite["invite"]["id"].as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    // Public revocation IDs identify sessions without exposing their tokens.
+    let _second = Client::owner(owner.addr).await;
+    let sessions = owner
+        .json("GET", "/api/v1/account/sessions", Value::Null, 200)
+        .await;
+    owner
+        .json(
+            "DELETE",
+            &format!(
+                "/api/v1/account/sessions/{}",
+                sessions[0]["id"].as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    owner
+        .json("DELETE", "/api/v1/account/sessions", Value::Null, 200)
+        .await;
+    owner
+        .json(
+            "POST",
+            "/api/v1/account/password",
+            json!({"current":PW,"new":"new fixture password"}),
+            200,
+        )
+        .await;
+    // An unscoped Admin can still clear operational history, but keeps the audit.
+    admin
+        .json("POST", "/api/settings/history/clear", json!({}), 200)
+        .await;
+    let response = owner
+        .json("GET", "/api/settings/security", Value::Null, 200)
+        .await;
+    let events = st.db.events(&crate::db::EventFilter {
+        limit: 100,
+        ..Default::default()
+    });
+    for kind in [
+        "auth.invite_created",
+        "auth.invite_accepted",
+        "auth.invite_revoked",
+        "auth.role_changed",
+        "auth.account_disabled",
+        "auth.account_enabled",
+        "auth.scopes_changed",
+        "auth.account_signed_out",
+        "auth.account_deleted",
+        "auth.session_revoked",
+        "auth.sessions_revoked",
+        "auth.password_changed",
+    ] {
+        let event = events
+            .iter()
+            .find(|e| e.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind}"));
+        assert!(!event.subject.is_empty());
+        assert!(event.ts > 0);
+        assert!(
+            response["recent_logins"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["kind"] == kind),
+            "not shown: {kind}"
+        );
+    }
+    for kind in ["auth.role_changed", "auth.account_deleted"] {
+        let event = events.iter().find(|e| e.kind == kind).unwrap();
+        assert_eq!(event.subject, "admin");
+        assert_eq!(
+            serde_json::from_str::<Value>(&event.detail).unwrap()["target"],
+            format!("account {id} (guest)")
+        );
+    }
+    let encoded = response.to_string();
+    for secret in [
+        PW,
+        "new fixture password",
+        invite["token"].as_str().unwrap(),
+        &guest.cookie,
+    ] {
+        assert!(!encoded.contains(secret));
+    }
+    owner.json("POST", "/api/logout", Value::Null, 200).await;
+    assert!(st
+        .db
+        .events(&crate::db::EventFilter::default())
+        .iter()
+        .any(|e| e.kind == "auth.logout" && e.subject == "admin"));
 }
