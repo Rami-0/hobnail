@@ -126,6 +126,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const [suggestions, setSuggestions] = useState<BoardSuggestion[]>([]);
   const [query, setQuery] = useState("");
   const [link, setLink] = useState("");
+  const [discard, setDiscard] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -232,11 +233,12 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     return () => window.removeEventListener("keydown", keys);
   }, []);
   const settle = async () => { if (timer.current) clearTimeout(timer.current); timer.current = null; await pendingDraft.current; };
-  const cancel = async () => {
+  const discardChanges = async () => {
     if (operation.current) return; operation.current = true; setBusy(true); await settle();
     const result = await api.request("DELETE", `${path}/draft`);
     if (result.kind === "ok") { leaving.current = true; onCancel(); } else { setError(result.message); operation.current = false; setBusy(false); }
   };
+  const cancel = () => { if (operation.current) return; if (modified) setDiscard(true); else void discardChanges(); };
   const save = async () => {
     if (operation.current || conflict || changed) return; operation.current = true; setBusy(true); setError(""); onWriteStart(); await settle();
     const result = await api.request<BoardView>("PUT", path, { body: latest.current });
@@ -700,6 +702,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
       prefill={connect.prefill} icons={boot?.remote_icons ?? false}
       onSaving={() => { connectVersion.current = baseNow.current.version + 1; onWriteStart(); }} onSaveFailed={() => { onWriteEnd(); }}
       onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
+    <Dialog testId="board-discard" open={discard} title="Discard your changes?" onClose={() => setDiscard(false)} footer={<><Button onClick={() => setDiscard(false)}>Keep editing</Button><Button variant="destructive" data-testid="board-discard-confirm" busy={busy} onClick={() => void discardChanges()}>Discard</Button></>}><p>Your changes have not been saved to the board. Keep editing or discard them and the saved draft.</p></Dialog>
     <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
   </>;
   if (lite && !needsFull) return <><output className="sr" aria-live="polite">{announcement}</output>{layers}</>;

@@ -325,3 +325,15 @@ Add widget saves one tile in place, keeps the other widgets live, and scrolls
 the new tile into view with a brief static outline. The picker marks widgets
 already on the board and uses saved service data where available; a connected
 service without a tile shows a connection note instead of sample readings.
+
+Customize closes with Escape even when the board contains the container ribbon;
+an open choice list inside the panel takes Escape first. Long titles wrap,
+and the title field reports its 80-character limit and any shortened paste.
+Editor tools have their own row; phone editor titles wrap across the available
+width. Cancel asks before discarding changed layout and its saved draft.
+
+The widget-options save model remains separate: options are stored on provider
+placements, outside `BoardDocument`. A single Save/Cancel/Undo model needs
+validated option values in the draft and an atomic board-and-options save API,
+including placement revisions for concurrent edits. Moving only the client
+controls to board Save would risk partial saves and lost option changes.
