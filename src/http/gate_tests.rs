@@ -2914,3 +2914,31 @@ async fn docker_disk_asks_nothing_when_docker_is_off() {
     assert_eq!(calls.load(Ordering::SeqCst), 0, "the socket was asked");
     let _ = std::fs::remove_file(&path);
 }
+
+#[tokio::test]
+async fn security_headers_cover_success_errors_and_redirects() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let addr = start(st).await;
+    for (path, status) in [
+        ("/healthz", 200),
+        ("/", 302),
+        ("/api/v1/session", 200),
+        ("/api/v1/nope", 404),
+        ("/api/v1/containers", 401),
+        ("/missing", 404),
+    ] {
+        let r = req(addr, "GET", path, &[], "").await;
+        assert_eq!(r.status, status, "{path}");
+        assert_eq!(
+            header(&r.head, "x-content-type-options").as_deref(),
+            Some("nosniff"),
+            "{path}"
+        );
+        assert_eq!(
+            header(&r.head, "x-frame-options").as_deref(),
+            Some("DENY"),
+            "{path}"
+        );
+    }
+}
