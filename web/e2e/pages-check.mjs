@@ -1,5 +1,6 @@
 // Run with HB_PASSWORD and scripts/e2e.sh against the fake instance on 3395–3399.
-// The fake can use --churn 12 to produce lifecycle events for svc008.
+// Start the fake with --services (includes Hobnail's own container) and
+// --churn 12 to produce lifecycle events for svc008.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -308,6 +309,26 @@ try {
         await load("/app/containers/svc008?tab=events", '[data-testid="container-events"] .history-events li');
         await tab.shot(path.join(out, `${label}-events.png`));
       }
+      const ownRoot = "/api/v1/containers/hobnail";
+      const inspect = await api(ownRoot + "/inspect");
+      assert.equal(inspect.env_withheld, true, "the fake identifies Hobnail's own container");
+      assert.equal(inspect.command, null);
+      assert.equal(inspect.entrypoint, null);
+      const env = await fetch(new URL(ownRoot + "/env", base), { headers });
+      assert.equal(env.status, 403);
+      assert.equal((await env.json()).error.code, "own_environment");
+      await load("/app/containers/hobnail?tab=inspect", '[data-testid="env-withheld"]');
+      assert.equal(await tab.ev(exists('[data-testid="reveal-env"]')), false);
+      assert.ok(await tab.ev('document.querySelector("[data-testid=env-withheld]").textContent.includes("secrets")'));
+      await tab.shot(path.join(out, `${label}-own-environment.png`));
+      await inp.click('[data-testid="ctr-tabs"] a[href*="tab=processes"]');
+      await wait(exists('[data-testid="container-processes"] tbody tr'), "own process rows render");
+      const top = await api(ownRoot + "/top");
+      assert.equal(top.args_withheld, true);
+      for (const row of top.processes) {
+        assert.ok(!row.at(-1).includes(" "), "own commands omit arguments");
+      }
+      assert.equal(await tab.ev('document.querySelector("[data-testid=container-processes]").textContent.includes("--threads")'), false);
       await wait("document.documentElement.scrollWidth <= innerWidth + 1", "container tabs fit the viewport");
       await sleep(150);
     } catch (error) {

@@ -1465,10 +1465,22 @@ impl OwnContainer {
             }
         };
         // `.../docker/containers/<id>/hostname`, `.../overlay-containers/<id>/...`.
-        for path in mountinfo.split_ascii_whitespace() {
+        for line in mountinfo.lines() {
+            let mut fields = line.split_ascii_whitespace();
+            let Some(path) = fields.nth(3) else {
+                continue;
+            };
+            // Only Docker's per-container identity mounts identify us;
+            // arbitrary bind mounts may name a different container.
+            if !matches!(
+                fields.next(),
+                Some("/etc/hostname" | "/etc/hosts" | "/etc/resolv.conf")
+            ) {
+                continue;
+            }
             let parts: Vec<&str> = path.split('/').collect();
             for pair in parts.windows(2) {
-                if pair[0].ends_with("containers") {
+                if matches!(pair[0], "containers" | "overlay-containers") {
                     add(pair[1]);
                 }
             }
@@ -1492,13 +1504,13 @@ impl OwnContainer {
 
     /// Hobnail's own container in `containers`, if it is there.
     pub fn find<'a>(&self, containers: &'a [Container]) -> Option<&'a Container> {
-        let short = |id: &str| id.get(..SHORT_ID).map(str::to_ascii_lowercase);
         self.ids
             .iter()
             .find_map(|id| {
-                containers
-                    .iter()
-                    .find(|c| short(&c.id).is_some_and(|s| Some(s) == short(id)))
+                containers.iter().find(|c| {
+                    c.id.eq_ignore_ascii_case(id)
+                        || (c.id.len() == SHORT_ID && id.starts_with(&c.id.to_ascii_lowercase()))
+                })
             })
             .or_else(|| {
                 let name = self.hostname.as_str();
@@ -1928,13 +1940,14 @@ mod tests {
         // per-container directory. Overlay layer ids are not container ids.
         let mountinfo = format!(
             "100 90 0:50 / / ro - overlay overlay rw,upperdir=/var/lib/docker/overlay2/{a}/diff\n\
+             630 620 8:1 /var/lib/docker/containers/{a} /other-container ro - ext4 /dev/sda1 ro\n\
              640 620 8:1 /var/lib/docker/containers/{b}/hostname /etc/hostname rw - ext4 /dev/sda1 rw\n",
             a = id('a'),
             b = id('b'),
         );
         let own = OwnContainer::from_sources(&mountinfo, "0::/\n", "custom-name");
         assert_eq!(found(own), Some("hobnail".into()));
-        // Podman's layout, and a shared prefix of a short id is enough.
+        // Podman's layout.
         let podman = format!(
             "1 0 0:1 /containers/storage/overlay-containers/{}/userdata/hostname /etc/hostname rw\n",
             id('b')
@@ -1943,14 +1956,19 @@ mod tests {
             found(OwnContainer::from_sources(&podman, "", "")),
             Some("hobnail".into())
         );
-        let short = format!("{}{}", &id('b')[..12], "0".repeat(52));
+        // Full ids must agree in full, even when their first 12 digits agree.
+        let other = format!("{}{}", &id('b')[..12], "0".repeat(52));
         assert_eq!(
             found(OwnContainer::from_sources(
-                &format!("x /docker/containers/{short}/hosts y"),
+                &format!("640 620 8:1 /docker/containers/{other}/hosts /etc/hosts rw"),
                 "",
                 ""
             )),
-            Some("hobnail".into())
+            None
+        );
+        let short = ctr("short", id('b')[..12].to_string());
+        assert!(
+            OwnContainer::from_sources(&podman, "", "").is(std::slice::from_ref(&short), &short)
         );
         // cgroup v1 and the systemd driver.
         let v1 = format!("12:memory:/docker/{}\n", id('c'));

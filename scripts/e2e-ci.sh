@@ -27,7 +27,7 @@ a11y-check     |                | ONBOARDING_ONLY=1
 a11y-check     |                |
 setup-check    | --m2-fixtures  |
 slice-check    |                |                  | svc001 svc002
-pages-check    | --churn 12     |
+pages-check    | --churn 12 --services |
 settings-check |                |
 logs-check     | --log-fixtures | LOG_FIXTURES=1
 board-check    |                |

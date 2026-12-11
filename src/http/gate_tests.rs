@@ -2169,7 +2169,7 @@ async fn own_container_environment_is_never_readable() {
         format!("640 620 8:1 /var/lib/docker/containers/{web_id}/hostname /etc/hostname rw - ext4 /dev/sda1 rw\n");
     let own = crate::docker::OwnContainer::from_sources(&mountinfo, "0::/\n", "elsewhere");
     let st = privacy_state_with("own-env", PRIVACY_TOML, own).await;
-    let addr = start(st).await;
+    let addr = start(st.clone()).await;
     let (owner, _) = login(addr).await;
     let h = [("Cookie", owner.as_str())];
     let env = req(addr, "GET", "/api/v1/containers/web/env", &h, "").await;
@@ -2181,11 +2181,53 @@ async fn own_container_environment_is_never_readable() {
     );
     assert_eq!(inspect["env_withheld"], true);
     assert_eq!(inspect["env_keys"], serde_json::json!(["PASSWORD"]));
+    assert!(inspect["command"].is_null());
+    assert!(inspect["entrypoint"].is_null());
+    assert!(inspect["health_test"].is_null());
+    assert!(!inspect.to_string().contains("SECRET-CMD"));
     let top = req(addr, "GET", "/api/v1/containers/web/top", &h, "").await;
     assert!(!top.body.contains("SECRET-ARG"), "{}", top.body);
     let top = json_of(&top, "own top");
     assert_eq!(top["args_withheld"], true);
     assert_eq!(top["processes"][0][2], "/app/server");
+    for (role, token, code) in [
+        (
+            crate::db::accounts::Role::Admin,
+            "cd".repeat(32),
+            "own_environment",
+        ),
+        (
+            crate::db::accounts::Role::Viewer,
+            "ef".repeat(32),
+            "forbidden",
+        ),
+    ] {
+        let now = crate::auth::now_s();
+        st.db
+            .create_invite(&token, role, None, now, now + 60)
+            .unwrap();
+        st.db
+            .accept_invite(
+                &token,
+                &format!("guest-{role:?}"),
+                "unused",
+                &crate::auth::sha256_hex(token.as_bytes()),
+                now,
+                now + 60,
+            )
+            .unwrap();
+        let cookie = format!("rh_session={token}");
+        let env = req(
+            addr,
+            "GET",
+            "/api/v1/containers/w%65b/env",
+            &[("Cookie", &cookie)],
+            "",
+        )
+        .await;
+        assert_api_error(&env, 403, code, "own env by role");
+        assert!(!env.body.contains("hunter2"));
+    }
 }
 
 #[tokio::test]

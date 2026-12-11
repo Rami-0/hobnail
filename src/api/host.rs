@@ -288,10 +288,28 @@ fn facts(host: &Host, admin: bool) -> Vec<HostGroup> {
     out
 }
 
+fn process_command(
+    p: &crate::host::collect::ProcRow,
+    own: Option<&crate::model::Container>,
+) -> String {
+    let own_process = p.pid == std::process::id()
+        || own.is_some_and(|c| {
+            p.cid
+                .as_ref()
+                .is_some_and(|id| id.len() >= 12 && (c.id.starts_with(id) || id.starts_with(&c.id)))
+        });
+    if own_process {
+        p.comm.clone()
+    } else {
+        p.cmd.clone()
+    }
+}
+
 pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView {
     let (host, processes) = crate::host::live_sample(state, admin && subscribed);
     let config = state.config.current();
     let snapshot = state.snapshot();
+    let own = state.env.own_container.find(&snapshot.containers);
     let container = |id: Option<&String>| match id {
         None => Some(None),
         Some(id) => snapshot
@@ -309,7 +327,7 @@ pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView 
             .filter_map(|p| {
                 Some(HostProcess {
                     pid: p.pid,
-                    command: p.cmd.clone(),
+                    command: process_command(p, own),
                     container: container(p.cid.as_ref())?,
                     uid: p.uid,
                     cpu_pct: p.cpu,
@@ -427,5 +445,32 @@ pub(super) async fn get(
         Ok(Ok(response)) => response,
         Ok(Err(error)) => error.response(),
         Err(_) => internal(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_process_arguments_are_withheld_in_host_data_too() {
+        let own = crate::testutil::ctr("dashboard", None, "running");
+        let mut row = crate::host::collect::ProcRow {
+            pid: u32::MAX,
+            comm: "server".into(),
+            cmd: "server --token test-value".into(),
+            uid: None,
+            cpu: 0.0,
+            rss: 0,
+            threads: 1,
+            cid: Some(own.id[..12].into()),
+        };
+        assert_eq!(process_command(&row, Some(&own)), "server");
+        assert_eq!(process_command(&row, None), row.cmd);
+        row.cid = Some("f".repeat(64));
+        assert_eq!(process_command(&row, Some(&own)), row.cmd);
+        row.pid = std::process::id();
+        row.cid = None;
+        assert_eq!(process_command(&row, None), "server");
     }
 }

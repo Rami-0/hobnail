@@ -210,9 +210,13 @@ fn run(
                         .collect(),
                     user: i.config.user,
                     work_dir: i.config.working_dir,
-                    command: i.config.cmd.filter(|_| admin),
-                    entrypoint: i.config.entrypoint.filter(|_| admin),
-                    health_test: i.config.healthcheck.and_then(|h| h.test).filter(|_| admin),
+                    command: i.config.cmd.filter(|_| admin && !own),
+                    entrypoint: i.config.entrypoint.filter(|_| admin && !own),
+                    health_test: i
+                        .config
+                        .healthcheck
+                        .and_then(|h| h.test)
+                        .filter(|_| admin && !own),
                     env_keys,
                     env_withheld: own,
                     mounts,

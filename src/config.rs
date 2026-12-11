@@ -493,6 +493,58 @@ mod tests {
     }
 
     #[test]
+    fn secret_environment_names_cover_every_channel_and_widget_reference() {
+        let c = parse(
+            r#"
+[channels.hook]
+type = "webhook"
+url_env = "HOOK_URL"
+headers_env = { Authorization = "HEADER_SECRET" }
+[channels.slack]
+type = "slack"
+webhook_url_env = "SLACK_URL"
+[channels.telegram]
+type = "telegram"
+token_env = "TG_TOKEN"
+chat_id_env = "TG_CHAT"
+[channels.mail]
+type = "smtp"
+host = "smtp.example.com"
+username = "example"
+password_env = "SMTP_PASSWORD"
+from = "dashboard@example.com"
+to = ["ops@example.com"]
+[channels.resend]
+type = "resend"
+api_key_env = "RESEND_KEY"
+to = ["ops@example.com"]
+[[widgets]]
+id = "example"
+type = "custom-api"
+url = "https://api.example.com"
+headers_env = { Authorization = "WIDGET_AUTH", "X-Token" = "HEADER_SECRET" }
+"#,
+            "config.toml",
+        )
+        .unwrap();
+        assert_eq!(
+            c.secret_env_names(),
+            [
+                "HOOK_URL",
+                "HEADER_SECRET",
+                "SLACK_URL",
+                "TG_TOKEN",
+                "TG_CHAT",
+                "SMTP_PASSWORD",
+                "RESEND_KEY",
+                "WIDGET_AUTH",
+            ]
+            .into_iter()
+            .collect()
+        );
+    }
+
+    #[test]
     fn overrides_parse() {
         let c = parse(
             r#"
