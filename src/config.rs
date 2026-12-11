@@ -363,6 +363,19 @@ pub fn parse(text: &str, file: &str) -> Result<Config, String> {
     Ok(cfg)
 }
 
+/// Errors from host-loaded documents can quote inline values. Keep only location.
+pub(crate) fn public_file_error(file: &str, error: &str) -> String {
+    let mut parts = error.strip_prefix(file).unwrap_or("").split(':').skip(1);
+    let location = match (parts.next(), parts.next()) {
+        (Some(line), Some(col)) => match (line.parse::<usize>(), col.parse::<usize>()) {
+            (Ok(line), Ok(col)) => format!(":{line}:{col}"),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    };
+    format!("{file}{location}: invalid configuration; check the file on the host")
+}
+
 fn line_col(text: &str, offset: usize) -> (usize, usize) {
     let before = &text[..offset.min(text.len())];
     let line = before.matches('\n').count() + 1;
@@ -465,6 +478,7 @@ impl ConfigStore {
                 true
             }
             Err(e) => {
+                let e = public_file_error(&display, &e);
                 crate::warn!("config invalid, keeping last good config", error = e);
                 let changed = inner.error.as_deref() != Some(e.as_str());
                 inner.error = Some(e);

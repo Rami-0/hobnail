@@ -805,9 +805,9 @@ pub struct CssReq {
 // ------------------------------------------------------------ helpers
 
 pub fn parse_doc(cur: &Current) -> Result<DocumentMut, ApiError> {
-    doc::parse(&cur.text).map_err(|(msg, pos)| {
+    doc::parse(&cur.text).map_err(|(_, pos)| {
         let mut e = ApiError::invalid(
-            &format!("the config file has a syntax error ({msg}); fix it in the Config file tab"),
+            "the config file has a syntax error; repair it on the host",
             None,
             pos,
         );

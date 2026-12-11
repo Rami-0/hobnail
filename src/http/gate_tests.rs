@@ -820,7 +820,7 @@ async fn req_bounded(
 }
 
 /// What no visitor response may contain.
-const CONFIG_SECRET: &str = "unknown field";
+const CONFIG_SECRET: &str = "invalid configuration";
 /// Every owner-hidden container's name starts with this.
 const HIDDEN_PREFIX: &str = "secret-";
 

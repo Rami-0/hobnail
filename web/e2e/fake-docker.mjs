@@ -454,6 +454,12 @@ const m2Fixtures = flag("m2-fixtures");
 let m2Result = "fail";
 const hooks = [];
 http.createServer(async (req, res) => {
+  if (m2Fixtures && req.url === "/fixture/retained-request") {
+    let body = "";
+    for await (const data of req) body += data;
+    const retained = req.headers.authorization === "fixture-hidden-header" && body === "fixture-hidden-body";
+    return json(res, retained ? 200 : 401, { retained });
+  }
   if (m2Fixtures && req.url === "/fixture/m2/reading") {
     if (m2Result === "fail") return json(res, 503, { error: "upstream unavailable" });
     return json(res, 200, { reading: m2Result === "recover" ? "73 units" : "42 units" });

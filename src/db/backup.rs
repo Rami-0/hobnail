@@ -695,7 +695,8 @@ fn check_restore_config(from: &Path, current: &Path, data_dir: &Path) -> Result<
     };
     let old = read(current)?;
     let new = read(&source)?;
-    crate::config::parse(&new, "config.toml")?;
+    crate::config::parse(&new, "config.toml")
+        .map_err(|error| crate::config::public_file_error("config.toml", &error))?;
     crate::settings::guard::check(&old, &new, &data_dir.join("secrets")).map_err(|error| error.0)
 }
 
