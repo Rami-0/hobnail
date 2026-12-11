@@ -630,6 +630,8 @@ fn validation_errors() {
         (&format!("{base}link = \"javascript:alert(1)\"\n"), "link must start"),
         (&format!("{base}method = \"G E T\"\n"), "invalid method"),
         (&format!("{base}headers = {{ \"bad name\" = \"x\" }}\n"), "invalid header name"),
+        (&format!("{base}headers = {{ Host = \"x\" }}\n"), "header Host is set from the url"),
+        (&format!("{base}headers_env = {{ HOST = \"X\" }}\n"), "header Host is set from the url"),
         (&format!("{base}template = \"{{{{nope}}}}\"\n"), "template: unknown field \"nope\""),
         (
             &format!("{base}template = \"{{{{a | shout}}}}\"\n[widgets.fields]\na = \"a\"\n"),

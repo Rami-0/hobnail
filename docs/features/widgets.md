@@ -105,7 +105,7 @@ timeout = "5s"                 # default 5s, 100ms to 5m
 url = "http://192.168.1.10:8025/api/v1/info"
 # method = "GET"               # any method; default GET
 # body = '{"query": "..."}'    # request body (content-type defaults to JSON)
-# headers = { Accept = "application/json" }
+# headers = { Accept = "application/json" }   # not Host: it comes from url
 # Secrets never go in the config. Header values can come from an
 # environment variable (give its NAME) or a file (first line, trimmed):
 # headers_env = { Authorization = "MAILPIT_AUTH" }

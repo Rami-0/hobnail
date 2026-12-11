@@ -1139,6 +1139,11 @@ fn validate_one(w: &WidgetConfig) -> Result<(), String> {
             {
                 hyper::header::HeaderName::from_bytes(k.as_bytes())
                     .map_err(|_| format!("invalid header name {k:?}"))?;
+                // Host comes from the URL; a second one would reach the
+                // destination alongside it.
+                if k.eq_ignore_ascii_case("host") {
+                    return Err("header Host is set from the url and cannot be configured".into());
+                }
             }
             for (k, v) in &w.headers {
                 hyper::header::HeaderValue::from_str(v)
