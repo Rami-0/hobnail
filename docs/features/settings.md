@@ -191,3 +191,7 @@ and start again from the latest list.
 
 Local SVG icons are served with a sandboxed content security policy that
 blocks scripts and external resources while preserving image styles.
+
+New `config.toml` and `custom.css` files use mode `0600`, including files
+created by restore. Existing files keep their operator-selected permissions
+when saved or restored; use `chmod 600` on them to restrict an older install.

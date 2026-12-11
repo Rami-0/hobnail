@@ -800,7 +800,7 @@ fn restore_files(p: &Pending, data_dir: &Path, db: &Path, config: &Path) -> Resu
             // not be, rather than call the whole restore failed.
             match std::fs::read(&src)
                 .map_err(|e| e.to_string())
-                .and_then(|b| crate::settings::doc::write_atomic(&target, &b, 0o644))
+                .and_then(|b| crate::settings::doc::write_atomic(&target, &b, 0o600))
             {
                 Ok(()) => files.push(file.to_owned()),
                 Err(e) => crate::error!("restore could not write a file", file = file, error = e),
@@ -1398,6 +1398,32 @@ mod tests {
         assert_eq!(kinds(&undo_db, "test."), vec!["test.later", "test.kept"]);
         drop((restored, undo_db));
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn restore_creates_missing_config_and_css_with_private_modes() {
+        use std::os::unix::fs::PermissionsExt;
+        let st = crate::testutil::state_with(vec![], "[page]\ntitle = \"saved\"\n");
+        let data = st.env.data_dir.clone();
+        std::fs::write(data.join("custom.css"), "/* saved */").unwrap();
+        let snap = snapshot_now(&st, "operator", T).unwrap();
+        let name = snap.path.file_name().unwrap().to_str().unwrap();
+        stage_restore(&st, name, true, "operator", T + 60).unwrap();
+        st.db.checkpoint().unwrap();
+        for file in ["config.toml", "custom.css"] {
+            std::fs::remove_file(data.join(file)).unwrap();
+        }
+        let restored = apply_pending(&data, &data.join(DB_FILE), &st.env.config_path).unwrap();
+        restored.result.unwrap();
+        for file in ["config.toml", "custom.css"] {
+            let mode = std::fs::metadata(data.join(file))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600, "{file}");
+        }
+        let _ = std::fs::remove_dir_all(data);
     }
 
     #[test]

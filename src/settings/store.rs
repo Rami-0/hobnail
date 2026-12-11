@@ -225,7 +225,7 @@ fn commit_checked(
     let mut warnings = d.warnings;
     warnings.extend(guard::secret_warnings(&cur.text, &d.text));
 
-    doc::write_atomic(state.config.path(), d.text.as_bytes(), 0o644).map_err(|e| {
+    doc::write_atomic(state.config.path(), d.text.as_bytes(), 0o600).map_err(|e| {
         crate::warn!("config save failed", error = e);
         ApiError::internal(e)
     })?;

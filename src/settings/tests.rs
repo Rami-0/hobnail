@@ -1370,6 +1370,15 @@ async fn missing_config_file_can_be_created() {
     .await;
     assert_eq!(s, StatusCode::OK, "{b}");
     assert_eq!(parse_ok(&file(&dir)).bookmarks.len(), 1);
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(dir.join("config.toml"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
 }
 
 // ------------------------------------------------------------ secrets
@@ -1562,6 +1571,15 @@ async fn custom_css_editor() {
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{b}");
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(dir.join("custom.css"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("custom.css")).unwrap(),
         ":root { --accent: red; }"
