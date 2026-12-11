@@ -324,7 +324,7 @@ export default function LogsPage() {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const typing = el.matches("input,textarea,select") || el.isContentEditable;
-      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[role="dialog"][data-open]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[role="dialog"][data-open], [role="menu"][data-open], [role="listbox"][data-open]')) return;
       if (e.key === "/" && !typing && input.current) { e.preventDefault(); e.stopImmediatePropagation(); input.current?.focus(); }
       if (e.key === "End" && !typing && input.current) { e.preventDefault(); window.dispatchEvent(new Event("rh:logs-latest")); }
     };
