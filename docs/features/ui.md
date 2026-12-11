@@ -78,6 +78,8 @@ OS, the ◐ button overrides it per browser.
   opens its dialog; Viewers see the read-only tables.
 - **A config change elsewhere** refetches affected data without reloading.
   Unsaved forms keep their input and report conflicts on save.
+- **Requests:** JSON API requests time out after 30 seconds and offer a retry;
+  live event and log streams stay open independently.
 - **Caching:** configuration, sessions and probe JSON are `no-store`;
   the app document is `no-cache` without a session, and hashed assets are
   immutable. Authenticated responses are `no-store`.
