@@ -12,6 +12,7 @@ import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { WidgetView } from "../../api/gen/WidgetView.ts";
 import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
 import { navigate, useRoute } from "../../app/router.ts";
+import { enterWall } from "../../app/wall.ts";
 import { boardHref } from "../../app/paths.ts";
 import { holdView, nextBoard, takeView } from "../../boards/wall.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -215,9 +216,12 @@ export default function BoardPage() {
   const home = !!b && b.home_board === id;
   const sub = itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "tile" : "tiles"} in ${shown.length} ${shown.length === 1 ? "section" : "sections"}` : "";
   return <><div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
-    {admin && <TopTools>
+    {!wall && <TopTools>
+      <Button variant="ghost" data-testid="board-wall" onClick={() => enterWall(id, null)}>Wall mode</Button>
+      {admin && <>
       <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
       <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>
+      </>}
     </TopTools>}
     {home ? <HomeHead name={session?.user?.name} board={view.board.name} sub={sub} look={back.look} crashes={back.crashes} />
       : <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header>}

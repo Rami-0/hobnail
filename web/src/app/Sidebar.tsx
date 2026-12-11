@@ -48,6 +48,7 @@ import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLay
 
 import { useSession } from "../api/session.ts";
 import type { BoardNavigation } from "../api/gen/BoardNavigation.ts";
+import { modName } from "./keys.ts";
 import { homeHref } from "./home.ts";
 import { onReconnect, useBootstrap, useContainers, useStrips, useSystem, useVitalsRings, vitalsOf, watchBoards } from "../live/index.ts";
 import { seedVitals } from "../live/runtime.ts";
@@ -680,7 +681,7 @@ export function Sidebar({
         <Button variant="ghost" className="finder" data-testid="palette-open" data-rtip="Jump to…" aria-label="Search or jump to…" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-expanded={palette} onClick={onPalette}>
           <SearchIcon aria-hidden="true" />
           <span className="finder-t">Jump to…</span>
-          <kbd className="cmd-k" />
+          <kbd className="cmd-k">{modName(navigator.platform || navigator.userAgent)} K</kbd>
         </Button>
       )}
       <div className="deck" ref={deckRef}>
@@ -749,8 +750,7 @@ export function Sidebar({
       {b && !b.scoped && b.features.system && (!phone || open) && <LoadBoundary fallback={null} failed={null}><Usage /></LoadBoundary>}
       <div className="side-foot">
         <LiveIndicator />
-        {/* The footprint takes only the room the version and the shortcuts
-            leave: whole, or not at all (it wraps out of sight). */}
+        {/* The footer wraps so the footprint and release link remain readable. */}
         <span className="grow foot-fill">{b && !b.scoped && b.features.system && (!phone || open) && <LoadBoundary fallback={null} failed={null}><SelfRss /></LoadBoundary>}</span>
         <Button variant="ghost" type="button" className="linklike keys-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onKeys}>
           <KeyboardIcon aria-hidden="true" />

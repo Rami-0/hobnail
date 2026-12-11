@@ -273,7 +273,7 @@ labelled and explain themselves.
 Wall mode shows one board on its own, full screen, for a TV or a tablet
 on the wall: no sidebar, top bar or bottom bar, and nothing to edit.
 
-- **Turn it on** with `w` on a board, from the palette (**Wall mode**, or
+- **Turn it on** with **Wall mode** on a board, with `w`, from the palette (**Wall mode**, or
   **Wall mode, cycling boards** when there is more than one board), or by
   adding `?wall=1` to a board's address:
   `/app/boards/<id>?wall=1`.

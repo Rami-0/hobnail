@@ -119,9 +119,8 @@ OS, the ◐ button overrides it per browser.
   where it has a filter (Containers, logs) and opens the palette elsewhere,
   `w` turns a board's wall mode on and off (see
   [Wall mode](boards.md#wall-mode)), `?` shows all shortcuts. They are off while you type in a field.
-- **Themes:** Dark, Light, Ember, High contrast (the theme button steps
-  through Auto, Dark, Light, Ember, High contrast, one click per step, and
-  says the theme it switched to; the choice is kept per browser, and
+- **Themes:** Dark, Light, Ember, High contrast (the theme button opens a keyboard-accessible menu of all five choices,
+  marks the current theme and announces a selection; the choice is kept per browser, and
   Settings → Appearance sets the default for browsers that have not chosen),
   all on the brand palette (`docs/BRANDING.md`). Auto follows
   the OS between Dark and Light. Ember is a deeper, redder dark with the
@@ -177,7 +176,7 @@ OS, the ◐ button overrides it per browser.
   disables transitions and animation.
 - **Page changes:** real `/app` URLs preserve route/range/dialog state;
   lazy routes load inside the persistent shell. JavaScript is required.
-- **Loading:** content that comes after the page (a first sample, a
+- **Loading:** a static loading mark appears before JavaScript starts. Content that comes after the page (a first sample, a
   widget's first answer, the first log lines) waits as a skeleton on a busy
   region; a skeleton shows only after 150 ms, so a fast answer never
   flashes, and keeps the size of what replaces it. A quiet

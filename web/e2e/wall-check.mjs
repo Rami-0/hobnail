@@ -78,11 +78,11 @@ try {
   secondId = (await api("POST", "/api/v1/boards", { name: "Wall check second" })).data?.id;
   check(!!secondId, "a second board for the cycle");
 
-  // ---- on: by w on the board ----
+  // ---- on: visible entry on the board ----
   await go(`/app/boards/${home}`, `${visible("board")} && ${shell}`, "Home board with the shell");
-  await inp.key("w");
-  await wait(walled, "w: wall mode, no sidebar, top bar or bottom bar");
-  check(await tab.ev(`location.search === "?wall=1"`), "w writes ?wall=1");
+  await inp.click('[data-testid="board-wall"]');
+  await wait(walled, "board button: wall mode, no sidebar, top bar or bottom bar");
+  check(await tab.ev(`location.search === "?wall=1"`), "board button writes ?wall=1");
   check(await tab.ev(`!${visible("board-edit")} && !${visible("board-add-widget")} && !${visible("board-draft")}`), "no Edit board, Add widget or draft prompt on the wall");
   await inp.key("w");
   await wait(shell, "w again: the shell is back");

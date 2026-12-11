@@ -31,7 +31,7 @@
 .btn.finder:active{transform:scale(.97)}
 .btn.finder svg{width:17px;height:17px}
 .finder-t{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
-.cmd-k{flex:none;border:0;border-radius:5px;background:var(--raise);color:var(--muted-foreground);font-size:11px;padding:1px 5px}.cmd-k::before{content:"⌘ K"}
+.cmd-k{flex:none;border:0;border-radius:5px;background:var(--raise);color:var(--muted-foreground);font-size:11px;padding:1px 5px}
 
 /* two panes that slide: the pages, and Settings' own pages */
 .deck{flex:1;min-height:0;overflow:hidden;margin:0 -2px}
@@ -189,14 +189,9 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 @media (pointer:coarse),(max-width:699px){.main-pane .nav>.tree-wrap.open[data-long]{min-height:160px}}
 
 /* the foot: live state, shortcuts, version */
-.side-foot{display:flex;align-items:center;gap:var(--s-2);flex:none;min-height:32px;padding:0 4px;font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap;overflow:hidden}
+.side-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);flex:none;min-height:32px;padding:0 4px;font-size:var(--fs-xs);color:var(--text-3);white-space:nowrap}
 .side-foot .grow{flex:1}
-/* Hobnail's own memory: plain text, no transition (it changes rarely). It
-   sits in the foot's spare room, right-aligned after a growing spacer; when
-   it does not fit whole it wraps onto a second line the fixed height hides,
-   so it is never cut and never cuts the version. */
-.side-foot .foot-fill{display:flex;flex-wrap:wrap;justify-content:flex-end;min-width:0;height:1.6em;line-height:1.6em;overflow:hidden}
-.foot-fill::before{content:"";flex:1 0 0}
+.side-foot .foot-fill{display:flex;justify-content:flex-end;min-width:max-content;line-height:1.6em}
 .self-rss{flex:none;white-space:nowrap}
 .live{display:flex;align-items:center;gap:6px;font-weight:600}
 .btn.keys-btn{flex:none;width:var(--ctl-icon);height:var(--ctl-icon);min-width:0;padding:0;color:var(--text-3);background:none}
@@ -204,7 +199,7 @@ a.stack-name{color:inherit}a.stack-name:hover{color:var(--text);text-decoration:
 /* the version (or the update notice) is never shortened */
 .ver{flex:none;white-space:nowrap}
 /* a newer release: the version becomes a copper link to its notes */
-.ver-new{display:inline-flex;align-items:center;gap:4px;color:var(--copper);font-weight:600;text-decoration:none}
+.ver-new{display:inline-flex;min-height:32px;padding:4px;align-items:center;gap:4px;color:var(--copper);font-weight:600;text-decoration:none}
 .ver-new svg{flex:none;width:14px;height:14px}
 .ver-new:hover{text-decoration:underline}
 /* the rail toggle flips its icon; it shows no pressed state */

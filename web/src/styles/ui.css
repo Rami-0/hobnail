@@ -193,6 +193,7 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 }
 /* the shortcuts sheet: a narrow dialog */
 .dlg.keys{width:min(440px,calc(100vw - 2 * var(--s-4)))}
+.dlg.keys .dlg-b{grid-auto-rows:max-content;align-content:start}
 .keys-h{flex:none;margin:var(--s-2) 0 calc(-1 * var(--s-1));font-size:var(--fs-sm);font-weight:600}
 .keys-l{flex:none;margin:0;display:grid;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--sheet);overflow:hidden}
 .kr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--s-3);min-height:40px;padding:4px 14px;border-top:1px solid var(--line);font-size:var(--fs-sm)}

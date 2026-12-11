@@ -1,11 +1,11 @@
-import { Button } from "../ui/Button.tsx";
-// Cycle through the themes and announce the new choice with a toast.
+import { Menu } from "../ui/Menu.tsx";
+// Choose a theme from the shared keyboard-accessible menu.
 import { ContrastIcon, FlameIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import { toast } from "../ui/toast.ts";
 import { ms, still } from "../ui/motion.ts";
-import { currentTheme, nextTheme, setTheme, subscribeTheme, THEME_LABEL, THEME_NAME, type Theme } from "./theme.ts";
+import { currentTheme, THEMES, setTheme, subscribeTheme, THEME_LABEL, THEME_NAME, type Theme } from "./theme.ts";
 
 const ICON: Record<Theme, ReactNode> = {
   auto: <MonitorIcon aria-hidden="true" />,
@@ -48,17 +48,10 @@ export function chooseTheme(t: Theme, from?: Element | null): void {
 
 export function ThemeButton() {
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, currentTheme);
-  const next = nextTheme(theme);
-  return (
-    <Button variant="ghost"
-      type="button"
-      className="icon-btn"
-      data-testid="theme"
-      aria-label={`Theme: ${THEME_NAME[theme]}. Click for ${THEME_NAME[next]}`}
-      title={`Theme: ${THEME_NAME[theme]} (click for ${THEME_NAME[next]})`}
-      onClick={(e) => chooseTheme(next, e.currentTarget)}
-    >
-      {ICON[theme]}
-    </Button>
-  );
+  return <Menu testId="theme" label={`Theme: ${THEME_NAME[theme]}. Choose theme`}
+    trigger={ICON[theme]} items={THEMES.map((choice) => ({
+      label: `${THEME_LABEL[choice]}${choice === theme ? " (current)" : ""}`,
+      icon: ICON[choice], testId: `theme-${choice}`,
+      onSelect: () => chooseTheme(choice, document.querySelector('[data-testid="theme"]')),
+    }))} />;
 }
