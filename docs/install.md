@@ -24,7 +24,7 @@ lives inside the container:
 docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
-  ghcr.io/rami-0/hobnail:0.1.4
+  ghcr.io/rami-0/hobnail:0.1.5
 ```
 
 Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
