@@ -305,3 +305,8 @@ Point channels at it with `url = "http://hobnail-mock:9999/webhook"`,
 `RH_SLACK_WEBHOOK_URL=http://hobnail-mock:9999/slack/x` and
 `api_base = "http://hobnail-mock:9999"` for Telegram. Any path containing
 `/fail` returns HTTP 500, to see a failing channel on the page.
+
+Guided setup offers opt-in starter rules for stopped containers (1 minute),
+disk usage and memory usage (above 90% for 5 minutes). They start with no
+channels, so their alerts appear only in Hobnail until you assign a channel
+on Alerts. Nothing is enabled unless the owner accepts it.

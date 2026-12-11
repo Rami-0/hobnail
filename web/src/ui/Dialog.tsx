@@ -175,6 +175,7 @@ export function Dialog({
       el.removeEventListener("keydown", onKey);
       el.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("popstate", onPop);
+      inputs.current.clear();
       release();
       setAsking(false);
       if (opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });

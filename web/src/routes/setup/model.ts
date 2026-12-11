@@ -6,6 +6,7 @@ import type { Provider } from "../../api/gen/Provider.ts";
 import type { SetupDocument } from "../../api/gen/SetupDocument.ts";
 import type { SetupItem } from "../../api/gen/SetupItem.ts";
 import type { SetupStep } from "../../api/gen/SetupStep.ts";
+import { visibleFields } from "../../configuration/schema.ts";
 import { detectionKey, onHost, proposedUrl } from "../../integrations/detected.ts";
 
 /** Each step's heading. `discover` is the server's step from the older
@@ -16,6 +17,7 @@ export const STEPS = {
   discover: "Choose what goes on your board",
   select: "Choose what goes on your board",
   connections: "Connect your services",
+  alerts: "Tell me when something breaks",
   review: "Create your board",
 } satisfies Record<SetupStep, string>;
 
@@ -24,11 +26,12 @@ export const STEP_NAMES: Partial<Record<SetupStep, string>> = {
   appearance: "Look",
   select: "Services",
   connections: "Connections",
+  alerts: "Alerts",
   review: "Finish",
 };
 
 /** Every step in the server's order; `stepsShown` picks the ones shown. */
-export const stepOrder: readonly SetupStep[] = ["appearance", "discover", "select", "connections", "review"];
+export const stepOrder: readonly SetupStep[] = ["appearance", "discover", "select", "connections", "alerts", "review"];
 
 /** The step a saved draft is shown at. */
 export const shownStep = (step: SetupStep): SetupStep => step === "discover" ? "select" : step;
@@ -44,19 +47,18 @@ export function hasConnection({ target }: SetupItem): boolean {
 export const needsConnections = (items: readonly SetupItem[]): boolean =>
   items.some((item) => item.included && hasConnection(item));
 
-/** The steps shown, in order: connections only when something needs it. */
-export function stepsShown(items: readonly SetupItem[]): SetupStep[] {
-  return needsConnections(items) ? ["appearance", "select", "connections", "review"] : ["appearance", "select", "review"];
+/** Stable step count, including an empty Connections step. */
+export function stepsShown(): SetupStep[] {
+  return ["appearance", "select", "connections", "alerts", "review"];
 }
 
 /**
  * Back and Continue move to the previous or next shown step; "finish"
  * (Skip setup) goes straight to the last one. A step that is not shown
- * (a draft saved on `discover`, or on `connections` after its last service
- * was removed) moves from where it sits in the server's order.
+ * (a draft saved on `discover`) moves from where it sits in the server's order.
  */
 export function move(document: SetupDocument, action: "back" | "continue" | "finish"): SetupDocument {
-  const shown = stepsShown(document.items);
+  const shown = stepsShown();
   if (action === "finish") return document.step === "review" ? document : { ...document, step: "review" };
   const at = stepOrder.indexOf(shownStep(document.step));
   const step = action === "back"
@@ -89,7 +91,7 @@ export function incompleteField({ name, target }: SetupItem, endpoint = true): "
 export function missingCredential(item: SetupItem, fields: readonly Field[] | undefined, saved: Record<string, string> | undefined): Field | undefined {
   if (item.target.kind !== "provider" || !fields) return;
   if (item.integration_choice && item.integration_choice !== "new") return;
-  return fields.find((field) => field.kind === "secret" && field.required && !saved?.[field.id]);
+  return visibleFields([...fields], { ...item.target.options, ...item.target }).find((field) => field.kind === "secret" && field.required && !saved?.[field.id]);
 }
 
 /** What an item is, in a word, for the "On your board" list. */

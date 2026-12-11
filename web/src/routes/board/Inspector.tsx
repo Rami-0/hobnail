@@ -31,7 +31,7 @@ const wide = () => matchMedia(WIDE).matches;
  * it, so the same content is a modal dialog. */
 function Side(props: { title: string; testId: string; onClose: () => void; children: ReactNode }) {
   const roomy = useSyncExternalStore(subscribe, wide, () => true);
-  if (!roomy) return <Dialog open title={props.title} testId={props.testId} onClose={props.onClose} footer={<Button variant="default" onClick={props.onClose}>Done</Button>}>
+  if (!roomy) return <Dialog open guard={() => false} title={props.title} testId={props.testId} onClose={props.onClose} footer={<Button variant="default" onClick={props.onClose}>Done</Button>}>
     <div className="inspector-body inspector-dialog">{props.children}</div></Dialog>;
   return <Aside {...props} />;
 }

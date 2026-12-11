@@ -181,10 +181,10 @@ pub struct AppState {
     pub password_limiter: Mutex<crate::auth::PasswordLimiter>,
     pub(crate) integration_checks: Mutex<HashMap<String, crate::api::integrations::CheckSlot>>,
     pub integration_tests: Mutex<HashMap<i64, VecDeque<std::time::Instant>>>,
-    /// Each account's last connection-dialog test: a digest of what was
+    /// Bounded connection-dialog/setup tests: a digest of what was
     /// tested and its verdict, adopted as the saved integration's check when
     /// the same connection is saved.
-    pub(crate) draft_checks: Mutex<HashMap<i64, crate::api::integrations::DraftCheck>>,
+    pub(crate) draft_checks: Mutex<HashMap<(i64, String), crate::api::integrations::DraftCheck>>,
     pub login_limiter: Mutex<crate::auth::RateLimiter>,
     /// Serializes password hashing and verification to bound peak memory.
     pub(crate) credential_queue: crate::auth::CredentialQueue,

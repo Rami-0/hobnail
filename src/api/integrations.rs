@@ -139,9 +139,8 @@ pub(crate) struct CheckSlot {
 }
 
 /// A connection-dialog test (`POST /providers/test`): what was tested, as a
-/// digest, and how it went. Kept per account until the next test.
+/// digest, and how it went. Kept briefly in a bounded cache.
 pub(crate) struct DraftCheck {
-    digest: String,
     verdict: IntegrationVerdict,
     at: Instant,
 }
@@ -175,10 +174,22 @@ pub(super) fn note_draft_check(
     digest: String,
     verdict: &IntegrationVerdict,
 ) {
-    state.draft_checks.lock().unwrap().insert(
-        account,
+    let mut checks = state.draft_checks.lock().unwrap();
+    checks.retain(|_, check| check.at.elapsed() < DRAFT_CHECK_FOR);
+    // Setup can test several services. Bound all accounts together rather
+    // than dropping the previous service's result on each test.
+    if checks.len() >= 512 {
+        if let Some(oldest) = checks
+            .iter()
+            .min_by_key(|(_, check)| check.at)
+            .map(|(key, _)| key.clone())
+        {
+            checks.remove(&oldest);
+        }
+    }
+    checks.insert(
+        (account, digest),
         DraftCheck {
-            digest,
             verdict: verdict.clone(),
             at: Instant::now(),
         },
@@ -192,8 +203,8 @@ pub(super) fn adopt_draft_check(state: &AppState, account: i64, digest: &str, id
         .draft_checks
         .lock()
         .unwrap()
-        .remove(&account)
-        .filter(|draft| draft.digest == digest && draft.at.elapsed() < DRAFT_CHECK_FOR)
+        .remove(&(account, digest.to_owned()))
+        .filter(|draft| draft.at.elapsed() < DRAFT_CHECK_FOR)
     else {
         return;
     };

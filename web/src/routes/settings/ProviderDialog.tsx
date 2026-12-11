@@ -5,8 +5,9 @@ import type { IntegrationView } from "../../api/gen/IntegrationView.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import { api } from "../../api/session.ts";
 import { origin } from "../../boards/document.ts";
-import { SchemaForm, pinField } from "../../configuration/SchemaForm.tsx";
-import { connectionValues, hasEndpoint, initial, schemaValues, visibleFields, type Values } from "../../configuration/schema.ts";
+import { SchemaForm } from "../../configuration/SchemaForm.tsx";
+import { ConnectionFields } from "../../configuration/ConnectionFields.tsx";
+import { connectionValues, initial, schemaValues, visibleFields, type Values } from "../../configuration/schema.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
@@ -22,7 +23,6 @@ import { matchesConnectionTest, type ConnectionTest } from "./connection-test.ts
 import type { Prefill } from "../../integrations/detected.ts";
 
 const brand = (color: string) => ({ "--brand": brandColor(color) }) as CSSProperties;
-const advanced = (field: { id: string; kind: string }) => field.kind === "bool" || field.id === "fingerprint";
 
 /** A feed's name is optional: it goes by its own title until named. */
 const optionalName = (entry: Provider | undefined) => entry?.id === "feed";
@@ -51,7 +51,6 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
 }) {
   const preset = prefill ? providers.find((p) => p.id === prefill.provider) : undefined;
   const provider = providers.find((p) => p.id === item?.kind) ?? preset;
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const verdictRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(startName(provider, item?.name ?? (preset && prefill ? prefill.name || preset.name : "")));
   const [icon, setIcon] = useState(item?.admin?.icon ?? "");
@@ -172,8 +171,6 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
   // Next after a test, passing or not: a service that is down still gets
   // its tiles (they show its state), as setup allows.
   const next = !item && !!board && !!verdict;
-  const shown = provider ? visibleFields(provider.fields, config) : [];
-  const schema = provider && hasEndpoint(provider.fields) ? [...shown, pinField] : shown;
   const formProps = { values: config, errors, onChange: change, bound, cleared, onClear: item ? (key: string) => {
     change(key, "");
     setCleared({ ...cleared, [key]: !cleared[key] });
@@ -212,11 +209,7 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
         <Field label={optionalName(provider) ? "Name (optional)" : "Name"} id="integration-name" error={errors.name} hint={optionalName(provider) ? "Leave empty to use the feed's own title, or its host." : "How it is labelled on boards."}>
           <TextInput name="name" required={!optionalName(provider)} maxLength={80} value={name} placeholder={optionalName(provider) ? item?.display_name ?? "The feed's title" : undefined} onChange={(e) => setName(e.target.value)} /></Field>
         {item && <Field label="Icon name" id="integration-icon" error={errors.icon}><TextInput name="icon" value={icon} onChange={(e) => setIcon(e.target.value)} /></Field>}
-        <SchemaForm id="integration" schema={schema.filter((field) => !advanced(field))} {...formProps} />
-        {schema.some(advanced) && <details className="advanced" open={showAdvanced || schema.some((field) => advanced(field) && !!errors[field.id])} onToggle={(e) => setShowAdvanced(e.currentTarget.open)}>
-          <summary>Advanced</summary>
-          <div><SchemaForm id="integration" schema={schema.filter(advanced)} {...formProps} /></div>
-        </details>}
+        <ConnectionFields id="integration" schema={provider.fields} {...formProps} />
         {!verdict && config.enabled !== false && <Note kind="info">This connection has not been tested with these settings. Test it before saving to check that its widgets can load.</Note>}
         {verdict && <div ref={verdictRef}><Note testId="provider-draft-verdict" kind={verdict.ok ? "ok" : "warn"}>
           <strong>{verdict.ok ? `Connected in ${verdict.latency_ms} ms.` : "Hobnail could not connect."}</strong>{!verdict.ok && ` ${verdict.message}`}

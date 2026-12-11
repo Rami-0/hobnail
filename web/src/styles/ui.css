@@ -599,3 +599,5 @@ img.feed-avatar{background:#fff!important;padding:2px;box-shadow:0 0 0 1px color
 .menu-body.wide{width:min(440px,calc(100vw - 32px))}
 .menu-cmd{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:var(--s-1) 0}
 .menu-cmd code{font-size:var(--fs-xs);color:var(--text-3);overflow-wrap:anywhere;text-align:left}
+
+.connection-fields{display:grid;gap:var(--s-4);min-width:0;width:100%}

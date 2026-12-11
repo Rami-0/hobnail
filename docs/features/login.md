@@ -175,9 +175,9 @@ at 20 MiB with no OOM kills. See the
 
 ## Guided setup
 
-After browser owner creation, setup opens four named steps: Look (the theme),
-Services, Connections and Finish. Connections is skipped when nothing chosen
-has an address to set. Use Back and Continue to move through them, or Skip
+After browser owner creation, setup opens five stable named steps: Look (the
+theme), Services, Connections, Alerts and Finish. Auto starts selected when it
+is the current default. Connections explains when nothing needs an address. Use Back and Continue to move through them, or Skip
 setup to go straight to Finish. The draft lives
 in SQLite, so signing in as the same owner in another browser resumes the
 saved step and choices. The selected theme previews during setup and applies
@@ -186,13 +186,34 @@ as the dashboard default on creation.
 The Services step lists what discovery found (Docker services grouped by
 compose stack, bookmarks, widgets and saved integrations) as checkboxes, and
 everything chosen in one "On your board" list where each item can be renamed,
-given a section or removed. When Docker is unavailable it says so once, links
+given a section or removed. Back and Continue stay visible while scrolling;
+Select all confirms how many matching items will be added before adding them. When Docker is unavailable it says so once, links
 to the install guide, and you can add links and services (Connect a service)
 by hand. Connection tests run from Hobnail. You can continue after a
 failed test. Save a credential explicitly to include it with the connection.
-Draft responses show the origin of each saved credential.
+Draft responses show the origin of each saved credential. Setup and the
+integration dialog share conditional connection fields and a folded Advanced
+section, including the selected Pi-hole API version's credential. Required
+options for the recommended data widget (such as repositories) are shown below
+the connection fields.
+
+Alerts offers three unchecked starter rules: a container stopped for one
+minute, any disk above 90% for five minutes, and memory above 90% for five
+minutes. “Add selected rules and continue” enables just those selected,
+using the existing alert-rule API and preserving existing names. These
+rules initially appear only in Hobnail's alert log: they notify nobody until
+a channel is added and assigned on Alerts. The step links to Add channel in
+a new tab. Disk and memory rules require host metrics. Rules save immediately
+when accepted, independently of subsequent board creation.
 
 Creating the board saves the reviewed selection once, even if the request is
 retried: it joins the Home board under its host section (or makes a Home
 board when there is none), which opens immediately. Its Add and Discover
-actions are described in [Boards](boards.md#the-home-board).
+actions are described in [Boards](boards.md#the-home-board). Connected and
+reused services get their recommended data widgets at their default size,
+rather than bare integration tiles. Credentialed Generic HTTP connections
+start with the safe HTTP status widget unless explicit JSON paths are entered
+in setup. These paths can also be configured later from Add widget. Matching connection tests carry over to the
+saved integration for up to ten minutes, only when the current connection
+inputs are identical to those tested. Like ordinary integration tests, this evidence is held in memory,
+not across server restarts.
