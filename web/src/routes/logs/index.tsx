@@ -79,8 +79,8 @@ function JumpPill({ show, unseen, onJump }: { show: boolean; unseen: number; onJ
     const t = window.setTimeout(() => setLeaving(false), ms(220) + 40);
     return () => window.clearTimeout(t);
   }, [leaving]);
-  if (show) return <Button size="sm" variant="primary" className="log-jump" data-testid="log-latest" onClick={onJump}>Jump to latest · {unseen} new</Button>;
-  if (leaving) return <span className="btn btn-default btn-sm log-jump leaving" aria-hidden="true" inert>Jump to latest · {unseen} new</span>;
+  if (show) return <Button size="sm" variant="primary" className="log-jump" data-testid="log-latest" onClick={onJump}>Jump to latest{unseen > 0 && ` · ${unseen} new`}</Button>;
+  if (leaving) return <span className="btn btn-default btn-sm log-jump leaving" aria-hidden="true" inert>Jump to latest{unseen > 0 && ` · ${unseen} new`}</span>;
   return null;
 }
 
@@ -162,6 +162,7 @@ const Pane = memo(function Pane({ title, query, picker, options, range, target, 
 });
 
 function Picker({ data }: { data: LogsPicker }) {
+  const live = useContainers();
   const route = useRoute(), q = route.search.get("q") ?? "", selected = names(route.search, "sel").slice(0, 4);
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   const groups = data.groups.map((g) => ({ ...g, containers: g.containers.filter((c) => terms.every((t) => `${g.title} ${c.title} ${c.name} ${c.search}`.toLowerCase().includes(t))) })).filter((g) => g.containers.length);
@@ -178,13 +179,14 @@ function Picker({ data }: { data: LogsPicker }) {
         </div>
       </div>
       <output className="lpick-n muted">{shown === total ? total : shown + " of " + total} containers</output>
-      <Button variant="default" leadingIcon={<Columns2Icon aria-hidden="true" />} disabled={selected.length < 2}
+      <Button aria-describedby={selected.length < 2 ? "logs-selection-hint" : undefined} variant="default" leadingIcon={<Columns2Icon aria-hidden="true" />} disabled={selected.length < 2}
         onClick={() => setSearch({ c: selected.join(","), sel: null, q: null })}>
         Side by side{selected.length > 0 ? ", " + selected.length : ""}
       </Button>
     </div>
+    {selected.length < 2 && <p id="logs-selection-hint" className="muted lpick-hint">Select at least two containers using their checkboxes to read side by side.</p>}
     {selected.length === 4 && <p className="muted lpick-hint">Four selected. Untick a container to choose another.</p>}
-    {!shown && <p className="muted">No containers match.</p>}
+    {!shown && <p className="muted">{live.data?.docker_error ? "Docker is unreachable. Containers will appear here when the connection recovers." : total === 0 ? "No containers are available. Check the Docker connection and your account access." : "No containers match. Try a different filter."}</p>}
     <div className="lpick-cards">
     {groups.map((g) => <section className="lpick-g" key={g.name}>
       <h2 className="lpick-h">

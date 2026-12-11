@@ -117,10 +117,10 @@
 @keyframes log-jump-out{to{opacity:0;transform:translateY(14px) scale(.9)}}
 
 /* ---- line actions: a small float that drops in ---- */
-.log-actions{position:absolute;right:10px;bottom:44px;z-index:4;display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px;border-radius:10px;background:var(--card);box-shadow:var(--shadow-sm);animation:log-drop var(--m-2) var(--spring)}
+.log-actions{position:relative;align-self:flex-end;margin:6px 10px;z-index:4;display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px;border-radius:10px;background:var(--card);box-shadow:var(--shadow-sm);animation:log-drop var(--m-2) var(--spring)}
 .log-actions output{font-size:var(--fs-xs);color:var(--text-2);padding-right:6px}
 .log-actions output:empty{display:none}
-.log-pane.acting .log-jump{bottom:90px}
+.log-pane.acting .log-jump{bottom:120px}
 @keyframes log-drop{from{opacity:0;transform:translateY(-10px)}}
 
 /* ---- errors and warnings over the range (container logs) ---- */
@@ -203,3 +203,7 @@
 .log-pane-head>strong a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .log-pane-head .lp-t{max-width:100%}
 .log-pane-head .lp-t strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Dense pane footers retain every count on one horizontally scrollable line. */
+.log-panes:is(.n2,.n3,.n4) .log-pane-foot{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+.log-panes:is(.n2,.n3,.n4) .log-pane-foot>span{flex-shrink:0}
