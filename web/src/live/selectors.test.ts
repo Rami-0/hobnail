@@ -24,10 +24,11 @@ test("per-tile snapshots invalidate one of 40 tiles for one changed row", () => 
 });
 
 
+const snapshot = (data: ContainersView | null) => [problemCount(data), data?.docker_error, !!data?.groups.some((group) => group.containers.length > 0)];
+
 test("shell primitives ignore an unrelated title change but retain problems and Docker errors", () => {
   const row = { name: "app", title: "App", label: "running" } as ContainerRow;
   const view = { groups: [{ containers: [row] }], docker_error: null } as ContainersView;
-  const snapshot = (data: ContainersView | null) => [problemCount(data), data?.docker_error, !!data?.groups.some((group) => group.containers.length > 0)];
   assert.deepEqual(snapshot(view), snapshot({ ...view, groups: [{ ...view.groups[0], containers: [{ ...row, title: "Renamed" }] }] } as ContainersView));
   assert.notDeepEqual(snapshot(view), snapshot({ ...view, docker_error: "Unavailable" }));
   assert.notDeepEqual(snapshot(view), snapshot({ ...view, groups: [] }));
