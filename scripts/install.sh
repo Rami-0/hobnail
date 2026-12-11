@@ -95,8 +95,11 @@ get_asset() { # name
 # Read the image from the checksum-verified release compose file. Older
 # releases use a version tag; newer releases also bind that tag to a digest.
 compose_image() {
-  image=$(sed -n 's/^ *image: *\(ghcr.io\/rami-0\/hobnail:[^ ]*\) *$/\1/p' "$1")
-  [ -n "$image" ] || die "release compose file has no Hobnail image"
+  image=$(awk '
+    /^  [^ #][^:]*:/ { hobnail = ($0 == "  hobnail:") }
+    hobnail && /^    image: ghcr.io\/rami-0\/hobnail:/ { print $2; count++ }
+    END { if (count != 1) exit 1 }
+  ' "$1") || die "release compose file must have one Hobnail service image"
   printf '%s\n' "$image"
 }
 

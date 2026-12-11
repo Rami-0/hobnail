@@ -12,7 +12,8 @@ export run=""
 export CTR=reference-check
 digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 for ref in "ghcr.io/rami-0/hobnail:1.2.3" "ghcr.io/rami-0/hobnail:1.2.3@$digest"; do
-  printf 'services:\n  hobnail:\n    image: %s\n' "$ref" > "$tmp/compose.yaml"
+  # Exercise the shipped multi-service file, including its optional mock.
+  sed "s|image: ghcr.io/rami-0/hobnail:.*|image: $ref|" "$dir/deploy/compose.yaml" > "$tmp/compose.yaml"
   [ "$(compose_image "$tmp/compose.yaml")" = "$ref" ]
   docker() {
     case $1 in exec) return 1 ;; inspect) printf '%s\n' "$ref" ;; *) return 1 ;; esac
