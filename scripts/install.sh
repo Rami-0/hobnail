@@ -169,7 +169,9 @@ valid_bind() {
 
 choose_docker_bind() {
   if [ -f "$DIR/compose.override.yaml" ]; then
-    [ -z "$BIND" ] || die "compose.override.yaml already exists; edit its ports to change the bind addresses"
+    if [ -n "$BIND" ] && [ "${HOBNAIL_UPGRADING:-}" != 1 ]; then
+      die "compose.override.yaml already exists; edit its ports to change the bind addresses"
+    fi
     say "keeping $DIR/compose.override.yaml (binds and other local settings)"
     return
   fi

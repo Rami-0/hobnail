@@ -45,6 +45,9 @@ BIND='' HOBNAIL_UPGRADING=1
 choose_docker_bind < /dev/null
 cmp "$work/custom" "$DIR/compose.override.yaml" || fail 'upgrade changed local override'
 BIND=100.64.0.10
+choose_docker_bind < /dev/null
+cmp "$work/custom" "$DIR/compose.override.yaml" || fail 'preset bind changed an upgrade override'
+HOBNAIL_UPGRADING=''
 if (choose_docker_bind) > "$work/error" 2>&1; then fail 'explicit bind overwrote existing override'; fi
 rm "$DIR/compose.override.yaml"
 for BIND in '192.168.1.10,' ',192.168.1.10' '192.168.1.10,wrong'; do
