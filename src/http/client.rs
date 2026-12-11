@@ -803,6 +803,11 @@ mod configured_url_tests {
 
     /// A loopback server that answers 200 and counts the connections it got.
     async fn server() -> (String, Arc<AtomicUsize>) {
+        server_response(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+            .await
+    }
+
+    async fn server_response(response: &'static [u8]) -> (String, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         let count = Arc::new(AtomicUsize::new(0));
@@ -811,11 +816,7 @@ mod configured_url_tests {
             while let Ok((mut socket, _)) = listener.accept().await {
                 seen.fetch_add(1, Ordering::SeqCst);
                 let _ = socket.read(&mut [0; 1024]).await;
-                let _ = socket
-                    .write_all(
-                        b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok",
-                    )
-                    .await;
+                let _ = socket.write_all(response).await;
             }
         });
         (url, count)
@@ -887,6 +888,10 @@ mod configured_url_tests {
             "http://[::1]:9/",
             "http://[::ffff:127.0.0.1]:9/",
             "http://169.254.169.254:9/",
+            "http://127.1:9/",
+            "http://2130706433:9/",
+            "http://0x7f000001:9/",
+            "http://0177.0.0.1:9/",
         ] {
             let e = send(Request::get(url), &hosts(&["*"])).await.unwrap_err();
             assert!(
@@ -916,5 +921,15 @@ mod configured_url_tests {
             assert!(policy.allows(host) && !policy.exempts(host), "{host}");
         }
         assert!(!hosts(&[]).exempts("127.0.0.1"));
+    }
+
+    #[tokio::test]
+    async fn configured_requests_do_not_follow_redirects() {
+        let (url, count) = server_response(b"HTTP/1.1 302 Found\r\nlocation: http://169.254.169.254/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
+        let response = send(Request::get(url), &hosts(&["127.0.0.1"]))
+            .await
+            .unwrap();
+        assert_eq!(response.status, 302);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 }
