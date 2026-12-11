@@ -27,3 +27,9 @@ test("a failed write cannot acknowledge a competing save", () => {
   versions.begin(); versions.observe(5);
   assert.equal(versions.finish(), true);
 });
+
+test("a stream event newer than the read response still warns", () => {
+  const versions = new BoardVersions(4);
+  versions.begin(); versions.observe(6);
+  assert.equal(versions.finish(5, 5), true);
+});

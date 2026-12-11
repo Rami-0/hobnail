@@ -447,8 +447,12 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     if (operation.current) return null; operation.current = true; setBusy(true); await settle();
     const result = await api.get<BoardView>(path);
     if (result.kind !== "ok") { if (expected !== undefined) onWriteEnd(); setError(result.message); operation.current = false; setBusy(false); return null; }
-    const next = rebase(baseNow.current, latest.current, result.data.document); baseNow.current = result.data.document; setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(expected !== undefined ? onWriteEnd(expected, result.data.document.version) : false); if (expected === undefined) onRebase(result.data.document.version); onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
-    return result.data;
+    const next = rebase(baseNow.current, latest.current, result.data.document);
+    const collision = expected !== undefined && onWriteEnd(expected, result.data.document.version);
+    baseNow.current = result.data.document; setBase(result.data.document); setHistory({ past: [], doc: next, future: [] });
+    setConflict(collision); if (expected === undefined) onRebase(result.data.document.version);
+    onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
+    return { view: result.data, conflict: collision };
   };
   /** Redraw the tiles from the server after a widget's options changed. */
   const refresh = async () => {
@@ -466,7 +470,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     if (saved) {
       setScan((n) => n + 1); setCatalog(null);
       const next = await pull(quick ? "Integration connected and its widgets added." : "Integration connected and its widgets added. Choose Save to keep the layout.", connectVersion.current);
-      if (next && quick && next.document.version === connectVersion.current) { leaving.current = true; onSave(next); }
+      if (next && quick && !next.conflict) { leaving.current = true; onSave(next.view); }
     }
     else if (was) openPicker(lastPicker, was.tab);
   };
@@ -559,11 +563,12 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
       return;
     }
     setFilling(null);
-    const next = await pull(quick ? `${widget.name} added.` : `${widget.name} added.${widget.fields.length ? " Its options are in the Customize panel." : ""} Choose Save to keep the layout.`, expected);
-    if (!next) return;
+    const pulled = await pull(quick ? `${widget.name} added.` : `${widget.name} added.${widget.fields.length ? " Its options are in the Customize panel." : ""} Choose Save to keep the layout.`, expected);
+    if (!pulled) return;
+    const next = pulled.view;
     setPicker(null);
     const i = next.document.sections[section]?.items.findIndex((item) => item.payload.kind === "widget" && !before.has(item.payload.widget_id)) ?? -1;
-    if (quick) { if (next.document.version === expected) { leaving.current = true; onSave(next); } return; }
+    if (quick) { if (!pulled.conflict) { leaving.current = true; onSave(next); } return; }
     if (i >= 0) {
       setAdded(`${section}:${i}`); focusItem(section, i);
       if (widget.fields.length) setPanel({ kind: "tile", s: section, i });
