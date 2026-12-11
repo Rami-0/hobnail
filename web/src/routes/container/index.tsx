@@ -16,7 +16,6 @@ import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { TabNav } from "../../ui/TabNav.tsx";
 import { LayerChips } from "./LayerChips.tsx";
 import { play, type Entry } from "../../ui/motion.ts";
-import { ServiceIcon, StatusDot } from "../containers/parts.tsx";
 import { SPARK_POINTS } from "../containers/liveCells.ts";
 import { ContainerHeader } from "./Header.tsx";
 import { EditDialog } from "./EditDialog.tsx";

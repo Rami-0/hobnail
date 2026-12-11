@@ -279,12 +279,12 @@ export default function Notifications({ editorOnly }: { editorOnly?: boolean }) 
   return <>
     <FailureNote failure={failure} retry={() => { void load(); }} />
     {data && <>
-      <Collection secondaryAction kind="channel" title="Notification channels" path="channels" fields={fields} validate={adding ? presetErrors : undefined} hash={data.hash}
+      <Collection emptyHint="Choose Add channel to create the first notification destination." secondaryAction kind="channel" title="Notification channels" path="channels" fields={fields} validate={adding ? presetErrors : undefined} hash={data.hash}
         entries={channels(data)} editorOnly={editorOnly} renameKey="name" body={channelBody} create={newChannel} afterSave={saveAndTest}
         renameRules={(id) => data.rules.filter((rule) => Array.isArray(rule.item.channels) && rule.item.channels.includes(id)).map((rule) => String(rule.id))}
         row={channelDetails} renderDetails={channelNotes}
         extra={sendTest} refresh={refresh(channels)} />
-      <Collection kind="rule" title="Alert rules" path="alerts" fields={ruleFieldsFor(data.channels.map((channel) => String(channel.id)))}
+      <Collection emptyHint="Choose Add rule to decide what to watch and when to notify you." kind="rule" title="Alert rules" path="alerts" fields={ruleFieldsFor(data.channels.map((channel) => String(channel.id)))}
         hash={data.hash} entries={rules(data)}
         editorOnly={editorOnly} reorder body={ruleBody} create={newRule} validate={ruleErrors} renameKey="name" row={ruleRow} refresh={refresh(rules)} />
     </>}

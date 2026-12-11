@@ -22,6 +22,7 @@ type Props = Snapshot & {
   fields: Control[];
   refresh: Refresh;
   title: string;
+  emptyHint?: string;
   reorder?: boolean;
   row?: (entry: Entry) => ReactNode;
   extra?: (entry: Entry) => ReactNode;
@@ -129,7 +130,7 @@ export function Collection(props: Props) {
         <Button busy={busy} disabled={orderConflict || displayed.every((item, index) => item.id === entries[index]?.id)}
           variant="default" data-testid="collection-order-save" onClick={saveOrder}>Save order</Button>
       </div>}
-      {entries.length === 0 && <EmptyState compact level={3} icon={<InboxIcon aria-hidden="true" />} title={`No ${title.toLowerCase()} yet`}>Choose Add {kind} to create the first one.</EmptyState>}
+      {entries.length === 0 && <EmptyState compact level={3} icon={<InboxIcon aria-hidden="true" />} title={props.emptyHint ? `No ${title.toLowerCase()} yet` : "No entries yet"}>{props.emptyHint}</EmptyState>}
       <div className="settings-list">{displayed.map((item, index) => {
         const name = String(item.item.name ?? item.item.title ?? item.item.pattern ?? item.id);
         return <div className="settings-row" key={item.id} tabIndex={-1} ref={(element) => {

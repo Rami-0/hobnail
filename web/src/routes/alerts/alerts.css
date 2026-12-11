@@ -12,7 +12,7 @@
 /* Keep identity and detail together; status and actions get their own row. */
 .incident .t{min-width:0;flex:1}
 @media (max-width:699px){
- .incident{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
+ .al .incident{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
  .incident .t{grid-column:2/-1}
  .incident .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .incident .t small{overflow-wrap:break-word}
