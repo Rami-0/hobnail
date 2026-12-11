@@ -584,11 +584,11 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <HouseIcon aria-hidden="true" />
           <span>Home</span>
         </a>
-        <a className="bb-i" href={appHref("/containers")} aria-current={r === "containers" || r === "container" ? "page" : undefined}>
+        <a className="bb-i" href={appHref("/containers")} aria-current={r === "containers" || r === "container" || r === "container_logs" ? "page" : undefined}>
           <BoxIcon aria-hidden="true" />
           <span>Containers</span>
         </a>
-        <a className="bb-i" href="/app/logs" aria-current={["logs", "container_logs", "stack_logs"].includes(r) ? "page" : undefined}>
+        <a className="bb-i" href="/app/logs" aria-current={["logs", "stack_logs"].includes(r) ? "page" : undefined}>
           <ScrollTextIcon aria-hidden="true" />
           <span>
             Logs

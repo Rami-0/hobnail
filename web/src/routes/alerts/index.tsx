@@ -44,7 +44,7 @@ export default function Alerts() {
         </div>
         {firing ? <ul className="card-list incidents">{data.firing.map((incident) => <li key={`${incident.rule}:${incident.subject}`} data-testid="row" className="line incident">
           <span className="dot bad" aria-hidden="true" />
-          <span className="t"><b><a href={incident.href}>{incident.subject}</a></b>
+          <span className="t"><b><a href={incident.href} title={incident.subject}>{incident.subject}</a></b>
             <small>{incident.rule}, since <RelativeTime at={incident.since} />{!incident.notified && ". Notification pending or suppressed"}</small></span>
           <Badge variant="destructive">{incident.state}</Badge>
           {incident.container && names.has(incident.subject) && <a className="btn sm" href={logsHref(incident.subject, incident.since)}>Logs</a>}
