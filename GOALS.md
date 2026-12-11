@@ -7,9 +7,10 @@ watchdog script to keep `services.yaml` in sync with Docker.
 Status: the React client at `/app` is the only UI. The old UI is preserved on
 `rust-only`; its URLs have no compatibility handlers. Browser owner setup,
 invited accounts, boards, the guided setup sequence (five steps with a saved
-draft and a skippable tour) and the provider catalog are built: 27 service
-providers, 8 widgets that need no service, Generic HTTP and native Docker,
-covering all 37 ticked lines of
+draft and a skippable tour) and the provider catalog are built: 28 service
+providers, 6 widget-only providers, Generic HTTP, Reachability and SSL
+certificate expiry (37 catalog providers), plus native Docker. These cover
+all 37 ticked lines of
 [the integrations list](docs/plans/integrations-candidates.md). Every provider
 is tested against fake servers, and all but five service providers were checked
 against a live instance of a current release on 2026-12-09
@@ -77,8 +78,9 @@ How to hold ourselves to it:
   ports, and the compose project each one belongs to.
 - Group automatically by compose project. A manual override in the config always
   wins over the automatic result.
-- Opt-in and opt-out through container labels. Accept the existing
-  `homepage.*` labels where practical, so migration is cheap.
+- Opt-in and opt-out through `hobnail.*` container labels. Legacy
+  `rust-homepage.*` labels remain accepted; `homepage.*` labels are not read.
+  See [the supported labels](docs/configuration.md#container-labels).
 - Show live per-container CPU and memory, with logs and history inside the app.
 - Never write to Docker. No start, stop or remove in v1. Read the compose file
   as text for display only, if we add that.
@@ -189,7 +191,7 @@ look.
 
 ## 8. Operations
 
-- One static binary, one small image, one `compose.yaml` under `/opt/stacks`.
+- One static binary, one small image, one `compose.yaml` (the Docker installer uses `/opt/hobnail`).
 - `/healthz` endpoint and a container healthcheck.
 - Structured logs, and a clean shutdown on SIGTERM.
 - Tests for config parsing, label parsing, the widget engine and alert rule
@@ -236,8 +238,9 @@ The first UI looked like Homepage: pale cards in a grid, one big tile per
 container, no hierarchy. v2 follows Dozzle's layout language instead.
 
 - Sidebar with a stack tree, a command palette (`Ctrl/⌘ K`), dense sortable
-  tables, dark first with a light theme, tabular numbers, charts drawn in the browser (Recharts; small graphics as SVG).
-- Pages: Overview, Containers, Container detail, History, Alerts, Settings.
+  tables, dark first with a light theme, tabular numbers, charts drawn in the browser as SVG.
+- Pages: Boards (including Home), Containers, Container detail, Logs, Host,
+  History, Alerts, Settings.
 - Works from 360 px to wide desktop (tested in Chromium, Firefox and WebKit up
   to 2560 px and at 200% zoom); keyboard reachable; WCAG AA contrast.
 - React 19, TypeScript, Vite, UI SDK and Lucide; no WASM or server-side JavaScript.
@@ -255,51 +258,19 @@ container, no hierarchy. v2 follows Dozzle's layout language instead.
 - OIDC. Named accounts and roles are built.
 - Multi-host Docker aggregation in v1.
 
-## Milestones
+## Measurement history
 
-The tables below retain the original Rust-UI roadmap. React port results are
-in [react-port-phase-2-5.md](docs/plans/react-port-phase-2-5.md); the final
-list of accepted limitations and missed budgets is the status table in
+The original Rust-UI milestones are complete. Historical measurements and
+React port results are in
+[react-port-phase-2-5.md](docs/plans/react-port-phase-2-5.md); the final
+accepted limitations and missed budgets are in
 [react-port-decisions.md](docs/plans/react-port-decisions.md#finish-hobnail-status-2026-11-23).
-
-Each milestone ends with the measurements from section 1 recorded.
-
-| # | Milestone | Done when |
-|---|---|---|
-| M0 | Skeleton | Binary serves a styled static page from a container, config loads and hot-reloads. |
-| M1 | Docker cards | Containers appear grouped by compose project, running/stopped state is correct. |
-| M2 | System widgets | CPU, memory, disk, network, temperature, uptime match what Homepage shows today. |
-| M3 | Custom widgets | The custom API widget shows live data from at least 3 services (e.g. Beszel, Mailpit, Odoo), and the command widget works. |
-| M4 | Notifications | A stopped container and a recovered one each send a message to a webhook, Slack and Telegram, once, with dedupe and cooldown. |
-| M5 | Theming and polish | Light/dark, custom CSS, icon cache, keyboard quick-launch, phone layout. |
-| M6 | Cutover | Parity checklist passes, then it replaces Homepage. The watchdog script is retired. |
-
-v2 (see [docs/DESIGN.md](docs/DESIGN.md)):
-
-| # | Milestone | Done when |
-|---|---|---|
-| V1 | Storage | History database records host and container samples and events, rollups and retention work, `/api/history/*` and `/api/events` answer, login and sessions work (historical console setup, replaced by browser setup). |
-| V2 | New UI | Shell, Overview, Containers, Container detail, History, Alerts and Login in the new design, checked in a browser at 1440, 900 and 390 px, dark and light. |
-| V3 | Settings | Every tab in DESIGN.md section 5 works, edits keep comments, each save is a revision, `command` widgets are protected. |
-| V4 | Polish and measure | Docs updated, measurements redone (RAM, DB size, sampler cost), M6 checklist refreshed. |
-
-v3: make it the one tool you keep open.
-
-| # | Milestone | Done when |
-|---|---|---|
-| W1 ✅ built (look awaits owner sign-off) | The "10x" wave | Logs in the app, deep container detail, Beszel-level host page, and a real design pass (health strips, linked charts, themes, keyboard, PWA); owner signs off the look. |
-| W2 | Breadth | Endpoint and uptime monitors, alert rule builder with silences, images/volumes/networks/disk pages, read-only compose view with drift. |
-| W3 | Reach and control | Owner decides on container actions; arrangeable Overview and pages; Glance-style widgets; Prometheus `/metrics`; multi-host design note. |
 
 Budgets for v3: container memory under 10 MiB preferred and 20 MiB at most
 ([the binding decision](docs/decisions/react-client-and-dashboard.md)), image
 13.5 MB or less per the 2026-11-20 sign-off. The plan's earlier idle figure of
 8 MiB or less still holds (idle measures about 1.6 to 4 MiB); the 10 MiB
 preference is missed under full history (see the status table linked above).
-
-Until M6, it runs **alongside** Homepage on a different port. Homepage stays
-untouched. Idle RAM is measured at every milestone, and M4 specifically checks the
-cost of always-on alert checks.
 
 ## Decisions made
 
@@ -315,8 +286,8 @@ cost of always-on alert checks.
 
 - ~~D3. Auth.~~ **Replaced by React D12/D13/D18:** one Owner plus invited
   Admin/Viewer accounts; application data requires a session (DESIGN.md §6).
-- **D4. Label compatibility.** Reuse Homepage's `homepage.*` labels for easy
-  migration, or define our own, cleaner set?
+- **D4. Label compatibility status:** `hobnail.*` and legacy
+  `rust-homepage.*` are built; `homepage.*` compatibility is not built.
 - ~~D5. Name.~~ **Decided:** Hobnail. Binary, image and container: `hobnail`.
 - ~~D6. Alert state.~~ The state file stays for now. The database now holds the
   alert *log*; moving open-incident state into it is optional later.

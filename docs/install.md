@@ -1,6 +1,7 @@
 # Install, run and redeploy
 
-Hobnail runs on Linux, x86_64 or aarch64 (64-bit ARM). Each
+Hobnail runs on Linux. Releases include x86_64 and aarch64 (64-bit ARM).
+See [ARM testing](#arm64-64-bit-arm) for the scope of validation. Each
 [release](https://github.com/Rami-0/hobnail/releases) publishes:
 
 | File | What it is |
@@ -375,13 +376,17 @@ place, stop the server and run the command in a one-off container on the same
 data volume, without a memory limit, then start the server again:
 
 ```sh
+image=$(docker inspect --format '{{.Config.Image}}' hobnail)
 docker stop hobnail
-docker run --rm -it --user 1000:1000 -v /opt/stacks/hobnail/data:/data \
-  hobnail:latest reset-password <username>
+docker run --rm -it --user 1000:1000 -v /opt/hobnail/data:/data \
+  "$image" reset-password USERNAME
 docker start hobnail
 ```
 
-Use your stack folder's `data` directory for the volume. Do not use
+Replace `USERNAME` with the account to reset. This uses the installed
+container's image and the Docker installer's default data directory. If you
+installed elsewhere, mount that installation's `data` directory instead, and
+match its file owner's UID/GID if different from `1000:1000`. Do not use
 `docker compose run`: it applies the service's own memory limit.
 
 Run `hobnail list-legacy-hashes` against the same data directory or volume.
@@ -463,9 +468,14 @@ host): the arm64 executable is 6,831,000 B and BusyBox 1,116,408 B (amd64:
 (`0c1d0f9`) passed a smoke run under user-mode QEMU: onboarding, sign-in and
 sign-out, Overview, a Pi-hole widget from the catalog and an event-stream
 reconnect in Chromium, plus SSE events without a browser; no arm64-specific
-problems were found. Not done: a native arm64 build of the production
-`Dockerfile` (multi-hour under emulation) and any run on real arm64 hardware,
-so arm64 memory figures are not measured.
+problems were found.
+
+The current release workflow builds the production `Dockerfile` on
+`ubuntu-24.04-arm`, runs the build's tests and checks, and smoke-checks
+`version`, `/healthz`, the CLI healthcheck and `/app` on that runner. This
+supersedes the earlier cross-build-only status. The recorded browser smoke
+test above was under QEMU; no run on home-server ARM hardware or ARM memory
+measurement is recorded.
 
 ## Releasing
 
