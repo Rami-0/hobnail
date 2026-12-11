@@ -561,6 +561,11 @@ fn options_to_json(options: &Values) -> String {
 fn validate_options(widget: &providers::Widget, options: &mut Values) -> Result<(), ApiError> {
     providers::validate(widget.fields, options)
         .map_err(|field| ApiError::bad_request("Enter a valid widget option.", Some(&field)))?;
+    if widget.fields.iter().any(|field| field.id == "links") {
+        if let Some((field, message)) = providers::link_rows_error(options) {
+            return Err(ApiError::bad_request(message, Some(&field)));
+        }
+    }
     (widget.validate)(options)
         .map_err(|field| ApiError::bad_request("Enter a valid widget option.", Some(field)))
 }
@@ -1414,6 +1419,29 @@ pub(crate) fn poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_options_validate_and_round_trip_without_rewriting_saved_lines() {
+        let widget = &providers::get("bookmarks").unwrap().widgets[0];
+        let mut options = Values::from_iter([(
+            "links".into(),
+            serde_json::json!([
+                " Router | https://router.example.test/@user?q=1#top | Router_Icon ",
+                "Docs|docs.example.test:8080|",
+            ]),
+        )]);
+        let before = options_to_json(&options);
+        validate_options(widget, &mut options).unwrap();
+        assert_eq!(options_to_json(&options), before);
+        let decoded: Values = serde_json::from_str(&before).unwrap();
+        assert_eq!(decoded, options);
+        options.insert(
+            "links".into(),
+            serde_json::json!(["Docs | https://example.test", "Bad | javascript:alert(1)"]),
+        );
+        let error = validate_options(widget, &mut options).unwrap_err();
+        assert_eq!(error.field.as_deref(), Some("links.1.url"));
+    }
 
     #[test]
     fn each_tick_starts_one_placement_later() {

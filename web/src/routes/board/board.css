@@ -202,7 +202,6 @@ p.tile-foot{justify-content:flex-start}
 .board-tile[data-look="dock"] .sw-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:center;flex:1}
 .board-tile[data-look="dock"] .sw-row{display:grid;justify-items:center;gap:6px;padding:8px 2px;border:0;border-radius:12px;text-align:center;font-size:var(--fs-xs);position:relative}
 .board-tile[data-look="dock"] .sw-row .widget-item-icon{width:46px;height:46px;margin:0;border-radius:14px;font-size:16px;transition:transform var(--m-2) var(--spring),border-radius var(--m-2) var(--ease),box-shadow var(--m-2) var(--ease)}
-.board-tile[data-look="dock"] .sw-row:hover .widget-item-icon{transform:translateY(-6px) scale(1.1);border-radius:50%;box-shadow:0 10px 18px rgb(0 0 0/.28)}
 .board-tile[data-look="dock"] .sw-label{max-width:100%;text-align:center;font-size:var(--fs-xs);color:var(--foreground)}
 .board-tile[data-look="dock"] .sw-label a{color:inherit;position:static}
 .board-tile[data-look="dock"] .sw-label a::after{content:"";position:absolute;inset:0;border-radius:12px}

@@ -1,0 +1,4 @@
+
+.link-editor{min-width:0;border:0;padding:0;display:grid;gap:12px}
+.link-editor-row{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-radius:var(--r-sm)}
+.link-editor-actions{display:flex;flex-wrap:wrap;gap:8px}

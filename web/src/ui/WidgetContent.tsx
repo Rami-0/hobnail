@@ -35,7 +35,7 @@ export function WidgetContent({ widget, remoteIcons = false }: { widget: WidgetV
     {status === "stale" && widget.last_good_at !== null && <StaleBadge at={widget.last_good_at} error={error ?? "Refresh failed"} />}
     {statusText[status] && <p className="widget-note">{statusText[status]}{error ? `: ${error}` : ""}</p>}
     {widget.structured && <StructuredWidget body={widget.structured} renderIcon={(icon, title) =>
-      <ServiceIcon className="service-icon widget-item-icon" name={icon} title={title} enabled={remoteIcons} />} />}
+      <ServiceIcon className="service-icon widget-item-icon" name={icon} title={title} enabled={remoteIcons} tint />} />}
     {body?.headline && <p className="sw-stat wrap">{body.headline}</p>}
     {!!body?.rows.length && <dl className="sw-grid">{body.rows.map(([label, value]) => <div key={label} className="sw-cell"><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {body?.text && <pre className="wrap">{body.text}</pre>}
