@@ -198,3 +198,8 @@
  .logs-picker-toolbar>.btn{--button-height:var(--ctl-h-sm)}
  .log-pane-head{padding:2px 4px 2px 12px;gap:0 var(--s-3)}
 }
+
+.log-pane-head>strong{max-width:100%;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-pane-head>strong a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-pane-head .lp-t{max-width:100%}
+.log-pane-head .lp-t strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

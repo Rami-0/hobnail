@@ -77,3 +77,9 @@
 .ov-form{display:grid;gap:var(--s-4)}
 .dlg-note-slot:empty{display:none}
 .detail-table{overflow-x:auto}
+
+/* Bounded identity, with the full title available to assistive technology. */
+.cd-title{max-width:100%}
+.ctr-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd-title h1 .dot{flex:none}
+.cd-tabs.strip{scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent;padding-bottom:6px}

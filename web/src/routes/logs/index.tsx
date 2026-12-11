@@ -132,8 +132,8 @@ const Pane = memo(function Pane({ title, query, picker, options, range, target, 
   const members = stack ? picker.groups.find((g) => g.project && g.name === title)?.containers.toSorted((a, b) => a.name.localeCompare(b.name)).slice(0, 24) : undefined;
   return <section ref={self} className={selected ? "log-pane acting" : "log-pane"} data-testid="log-pane" data-state={status.state} data-pane={stack ? `stack:${title}` : title} inert={closing}>
     <header className="log-pane-head">
-      {stack ? <span className="lp-t"><strong>{title} stack</strong><span className="muted">Containers merged by time (up to 24)</span></span>
-        : <><ServiceIcon name={icon ?? null} label={title} size="xs" /><strong><a href={logsHref(title)}>{title}</a></strong>{project && <a className="linkb" href={`/app/stacks/${encodeURIComponent(project.name)}/logs`}>Stack</a>}</>}
+      {stack ? <span className="lp-t"><strong title={title}>{title} stack</strong><span className="muted">Containers merged by time (up to 24)</span></span>
+        : <><ServiceIcon name={icon ?? null} label={title} size="xs" /><strong><a href={logsHref(title)} title={title}>{title}</a></strong>{project && <a className="linkb" href={`/app/stacks/${encodeURIComponent(project.name)}/logs`}>Stack</a>}</>}
       <span className="lstate"><span className={`dot ${tone(status.state)}`} aria-hidden="true" /><span role="status">{status.state}</span></span>
       <span className="grow" />
       {options.search && <span className="lmatch"><span className="muted">match</span> <output data-testid="log-matches">{status.current}/{status.matches}</output>

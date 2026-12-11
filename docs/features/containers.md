@@ -77,3 +77,7 @@ or restarting"), not problems.
 Container Logs keeps the same identity, stack, short ID and Commands header as
 the other container sections, with Containers highlighted in navigation. Edit
 uses an outline action so the incident's Logs action remains prominent.
+
+Long container headings and log-pane names are ellipsized to one line; their
+full text remains in the accessible name and title. Container section tabs show
+a horizontal scrollbar when they overflow on a phone (and support arrow keys).
