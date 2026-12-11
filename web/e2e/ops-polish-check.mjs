@@ -103,7 +103,7 @@ try {
   const host = await get("/api/v1/host");
   await tab.send("Network.setBlockedURLs", { urls: ["*://*:3200/*", "*/api/v1/stream*"] });
   fixtures.set("/api/v1/host", { ...host, cpu_cores: 1, cpu_pct: 1, processes: [{ pid: 1, command: "fixture", container: row.name, uid: 0, cpu_pct: 1, rss_bytes: 1024, threads: 1 }], process_groups: [{ container: row.name, count: 1, cpu_pct: 1, rss_bytes: 1024 }] });
-  await visit("/app/host", "document.querySelectorAll('a[href=\"/app/containers/" + row.name + "/logs\"]').length>=2", 1440);
+  await visit("/app/host", "document.querySelectorAll('.hx a[href=\"/app/containers/" + row.name + "/logs\"]').length>=2", 1440);
   fixtures.clear();
   await tab.send("Network.setBlockedURLs", { urls: ["*://*:3200/*"] });
   await visit("/app/containers", "!!document.querySelector('[data-testid=drawer-open]')");
