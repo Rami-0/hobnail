@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { widgetLink } from "./widgetLink.ts";
+import { validWidgetLink, widgetLink } from "./widgetLink.ts";
 
 test("provider item links render as navigation only for HTTP(S) without URL credentials", () => {
   assert.equal(widgetLink("https://fixture.test/item?q=foo"), "https://fixture.test/item?q=foo");
@@ -18,4 +18,19 @@ test("links reject control characters and spaces before URL normalization", () =
   }
   assert.equal(widgetLink("mailto:one@fixture.test", true), "mailto:one@fixture.test");
   assert.equal(widgetLink("https://fixture.test/one%20two"), "https://fixture.test/one%20two");
+});
+
+
+test("config widget form links use the server rule before URL normalization", () => {
+  for (const control of ["\t", "\n", "\r", "\0", "\u001f", "\u007f", "\u0085", " "]) {
+    for (const link of [`/${control}/fixture.test`, `https://fixture.test/${control}item`]) {
+      assert.equal(validWidgetLink(link), false, JSON.stringify(link));
+    }
+  }
+  for (const link of ["/local/path", "/", "https://fixture.test/item", "HTTP://fixture.test/item", "/one%20two"]) {
+    assert.equal(validWidgetLink(link), true, link);
+  }
+  for (const link of ["//fixture.test", "/\\fixture.test", "javascript:void(0)", "", "relative/path"]) {
+    assert.equal(validWidgetLink(link), false, link);
+  }
 });
