@@ -165,7 +165,9 @@ try {
     const firstCount = before.sections[0].items.length;
     await edit();
     await inp.click('[data-section="0"][data-item="0"] .tile-tools button[aria-label^="Remove"]');
+    const sectionButtons = await tab.ev(`document.querySelectorAll('[data-testid="board-add-item"]').length`);
     await inp.click('[data-testid="board-add-section"]');
+    await wait(`document.querySelectorAll('[data-testid="board-add-item"]').length === ${sectionButtons + 1}`, "the new section renders before its picker is opened");
     await tab.ev(`[...document.querySelectorAll('[data-testid="board-add-item"]')].at(-1).setAttribute("data-check-add", "")`);
     await inp.click('[data-testid="board-add-item"][data-check-add]'); await wait(`!!document.querySelector('[data-testid="widget-add"][data-widget="clock:clock"]')`, "the new section's picker lists the clock");
     await inp.click('[data-testid="widget-add"][data-widget="clock:clock"]');
