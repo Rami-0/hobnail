@@ -338,7 +338,7 @@ try {
         await wait(`location.pathname === "/app/alerts" && ${text('[data-testid="alerts-manage"] .settings-row', channel)}`, "Notifications redirects to Alerts, which manages channels");
         await tab.ev(`Array.from(document.querySelectorAll('[data-testid="settings-channel-list"] .settings-row')).find(row=>row.querySelector('h3')?.textContent===${q(channel)}).setAttribute('data-channel-check','')`);
         await button('[data-channel-check]', "Send test");
-        await wait(text('[data-channel-check] [role="alert"]', "Connection refused"), "refused notification test is shown as an error");
+        await wait(text('[data-channel-check] [role="alert"]', "Could not connect to the destination."), "refused notification test is shown as an error");
         await inp.click(`button[aria-label=${q('Delete '+channel)}]`); await button(dialog,"Delete");
         await wait(text(dialog, "rule"), "a referenced channel cannot be deleted");
         await inp.key("Escape");

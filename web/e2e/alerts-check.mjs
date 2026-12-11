@@ -79,7 +79,7 @@ const button = async (scope, caption) => {
   await inp.click("[data-alerts-check]");
   await tab.ev(`document.querySelectorAll("[data-alerts-check]").forEach((el) => el.removeAttribute("data-alerts-check"))`);
 };
-// A select shows its options' labels ("Plain URL (not secret)"), not their values.
+// A select shows its options' labels ("Enter URL in app"), not their values.
 const choose = async (label, value) => {
   await inp.click(`${editor} button[aria-label=${q(label)}]`);
   await wait(present(`[role="option"][data-value=${q(value)}]`), `${label}: option ${value}`);

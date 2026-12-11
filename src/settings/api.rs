@@ -722,6 +722,24 @@ fn notifications_get(state: &AppState) -> Result<J, ApiError> {
                     }
                 }
             }
+            // Test sends are recorded independently of the delivery queue,
+            // so their result survives refreshes and server restarts too.
+            let last_test = state
+                .db
+                .events(&crate::db::EventFilter {
+                    subject: Some(name.clone()),
+                    kind_prefix: Some("alert.test".into()),
+                    limit: 1,
+                    ..Default::default()
+                })
+                .first()
+                .map(|event| {
+                    json!({
+                        "ok": event.level == "info",
+                        "at": event.ts,
+                        "error": if event.level == "info" { None } else { Some(&event.detail) },
+                    })
+                });
             channels.push(json!({
                 "id": name,
                 "type": item.get("type"),
@@ -729,6 +747,7 @@ fn notifications_get(state: &AppState) -> Result<J, ApiError> {
                 "secrets": secrets,
                 "warnings": warnings,
                 "status": status.get(&name).and_then(|s| serde_json::to_value(s).ok()),
+                "last_test": last_test,
             }));
         }
     }
@@ -748,7 +767,7 @@ async fn channel_test(state: &AppState, name: &str) -> Result<J, ApiError> {
     }
     let res = super::notify::send_test(state, &cfg, name).await;
     let now = crate::util::unix_now() as i64;
-    match res {
+    let reply = match res {
         Ok(()) => {
             state
                 .db
@@ -756,12 +775,12 @@ async fn channel_test(state: &AppState, name: &str) -> Result<J, ApiError> {
             Ok(json!({"ok": true}))
         }
         Err(e) => {
-            state
-                .db
-                .record_event(now, "alert.test", "warn", name, "test notification failed");
+            state.db.record_event(now, "alert.test", "warn", name, &e);
             Ok(json!({"ok": false, "error": e}))
         }
-    }
+    };
+    state.changed("alerts");
+    reply
 }
 
 fn css_path(state: &AppState) -> std::path::PathBuf {

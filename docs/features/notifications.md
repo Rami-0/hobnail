@@ -18,8 +18,8 @@ dialog each:
   (SMTP); the chosen one is explained under the select) and where the secret
   comes from: an environment variable (its name, filled in with the usual
   one for the type, such as `RH_RESEND_API_KEY`), a file in `data/secrets/`
-  (its path), or, for a webhook only, a plain URL stored in the file (with a
-  warning). Telegram adds the chat id; the mail types add From and To;
+  (its path), or, for a webhook only, a URL entered in the app (the default,
+  stored in the file with a warning). Telegram adds the chat id; the mail types add From and To;
   SMTP adds Server, Port and Encryption instead of a secret source (see
   [Email](#email)); Timeout is under "More options". Values
   set in the file that the form does not handle (`chat_id_env`, `api_base`,
@@ -65,8 +65,9 @@ revision text and diffs; saves preserve the hidden values. If a config is
 invalid, repair it on the host before the raw editor shows it: the server
 cannot safely redact unparseable text. Browser-entered integration tokens are
 a separate SQLite origin-bound store, not notification channel secret files.
-From Settings, Admin/Owner can add env/file-backed channels and plain webhook
-URLs. Advanced host-file fields remain preserved without exposing their values.
+From Alerts, Admin/Owner can add env/file-backed channels, enter webhook
+URLs in the app, or use the quick presets below. Advanced host-file fields
+remain preserved without exposing their values.
 Fired / resolved /
 failed deliveries and test sends are in the history database and on the
 Alerts page.
@@ -96,7 +97,7 @@ state already says ("47.4% > 1%", not "47.4% > 1% (47.4)").
 
 ## Where to put real tokens
 
-Secrets never go in `config.toml`. Put them in **`secrets.env`** next to the
+For host-managed credentials, put secrets in **`secrets.env`** next to the
 compose file (mode 600, read by compose via `env_file`), then apply with
 `docker compose up -d` (a restart is needed for env changes; config changes are
 hot-reloaded):
@@ -310,3 +311,34 @@ Guided setup offers opt-in starter rules for stopped containers (1 minute),
 disk usage and memory usage (above 90% for 5 minutes). They start with no
 channels, so their alerts appear only in Hobnail until you assign a channel
 on Alerts. Nothing is enabled unless the owner accepts it.
+
+## Quick channel presets
+
+Add channel offers **Discord**, **ntfy**, **Gotify** and **Pushover** alongside
+the existing channel types. These create ordinary webhook channels, filling in
+the URL shape, JSON body and headers for you. No host edit or restart is needed:
+
+- Discord: paste the incoming webhook URL. Messages disable automatic mentions.
+- ntfy: enter a topic, optionally a server root URL (empty uses `https://ntfy.sh/`)
+  and access token. The JSON request goes to the server root, with the topic in
+  its body, as required by [ntfy](https://docs.ntfy.sh/publish/#publish-as-json).
+- Gotify: enter the server root URL and application token. Hobnail appends
+  `/message` and sends the token in `X-Gotify-Key`, following
+  [Gotify's API](https://gotify.net/docs/pushmsg).
+- Pushover: enter the application token and user/group key. Hobnail sends JSON
+  to its fixed message endpoint, supported by the [Pushover API](https://pushover.net/api).
+
+A new generic webhook defaults to **Enter URL in app**. Environment variables
+and files remain available choices. Values entered in the app are stored in
+plain text in the config file and revisions, then hidden from later Settings
+responses, including the raw editor. Token and URL inputs are masked. Saved
+headers and bodies stay write-only and bound to their destination: reopening a
+preset shows its saved fields as configured without revealing them. Create a
+replacement channel to change its destination or credentials.
+
+**Save and send test** saves the channel, then tests it. A failed test keeps the
+dialog and input open, explains the problem in plain language and lets you fix
+it and retry, or choose **Save anyway** to close. The channel row shows delivery
+health and the latest test result, including a failure reason and time; secret
+availability is labelled **Configured**, independently of delivery health. Test
+results are retained in the history database and refresh on the Alerts stream.

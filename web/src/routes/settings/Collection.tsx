@@ -26,7 +26,7 @@ type Props = Snapshot & {
   row?: (entry: Entry) => ReactNode;
   extra?: (entry: Entry) => ReactNode;
   validate?: (item: Values) => Record<string, string>;
-  afterSave?: { label: string; run: (item: Values) => Promise<void> };
+  afterSave?: { label: string; run: (item: Values) => Promise<{ ok: boolean; message: string }> };
   renderDetails?: (item: Values) => ReactNode;
   preview?: (item: Values, entry?: Entry) => Promise<string>;
   body?: (changes: Values, input: Values, original?: Values) => Values;
@@ -170,6 +170,7 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
   const [failure, setFailure] = useState<Failure>();
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState("");
+  const [delivery, setDelivery] = useState<{ ok: boolean; message: string }>();
   const [rename, setRename] = useState(false);
   const dirty = Object.keys(changedFields(base.values, input)).length > 0;
   useEffect(() => {
@@ -199,8 +200,16 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
     const patch = Object.fromEntries(Object.keys(changed).map((key) => [key, values[key]]));
     const item = base.entry ? props.body?.(patch, values, base.entry.item) ?? patch : props.create?.(values) ?? values;
     if (base.entry && !dirty) {
+      if (andRun && props.afterSave) {
+        setBusy(true);
+        const tested = await props.afterSave.run(values);
+        setDelivery(tested);
+        await refresh();
+        setBusy(false);
+        if (!tested.ok) return;
+        toast(tested.message, { kind: "ok" });
+      }
       close();
-      if (andRun) await props.afterSave?.run(values);
       return;
     }
     const renamed = props.renameKey && patch[props.renameKey];
@@ -213,10 +222,26 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
       base_hash: base.hash, action: base.entry ? "edit" : "add", id: base.entry?.id, item,
     });
     if (result.kind === "ok") {
-      close();
       saved(result.data);
       const latest = await refresh();
-      if (andRun) await props.afterSave?.run(values);
+      if (andRun && props.afterSave) {
+        const tested = await props.afterSave.run(values);
+        setDelivery(tested);
+        await refresh();
+        if (!tested.ok) {
+          // Keep only this dialog's freshly entered values in memory. Later
+          // opens use the server's redacted entry as usual.
+          setBase({ hash: result.data.hash, values: input, entry: {
+            id: String(values[props.renameKey ?? "name"] ?? base.entry?.id),
+            item: { ...base.entry?.item, ...values },
+          } });
+          setRename(false);
+          setBusy(false);
+          return;
+        }
+        toast(tested.message, { kind: "ok" });
+      }
+      close();
       focus(renamed && typeof renamed === "string" ? renamed : base.entry?.id ?? latest?.entries.at(-1)?.id);
     } else {
       setFailure(result);
@@ -262,15 +287,16 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
         }
       }}>Fetch now</Button>}
       {props.afterSave && <Button busy={busy} onClick={() => { void save(true); }}>{props.afterSave.label}</Button>}
-      <Button type="submit" variant="default" form={formId} busy={busy} disabled={base.entry?.locked}>{rename ? "Rename and update rules" : "Save"}</Button>
+      <Button type="submit" variant="default" form={formId} busy={busy} disabled={base.entry?.locked}>{rename ? "Rename and update rules" : delivery?.ok === false ? "Save anyway" : "Save"}</Button>
     </>}>
     <form id={formId} className="settings-form form-cols" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <Controls fields={fields} input={input} base={base.entry?.item ?? {}} errors={errors} onChange={(values) => { setInput(values); setRename(false); }}>
+      <Controls fields={fields} disabled={busy} input={input} base={base.entry?.item ?? {}} errors={errors} onChange={(values) => { setInput(values); setRename(false); }}>
         {props.renderDetails?.(input)}
       </Controls>
       {rename && base.entry && <Note kind="warn">The rename also updates these rules: {props.renameRules?.(base.entry.id).join(", ")}</Note>}
       {errors.form && failure?.kind !== "invalid" && <Note kind="bad">{errors.form}</Note>}
       <FailureNote failure={failure} busy={busy} retry={() => { void refreshEditingSession().then((session) => { if (session?.user) void save(); else setFailure({ kind: "sign_in", status: 401, message: editingSessionRequired }); }); }} rebase={() => { void rebase(); }} />
+      {delivery && <Note kind={delivery.ok ? "ok" : "bad"}>{delivery.ok ? delivery.message : `Channel saved, but the test failed. ${delivery.message} Fix the fields and retry, or choose Save anyway.`}</Note>}
       {preview && <Note kind="info">{preview}</Note>}
     </form>
   </Dialog>;
