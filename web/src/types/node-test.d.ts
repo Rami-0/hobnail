@@ -4,7 +4,10 @@
 // with type stripping, so nothing here exists at run time.
 declare module "node:test" {
   type Fn = () => void | Promise<void>;
-  export function test(name: string, fn: Fn): Promise<void>;
+  interface TestContext {
+    mock: { method<T, K extends keyof T>(object: T, method: K, implementation: T[K]): void };
+  }
+  export function test(name: string, fn: (context: TestContext) => void | Promise<void>): Promise<void>;
   export function describe(name: string, fn: Fn): Promise<void>;
   export function it(name: string, fn: Fn): Promise<void>;
 }
@@ -16,6 +19,7 @@ declare module "node:assert/strict" {
     equal<T>(actual: unknown, expected: T, message?: string): asserts actual is T;
     notEqual(actual: unknown, expected: unknown, message?: string): void;
     deepEqual<T>(actual: unknown, expected: T, message?: string): asserts actual is T;
+    notDeepEqual(actual: unknown, expected: unknown, message?: string): void;
     match(value: string, re: RegExp, message?: string): void;
   }
   const assert: Assert;
