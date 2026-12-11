@@ -6,7 +6,7 @@ import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:3396");
 assert.match(base.hostname, /^(127\.0\.0\.1|localhost)$/);
-assert.ok(/^339[5-9]$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
+assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
 const only = process.argv[3];
 assert.ok(!only || /^(390|1440)-(dark|light)$/.test(only), "Optional profile must be WIDTH-THEME");
 const password = process.env.HB_PASSWORD;
@@ -371,8 +371,11 @@ try {
         await fill('#clear-history-phrase', "clear history");
         await button(dialog, "Clear history");
         await wait(`!${present(dialog)} && ${text('[data-testid="toast"]', "History cleared")}`, "typed phrase actually clears history");
-        // Sessions are on Account only; Security keeps recent sign-ins.
+        // Sessions are on Account; Security keeps the administration audit too.
         await go("/app/settings/security", text("h2", "Authentication and administration"));
+        await wait(text(".settings-row", "notification channel changed"), "administration events remain visible after clearing history");
+        await wait(text(".settings-row", "Target:"), "administration events show their affected resource");
+        await tab.shot(path.join(out, `${label}-security-after-clear.png`));
         assert.ok(!(await tab.ev(present('[data-testid="account-sessions"]'))), `${label}: no Sessions copy in Security`);
         await credentials("/api/login", { username: "admin", password });
         await go("/app/account", present('[data-testid="account-sessions"] .settings-row'));

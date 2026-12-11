@@ -8,13 +8,13 @@
 # failure; the exit status is 1 if any failed. Output (screenshots, JSON
 # evidence, each check's log and instance log) goes to $OUT (default: a new
 # dir under ${TMPDIR:-/tmp}), with summary.md at the top.
-# PORT (default 3395) must be in 3395-3399, the range the checks accept.
+# PORT (default 3395) must be in 3395-3399 or 3400-3499 (disposable test instances).
 set -eu
 [ $# -ge 1 ] || { echo "usage: $0 <hobnail image> [check ...]" >&2; exit 2; }
 image=$1; shift
 dir=$(cd "$(dirname "$0")/.." && pwd)
 port=${PORT:-3395}
-case $port in 339[5-9]) ;; *) echo "e2e-ci: PORT must be 3395-3399" >&2; exit 2 ;; esac
+case $port in 339[5-9]|34[0-9][0-9]) ;; *) echo "e2e-ci: PORT must be 3395-3399 or 3400-3499" >&2; exit 2 ;; esac
 case $image in hobnail|hobnail:*) echo "e2e-ci: tag a copy of $image; the checks refuse the live image name" >&2; exit 2 ;; esac
 
 # CI runs this suite in shards (.github/workflows/e2e.yml, matrix.checks):

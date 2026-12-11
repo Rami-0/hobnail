@@ -14,7 +14,7 @@ import { launch, input, recorder, sleep, CSP_LISTENER } from "./cdp.mjs";
 
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 const target = new URL(base);
-const fixturePort = /^339[5-9]$/.test(target.port) || (target.hostname === "127.0.0.1" && target.port === "3300");
+const fixturePort = /^(339[5-9]|34[0-9]{2})$/.test(target.port) || (target.hostname === "127.0.0.1" && target.port === "3300");
 if (!["http:", "https:"].includes(target.protocol) || !fixturePort || !process.env.HB_PASSWORD || !process.env.OUT) {
   throw new Error("usage: HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/disk-check.mjs http://127.0.0.1:3396");
 }

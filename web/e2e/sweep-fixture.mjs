@@ -3,7 +3,7 @@ import { setupCode } from "./setup-code.mjs";
 import assert from 'node:assert/strict';
 export function assertSweepTarget(base) {
   assert.match(base.hostname, /^(127\.0\.0\.1|localhost)$/);
-  assert.ok(/^339[5-9]$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
+  assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
 }
 
 export async function sweepFixture(base) {

@@ -24,7 +24,7 @@ import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "");
 const fixture = new URL(process.argv[3] ?? "");
-assert.ok(/^339[5-9]$/.test(base.port), "a throwaway instance on 3395-3399");
+assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port), "a throwaway instance on 3395-3399");
 assert.equal(fixture.hostname, "127.0.0.1", "the fixture control URL fake-instance.sh printed");
 const password = process.env.HB_PASSWORD;
 const out = process.env.OUT;
