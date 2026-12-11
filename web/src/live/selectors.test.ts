@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
+import { problemCount } from "./reducer.ts";
 import { containerNames, containerRow } from "./selectors.ts";
 
 test("per-tile snapshots invalidate one of 40 tiles for one changed row", () => {
@@ -20,4 +21,15 @@ test("per-tile snapshots invalidate one of 40 tiles for one changed row", () => 
   assert.equal(containerRow(next, "missing"), null);
   assert.equal(containerRow(next, null), null);
   assert.equal(containerRow({ ...view, groups: [] }, "app0"), null);
+});
+
+
+test("shell primitives ignore an unrelated title change but retain problems and Docker errors", () => {
+  const row = { name: "app", title: "App", label: "running" } as ContainerRow;
+  const view = { groups: [{ containers: [row] }], docker_error: null } as ContainersView;
+  const snapshot = (data: ContainersView | null) => [problemCount(data), data?.docker_error, !!data?.groups.some((group) => group.containers.length > 0)];
+  assert.deepEqual(snapshot(view), snapshot({ ...view, groups: [{ ...view.groups[0], containers: [{ ...row, title: "Renamed" }] }] } as ContainersView));
+  assert.notDeepEqual(snapshot(view), snapshot({ ...view, docker_error: "Unavailable" }));
+  assert.notDeepEqual(snapshot(view), snapshot({ ...view, groups: [] }));
+  assert.equal(problemCount({ ...view, groups: [{ ...view.groups[0], containers: [{ ...row, label: "unhealthy" }] }] } as ContainersView), 1);
 });
