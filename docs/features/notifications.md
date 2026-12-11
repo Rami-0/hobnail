@@ -342,3 +342,7 @@ it and retry, or choose **Save anyway** to close. The channel row shows delivery
 health and the latest test result, including a failure reason and time; secret
 availability is labelled **Configured**, independently of delivery health. Test
 results are retained in the history database and refresh on the Alerts stream.
+
+Alerts use the standard page width. On phones, firing rows keep the subject on
+one line with details below and status/actions on the next row. Empty editable
+lists point to Add rule or Add channel. Older restart events show their count once.
