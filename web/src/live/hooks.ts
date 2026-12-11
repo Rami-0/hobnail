@@ -25,6 +25,7 @@ import {
   type Loaded,
   type VitalsRings,
 } from "./runtime.ts";
+import { containerRow } from "./selectors.ts";
 import type { Stat } from "./stats.ts";
 import { createStore, type Store } from "./store.ts";
 import type { LiveStatus, StreamInfo } from "./stream.ts";
@@ -69,6 +70,17 @@ export function useBootstrapState(): Loaded<Bootstrap> {
 export function useContainers(): { data: ContainersView | null; error: string | null } {
   useEffect(() => wantContainers(), []);
   return useStore(containers);
+}
+
+/** A stable selected snapshot prevents unrelated container updates rendering callers. */
+export function useContainersSelect<T>(select: (view: ContainersView | null) => T): T {
+  useEffect(() => wantContainers(), []);
+  const get = useCallback(() => select(containers.get().data), [select]);
+  return useSyncExternalStore(containers.subscribe, get, get);
+}
+
+export function useContainerRow(name: string | null) {
+  return useContainersSelect(useCallback((view: ContainersView | null) => containerRow(view, name), [name]));
 }
 
 /** One container's live CPU and memory; re-renders only when they change. */

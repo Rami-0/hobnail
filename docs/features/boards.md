@@ -25,7 +25,7 @@ ID nor its custom title in the response. A scoped editor's save maps the
 placeholders back, so saving the board keeps those items.
 
 Each section is a canvas of 12 columns and fixed-height rows (80 px, or
-64 px when the board is compact). A tile is a rectangle on it: drag a tile
+64 px when the board is compact). Live updates redraw only the affected tile. A tile is a rectangle on it: drag a tile
 anywhere and the others move out of the way, with a placeholder showing
 where it lands; tiles always float up so the canvas has no holes. Drag a
 tile's bottom-right corner to resize it in whole cells, down to the widget's
