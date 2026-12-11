@@ -82,7 +82,7 @@ try {
   await tab.ev("document.querySelector('[data-testid=log-body]').scrollTop=0");
   await sleep(200);
   assert.ok(await tab.until("!!document.querySelector('[data-testid=log-latest]')"), "leaving newest shows Jump to latest");
-  assert.ok(await tab.ev("!document.querySelector('[data-testid=log-latest]')?.textContent.includes('0 new')"), "zero new count is omitted");
+  assert.ok(await tab.ev("!document.querySelector('[data-testid=log-latest]').textContent.includes('· 0 new')"), "zero new count is omitted");
   fixtures.clear();
 
   await visit("/app/logs", "!!document.querySelector('#logs-selection-hint')");
@@ -101,9 +101,11 @@ try {
   await visit("/app/containers?group=flat", "!!document.querySelector('.ctbl:not(.grouped) .c-ports')", 1440);
   assert.ok(await tab.ev("getComputedStyle(document.querySelector('.ctbl .c-ports')).display!=='none'"), "flat desktop view includes Ports");
   const host = await get("/api/v1/host");
-  fixtures.set("/api/v1/host", { ...host, processes: [{ pid: 1, command: "fixture", container: row.name, uid: 0, cpu_pct: 1, rss_bytes: 1024, threads: 1 }], process_groups: [{ container: row.name, count: 1, cpu_pct: 1, rss_bytes: 1024 }] });
+  await tab.send("Network.setBlockedURLs", { urls: ["*://*:3200/*", "*/api/v1/stream*"] });
+  fixtures.set("/api/v1/host", { ...host, cpu_cores: 1, cpu_pct: 1, processes: [{ pid: 1, command: "fixture", container: row.name, uid: 0, cpu_pct: 1, rss_bytes: 1024, threads: 1 }], process_groups: [{ container: row.name, count: 1, cpu_pct: 1, rss_bytes: 1024 }] });
   await visit("/app/host", "document.querySelectorAll('a[href=\"/app/containers/" + row.name + "/logs\"]').length>=2", 1440);
   fixtures.clear();
+  await tab.send("Network.setBlockedURLs", { urls: ["*://*:3200/*"] });
   await visit("/app/containers", "!!document.querySelector('[data-testid=drawer-open]')");
   await u.click('[data-testid="drawer-open"]');
   await tab.ev("document.querySelector('.tree-t')?.click()");
