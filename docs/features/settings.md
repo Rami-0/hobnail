@@ -188,3 +188,6 @@ Use the up and down buttons to stage changes to TOML collection order. Choose
 **Save order** to apply all moves in one revision or **Cancel** to restore the
 saved list. If the configuration changes during the edit, cancel the draft
 and start again from the latest list.
+
+Local SVG icons are served with a sandboxed content security policy that
+blocks scripts and external resources while preserving image styles.
