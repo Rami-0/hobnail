@@ -6,6 +6,8 @@
 // headline.test.ts say which situations exist (loading, Docker unreachable,
 // no containers, all fine, one, two, many problems).
 
+import { isProblem } from "../live/problems.ts";
+
 /** What the headline and ribbon read from a container row. */
 export interface PulseRow {
   name: string;
@@ -29,7 +31,7 @@ const who = (row: PulseRow): Part => ({ name: row.name, title: row.title });
 
 /** Containers that need someone: problems first, then warnings, by name. */
 export function problems(rows: readonly PulseRow[]): PulseRow[] {
-  return rows.filter((row) => row.attention !== null)
+  return rows.filter(isProblem)
     .toSorted((a, b) => (a.attention?.severity === "bad" ? 0 : 1) - (b.attention?.severity === "bad" ? 0 : 1) || a.title.localeCompare(b.title));
 }
 
@@ -86,7 +88,7 @@ export const cellState = (row: PulseRow): CellState => row.attention?.severity ?
 export type Section = "attention" | "ok" | "off";
 const SECTIONS: readonly Section[] = ["attention", "ok", "off"];
 
-export const sectionOf = (row: PulseRow): Section => row.attention ? "attention" : row.state === "running" ? "ok" : "off";
+export const sectionOf = (row: PulseRow): Section => isProblem(row) ? "attention" : row.state === "running" ? "ok" : "off";
 
 /** The ribbon's order: who needs you, then who runs fine, then the stopped;
  * the list's order within each. */

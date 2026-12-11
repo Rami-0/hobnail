@@ -187,8 +187,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   }, [full, settled]);
 
   // ---- tab title and favicon ----
+  // Problems only (live/problems.ts); firing alerts have their own badge on Alerts.
   const firing = useAlertCount();
-  const problems = hidden ?? Math.max(problemCount(ctrs.data), firing);
+  const problems = hidden ?? problemCount(ctrs.data);
   useTabTitle(title, b?.title ?? null, problems);
 
   // ---- the owner's default theme, for a browser that has not chosen ----
@@ -599,7 +600,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <span>
             Alerts
           </span>
-          {firing > 0 && <b className="bb-n">{firing}</b>}
+          {firing > 0 && <b className="bb-n" title="Alerts firing">{firing}<span className="sr"> firing</span></b>}
         </a>
         </>}
         <Button variant="ghost"

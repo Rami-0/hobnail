@@ -68,7 +68,8 @@ OS, the ◐ button overrides it per browser.
   containers only (one `docker inspect` each, Admin/Owner only). It lists at
   most eight rows, then "N more problems"; its foot links clean stops and
   the alerts of the last 24 hours. "Problems" is the same count as the
-  table's "Problems" filter.
+  table's "Problems" filter and the tab title
+  ([containers.md](containers.md#problems)).
 - **Alerts:** firing incidents and the alert log link to their subject (the
   container, the Host page, the widget, the URL), name the rule and show a
   clock time ("since …" in one right-aligned column); rows about a container
@@ -130,7 +131,8 @@ OS, the ◐ button overrides it per browser.
 - **Install:** "Add to Home Screen" from the browser menu (a manifest and
   icons; no service worker, so nothing works offline). The installed app has
   a reload button in the top bar. The tab title and favicon show the number
-  of problems, refreshed once a minute while the tab is hidden.
+  of problems ([containers.md](containers.md#problems); firing alerts are not
+  added), refreshed once a minute while the tab is hidden.
 - **Live:** one SSE stream per tab carries JSON events. Topics follow the
   mounted page. The stream closes on pagehide and after ten seconds hidden;
   return reopens it. Whenever it opens again (a return, a dropped

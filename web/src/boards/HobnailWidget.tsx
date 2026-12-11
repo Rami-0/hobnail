@@ -28,7 +28,7 @@ import { PulseWidget } from "./Pulse.tsx";
 import { openPeek } from "./peek.ts";
 import { useLook } from "./visit.ts";
 import {
-  activityWindow, allAttention, attentionCounts, axisTime, busiest, diskCaption, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
+  activityWindow, allAttention, attentionCounts, hiddenAttention, axisTime, busiest, diskCaption, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
   stackRows, stripRows, topContainers, withLive, type HostTile, type Live,
 } from "./hobnail.ts";
 
@@ -366,7 +366,7 @@ function Attention({ expanded }: { expanded: boolean }) {
     { n: counts.firing, label: counts.firing === 1 ? "alert" : "alerts", href: "/app/alerts", hot: counts.firing > 0 },
   ];
   // Problems the list leaves out: those it has no row for, and rows with no room.
-  const extra = Math.max(0, counts.problems - items.filter((item) => item.container).length) + items.length - shown;
+  const extra = hiddenAttention(items, shown, groups, counts.problems);
   return <div className="hw-attn" data-testid="hobnail-attention">
     <ul className="hw-counts" aria-label="Containers and alerts">{cells.map(({ n, label, href, hot }) =>
       <li key={href}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
@@ -396,7 +396,8 @@ function Attention({ expanded }: { expanded: boolean }) {
     </ul></div> : !data.known ? waiting("Nothing to check yet: Docker isn’t connected.")
       : <p className="hw-ok"><CheckIcon aria-hidden="true" />{total ? <>All clear <span>· {plural(total, "container")}, nothing needs you</span></> : "No containers yet"}</p>}
     <p className="hw-attn-foot">
-      {extra > 0 && <a href="/app/containers?state=problem">{plural(extra, "more problem")}</a>}
+      {extra.problems > 0 && <a href="/app/containers?state=problem">{plural(extra.problems, "more problem")}</a>}
+      {extra.other > 0 && <span>{plural(extra.other, "more item")} in expanded view</span>}
       {counts.cleanStops > 0 && <a href="/app/containers?state=stopped">{counts.cleanStops} stopped cleanly</a>}
       <a href="/app/alerts">{data.alerts_since ? `${plural(data.alerts_since, "alert")} in 24 h` : "No alerts in 24 h"}</a>
     </p>

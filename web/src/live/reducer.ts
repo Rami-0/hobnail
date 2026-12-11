@@ -1,6 +1,6 @@
 // Pure data rules of the live layer (reducer.test.ts): merging `stats`
 // events into the containers view, choosing between a fetched view and a
-// streamed one, the problem count of the tab title, and the short ring
+// streamed one, the tab title's badge, and the short ring
 // buffers behind the vitals sparklines.
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
@@ -110,16 +110,6 @@ export function shareView(cur: ContainersView | null, next: ContainersView): Con
 export function newerView(cur: ContainersView | null, next: ContainersView): ContainersView {
   if (cur && cur.fetched_at > next.fetched_at) return cur;
   return next;
-}
-
-/** Status words that count as a problem. */
-const PROBLEM = new Set(["unhealthy", "restarting", "dead"]);
-
-export function problemCount(view: ContainersView | null): number {
-  if (!view) return 0;
-  let n = 0;
-  for (const g of view.groups) for (const c of g.containers) if (PROBLEM.has(c.label)) n++;
-  return n;
 }
 
 /** The tab title with the problem count first: "(2) Containers · Hobnail". */

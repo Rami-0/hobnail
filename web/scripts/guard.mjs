@@ -9,6 +9,9 @@
 //   `import type` is fine, it is erased);
 // - the clipboard written anywhere but src/ui/clipboard.ts (one way to copy,
 //   with its plain-HTTP fallback and its toast).
+// - a module keeping its own list of problem states (unhealthy, restarting,
+//   dead): what a problem is lives in src/live/problems.ts only, so every
+//   count agrees (docs/features/containers.md, "Problems").
 // Comments are not exempt: rewording a comment is cheaper than an
 // allow-list that hides a real use.
 import { readdirSync, readFileSync } from "node:fs";
@@ -74,6 +77,9 @@ for (const file of files(src)) {
   }
   if (rel !== "src/ui/clipboard.ts" && /navigator\s*\.\s*clipboard|\bexecCommand\b/.test(text)) {
     problems.push(`${rel}: copy through src/ui/clipboard.ts (copyText / copyAndTell)`);
+  }
+  if (!rel.endsWith(".test.ts") && /["']unhealthy["']\s*,\s*["']restarting["']\s*,\s*["']dead["']/.test(text)) {
+    problems.push(`${rel}: count problems with src/live/problems.ts (isProblem / problemCount), not a list of states`);
   }
   const lines = text.split("\n");
   lines.forEach((line, i) => {

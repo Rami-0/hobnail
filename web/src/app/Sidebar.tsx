@@ -211,7 +211,7 @@ const StackItem = memo(function StackItem({ stack, ctrs, active, folded, filteri
         <a className="stack-name" href={`${appHref("/containers")}?stack=${encodeURIComponent(stack.name)}`} title={stack.title}>
           {stack.title}
         </a>
-        {stack.trouble && <span className="dot bad" role="img" aria-label="problem in this stack" />}
+        {stack.trouble && <span className={`dot ${stack.trouble}`} role="img" aria-label="problem in this stack" />}
         <span className={stack.running === stack.total ? "cnt num all-up" : "cnt num"} data-testid="tree-count" title={`${stack.running} of ${stack.total} running`}>
           {stack.running}/{stack.total}
         </span>

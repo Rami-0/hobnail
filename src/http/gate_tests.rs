@@ -1031,12 +1031,28 @@ async fn alarm_requires_a_viewer_and_counts_only_visible_problems() {
         c.health = None;
     }
     st.containers.send_replace(Arc::new(snapshot));
-    let addr = start(st).await;
+    let addr = start(st.clone()).await;
     let r = req(addr, "GET", "/api/v1/alarm", &[], "").await;
     assert_api_error(&r, 401, "sign_in_required", "alarm visitor");
     let (cookie, _) = login(addr).await;
     let r = req(addr, "GET", "/api/v1/alarm", &[("Cookie", &cookie)], "").await;
     assert_eq!(json_of(&r, "alarm"), serde_json::json!({"problems": 3}));
+    // One definition of a problem (web/src/live/problems.ts): a container
+    // stopped with an error needs its owner too; a clean stop does not.
+    for (code, problems) in [(1, 3), (0, 0)] {
+        let mut snapshot = (*st.snapshot()).clone();
+        for c in &mut snapshot.containers {
+            c.state = "exited".into();
+            c.exit_code = Some(code);
+        }
+        st.containers.send_replace(Arc::new(snapshot));
+        let r = req(addr, "GET", "/api/v1/alarm", &[("Cookie", &cookie)], "").await;
+        assert_eq!(
+            json_of(&r, "alarm"),
+            serde_json::json!({ "problems": problems }),
+            "exit {code}"
+        );
+    }
 }
 
 #[tokio::test]

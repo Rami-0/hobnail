@@ -338,7 +338,8 @@ owner signs off the look; these are the builder's decisions until then.
   High contrast (≥ 7:1 body). All are CSS variable sets, AA-checked by a test.
 - **Keyboard.** `g o/c/h/l/a/s` pages, `j/k` rows, `/` filter, `?` cheat sheet,
   `l` on a container opens its logs, `Ctrl/⌘ K` palette.
-- **Alarm tab.** Problem count in the document title and as a favicon badge.
+- **Alarm tab.** Problem count in the document title and as a favicon badge
+  (one definition of a problem: [containers.md](features/containers.md#problems)).
 - **Installable.** Web manifest, SVG/PNG icons, standalone display, a phone
   bottom bar (Overview, Containers, Logs, Alerts, More), an offline page; no
   service worker that caches data.

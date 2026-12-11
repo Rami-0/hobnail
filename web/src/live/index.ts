@@ -19,5 +19,6 @@ export {
 export { NO_STAT, type Stat } from "./stats.ts";
 export { stats, watchBoards, watchReadTopic } from "./runtime.ts";
 export { fetchBootstrap, fetchContainers, fetchStrips, onConfigChange, onReconnect, type Loaded, type VitalsRings } from "./runtime.ts";
-export { problemCount, vitalsOf, type Ring, type Vitals } from "./reducer.ts";
+export { vitalsOf, type Ring, type Vitals } from "./reducer.ts";
+export { isProblem, problemCount, worstProblem } from "./problems.ts";
 export type { LiveStatus, StreamInfo, Topic } from "./stream.ts";
