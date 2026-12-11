@@ -706,14 +706,14 @@ export function Sidebar({
                 <NavLink key={board.id} href={`/app/boards/${board.id}`} label={board.name} className="board-nav" icon={<Mini board={board} />} current={r.name === "board" && r.id === board.id} />
               ))}
               <div className="group"><span className="nav-sep">Monitor</span></div>
-              <NavLink href={appHref("/containers")} label="Containers" icon={<BoxIcon aria-hidden="true" />} current={r.name === "containers" || r.name === "container"} extra={<CtrStrip />} />
+              <NavLink href={appHref("/containers")} label="Containers" icon={<BoxIcon aria-hidden="true" />} current={r.name === "containers" || r.name === "container" || r.name === "container_logs"} extra={<CtrStrip />} />
               {(!phone || open) && !railed && <LoadBoundary fallback={null} failed={null}><Tree active={active} filterRef={filterRef} open={treeOpen} onToggle={onTree} /></LoadBoundary>}
               <Button variant="ghost" type="button" className="nav-item rail-only" data-rtip="Stacks" onClick={onStacks}>
                 <FunnelIcon aria-hidden="true" />
                 <span className="nav-label">Stacks and containers</span>
               </Button>
               {b && !b.scoped && <NavLink href="/app/host" label="Host" current={r.name === "host"} icon={<ServerIcon aria-hidden="true" />} extra={b.features.system && (!phone || open) ? <HostSpark /> : null} />}
-              <NavLink href="/app/logs" label="Logs" current={["logs", "container_logs", "stack_logs"].includes(r.name)} icon={<ScrollTextIcon aria-hidden="true" />} />
+              <NavLink href="/app/logs" label="Logs" current={["logs", "stack_logs"].includes(r.name)} icon={<ScrollTextIcon aria-hidden="true" />} />
               {b && !b.scoped && (
                 <>
                   <NavLink href="/app/history" label="History" current={r.name === "history"} icon={<HistoryIcon aria-hidden="true" />} />

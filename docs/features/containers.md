@@ -73,3 +73,7 @@ Firing alerts are a different count: they are labelled "alerts" or "firing"
 and are never added to the problem count. The sidebar's containers strip
 counts status dots and names its states ("2 unhealthy", "1 starting, paused
 or restarting"), not problems.
+
+Container Logs keeps the same identity, stack, short ID and Commands header as
+the other container sections, with Containers highlighted in navigation. Edit
+uses an outline action so the incident's Logs action remains prominent.
