@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Functional browser check of the Phase 1 slice (docs/plans/react-port.md
 // section 5, Phase 1; selectors from the Phase 1 brief, "Test selectors"),
 // raw DevTools protocol in headless Chromium (no npm packages), at each width
@@ -73,7 +74,7 @@ const enc = encodeURIComponent(CTR);
 async function login() {
   const session = await fetch(base + "/api/v1/session").then((r) => r.json());
   const path = session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner";
-  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ username: "admin", password: PW }) });
+  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password: PW }) });
   if (!r.ok) throw new Error(`sign-in failed: HTTP ${r.status}`);
   const c = r.headers.get("set-cookie").split(";")[0];
   const i = c.indexOf("=");

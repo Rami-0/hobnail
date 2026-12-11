@@ -1,14 +1,15 @@
+import { setupCode } from "./setup-code.mjs";
 // React logs, through the built Rust server. No browser or Node on the host.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 const base = new URL(process.argv[2] || "http://127.0.0.1:3396");
-assert.match(base.hostname, /^(localhost|127\.0\.0\.1)$/); assert.ok(/^339[5-9]$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
+assert.match(base.hostname, /^(localhost|127\.0\.0\.1)$/); assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
 assert.ok(process.env.HB_PASSWORD); assert.ok(process.env.OUT);
 const out = process.env.OUT; fs.mkdirSync(out, { recursive: true });
 const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
-const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), { method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: process.env.HB_PASSWORD }) });
+const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), { method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password: process.env.HB_PASSWORD }) });
 assert.ok(signed.ok); const cookie = signed.headers.get("set-cookie").split(";")[0], split = cookie.indexOf("=");
 const credentials = await signed.json();
 const headers = { Cookie: cookie, Origin: base.origin, "Content-Type": "application/json", "X-RH-CSRF": credentials.csrf };

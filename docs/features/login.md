@@ -1,9 +1,19 @@
 # Login and security
 
-Application data requires login. Open `/app` on first run and set the owner
-username and password in the browser (at least eight characters). The first
-visitor claims ownership; publish the instance only on trusted addresses during
-setup. No console step is required for a fresh database.
+Application data requires login. On first run, copy the setup code from the
+container log (`docker logs hobnail`) or binary service journal
+(`sudo journalctl -u hobnail`). Open `/app`, enter that code and set the owner
+username and password (at least eight characters). Wrong codes use the login
+back-off. The installer prints the code after first startup, and its Docker
+LAN/VPN bind choices survive upgrades in `compose.override.yaml`. For a host
+name, set `RH_ALLOWED_HOSTS`. The code works only until an owner exists;
+restarting before setup generates a new code. Existing owner accounts are unaffected.
+
+For automation, set `RH_SETUP_CODE` to 16–128 ASCII letters, digits, hyphens or
+underscores before starting Hobnail. Use a randomly generated secret. The code
+is printed only in the startup log and is never returned by an API or written
+to the database/events. In-app container logs and environment views redact it. An empty or malformed preset prevents a fresh instance
+from starting. Host recovery with `hobnail set-password` still works.
 
 Sign in with username and password. The client returns to the requested `/app`
 path; foreign origins, protocol-relative paths, backslashes and control
@@ -18,10 +28,10 @@ Overview, Host, History, Widgets, Bookmarks and Alerts reads are refused.
 An empty scope grants nothing; an unrestricted account has no scope restriction.
 
 The Account page changes a password using the current password, lists sessions,
-and revokes one or all other sessions. Password changes revoke sessions,
-including the current one. The Owner can disable users, change scopes/roles,
-sign them out and delete invited users; the sole Owner cannot be demoted,
-disabled or deleted. Invitations are single-use, expire, and can be revoked.
+and revokes one or all other sessions. Password changes keep the current
+session signed in and revoke all other sessions. The Owner can disable users,
+change scopes/roles, sign them out and delete invited users; the sole Owner
+cannot be demoted, disabled or deleted. Invitations are single-use, expire, and can be revoked.
 
 **How it is enforced**
 
@@ -193,3 +203,13 @@ Creating the board saves the reviewed selection once, even if the request is
 retried: it joins the Home board under its host section (or makes a Home
 board when there is none), which opens immediately. Its Add and Discover
 actions are described in [Boards](boards.md#the-home-board).
+
+All routed responses, including API errors, disable MIME sniffing and framing.
+
+Settings › Security shows authentication and administration events: account role,
+access and status changes, account deletion, sign-out and session revocation,
+invitations, password changes, channel changes and integration credential changes.
+Events identify the actor and affected account or resource, with a timestamp;
+passwords, invitation tokens and credential values are never included. Clear
+history preserves these events. The usual event retention still applies
+(180 days, capped at 100,000 rows).

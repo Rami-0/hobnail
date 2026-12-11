@@ -58,6 +58,8 @@ NAME=hobnail-p0-bench-$$
 LOADNAME=$NAME-load
 TMP=$(mktemp -d "${BENCH_TMP:-/var/tmp}/hobnail-p0-bench.XXXXXX")
 mkdir -p "$TMP/data" "$TMP/bin" "$TMP/credentials" "$OUTDIR/clients"
+head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24 > "$TMP/credentials/setup-code"
+chmod 0600 "$TMP/credentials/setup-code"
 [ -z "$CONFIG" ] || cp "$CONFIG" "$TMP/data/config.toml"
 
 cleanup() {
@@ -105,10 +107,12 @@ def authenticate():
         fd = os.open(password_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as saved:
             saved.write(password)
+    with open("/credentials/setup-code") as saved:
+        setup_code = saved.read().strip()
     path = "/api/login" if json.loads(session)["owner_exists"] else "/api/v1/onboarding/owner"
     conn = http.client.HTTPConnection(host, port, timeout=10)
     try:
-        conn.request("POST", path, json.dumps({"username": "bench", "password": password}),
+        conn.request("POST", path, json.dumps({"username": "bench", "password": password, "setup_code": setup_code}),
                      {"Origin": f"http://{host}:{port}", "Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status not in (200, 201):
@@ -288,7 +292,7 @@ docker create --name "$NAME" \
   -u "$(id -u):$(id -g)" --group-add "$(stat -c %g "$SOCK")" \
   -p "127.0.0.1:$PORT:3200" \
   -v "$SOCK:$SOCK:ro" -v "$TMP/data:/data" -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
-  -e RH_LISTEN=0.0.0.0:3200 -e RH_HOSTNAME=homelab \
+  -e RH_SETUP_CODE="$(cat "$TMP/credentials/setup-code")" -e RH_LISTEN=0.0.0.0:3200 -e RH_HOSTNAME=homelab \
   --read-only --tmpfs /tmp:size=8m --cap-drop ALL --security-opt no-new-privileges:true \
   "${health[@]}" "$IMAGE" >/dev/null
 

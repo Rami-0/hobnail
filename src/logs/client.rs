@@ -198,10 +198,24 @@ impl Line {
         Line {
             ts: ts.unwrap_or(0),
             stream: raw.stream,
-            text: String::from_utf8_lossy(rest).into_owned(),
+            text: redact_setup_code(String::from_utf8_lossy(rest).into_owned()),
             truncated: raw.truncated,
         }
     }
+}
+
+// Startup codes are available in host logs, never in the in-app stream or
+// download. The startup logger writes this exact field with a safe ASCII value.
+fn redact_setup_code(mut text: String) -> String {
+    const FIELD: &str = "\"setup_code\":\"";
+    let mut offset = 0;
+    while let Some(start) = text[offset..].find(FIELD) {
+        let start = offset + start + FIELD.len();
+        let end = text[start..].find('"').map_or(text.len(), |n| start + n);
+        text.replace_range(start..end, "[redacted]");
+        offset = start + "[redacted]".len();
+    }
+    text
 }
 
 pub async fn open(socket: &str, id: &str, tty: bool, q: &Query) -> Result<Stream, Error> {
@@ -274,6 +288,28 @@ impl Stream {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn startup_codes_are_hidden_in_every_log_line_representation() {
+        for text in [
+            r#"{"msg":"owner setup required","setup_code":"fixture-setup-code"}"#,
+            r#"{"setup_code":"fixture-setup-code"}"#,
+            r#"{"setup_code":"fixture-setup-code"#,
+        ] {
+            let raw = super::RawLine {
+                stream: 2,
+                bytes: text.as_bytes().to_vec(),
+                truncated: true,
+            };
+            let line = super::Line::from_raw(raw);
+            assert!(!line.text.contains("fixture-setup-code"));
+            assert!(line.text.contains("[redacted]"));
+        }
+        assert_eq!(
+            super::redact_setup_code("ordinary log line".into()),
+            "ordinary log line"
+        );
+    }
+
     use super::*;
 
     #[test]

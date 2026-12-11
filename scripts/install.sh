@@ -15,6 +15,8 @@
 #                              upgrade: asks, defaulting to the latest)
 #          --dir PATH        (docker mode; default /opt/hobnail, or for
 #                              upgrade the folder of the running container)
+#          --bind IP[,IP...] (docker: publish on chosen LAN/VPN addresses;
+#                             default loopback; or HOBNAIL_BIND)
 #          --check           (upgrade: show what is installed, the releases
 #                              and the plan; change nothing)
 #          --yes             (upgrade: do not ask; needed without a terminal)
@@ -26,7 +28,8 @@
 # "upgrade" also backs up the database first and can go to an older release.
 #
 # What it touches. Docker: <dir>/compose.yaml, <dir>/.env (DOCKER_GID only),
-# <dir>/data. Native: /usr/local/bin/hobnail, /etc/systemd/system/hobnail.service
+# <dir>/compose.override.yaml (when absent), <dir>/data. Native:
+# /usr/local/bin/hobnail, /etc/systemd/system/hobnail.service
 # (plus hobnail.service.d/10-docker-access.conf only if you allow Docker
 # access), /etc/hobnail/, /var/lib/hobnail/, and a system user "hobnail".
 # Every download is checked against the release's SHA256SUMS before anything
@@ -43,8 +46,8 @@ say() { printf '==> %s\n' "$*"; }
 warn() { printf 'hobnail: %s\n' "$*" >&2; }
 die() { warn "$*"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
-# True when there is a terminal to ask on, even when stdin is a pipe.
-has_tty() { (: < /dev/tty) 2>/dev/null; }
+# Prompt only when stdin is a terminal; unattended input must never block.
+has_tty() { [ -t 0 ] && (: < /dev/tty) 2>/dev/null; }
 
 as_root() {
   if [ "$(id -u)" = 0 ]; then "$@"
@@ -89,6 +92,17 @@ get_asset() { # name
   say "verified $1"
 }
 
+# Read the image from the checksum-verified release compose file. Older
+# releases use a version tag; newer releases also bind that tag to a digest.
+compose_image() {
+  image=$(awk '
+    /^  [^ #][^:]*:/ { hobnail = ($0 == "  hobnail:") }
+    hobnail && /^    image: ghcr.io\/rami-0\/hobnail:/ { print $2; count++ }
+    END { if (count != 1) exit 1 }
+  ' "$1") || die "release compose file must have one Hobnail service image"
+  printf '%s\n' "$image"
+}
+
 wait_healthy() { # command...
   i=0
   while [ $i -lt 30 ]; do
@@ -98,8 +112,14 @@ wait_healthy() { # command...
   return 1
 }
 
+# Only logs from this start, so an existing account never shows a stale code.
+show_setup_code() {
+  code=$(sed -n 's/.*"setup_code":"\([A-Za-z0-9_-]*\)".*/\1/p' | tail -n 1)
+  [ -z "$code" ] || printf '\nOwner setup code: %s\n' "$code"
+}
+
 next_steps() {
-  if [ "${HOBNAIL_UPGRADING:-}" = 1 ]; then # set by "install.sh upgrade"
+  if [ "${HOBNAIL_UPGRADING:-}" = 1 ]; then
     say "Hobnail $VERSION is running"
     return
   fi
@@ -107,12 +127,85 @@ next_steps() {
 
 Hobnail $VERSION is running: http://127.0.0.1:3200/app
 
-  The first person to open it becomes the owner. Open it now, from this
-  machine (or an SSH tunnel: ssh -L 3200:127.0.0.1:3200 <this host>), and
-  set the owner username and password before you open it to your network.
+  Open /app on the chosen address and enter the setup code to create the
+  owner username and password. Find the code in the container log
+  (docker logs hobnail) or service journal (sudo journalctl -u hobnail).
 
-  It listens on 127.0.0.1 only. $1
+  $1
+  For a host name, add it to RH_ALLOWED_HOSTS and restart Hobnail.
 EOF
+  if [ "${MODE:-}" = docker ] && [ -n "${BIND:-}" ]; then
+    printf '%s\n' "$BIND" | tr ',' '\n' | while IFS= read -r bind; do
+      case $bind in *:*) printf '  Network access: http://[%s]:3200/app\n' "$bind" ;;
+        *) printf '  Network access: http://%s:3200/app\n' "$bind" ;; esac
+    done
+  fi
+}
+
+compose_supported() {
+  compose_version=$(docker compose version --short 2>/dev/null) || die "Docker Compose 2.24.0 or newer is required"
+  printf '%s\n' "$compose_version" | awk '
+    { sub(/^v/, ""); n = split($0, v, ".");
+      exit !(n >= 2 && v[1] ~ /^[0-9]+$/ && v[2] ~ /^[0-9]+$/ &&
+        (v[1] > 2 || (v[1] == 2 && v[2] >= 24))) }
+  ' || die "Docker Compose 2.24.0 or newer is required for optional env_file entries (found $compose_version)"
+}
+
+# Accept IP literals only: these values go into quoted YAML, never shell code.
+valid_bind() {
+  printf '%s\n' "$1" | awk '
+    /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
+      n = split($0, p, "."); for (i = 1; i <= n; i++) if (p[i] > 255) exit 1;
+      exit !(p[1] + p[2] + p[3] + p[4] > 0)
+    }
+    /^[0-9a-fA-F:]+$/ {
+      if ($0 ~ /:::/ || $0 ~ /^:[^:]/ || $0 ~ /[^:]:$/) exit 1;
+      addr = $0; compressed = sub(/::/, "@", addr);
+      if (addr ~ /::/ || (!compressed && ($0 ~ /^:/ || $0 ~ /:$/))) exit 1;
+      gsub(/@/, ":", addr); n = split(addr, p, ":"); groups = 0;
+      for (i = 1; i <= n; i++) { if (length(p[i]) > 4) exit 1; if (p[i] != "") groups++ }
+      exit !($0 ~ /[1-9a-fA-F]/ && ((compressed && groups < 8) || (!compressed && groups == 8)))
+    }
+    { exit 1 }
+  '
+}
+
+choose_docker_bind() {
+  if [ -f "$DIR/compose.override.yaml" ]; then
+    if [ -n "$BIND" ] && [ "${HOBNAIL_UPGRADING:-}" != 1 ]; then
+      die "compose.override.yaml already exists; edit its ports to change the bind addresses"
+    fi
+    say "keeping $DIR/compose.override.yaml (binds and other local settings)"
+    return
+  fi
+  if [ -z "$BIND" ] && [ "${HOBNAIL_UPGRADING:-}" != 1 ] && [ "$YES" = 0 ] && has_tty; then
+    printf '\nDetected addresses (LAN and VPN interfaces):\n'
+    if have ip; then
+      ip -o addr show up scope global 2>/dev/null | awk '
+        $2 !~ /^(lo|docker|br-|veth|virbr)/ { sub(/\/.*/, "", $4); print "  " $2 ": " $4 }
+      ' || true
+    elif have hostname; then
+      hostname -I 2>/dev/null | tr ' ' '\n' | sed '/^$/d; s/^/  /' || true
+    fi
+    printf 'Publish on which IP addresses? Comma separated; Enter keeps loopback only: ' > /dev/tty
+    read -r BIND < /dev/tty || BIND=""
+  fi
+  [ -n "$BIND" ] || return 0
+  # Validate everything before creating a file. Keep loopback from compose.yaml;
+  # Compose merges these additional ports, so no !override tag is necessary.
+  printf '%s\n' "$BIND" | tr ',' '\n' > "$TMP/binds"
+  while IFS= read -r bind; do
+    valid_bind "$bind" || die "invalid bind IP: $bind (use specific LAN/VPN IP literals)"
+  done < "$TMP/binds"
+  {
+    printf 'services:\n  hobnail:\n    ports:\n'
+    while IFS= read -r bind; do
+      case $bind in *:*) printf '      - "[%s]:3200:3200"\n' "$bind" ;;
+        *) printf '      - "%s:3200:3200"\n' "$bind" ;; esac
+    done < "$TMP/binds"
+  } > "$TMP/override"
+  $mk cp "$TMP/override" "$DIR/compose.override.yaml"
+  say "saved bind addresses to $DIR/compose.override.yaml; upgrades keep this file"
 }
 
 # ---------------------------------------------------------------- docker
@@ -123,7 +216,7 @@ container_healthy() {
 
 install_docker() {
   have docker || die "docker is not installed; use: sh install.sh native"
-  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required (docker compose ...)"
+  compose_supported
   run=""
   docker info >/dev/null 2>&1 || run=as_root
   [ -S /var/run/docker.sock ] || die "/var/run/docker.sock not found"
@@ -133,7 +226,9 @@ install_docker() {
   mkdir -p "$DIR" 2>/dev/null && [ -w "$DIR" ] || mk=as_root
   $mk mkdir -p "$DIR/data"
 
+  choose_docker_bind
   get_asset compose.yaml
+  IMAGE_DESC=$(compose_image "$TMP/compose.yaml")
   if [ -f "$DIR/compose.yaml" ]; then
     $mk cp "$DIR/compose.yaml" "$DIR/compose.yaml.bak"
     say "previous compose.yaml saved as compose.yaml.bak"
@@ -156,10 +251,15 @@ install_docker() {
 
   say "the container gets the Docker socket (read-only mount, but root-equivalent; see docs/install.md)"
   say "starting $IMAGE_DESC in $DIR"
+  started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  (cd "$DIR" && $run docker compose config --quiet)
   (cd "$DIR" && $run docker compose pull hobnail && $run docker compose up -d --remove-orphans hobnail)
   if wait_healthy container_healthy; then
-    next_steps "Add your LAN or VPN address under ports: in $DIR/compose.yaml
-  (never 0.0.0.0 unless the host is firewalled), then: cd $DIR && docker compose up -d"
+    if [ "${HOBNAIL_UPGRADING:-}" != 1 ]; then
+      ($run docker logs --since "$started" hobnail 2>&1 || true) | show_setup_code
+    fi
+    next_steps "LAN/VPN binds belong under ports: in $DIR/compose.override.yaml.
+  Apply changes with: cd $DIR && docker compose up -d"
   else
     die "the container did not become healthy; see: cd $DIR && docker compose logs hobnail"
   fi
@@ -182,7 +282,7 @@ uninstall_docker() {
 
 DOCKER_DROPIN=/etc/systemd/system/hobnail.service.d/10-docker-access.conf
 
-# Ask a yes/no question on the terminal, even when stdin is a pipe.
+# Ask a yes/no question only for an interactive invocation.
 # No terminal means no.
 confirm() { # question
   if has_tty; then
@@ -259,10 +359,14 @@ install_native() {
   as_root install -d -m 0750 -o root -g hobnail /etc/hobnail
   as_root systemctl daemon-reload
   as_root systemctl enable hobnail.service >/dev/null 2>&1
+  started=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
   as_root systemctl restart hobnail.service
   say "installed $(/usr/local/bin/hobnail version)"
 
   if wait_healthy /usr/local/bin/hobnail healthcheck; then
+    if [ "${HOBNAIL_UPGRADING:-}" != 1 ]; then
+      (as_root journalctl -u hobnail --since "$started" -o cat --no-pager 2>/dev/null || true) | show_setup_code
+    fi
     next_steps "To open it to your network: sudo systemctl edit hobnail
   and add  [Service]  Environment=RH_LISTEN=127.0.0.1:3200,<your LAN or VPN IP>:3200"
   else
@@ -323,6 +427,7 @@ installed_version() {
     v=$($run docker exec "$CTR" /hobnail version 2>/dev/null | awk '{ print $2 }') || v=""
     if [ -z "$v" ]; then # stopped: the image tag says it
       img=$($run docker inspect -f '{{ .Config.Image }}' "$CTR" 2>/dev/null) || img=""
+      img=${img%%@*}
       v=${img##*:}
     fi
   else
@@ -444,6 +549,7 @@ pre_upgrade_backup() {
 
 upgrade() {
   detect_install
+  [ "$MODE" != docker ] || compose_supported
   where=$DIR
   [ "$MODE" = native ] && where=/usr/local/bin/hobnail
   say "installed: Hobnail ${CURRENT:-(version unknown)}, $MODE, $where (data: $DATA)"
@@ -476,7 +582,7 @@ upgrade() {
   fi
 
   if [ "$MODE" = docker ]; then
-    steps="pull ghcr.io/rami-0/hobnail:${TARGET#v}, write $DIR/compose.yaml (old one kept as compose.yaml.bak), recreate the container"
+    steps="pull the image from the verified release compose file, write $DIR/compose.yaml (old one kept as compose.yaml.bak), recreate the container"
   else
     steps="replace /usr/local/bin/hobnail and the service file, restart hobnail.service"
   fi
@@ -514,8 +620,10 @@ EOF
   fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || die "no release $TARGET (see https://github.com/$REPO/releases)"
   get_asset install.sh
   if [ "$MODE" = docker ]; then
-    $run docker pull "ghcr.io/rami-0/hobnail:${TARGET#v}" >/dev/null
-    say "pulled ghcr.io/rami-0/hobnail:${TARGET#v}"
+    get_asset compose.yaml
+    image=$(compose_image "$TMP/compose.yaml")
+    $run docker pull "$image" >/dev/null
+    say "pulled $image"
   fi
 
   pre_upgrade_backup
@@ -554,13 +662,14 @@ EOF
 
 main() {
   MODE="" VERSION=${HOBNAIL_VERSION:-} DIR=${HOBNAIL_DIR:-/opt/hobnail} DIR_SET=0
-  PURGE=0 DOCKER_ACCESS=ask CHECK=0 YES=0
+  PURGE=0 DOCKER_ACCESS=ask CHECK=0 YES=0 BIND=${HOBNAIL_BIND:-}
   [ -z "${HOBNAIL_DIR:-}" ] || DIR_SET=1
   while [ $# -gt 0 ]; do
     case $1 in
       docker | native | upgrade | uninstall) MODE=$1 ;;
       --version) [ $# -ge 2 ] || die "--version needs a value"; VERSION=$2; shift ;;
       --dir) [ $# -ge 2 ] || die "--dir needs a value"; DIR=$2; DIR_SET=1; shift ;;
+      --bind) [ $# -ge 2 ] || die "--bind needs an IP or comma-separated IPs"; BIND=$2; shift ;;
       --check) CHECK=1 ;;
       --yes | -y) YES=1 ;;
       --purge) PURGE=1 ;;

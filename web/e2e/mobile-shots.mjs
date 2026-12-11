@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Phone screenshots: portrait (390 x 844) and landscape (844 x 390), touch,
 // for the pages and states a phone user reaches (drawer, board edit, logs
 // with a container picked, a container's logs tab, settings). Also reports
@@ -21,7 +22,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
 const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
-  method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password }) });
+  method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password }) });
 assert.ok(signed.ok, `sign in ${signed.status}`);
 const cookie = signed.headers.get("set-cookie").split(";")[0], split = cookie.indexOf("=");
 const csrf = (await fetch(new URL("/api/v1/session", base), { headers: { cookie } }).then((r) => r.json())).csrf;

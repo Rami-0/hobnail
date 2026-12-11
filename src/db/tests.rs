@@ -1152,3 +1152,23 @@ fn checkpoint_empties_the_wal() {
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
     let _ = std::fs::remove_dir_all(copy.parent().unwrap());
 }
+
+#[test]
+fn clearing_history_preserves_authentication_and_administration_until_retention() {
+    let db = Db::open_in_memory().unwrap();
+    for kind in [
+        "auth.login",
+        "auth.login_failed",
+        "auth.channel_changed",
+        "auth.role_changed",
+    ] {
+        db.record_event(T0, kind, "info", "owner", "target");
+    }
+    db.record_event(T0, "container.start", "info", "example", "");
+    db.clear_history();
+    let kept = db.events(&EventFilter::default());
+    assert_eq!(kept.len(), 4);
+    assert!(kept.iter().all(|e| e.kind.starts_with("auth.")));
+    db.maintain(T0 + EVENTS_KEEP_SECS + 3600);
+    assert!(db.events(&EventFilter::default()).is_empty());
+}

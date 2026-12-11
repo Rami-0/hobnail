@@ -703,6 +703,17 @@ impl Db {
         });
     }
 
+    /// Administration events contain an actor and a public target identifier only.
+    pub fn record_administration(&self, kind: &str, actor: &str, target: &str) {
+        self.record_event(
+            crate::auth::now_s(),
+            kind,
+            "info",
+            actor,
+            &serde_json::json!({"target": target}).to_string(),
+        );
+    }
+
     pub fn record_event(&self, ts: i64, kind: &str, level: &str, subject: &str, detail: &str) {
         let level = match level {
             "warn" | "error" => level,
@@ -1186,7 +1197,7 @@ impl Db {
         })
     }
 
-    /// Delete all samples and events (not config revisions, sessions or kv).
+    /// Delete samples and operational events, keeping authentication and administration.
     pub fn clear_history(&self) {
         maintain::clear(self);
     }

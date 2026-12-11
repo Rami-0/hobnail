@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Run with HB_PASSWORD and scripts/e2e.sh against the fake instance on 3395–3399.
 // The fake can use --churn 12 to produce lifecycle events for svc008.
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:3396");
 assert.match(base.hostname, /^(127\.0\.0\.1|localhost)$/);
-assert.ok(/^339[5-9]$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
+assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
 const password = process.env.HB_PASSWORD;
 assert.ok(password, "set HB_PASSWORD");
 const out = process.env.OUT;
@@ -18,7 +19,7 @@ const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json
 const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
   method: "POST",
   headers: { Origin: base.origin, "Content-Type": "application/json" },
-  body: JSON.stringify({ username: "admin", password }),
+  body: JSON.stringify({ setup_code: setupCode, username: "admin", password }),
 });
 assert.ok(signed.ok, `sign-in HTTP ${signed.status}`);
 const rawCookie = signed.headers.get("set-cookie").split(";")[0];

@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Information-architecture audit (docs/qa/ui-normalize-ia.md, "Outcome"
 // for the counts after the widget-first change): walks the
 // real paths to each function from the Home board, counts the clicks each
@@ -33,7 +34,7 @@ async function call(route, method = "GET", body, session) {
   return { status: response.status, data, text, cookie: response.headers.get("set-cookie")?.split(";")[0] };
 }
 const boot = (await call("/api/v1/session")).data;
-const login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { username: "admin", password });
+const login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { setup_code: setupCode, username: "admin", password });
 assert.ok(login.status < 300, `sign in: ${login.status} ${login.text.slice(0, 200)}`);
 const owner = { cookie: login.cookie, csrf: login.data.csrf };
 

@@ -34,3 +34,8 @@ Docker on purpose, so some features are declined to keep it small.
 - `main` is protected: changes land through a pull request with green checks.
 
 Contributions are licensed under the [MIT license](LICENSE).
+
+Release tags must point to a commit on `main`. Before publishing, the repository
+owner must configure the `release` environment with a required reviewer and a
+`v*` tag ruleset restricting tag creation, updates and deletion to release
+maintainers. The publishing job uses that environment.

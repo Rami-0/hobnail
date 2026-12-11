@@ -167,7 +167,8 @@ atomically (temp file + rename, same mode) → add a revision → record a
   "Host vitals" under Widgets), then Recording on / off (saves when
   switched), Sample interval, the database figures, export, and Clear
   history, which asks in the confirm dialog with the phrase "clear history"
-  typed. Then **Backups**: scheduled backups on / off (`[backup] enabled`,
+  typed. Authentication and administration events are kept until normal event
+  retention expires. Then **Backups**: scheduled backups on / off (`[backup] enabled`,
   off by default), Every and Keep, the last backup and the error if the
   last one failed, Back up now, and the snapshots, newest first. Restore…
   (owner only) asks with the phrase "restore" typed, optionally restores
@@ -179,7 +180,7 @@ atomically (temp file + rename, same mode) → add a revision → record a
   the script loads in place; a save or restore goes back to the first page),
   View (with "Open in the editor") and Diff in a dialog, Restore after a
   confirm.
-- *Security:* recent authentication events. Password and session
+- *Security:* recent authentication and administration events. Password and session
   management live on `/app/account` only; password changes revoke sessions.
 
 ### Reorder a legacy collection
@@ -188,3 +189,10 @@ Use the up and down buttons to stage changes to TOML collection order. Choose
 **Save order** to apply all moves in one revision or **Cancel** to restore the
 saved list. If the configuration changes during the edit, cancel the draft
 and start again from the latest list.
+
+Local SVG icons are served with a sandboxed content security policy that
+blocks scripts and external resources while preserving image styles.
+
+New `config.toml` and `custom.css` files use mode `0600`, including files
+created by restore. Existing files keep their operator-selected permissions
+when saved or restored; use `chmod 600` on them to restrict an older install.

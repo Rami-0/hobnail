@@ -1,0 +1,132 @@
+# Shared build for read-only PR checks and tag publishing.
+name: Release build
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      TAG: ${{ inputs.tag }}
+      IMAGE: ghcr.io/rami-0/hobnail
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: meta
+        run: |
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "built=$(date -u +%Y-%m-%dT%H:%MZ)" >> "$GITHUB_OUTPUT"
+
+      # fmt, clippy, cargo test, the web checks and tests and the bundle
+      # budgets all run inside this build.
+      - name: Build and test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            RH_GIT_SHA=${{ steps.meta.outputs.sha }}
+            RH_BUILD_TIME=${{ steps.meta.outputs.built }}
+          load: true
+          tags: hobnail:candidate
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+      - name: Image size gate
+        run: scripts/check-image-size.py hobnail:candidate
+
+      - name: Version
+        run: |
+          v=$(docker run --rm hobnail:candidate version)
+          echo "$v"
+          want=${TAG%-dryrun}
+          case "$v" in *"${want#v}"*) ;; *) echo "::error::binary reports '$v', expected ${want#v}"; exit 1 ;; esac
+
+      - name: Smoke test the image
+        run: |
+          docker run -d --name smoke --user 1000:1000 --read-only \
+            --tmpfs /data:uid=1000,gid=1000 --tmpfs /tmp \
+            -e RH_LISTEN=0.0.0.0:3200 -p 127.0.0.1:3200:3200 hobnail:candidate
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3200/healthz && break; sleep 1; done
+          docker exec smoke /hobnail healthcheck
+          curl -fsS -o /dev/null http://127.0.0.1:3200/app
+          docker rm -f smoke
+
+      - name: Package the native binary
+        run: |
+          mkdir -p pkg dist
+          id=$(docker create hobnail:candidate)
+          docker cp "$id:/hobnail" pkg/hobnail
+          docker rm "$id"
+          cp LICENSE README.md deploy/hobnail.service pkg/
+          tar -czf "dist/hobnail-$TAG-${{ matrix.arch }}-linux.tar.gz" -C pkg .
+          ls -l pkg dist
+
+      # The same binary, run directly on the runner as a native install would.
+      - name: Smoke test the native binary
+        run: |
+          data=$(mktemp -d)
+          RH_DATA_DIR=$data RH_LISTEN=127.0.0.1:3201 pkg/hobnail serve &
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3201/healthz && break; sleep 1; done
+          RH_LISTEN=127.0.0.1:3201 pkg/hobnail healthcheck
+          curl -fsS -o /dev/null http://127.0.0.1:3201/app
+          kill %1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+      - if: inputs.publish
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same inputs as the tested build, so every layer comes from its cache.
+      - if: inputs.publish
+        id: push
+        name: Push by digest
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            RH_GIT_SHA=${{ steps.meta.outputs.sha }}
+            RH_BUILD_TIME=${{ steps.meta.outputs.built }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+
+      - if: inputs.publish
+        run: |
+          mkdir -p digests
+          d='${{ steps.push.outputs.digest }}'
+          touch "digests/${d#sha256:}"
+
+      - if: inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error

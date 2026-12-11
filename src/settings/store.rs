@@ -225,7 +225,7 @@ fn commit_checked(
     let mut warnings = d.warnings;
     warnings.extend(guard::secret_warnings(&cur.text, &d.text));
 
-    doc::write_atomic(state.config.path(), d.text.as_bytes(), 0o644).map_err(|e| {
+    doc::write_atomic(state.config.path(), d.text.as_bytes(), 0o600).map_err(|e| {
         crate::warn!("config save failed", error = e);
         ApiError::internal(e)
     })?;
@@ -249,6 +249,27 @@ fn commit_checked(
     }
     let revision = db.add_revision(now, user, &d.note, &d.text);
     db.record_event(now, d.kind, "info", user, &d.note);
+    // Compare the whole channel table so raw edits, restores and Undo follow
+    // the same audit path as the forms. Never put configuration in the event.
+    let old_channels = toml_edit::de::from_str::<toml::Table>(&cur.text)
+        .ok()
+        .and_then(|t| t.get("channels").cloned());
+    let new_channels = toml_edit::de::from_str::<toml::Table>(&d.text)
+        .ok()
+        .and_then(|t| t.get("channels").cloned());
+    let old_channels = old_channels
+        .and_then(|v| v.as_table().cloned())
+        .unwrap_or_default();
+    let new_channels = new_channels
+        .and_then(|v| v.as_table().cloned())
+        .unwrap_or_default();
+    let names: std::collections::BTreeSet<_> =
+        old_channels.keys().chain(new_channels.keys()).collect();
+    for name in names {
+        if old_channels.get(name) != new_channels.get(name) {
+            db.record_administration("auth.channel_changed", user, name);
+        }
+    }
     crate::info!("config saved from the app", note = d.note, user = user);
     {
         let mut widgets = state.widgets.lock().unwrap();

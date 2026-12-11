@@ -23,14 +23,17 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh scripts/install-reference-check.sh
       # Same toolchain as the dev image (deploy/dev/Dockerfile: FROM rust:X-alpine).
       - name: Install Rust
         run: |
           v=$(sed -n 's/^FROM rust:\([0-9.]*\)-alpine.*/\1/p' deploy/dev/Dockerfile)
           rustup toolchain install "$v" --profile minimal --component clippy --component rustfmt
           rustup default "$v"
-      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # No web/dist is needed: build.rs embeds an empty asset table without it.
       - run: cargo fmt --check
       - run: cargo test --locked
@@ -42,13 +45,15 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Same Node major as the Dockerfile's web stage (FROM ... node:X-alpine).
       - name: Read Node version
         id: node
         working-directory: .
         run: echo "major=$(sed -n 's/^FROM .*node:\([0-9]*\)-alpine.*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.major }}
           cache: npm

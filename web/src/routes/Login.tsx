@@ -63,7 +63,7 @@ function Credentials({ mode, token, next }: {
     }
     setBusy(true);
     setError("");
-    const r = await api.post(path, { username, password, token });
+    const r = await api.post(path, { username, password, token, setup_code: mode === "onboarding" ? String(form.get("setup_code")) : undefined });
     if (r.kind === "ok") {
       window.location.replace(mode === "onboarding" ? "/app/setup" : mode === "invite" ? "/app" : next);
       return;
@@ -88,11 +88,14 @@ function Credentials({ mode, token, next }: {
       <img className="auth-mark" src="/icon.svg" alt="" width="68" height="68" />
       <Card className="login">
         <PageHeader title={title} description={
-          mode === "onboarding" ? <span data-testid="no-password">Create the owner account to get started.</span> :
+          mode === "onboarding" ? <span data-testid="no-password">Enter the setup code from the container log (docker logs hobnail) or service journal (journalctl -u hobnail), then create the owner account.</span> :
           invite?.valid ? `You were invited as ${invite.role}.` : undefined
         } />
         <CardContent>
         <form data-testid={mode} method="post" action={path} onSubmit={(event) => void submit(event)}>
+          {mode === "onboarding" && <Field id="setup-code" label="Setup code">
+            <TextInput type="password" name="setup_code" autoComplete="off" required maxLength={128} spellCheck={false} />
+          </Field>}
           <Field id="username" label="Username">
             <TextInput name="username" autoComplete="username" required maxLength={64} />
           </Field>

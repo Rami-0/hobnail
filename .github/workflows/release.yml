@@ -22,6 +22,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release.yml
+      - .github/workflows/release-build.yml
       - Dockerfile
       - .dockerignore
       - deploy/compose.yaml
@@ -46,6 +47,17 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require release commit on main
+        if: env.PUBLISH == 'true'
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::release commit must be an ancestor of origin/main"
+            exit 1
+          }
       - id: v
         name: Check the tag against Cargo.toml
         run: |
@@ -63,128 +75,28 @@ jobs:
 
   build:
     needs: version
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - arch: x86_64
-            platform: linux/amd64
-            runner: ubuntu-latest
-          - arch: aarch64
-            platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      publish: false
+
+  build-release:
+    needs: version
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/release-build.yml
     permissions:
       contents: read
       packages: write
-    env:
-      TAG: ${{ needs.version.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - id: meta
-        run: |
-          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "built=$(date -u +%Y-%m-%dT%H:%MZ)" >> "$GITHUB_OUTPUT"
-
-      # fmt, clippy, cargo test, the web checks and tests and the bundle
-      # budgets all run inside this build.
-      - name: Build and test
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: ${{ matrix.platform }}
-          build-args: |
-            RH_GIT_SHA=${{ steps.meta.outputs.sha }}
-            RH_BUILD_TIME=${{ steps.meta.outputs.built }}
-          load: true
-          tags: hobnail:candidate
-          cache-from: type=gha,scope=${{ matrix.arch }}
-          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
-
-      - name: Image size gate
-        run: scripts/check-image-size.py hobnail:candidate
-
-      - name: Version
-        run: |
-          v=$(docker run --rm hobnail:candidate version)
-          echo "$v"
-          want=${TAG%-dryrun}
-          case "$v" in *"${want#v}"*) ;; *) echo "::error::binary reports '$v', expected ${want#v}"; exit 1 ;; esac
-
-      - name: Smoke test the image
-        run: |
-          docker run -d --name smoke --user 1000:1000 --read-only \
-            --tmpfs /data:uid=1000,gid=1000 --tmpfs /tmp \
-            -e RH_LISTEN=0.0.0.0:3200 -p 127.0.0.1:3200:3200 hobnail:candidate
-          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3200/healthz && break; sleep 1; done
-          docker exec smoke /hobnail healthcheck
-          curl -fsS -o /dev/null http://127.0.0.1:3200/app
-          docker rm -f smoke
-
-      - name: Package the native binary
-        run: |
-          mkdir -p pkg dist
-          id=$(docker create hobnail:candidate)
-          docker cp "$id:/hobnail" pkg/hobnail
-          docker rm "$id"
-          cp LICENSE README.md deploy/hobnail.service pkg/
-          tar -czf "dist/hobnail-$TAG-${{ matrix.arch }}-linux.tar.gz" -C pkg .
-          ls -l pkg dist
-
-      # The same binary, run directly on the runner as a native install would.
-      - name: Smoke test the native binary
-        run: |
-          data=$(mktemp -d)
-          RH_DATA_DIR=$data RH_LISTEN=127.0.0.1:3201 pkg/hobnail serve &
-          for _ in $(seq 30); do curl -fsS http://127.0.0.1:3201/healthz && break; sleep 1; done
-          RH_LISTEN=127.0.0.1:3201 pkg/hobnail healthcheck
-          curl -fsS -o /dev/null http://127.0.0.1:3201/app
-          kill %1
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: binary-${{ matrix.arch }}
-          path: dist/*
-          if-no-files-found: error
-
-      - if: env.PUBLISH == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Same inputs as the tested build, so every layer comes from its cache.
-      - if: env.PUBLISH == 'true'
-        id: push
-        name: Push by digest
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: ${{ matrix.platform }}
-          build-args: |
-            RH_GIT_SHA=${{ steps.meta.outputs.sha }}
-            RH_BUILD_TIME=${{ steps.meta.outputs.built }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.arch }}
-
-      - if: env.PUBLISH == 'true'
-        run: |
-          mkdir -p digests
-          d='${{ steps.push.outputs.digest }}'
-          touch "digests/${d#sha256:}"
-
-      - if: env.PUBLISH == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: digest-${{ matrix.arch }}
-          path: digests/*
-          if-no-files-found: error
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      publish: true
 
   publish:
-    needs: [version, build]
+    environment: release
+    needs: [version, build-release]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -196,6 +108,8 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -229,8 +143,10 @@ jobs:
         name: Join the architectures into one image
         working-directory: digests
         run: |
-          tags=$(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          docker buildx imagetools create $tags $(printf "$IMAGE@sha256:%s " *)
+          args=()
+          while IFS= read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          for digest in *; do args+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${args[@]}"
           v=${TAG#v}
           docker buildx imagetools inspect "$IMAGE:$v"
           digest=$(docker buildx imagetools inspect "$IMAGE:$v" --format '{{json .Manifest}}' | jq -r .digest)
@@ -243,12 +159,18 @@ jobs:
           push-to-registry: true
 
       - name: Release files
+        env:
+          DIGEST: ${{ steps.manifest.outputs.digest }}
         run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "::error::release image digest is missing or invalid"
+            exit 1
+          }
           v=${TAG#v}
-          sed "s|image: ghcr.io/rami-0/hobnail:.*|image: $IMAGE:$v|" deploy/compose.yaml > dist/compose.yaml
+          sed "s|image: ghcr.io/rami-0/hobnail:.*|image: $IMAGE:$v@$DIGEST|" deploy/compose.yaml > dist/compose.yaml
           sed "s|^PINNED=\"\"$|PINNED=\"$TAG\"|" scripts/install.sh > dist/install.sh
           grep -q "^PINNED=\"$TAG\"$" dist/install.sh
-          grep -q "image: $IMAGE:$v$" dist/compose.yaml
+          grep -q "image: $IMAGE:$v@$DIGEST$" dist/compose.yaml
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

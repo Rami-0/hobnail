@@ -175,3 +175,6 @@ Provider widgets (one per provider metric, added from a board's **Add widget**
 picker or the guided setup) and the RSS / Atom feed widget are built; see
 [integrations.md](integrations.md). Embed and extension widget types are not
 built and are out of scope for this release.
+
+Widget and provider links reject control characters and literal spaces before
+URL parsing; encode spaces as `%20` in configured URLs.

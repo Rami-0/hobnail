@@ -29,3 +29,10 @@ Only the latest release gets security fixes.
 - **Check your download.** Release files are listed in `SHA256SUMS`, and each
   file and the image carry a signed build provenance:
   `gh attestation verify <file> -R Rami-0/hobnail`.
+- **Integration credentials are stored unencrypted** in the SQLite database
+  and its snapshots (created with file mode `0600`). Hobnail needs the original
+  credentials to authenticate to services; encrypting them with a key stored
+  alongside the database would not protect against an operator or host process
+  that can read both. Restrict access to the data directory and backups, and
+  use host or volume encryption when protection at rest is needed. Write-only
+  API fields prevent read-back through the app, not access from the host.

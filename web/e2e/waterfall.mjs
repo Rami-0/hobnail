@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Where a cold page load spends its time: every request (start, first
 // byte, end) against FCP, LCP and the main-thread long tasks, for one route
 // and profile. A diagnostic for perf work; perf-check.mjs holds the budgets.
@@ -23,7 +24,7 @@ if (!password) throw new Error("set HB_PASSWORD");
 const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
 const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
   method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" },
-  body: JSON.stringify({ username: "admin", password }),
+  body: JSON.stringify({ setup_code: setupCode, username: "admin", password }),
 });
 if (!signed.ok) throw new Error(`sign in: HTTP ${signed.status}`);
 const [cookieName, cookieValue] = signed.headers.get("set-cookie").split(";")[0].split("=");

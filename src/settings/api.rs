@@ -813,7 +813,7 @@ fn css_post(state: &AppState, user: &str, r: &ops::CssReq) -> Result<J, ApiError
     if cur["css"].as_str() == Some(css.as_str()) {
         return Ok(json!({"ok": true, "unchanged": true, "hash": hash, "warnings": warnings}));
     }
-    doc::write_atomic(&css_path(state), css.as_bytes(), 0o644).map_err(ApiError::internal)?;
+    doc::write_atomic(&css_path(state), css.as_bytes(), 0o600).map_err(ApiError::internal)?;
     let now = crate::util::unix_now() as i64;
     state
         .db

@@ -13,6 +13,7 @@
 # logged no error. Never touches port 3200 or the container "hobnail".
 # Needs docker, curl and jq. Exit 0 on success; the data dir and both
 # servers' logs are kept on failure.
+# Image arguments are opaque Docker references, including tag@sha256:digest.
 set -eu
 [ $# -ge 2 ] || { echo "usage: $0 <old image> <new image> [port]" >&2; exit 2; }
 old=$1; new=$2; port=${3:-3398}
@@ -36,7 +37,7 @@ ok() { echo "ok   $*"; }
 start() { # image
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker run -d --name "$name" -u "$(id -u):$(id -g)" --read-only --tmpfs /tmp:size=8m \
-    -v "$tmp/data":/data -e RH_LISTEN=0.0.0.0:3200 -p "127.0.0.1:$port:3200" "$1" >/dev/null
+    -v "$tmp/data":/data -e RH_SETUP_CODE="$pw" -e RH_LISTEN=0.0.0.0:3200 -p "127.0.0.1:$port:3200" "$1" >/dev/null
   i=0
   until curl -fsS "$base/healthz" >/dev/null 2>&1; do
     i=$((i + 1)); [ $i -lt 100 ] || { docker logs "$name" >&2; fail "$1 did not answer /healthz in 20 s"; }
@@ -63,7 +64,7 @@ echo "== $old on a fresh data dir ($base)"
 start "$old"
 old_version=$(docker exec "$name" /hobnail version | head -1); ok "$old_version"
 api GET /api/v1/session | jq -e '.owner_exists == false' >/dev/null || fail "fresh instance already has an owner"
-creds=$(jq -n --arg p "$pw" '{username: "upgrade", password: $p}')
+creds=$(jq -n --arg p "$pw" '{username: "upgrade", password: $p, setup_code: $p}')
 api POST /api/v1/onboarding/owner "$creds" | jq -r '.csrf' >"$tmp/csrf"
 [ "$(status)" -lt 300 ] || fail "create owner on $old: HTTP $(status)"
 ok "owner created"

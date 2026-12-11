@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Screenshots of every other page (redesign stage 4: Host, History, Alerts,
 // Settings, Account, sign-in, setup, 404, palette, shortcuts), to set beside
 // the sketch's. A throwaway instance (3395-3399). Signs in (or onboards) as
@@ -21,7 +22,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
 const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
-  method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password }) });
+  method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password }) });
 assert.ok(signed.ok, `sign in ${signed.status}`);
 const cookie = signed.headers.get("set-cookie").split(";")[0], split = cookie.indexOf("=");
 

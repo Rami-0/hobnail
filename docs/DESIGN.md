@@ -209,7 +209,7 @@ table and scope gate in `src/api/access.rs` are enforced before dispatch.
 | Rule | Detail |
 |---|---|
 | Accounts | One Owner plus invited Admin and Viewer accounts. Only the Owner manages users, roles, invitations and scopes. |
-| First-run | The first visitor to `/app` sets the owner username and password in the browser. `hobnail set-password [username]` is optional host recovery. A migrated legacy-password database locks browser claims until host recovery. |
+| First-run | Owner creation at `/app` requires the one-time setup code from the startup log (`RH_SETUP_CODE` can preset it), then a username and password. `hobnail set-password [username]` is optional host recovery. A migrated legacy-password database locks browser claims until host recovery. |
 | Password storage | Salted Argon2id in SQLite, 7,168 KiB, five passes, one lane. Legacy hashes upgrade on successful login. One server-wide hashing permit, with eight asynchronous waiters and a five-second queue timeout. Queue overflow and timeout return 429. |
 | Sessions | 32 random bytes, only SHA-256 stored. HttpOnly, SameSite=Strict, Path=/, seven-day sliding expiry and cookie renewal; revocable. Adds Secure for HTTPS reported by a configured trusted proxy. Plain HTTP keeps working. |
 | Roles | Viewer reads and manages their account. Admin edits settings. Owner also manages accounts; the sole Owner cannot be deleted, disabled or demoted. |

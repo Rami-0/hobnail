@@ -42,7 +42,8 @@ OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/hobnail-matrix.XXXXXX")}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 # A random fixture password for the owner and invited users; never printed.
 HB_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24)
-export HB_PASSWORD
+HB_SETUP_CODE=${HB_SETUP_CODE:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24)}
+export HB_PASSWORD HB_SETUP_CODE
 
 if [ -n "${PLAN:-}" ]; then plan=$(cat "$PLAN"); else
 plan=$(cat <<'PLAN'
@@ -120,7 +121,7 @@ engine_run() {
     echo "== $engine $unit $profile $theme $motion" >>"$log"
     docker run --rm --init --name "hobnail-m6-run-$port" --network host --shm-size 1g -u "$(id -u):$(id -g)" -e HOME=/tmp \
       -v "$VOL":/pw:ro -v "$dir":/repo:ro -w /repo -v "$OUT":/out -e OUT=/out \
-      -e HB_PASSWORD -e ENGINE="$engine" -e PROFILE="$profile" -e UNIT="$unit" -e THEME="$theme" -e MOTION="$motion" -e FLOWS="${FLOWS:-}" \
+      -e HB_PASSWORD -e HB_SETUP_CODE -e ENGINE="$engine" -e PROFILE="$profile" -e UNIT="$unit" -e THEME="$theme" -e MOTION="$motion" -e FLOWS="${FLOWS:-}" \
       "$PW_IMAGE" node /repo/web/e2e/matrix/run.mjs "http://127.0.0.1:$port" "$control" >>"$log" 2>&1 || true
     # run.mjs writes its JSON even when a flow fails; none means the
     # browser container itself failed.
