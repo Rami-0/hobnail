@@ -87,7 +87,7 @@ async fn dispatch(state: &Arc<AppState>, call: &Call) -> Result<Reply, ApiError>
             let r: ops::RawReq = body(call)?;
             json(store::edit(state, &r.base_hash, user, |current| {
                 Ok(store::Draft {
-                    text: restore_channel_fields(&current.text, &r.text)?,
+                    text: restore_inline_fields(&current.text, &r.text)?,
                     note: "raw edit".into(),
                     kind: "config.saved",
                     fields: ops::RAW_FIELDS,
@@ -355,28 +355,82 @@ const CHANNEL_PLAIN_FIELDS: &[&str] = &[
     "password",
     "api_key",
 ];
-const CHANNEL_VALUE_HIDDEN: &str = "<set on host>";
+const VALUE_HIDDEN: &str = "<set on host>";
 
-fn channel_tables(doc: &mut toml_edit::DocumentMut) -> Option<&mut dyn toml_edit::TableLike> {
-    doc.get_mut("channels")
-        .and_then(toml_edit::Item::as_table_like_mut)
+type HiddenTable<'a> = (
+    String,
+    &'a mut dyn toml_edit::TableLike,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+
+/// Include both array-of-table and inline widget syntax in the same redaction path.
+fn hidden_tables(doc: &mut toml_edit::DocumentMut) -> Vec<HiddenTable<'_>> {
+    let mut out: Vec<HiddenTable<'_>> = Vec::new();
+    for (key, item) in doc.iter_mut() {
+        match key.get() {
+            "channels" => {
+                if let Some(channels) = item.as_table_like_mut() {
+                    for (name, channel) in channels.iter_mut() {
+                        if let Some(table) = channel.as_table_like_mut() {
+                            out.push((
+                                format!("channel {:?}", name.get()),
+                                table,
+                                CHANNEL_PLAIN_FIELDS,
+                                &["url", "url_env", "url_file"],
+                            ));
+                        }
+                    }
+                }
+            }
+            "widgets" => {
+                let tables: Vec<&mut dyn toml_edit::TableLike> = match item {
+                    toml_edit::Item::ArrayOfTables(aot) => aot
+                        .iter_mut()
+                        .map(|table| table as &mut dyn toml_edit::TableLike)
+                        .collect(),
+                    toml_edit::Item::Value(toml_edit::Value::Array(array)) => array
+                        .iter_mut()
+                        .filter_map(|value| {
+                            value
+                                .as_inline_table_mut()
+                                .map(|table| table as &mut dyn toml_edit::TableLike)
+                        })
+                        .collect(),
+                    toml_edit::Item::Table(table) => vec![table],
+                    toml_edit::Item::Value(toml_edit::Value::InlineTable(table)) => vec![table],
+                    _ => Vec::new(),
+                };
+                for table in tables {
+                    if table.get("type").and_then(toml_edit::Item::as_str) == Some("custom-api") {
+                        let id = table
+                            .get("id")
+                            .and_then(toml_edit::Item::as_str)
+                            .unwrap_or("(no id)");
+                        out.push((
+                            format!("widget {id:?}"),
+                            table,
+                            &["headers", "body"],
+                            &["url"],
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
-/// Keep the config editable while preventing inline channel credentials from
-/// entering the settings response. TOML that cannot be parsed cannot be redacted safely.
-fn redact_channel_fields(text: &str) -> Option<String> {
+/// Keep the config editable without returning inline request values.
+fn redact_inline_fields(text: &str) -> Option<String> {
     let mut doc = text.parse::<toml_edit::DocumentMut>().ok()?;
-    let Some(channels) = channel_tables(&mut doc) else {
-        return Some(text.into());
-    };
     let mut changed = false;
-    for (_, channel) in channels.iter_mut() {
-        if let Some(table) = channel.as_table_like_mut() {
-            for &key in CHANNEL_PLAIN_FIELDS {
-                if table.contains_key(key) {
-                    table.insert(key, toml_edit::value(CHANNEL_VALUE_HIDDEN));
-                    changed = true;
-                }
+    for (_, table, fields, _) in hidden_tables(&mut doc) {
+        for &key in fields {
+            if table.contains_key(key) {
+                table.insert(key, toml_edit::value(VALUE_HIDDEN));
+                changed = true;
             }
         }
     }
@@ -387,8 +441,8 @@ fn redact_channel_fields(text: &str) -> Option<String> {
     })
 }
 
-fn restore_channel_fields(original: &str, edited: &str) -> Result<String, ApiError> {
-    if !edited.contains(CHANNEL_VALUE_HIDDEN) {
+fn restore_inline_fields(original: &str, edited: &str) -> Result<String, ApiError> {
+    if !edited.contains(VALUE_HIDDEN) {
         return Ok(edited.into());
     }
     let (Ok(mut original), Ok(mut edited_doc)) = (
@@ -397,43 +451,46 @@ fn restore_channel_fields(original: &str, edited: &str) -> Result<String, ApiErr
     ) else {
         return Ok(edited.into());
     };
-    let (Some(original), Some(channels)) = (
-        channel_tables(&mut original),
-        channel_tables(&mut edited_doc),
-    ) else {
-        return Ok(edited.into());
-    };
-    for (name, channel) in channels.iter_mut() {
-        let Some(saved) = original
-            .get(name.get())
-            .and_then(toml_edit::Item::as_table_like)
-        else {
-            continue;
-        };
-        let Some(table) = channel.as_table_like_mut() else {
-            continue;
-        };
-        let keeps_payload = ["headers", "body"].iter().any(|key| {
-            table.get(key).and_then(toml_edit::Item::as_str) == Some(CHANNEL_VALUE_HIDDEN)
-                && saved.contains_key(key)
-        });
-        for &key in CHANNEL_PLAIN_FIELDS {
-            if table.get(key).and_then(toml_edit::Item::as_str) == Some(CHANNEL_VALUE_HIDDEN) {
-                if let Some(value) = saved.get(key) {
-                    table.insert(key, value.clone());
-                }
+    let saved: std::collections::BTreeMap<_, _> = hidden_tables(&mut original)
+        .into_iter()
+        .map(|(id, table, _, _)| {
+            let fields: std::collections::BTreeMap<_, _> = table
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.clone()))
+                .collect();
+            (id, fields)
+        })
+        .collect();
+    for (id, table, fields, destinations) in hidden_tables(&mut edited_doc) {
+        let keeps_payload = ["headers", "body"]
+            .iter()
+            .any(|key| table.get(key).and_then(toml_edit::Item::as_str) == Some(VALUE_HIDDEN));
+        for &key in fields {
+            if table.get(key).and_then(toml_edit::Item::as_str) == Some(VALUE_HIDDEN) {
+                let value = saved
+                    .get(&id)
+                    .and_then(|entry| entry.get(key))
+                    .ok_or_else(|| {
+                        ApiError::invalid(
+                            "Re-enter or remove hidden values when adding or renaming an entry.",
+                            Some(key),
+                            None,
+                        )
+                    })?;
+                table.insert(key, value.clone());
             }
         }
         if keeps_payload
-            && ["url", "url_env", "url_file"].iter().any(|key| {
+            && destinations.iter().any(|key| {
                 table.get(key).and_then(toml_edit::Item::as_str)
-                    != saved.get(key).and_then(toml_edit::Item::as_str)
+                    != saved
+                        .get(&id)
+                        .and_then(|entry| entry.get(*key))
+                        .and_then(toml_edit::Item::as_str)
             })
         {
             return Err(ApiError::denied(super::guard::Denied(format!(
-                "refused: channel {:?} would send hidden values to a new destination; {}",
-                name.get(),
-                super::guard::SECRET_BINDING_RULE
+                "refused: {id} would send hidden values to a new destination; re-enter or remove its headers and body together with the destination change"
             ))));
         }
     }
@@ -442,7 +499,7 @@ fn restore_channel_fields(original: &str, edited: &str) -> Result<String, ApiErr
 
 fn raw_get(state: &AppState) -> Result<J, ApiError> {
     let cur = store::read_current(state)?;
-    let text = redact_channel_fields(&cur.text);
+    let text = redact_inline_fields(&cur.text);
     let check = if text.is_none() {
         json!({"ok": false, "error": "Invalid TOML. Repair the config file on the host to recover its contents."})
     } else if text.as_deref() == Some(&cur.text) {
@@ -479,7 +536,7 @@ fn validate_report(text: &str, old: Option<&str>, secrets_dir: &std::path::Path)
 
 fn validate_text(state: &AppState, text: &str) -> Result<J, ApiError> {
     let cur = store::read_current(state)?;
-    let mut v = match restore_channel_fields(&cur.text, text) {
+    let mut v = match restore_inline_fields(&cur.text, text) {
         Ok(restored) => validate_report(&restored, Some(&cur.text), &store::secrets_dir(state)),
         Err(error) => {
             json!({"ok": false, "error": error.body["error"], "locked": true, "line": null, "col": null})
@@ -515,7 +572,7 @@ fn revision(state: &AppState, id: &str) -> Result<J, ApiError> {
         "id": id,
         "meta": meta,
         "hash": doc::sha256_hex(text.as_bytes()),
-        "text": redact_channel_fields(&text).unwrap_or_default(),
+        "text": redact_inline_fields(&text).unwrap_or_default(),
     }))
 }
 
@@ -526,9 +583,9 @@ fn revision_diff(state: &AppState, id: &str) -> Result<J, ApiError> {
         .revision_text(id)
         .ok_or_else(|| ApiError::not_found(format!("no revision #{id}")))?;
     let cur = store::read_current(state)?;
-    let current = redact_channel_fields(&cur.text)
+    let current = redact_inline_fields(&cur.text)
         .ok_or_else(|| ApiError::bad_request("current TOML is invalid"))?;
-    let revision = redact_channel_fields(&text)
+    let revision = redact_inline_fields(&text)
         .ok_or_else(|| ApiError::bad_request("revision TOML is invalid"))?;
     diff_json(&current, &revision, id)
 }

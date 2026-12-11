@@ -322,8 +322,28 @@ pub fn check_secret_bindings(old: &str, new: &str) -> Result<(), Denied> {
     Ok(())
 }
 
+/// The backup destination is chosen only in the file on the host.
+fn check_backup_directory(old: &str, new: &str) -> Result<(), Denied> {
+    let old_t = parse_table(old).unwrap_or_default();
+    let new_t =
+        parse_table(new).ok_or_else(|| Denied("the new config is not valid TOML".into()))?;
+    let backup_dir = |t: &toml::Table| {
+        t.get("backup")
+            .and_then(T::as_table)
+            .and_then(|b| b.get("dir"))
+            .cloned()
+    };
+    if backup_dir(&old_t) != backup_dir(&new_t) {
+        return Err(Denied(
+            "backup dir can only be changed in the config file on the host".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// All guards for one write. `secrets_dir` is `{data_dir}/secrets`.
 pub fn check(old: &str, new: &str, secrets_dir: &std::path::Path) -> Result<(), Denied> {
+    check_backup_directory(old, new)?;
     check_command_widgets(old, new)?;
     check_secret_files(old, new, secrets_dir)?;
     check_secret_bindings(old, new)

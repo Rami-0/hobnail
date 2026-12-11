@@ -36,6 +36,10 @@
   and returns (`_text`, extracted values, the raw JSON, errors), also in the
   Fetch now preview.
 
+Custom-API widget forms preserve omitted headers and bodies only at their
+saved URL. Change the URL and replace or remove the payload together in the
+Config file tab, or edit the file on the host.
+
 ## Add a widget
 
 Widgets show data from anything that speaks JSON, without writing Rust. Add a

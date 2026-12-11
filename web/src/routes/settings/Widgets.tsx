@@ -5,13 +5,14 @@ import type { Values } from "./forms.ts";
 import { endpoint, FailureNote, useSettings, type Control } from "./shared.tsx";
 
 type WidgetsData = { hash: string; widgets: Entry[]; system: { enabled: boolean } };
-const bound = (item: Values) => [item.headers_env, item.headers_file].some((map) =>
+const bound = (item: Values) => item.body !== undefined || [item.headers, item.headers_env, item.headers_file].some((map) =>
   map && typeof map === "object" && Object.keys(map).length > 0);
 const fields: Control[] = [
   { key: "type", label: "Type", default: "custom-api", show: () => false },
   { key: "id", label: "ID", required: true, validate: (value) => /^[\w-]{1,64}$/.test(value) ? undefined : "Use 1–64 letters, digits, hyphens or underscores." },
   { key: "title", label: "Title", max: 80 },
-  { key: "url", label: "URL", format: "url", required: true, locked: bound },
+  { key: "url", label: "URL", format: "url", required: true, locked: bound,
+    hint: (item) => bound(item) ? "This URL is fixed here. Replace or remove inline headers and body together with the URL in the Config file tab. Change secret references on the host." : undefined },
   { key: "method", label: "Method", options: ["GET", "POST"], default: "GET", locked: (item) =>
     typeof item.method === "string" && !["GET", "POST"].includes(item.method) },
   { key: "link", label: "Link", format: "link" },
@@ -43,7 +44,7 @@ function body(changes: Values, input: Values) {
 function widgetRow(entry: Entry) {
   return <>
     <p>{String(entry.item.type ?? "custom-api")} · {String(entry.item.refresh ?? "30s")}</p>
-    {bound(entry.item) && <p>Secret headers are bound to the saved URL.</p>}
+    {bound(entry.item) && <p>Request headers and body are bound to the saved URL.</p>}
     {entry.locked && Array.isArray(entry.item.command) && <p><code>{entry.item.command.join(" ")}</code></p>}
   </>;
 }

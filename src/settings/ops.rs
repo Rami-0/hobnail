@@ -1483,6 +1483,34 @@ fn find_entry(aot: &toml_edit::ArrayOfTables, spec: &ListSpec, id: &J) -> Result
     }
 }
 
+/// A form must not move values it omitted from its request to another URL.
+fn check_kept_payload(
+    old: &dyn toml_edit::TableLike,
+    patch: &Map<String, J>,
+    destinations: &[&str],
+) -> Result<(), ApiError> {
+    let saved = doc::table_json(old);
+    let keeps_payload = ["headers", "body"]
+        .iter()
+        .any(|key| saved.get(key).is_some() && !patch.contains_key(*key));
+    if keeps_payload {
+        if let Some(field) = destinations.iter().find(|key| {
+            patch.get(**key).is_some_and(|value| {
+                let before = saved.get(**key).filter(|value| !value.is_null());
+                let after = (!value.is_null()).then_some(value);
+                before != after
+            })
+        }) {
+            let mut error = ApiError::denied(guard::Denied(
+                "Hidden headers or body are bound to the saved destination. Change the destination and re-enter or remove those values together in the Config file tab, or edit the file on the host.".into()
+            ));
+            error.body["field"] = J::String((*field).into());
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 fn check_widget_item(item: &J) -> Result<Vec<String>, ApiError> {
     let m = object(item, "item")?;
     if m.contains_key("command") || m.contains_key("env") {
@@ -1638,6 +1666,9 @@ pub fn list_action(cur: &Current, spec: &ListSpec, req: &CollectionReq) -> Resul
             let t = aot.get_mut(i).unwrap();
             let old = entry_name(t);
             let m = object(item, "item")?;
+            if spec.key == "widgets" {
+                check_kept_payload(t, m, &["url"])?;
+            }
             doc::patch_managed(t, m, &present(spec.keys, m), spec.style).map_err(engine)?;
             let new = entry_name(t);
             if old == new {
@@ -1876,6 +1907,7 @@ pub fn channel_action(cur: &Current, req: &CollectionReq) -> Result<Draft, ApiEr
                 ));
             }
             let t = doc::table_mut(chans, &old, false).map_err(engine)?;
+            check_kept_payload(t, object(item, "channel")?, &["url", "url_env", "url_file"])?;
             doc::patch_managed(t, &fields, &sent, Style::Inline).map_err(engine)?;
             if name != old {
                 // Move the table (decor and position go with it) and keep

@@ -294,6 +294,11 @@ listed there by exact name (see
 `{data_dir}/alerts-state.json`. Test a channel with
 `hobnail notify-test <channel>`.
 
+A webhook with hidden headers or a body keeps its destination fixed in the
+form. To change it, use the Config file tab and re-enter or remove those
+values together with the URL, or edit the file on the host. Other channel
+fields remain editable.
+
 ## Testing without real services
 
 `hobnail mock-receiver` is a local fake for all three channel types. The
