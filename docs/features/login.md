@@ -18,10 +18,10 @@ Overview, Host, History, Widgets, Bookmarks and Alerts reads are refused.
 An empty scope grants nothing; an unrestricted account has no scope restriction.
 
 The Account page changes a password using the current password, lists sessions,
-and revokes one or all other sessions. Password changes revoke sessions,
-including the current one. The Owner can disable users, change scopes/roles,
-sign them out and delete invited users; the sole Owner cannot be demoted,
-disabled or deleted. Invitations are single-use, expire, and can be revoked.
+and revokes one or all other sessions. Password changes keep the current
+session signed in and revoke all other sessions. The Owner can disable users,
+change scopes/roles, sign them out and delete invited users; the sole Owner
+cannot be demoted, disabled or deleted. Invitations are single-use, expire, and can be revoked.
 
 **How it is enforced**
 
