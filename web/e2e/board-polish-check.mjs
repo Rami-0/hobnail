@@ -26,6 +26,7 @@ const paused = new Set();
 try {
   // A real failing service, kept separate from the config-file fixture widget.
   installed = await api("POST", "/providers/install", { integration: { name: "Failure fixture", kind: "http", base_url: "http://127.0.0.1:8081/fixture/m2/reading", enabled: true }, board_id: board, section: 0, add: true, widgets: [{ id: "json", options: { paths: ["reading"] } }] });
+  await api("POST", "/providers/install", { integration: { kind: "feed", name: "Feed fixture", base_url: "", enabled: true }, board_id: board, section: 0, add: true, widgets: [{ id: "items", options: { url: "http://127.0.0.1:8081/fixture/m2/reading" } }] });
   await tab.send("Page.enable"); await tab.send("Runtime.enable"); await tab.send("Network.enable");
   await tab.send("Network.setCookie", { name: cookie.split("=")[0], value: cookie.slice(cookie.indexOf("=") + 1), url: base });
   // Pause the overview's real response to inspect its loading shapes.
@@ -50,6 +51,11 @@ try {
   const retryStatus = await Promise.race([response, sleep(20000).then(() => 0)]);
   check(retryStatus === 202 || retryStatus === 429, "Retry reaches the guarded refresh endpoint");
   if (retryStatus === 429) await wait(`!!document.querySelector(${q(sel + ' [data-testid=widget-recovery] [role=status]')})`, "Retry reports the server's refresh limit");
+  await wait('!!document.querySelector(".board-tile[data-feed][data-error]")', "local feed fixture fails before its first good body");
+  await inp.click('[data-testid=board-add-widget]');
+  await wait(`[...document.querySelectorAll('.widget-preview')].some(card => card.querySelector('[data-widget="feed:items"]') && card.querySelector('.badge')?.textContent === 'On this board')`, "failed local widget is marked on the board in the picker");
+  await inp.key('Escape');
+  await wait('!document.querySelector("[data-testid=board-picker]")', "picker closes without entering the editor");
   for (const width of [1440, 390]) {
     await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width === 390 });
     await tab.ev(`document.querySelector(${q(sel)}).scrollIntoView({ block: 'center' })`);
