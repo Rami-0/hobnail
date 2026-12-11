@@ -433,9 +433,19 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     void Promise.all(catalog.integrations.map(async (integration) => {
       const result = await api.get<Record<string, { id: string }[]>>(`/api/v1/providers/widgets?integration=${encodeURIComponent(integration.id)}&board=${encodeURIComponent(view.board.id)}`, { signal: controller.signal });
       return result.kind === "ok" ? Object.entries(result.data).flatMap(([widget, entries]) => entries.map(({ id }) => ({ id, widget, provider: integration.kind, integration: integration.id }))) : [];
-    })).then((lists) => { if (!controller.signal.aborted) setPlacements(lists.flat()); });
+    })).then(async (lists) => {
+      const saved = lists.flat();
+      const known = new Set(saved.map((entry) => entry.id));
+      // A failed local tile may have no body to identify its catalog card.
+      const unknown = view.resolved.flatMap((entry) => entry.widget?.id.startsWith("provider:") && !entry.widget.structured && !known.has(entry.widget.id) ? [entry.widget.id] : []);
+      const missing = await Promise.all(unknown.map(async (id) => {
+        const result = await api.get<{ id: string; provider: string; integration: string; widget: string }>(`/api/v1/providers/placement?board=${encodeURIComponent(view.board.id)}&placement=${encodeURIComponent(id)}`, { signal: controller.signal });
+        return result.kind === "ok" ? [result.data] : [];
+      }));
+      if (!controller.signal.aborted) setPlacements([...saved, ...missing.flat()]);
+    });
     return () => controller.abort();
-  }, [catalog, picker, view.board.id]);
+  }, [catalog, picker, view.board.id, view.resolved]);
   const placed = (provider: string, widget: string, integration?: string) => placements.find((entry) => entry.provider === provider && entry.widget === widget && (!integration || entry.integration === integration)
     && doc.sections.some((section) => section.items.some((item) => item.payload.kind === "widget" && item.payload.widget_id === entry.id)));
   const placedView = (provider: string, widget: string, integration?: string): WidgetView | undefined => {
