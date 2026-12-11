@@ -1187,21 +1187,46 @@ body = '{"message":"body-secret"}'
 
     #[tokio::test]
     async fn http_and_smtp_channels_refuse_restricted_addresses() {
-        let policy = HttpPolicy::default();
+        let (url_dir, url_file) = secret_file("restricted-url", "http://127.0.0.1:9/hook/SECRET");
+        let (key_dir, key_file) = secret_file("restricted-key", "test-token");
         let hook = resolve(&chan(
             "type='webhook'\nurl='http://127.0.0.1:9/hook/SECRET'",
         ))
         .unwrap();
+        let slack = resolve(&chan(&format!(
+            "type='slack'\nwebhook_url_file='{url_file}'"
+        )))
+        .unwrap();
+        let telegram = resolve(&chan(&format!(
+            "type='telegram'\ntoken_file='{key_file}'\nchat_id=1\napi_base='http://127.0.0.1:9'"
+        )))
+        .unwrap();
+        let mut resend = resolve(&chan(&format!(
+            "type='resend'\napi_key_file='{key_file}'\nto=['ops@example.com']"
+        )))
+        .unwrap();
+        // Exercise Resend's send path against the restricted fixture host.
+        resend.url = "http://127.0.0.1:9/emails".into();
         let mail = resolve(&chan(&SMTP.replace("smtp.example.com", "127.0.0.1"))).unwrap();
-        for t in [hook, mail] {
-            let e = send(&t, &vars(), &policy).await.unwrap_err();
-            assert!(
-                e.starts_with("blocked 127.0.0.1: it resolves to a restricted address")
-                    && e.contains("http.allow_hosts")
-                    && !e.contains("SECRET"),
-                "{e}"
-            );
+        for t in [hook, slack, telegram, resend, mail] {
+            for allow_hosts in [
+                vec![],
+                vec!["*".into()],
+                vec!["*".into(), "localhost".into()],
+            ] {
+                let e = send(&t, &vars(), &HttpPolicy { allow_hosts })
+                    .await
+                    .unwrap_err();
+                assert!(
+                    e.starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+                        && e.contains("http.allow_hosts")
+                        && !e.contains("SECRET"),
+                    "{t:?}: {e}"
+                );
+            }
         }
+        let _ = std::fs::remove_dir_all(url_dir);
+        let _ = std::fs::remove_dir_all(key_dir);
     }
 }
 

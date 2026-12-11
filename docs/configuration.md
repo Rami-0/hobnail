@@ -217,6 +217,8 @@ included, only lets matching names through; it never exempts a refused
 address. To keep every other host reachable while allowing one loopback
 service, list both: `allow_hosts = ["*", "127.0.0.1"]`. A blocked request
 fails with an error that names the host and `http.allow_hosts`.
+Icon fetch failures are logged with that setting and show a letter fallback;
+integration errors name the setting without exposing the configured URL.
 
 The update check and the container health check use fixed URLs and skip the
 address check; the update check still obeys the host list (see

@@ -376,7 +376,11 @@ async fn custom_api_connection_refused() {
 #[tokio::test]
 async fn custom_api_refuses_restricted_addresses_by_default() {
     let port = server().await;
-    for list in [vec![], vec!["*".to_string()]] {
+    for list in [
+        vec![],
+        vec!["*".into()],
+        vec!["*".into(), "localhost".into()],
+    ] {
         let policy = HttpPolicy { allow_hosts: list };
         let o = run(&api(port, "/ok", ""), &policy).await;
         let e = o.error.unwrap();
@@ -632,6 +636,7 @@ fn validation_errors() {
         (&format!("{base}headers = {{ \"bad name\" = \"x\" }}\n"), "invalid header name"),
         (&format!("{base}headers = {{ Host = \"x\" }}\n"), "header Host is set from the url"),
         (&format!("{base}headers_env = {{ HOST = \"X\" }}\n"), "header Host is set from the url"),
+        (&format!("{base}headers_file = {{ hOsT = \"/data/secrets/host\" }}\n"), "header Host is set from the url"),
         (&format!("{base}template = \"{{{{nope}}}}\"\n"), "template: unknown field \"nope\""),
         (
             &format!("{base}template = \"{{{{a | shout}}}}\"\n[widgets.fields]\na = \"a\"\n"),

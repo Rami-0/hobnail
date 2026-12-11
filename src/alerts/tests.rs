@@ -778,15 +778,21 @@ async fn http_check_refuses_restricted_addresses_unless_listed() {
         "name='site'\ntype='http'\nurl='http://{addr}/health'"
     ))
     .unwrap();
-    let res = rules::http_check(&rule, &crate::config::HttpPolicy::default()).await;
-    assert!(!res.ok);
-    assert!(
-        res.detail
-            .starts_with("blocked 127.0.0.1: it resolves to a restricted address")
-            && res.detail.contains("http.allow_hosts"),
-        "{}",
-        res.detail
-    );
+    for allow_hosts in [
+        vec![],
+        vec!["*".into()],
+        vec!["*".into(), "localhost".into()],
+    ] {
+        let res = rules::http_check(&rule, &crate::config::HttpPolicy { allow_hosts }).await;
+        assert!(!res.ok);
+        assert!(
+            res.detail
+                .starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+                && res.detail.contains("http.allow_hosts"),
+            "{}",
+            res.detail
+        );
+    }
     assert!(mock.received().is_empty());
     let listed = crate::config::HttpPolicy {
         allow_hosts: vec!["127.0.0.1".into()],

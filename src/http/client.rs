@@ -830,7 +830,12 @@ mod configured_url_tests {
     #[tokio::test]
     async fn configured_urls_refuse_restricted_addresses_unless_listed_by_name() {
         let (url, count) = server().await;
-        for policy in [hosts(&[]), hosts(&["*"]), hosts(&["127.0.0.*"])] {
+        for policy in [
+            hosts(&[]),
+            hosts(&["*"]),
+            hosts(&["127.0.0.*"]),
+            hosts(&["*", "localhost"]),
+        ] {
             let e = send(Request::get(&url), &policy).await.unwrap_err();
             assert_eq!(
                 e,
@@ -844,11 +849,51 @@ mod configured_url_tests {
         for policy in [
             hosts(&["127.0.0.1"]),
             hosts(&["*.example.com", "127.0.0.1"]),
+            hosts(&["*", "127.0.0.1"]),
         ] {
             let r = send(Request::get(&url), &policy).await.unwrap();
             assert_eq!(r.text(), "ok");
         }
-        assert_eq!(count.load(Ordering::SeqCst), 2);
+        assert_eq!(count.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn bound_requests_check_each_host_with_a_nonempty_allow_list() {
+        use super::{send_bound, BoundPolicy};
+        let (url, count) = server().await;
+        for policy in [hosts(&[]), hosts(&["*"]), hosts(&["*", "localhost"])] {
+            let e = send_bound(url.clone(), None, &policy, BoundPolicy::default())
+                .await
+                .unwrap_err();
+            assert!(e.message.contains("http.allow_hosts"), "{e:?}");
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        let r = send_bound(
+            url,
+            None,
+            &hosts(&["*", "127.0.0.1"]),
+            BoundPolicy::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.text(), "ok");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn configured_urls_check_dns_and_ipv6_forms_before_connecting() {
+        for url in [
+            "http://localhost:9/",
+            "http://[::1]:9/",
+            "http://[::ffff:127.0.0.1]:9/",
+            "http://169.254.169.254:9/",
+        ] {
+            let e = send(Request::get(url), &hosts(&["*"])).await.unwrap_err();
+            assert!(
+                e.contains("restricted address") && e.contains("http.allow_hosts"),
+                "{url}: {e}"
+            );
+        }
     }
 
     #[tokio::test]

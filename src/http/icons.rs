@@ -358,6 +358,11 @@ mod tests {
         for (http, name, cache) in [
             ("", "rh-test-restricted", "no-cache"),
             (
+                "[http]\nallow_hosts = [\"*\", \"localhost\"]\n",
+                "rh-test-wildcard",
+                "no-cache",
+            ),
+            (
                 "[http]\nallow_hosts = [\"127.0.0.1\"]\n",
                 "rh-test-listed",
                 "public, max-age=86400",
@@ -384,6 +389,7 @@ mod tests {
                 trusted_proxies: vec![],
                 max_connections: 64,
                 max_connections_per_peer: 16,
+                own_container: Default::default(),
             });
             assert!(state.config.snapshot().error.is_none());
             let r = dashboard_icon(&state, &format!("{name}.svg"), Some('a')).await;
