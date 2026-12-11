@@ -570,6 +570,35 @@ pub(crate) fn random_token() -> Result<String, String> {
     random_bytes::<32>().map(|bytes| hex(&bytes))
 }
 
+/// Prepare browser owner creation before listeners open. Existing owners and
+/// databases requiring console recovery do not need a setup code.
+pub(crate) fn prepare_setup(
+    state: &AppState,
+    preset: Option<String>,
+) -> Result<Option<String>, String> {
+    if state.db.owner_exists() || state.db.onboarding_locked() {
+        return Ok(None);
+    }
+    let code = match preset {
+        Some(code)
+            if (16..=128).contains(&code.len())
+                && code
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') =>
+        {
+            code
+        }
+        Some(_) => {
+            return Err(
+                "RH_SETUP_CODE must be 16–128 ASCII letters, digits, hyphens or underscores".into(),
+            )
+        }
+        None => random_token()?,
+    };
+    *state.setup_code.lock().unwrap_or_else(|e| e.into_inner()) = Some(sha256_hex(code.as_bytes()));
+    Ok(Some(code))
+}
+
 fn argon2(memory: u32, passes: u32) -> Argon2<'static> {
     Argon2::new(
         argon2::Algorithm::Argon2id,
@@ -897,6 +926,7 @@ struct Credentials {
     username: String,
     password: String,
     token: Option<String>,
+    setup_code: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -913,6 +943,7 @@ enum Attempt {
     Wrong,
     Conflict,
     InvalidInvite,
+    InvalidSetupCode,
     InvalidCredentials(String),
     Failed,
 }
@@ -1027,6 +1058,13 @@ pub(crate) async fn credential_route(
                 "username already in use"
             };
             return error(StatusCode::CONFLICT, "conflict", message);
+        }
+        Err(Attempt::InvalidSetupCode) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "invalid_setup_code",
+                "Incorrect setup code. Find it in the container log or service journal.",
+            );
         }
         Err(Attempt::InvalidInvite) => {
             return error(
@@ -1149,7 +1187,21 @@ fn authenticate(
         username,
         password,
         token: invite,
+        setup_code,
     } = credentials;
+    if action == CredentialAction::Onboard {
+        let supplied = sha256_hex(setup_code.as_deref().unwrap_or("").as_bytes());
+        let valid = state
+            .setup_code
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|expected| ct_eq(expected.as_bytes(), supplied.as_bytes()));
+        if !valid {
+            lock().failure(ip, now_ms());
+            return Err(Attempt::InvalidSetupCode);
+        }
+    }
     let token = random_token().map_err(|_| Attempt::Failed)?;
     let hash = sha256_hex(token.as_bytes());
     let expires = now + SESSION_TTL_SECS;
@@ -1227,6 +1279,13 @@ fn authenticate(
     };
     match result {
         Ok(()) => {
+            if action == CredentialAction::Onboard {
+                state
+                    .setup_code
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take();
+            }
             lock().success(ip);
             db.record_event(now_s(), "auth.login", "info", &username, "");
             Ok(token)
@@ -1340,6 +1399,26 @@ mod tests {
     use std::net::Ipv4Addr;
 
     #[test]
+    fn setup_codes_are_generated_or_validated_and_do_not_affect_existing_owners() {
+        let state = crate::testutil::state_with(vec![], "");
+        for value in ["", "short", "sixteen chars!!! ", &"x".repeat(129)] {
+            assert!(prepare_setup(&state, Some(value.into())).is_err());
+        }
+        let first = prepare_setup(&state, None).unwrap().unwrap();
+        assert_eq!(first.len(), 64);
+        assert_eq!(
+            *state.setup_code.lock().unwrap(),
+            Some(sha256_hex(first.as_bytes()))
+        );
+        assert_ne!(prepare_setup(&state, None).unwrap().unwrap(), first);
+        set_password_for_tests(&state.db, "correct horse");
+        assert!(prepare_setup(&state, Some("".into())).unwrap().is_none());
+        let locked = crate::testutil::state_with(vec![], "");
+        assert!(locked.db.kv_set("auth.onboarding_locked", "1"));
+        assert!(prepare_setup(&locked, None).unwrap().is_none());
+    }
+
+    #[test]
     fn the_floor_is_the_scaled_legacy_estimate_of_recent_verifies() {
         let ms = Duration::from_millis;
         assert_eq!(credential_floor(Duration::ZERO), MIN_CREDENTIAL_FLOOR);
@@ -1444,6 +1523,7 @@ mod tests {
                 username: "admin".into(),
                 password: "wrong horse".into(),
                 token: None,
+                setup_code: None,
             },
         );
         // The client goes away while the (fast, test-profile) hash runs.
@@ -1498,6 +1578,7 @@ mod tests {
                 username: username.into(),
                 password: password.into(),
                 token: None,
+                setup_code: None,
             },
         )
     }
@@ -1623,6 +1704,7 @@ mod tests {
                     username: "admin".into(),
                     password: password.into(),
                     token: None,
+                    setup_code: None,
                 },
             )
         };
@@ -1667,6 +1749,7 @@ mod tests {
             username: username.into(),
             password: "correct horse".into(),
             token: None,
+            setup_code: None,
         };
         assert!(matches!(
             authenticate(

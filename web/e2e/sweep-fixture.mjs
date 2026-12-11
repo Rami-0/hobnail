@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Shared real-backend fixtures for route-wide CSP and accessibility sweeps.
 import assert from 'node:assert/strict';
 export function assertSweepTarget(base) {
@@ -11,7 +12,7 @@ export async function sweepFixture(base) {
   const boot = await fetch(new URL('/api/v1/session', base)).then(r => r.json());
   const response = await fetch(new URL(boot.owner_exists ? '/api/login' : '/api/v1/onboarding/owner', base), {
     method: 'POST', headers: { Origin: base.origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: process.env.HB_PASSWORD }),
+    body: JSON.stringify({ setup_code: setupCode, username: 'admin', password: process.env.HB_PASSWORD }),
   });
   assert.ok(response.ok, `sign in: ${response.status}`);
   const cookie = response.headers.get('set-cookie').split(';')[0];

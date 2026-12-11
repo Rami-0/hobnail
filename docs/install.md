@@ -27,8 +27,9 @@ docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   ghcr.io/rami-0/hobnail:0.1.5
 ```
 
-Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
-guided setup. Stop it with Ctrl+C; `--rm` deletes the container and
+Copy the setup code printed in the startup log. Open
+<http://127.0.0.1:3200/app>, enter that code, create the Owner account and
+follow the guided setup. Stop it with Ctrl+C; `--rm` deletes the container and
 everything it stored.
 
 - `-e RH_LISTEN=0.0.0.0:3200` is needed inside a container: the binary
@@ -67,7 +68,8 @@ To upgrade, download the latest installer and run `sh install.sh upgrade`
 
 Open <http://127.0.0.1:3200/app> on the server or follow the
 [SSH instructions](../README.md#first-sign-in) from your workstation. Set the
-owner username and password in the browser before allowing network access.
+setup code from the container log (`docker logs hobnail`) or service journal
+(`sudo journalctl -u hobnail`), then the owner username and password in the browser.
 Guided setup then asks which services and links to show and opens the Home
 board with them ([guided setup](features/login.md#guided-setup)).
 Discovery is available on the Containers page, subject to account scopes.

@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Docker disk when Docker refuses it: a fake Docker that answers /system/df
 // with 403, as tecnativa/docker-socket-proxy does without SYSTEM=1. Run
 // only against a throwaway fake-instance started with --df-forbidden on
@@ -40,7 +41,10 @@ try {
   await go("/app", '!!document.querySelector("form")', "the sign-in or onboarding form");
   const onboarding = await tab.ev(visible("onboarding")); const form = onboarding ? "onboarding" : "login";
   await fill(`form[data-testid="${form}"] input[name="username"]`, "admin"); await fill(`form[data-testid="${form}"] input[name="password"]`, PW);
-  if (onboarding) await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  if (onboarding) {
+    await fill('form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
+    await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  }
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "signed in through the browser");
   if (await tab.ev(visible("setup-step"))) {

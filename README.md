@@ -44,8 +44,9 @@ docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   ghcr.io/rami-0/hobnail:0.1.5
 ```
 
-Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
-guided setup. It listens on this machine only. Its data lives inside the
+Copy the setup code printed in the startup log. Open
+<http://127.0.0.1:3200/app>, enter that code, create the Owner account and
+follow the guided setup. It listens on this machine only. Its data lives inside the
 container, so Ctrl+C removes everything. If port 3200 is taken, use
 `-p 127.0.0.1:3201:3200` and open port 3201 instead.
 
@@ -108,8 +109,8 @@ The installer starts `hobnail.service` and stores its data in
    ssh -N -L 127.0.0.1:3200:127.0.0.1:3200 user@your-server
    ```
 
-2. Create the **Owner** account. The first visitor can claim the instance, so
-   complete this step before [opening access on your LAN or VPN](docs/install.md#open-it-to-your-network).
+2. Copy the setup code from `docker logs hobnail` or
+   `sudo journalctl -u hobnail`, then enter it to create the **Owner** account.
 3. Guided setup opens next: pick a look, tick the services and links Hobnail
    found (Docker services are grouped by Compose stack), set any addresses,
    then **Create board**. Your **Home** board opens with your picks under its

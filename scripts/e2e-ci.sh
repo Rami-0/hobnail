@@ -42,7 +42,8 @@ fi
 OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/hobnail-e2e-ci.XXXXXX")}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 HB_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24)
-export HB_PASSWORD
+HB_SETUP_CODE=${HB_SETUP_CODE:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24)}
+export HB_PASSWORD HB_SETUP_CODE
 summary=$OUT/summary.md
 printf '| Check | Result | Seconds |\n|---|---|---:|\n' >"$summary"
 failed=0; n=0

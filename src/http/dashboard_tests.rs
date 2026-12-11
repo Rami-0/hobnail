@@ -1401,7 +1401,7 @@ async fn browser_owner(addr: std::net::SocketAddr) -> Client {
             ("Origin", &format!("http://{addr}")),
             ("Content-Type", "application/json"),
         ],
-        &json!({"username":"admin","password":PW}).to_string(),
+        &json!({"username":"admin","password":PW,"setup_code":"fixture-setup-code"}).to_string(),
     )
     .await;
     assert_eq!(response.status, 201);

@@ -186,6 +186,8 @@ pub struct AppState {
     /// the same connection is saved.
     pub(crate) draft_checks: Mutex<HashMap<i64, crate::api::integrations::DraftCheck>>,
     pub login_limiter: Mutex<crate::auth::RateLimiter>,
+    /// Only the digest is retained; never serialized or stored in SQLite.
+    pub(crate) setup_code: Mutex<Option<String>>,
     /// Serializes password hashing and verification to bound peak memory.
     pub(crate) credential_queue: crate::auth::CredentialQueue,
     /// Internal notifications for JSON stream topics and config changes.
@@ -234,6 +236,7 @@ impl AppState {
             integration_tests: Mutex::new(HashMap::new()),
             draft_checks: Mutex::new(HashMap::new()),
             login_limiter: Mutex::new(Default::default()),
+            setup_code: Mutex::new(None),
             credential_queue: Default::default(),
             events,
             wake: Notify::new(),

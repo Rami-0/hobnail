@@ -168,8 +168,8 @@ look.
 - Notification channels send data out, so each one is explicit in the config and
   nothing is sent anywhere by default.
 - Login required for application data. One Owner invites Admin and Viewer
-  accounts and can scope them to boards and integrations. The first visitor
-  sets the owner password in the browser; passwords use salted argon2id.
+  accounts and can scope them to boards and integrations. First-run owner
+  creation requires the setup code from the startup log, then a browser password; passwords use salted argon2id.
 - The Docker socket is mounted read-only, and the docs recommend a socket proxy.
 - Custom command widgets and cross-host fetches are off unless explicitly enabled.
 - No telemetry, and no calls to the internet at runtime beyond what the user

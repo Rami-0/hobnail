@@ -1,9 +1,17 @@
 # Login and security
 
-Application data requires login. Open `/app` on first run and set the owner
-username and password in the browser (at least eight characters). The first
-visitor claims ownership; publish the instance only on trusted addresses during
-setup. No console step is required for a fresh database.
+Application data requires login. On first run, copy the setup code from the
+container log (`docker logs hobnail`) or binary service journal
+(`sudo journalctl -u hobnail`). Open `/app`, enter that code and set the owner
+username and password (at least eight characters). Wrong codes use the login
+back-off. The code works only until an owner exists; restarting before setup
+generates a new code. Existing owner accounts are unaffected.
+
+For automation, set `RH_SETUP_CODE` to 16–128 ASCII letters, digits, hyphens or
+underscores before starting Hobnail. Use a randomly generated secret. The code
+is printed only in the startup log and is never returned by an API or written
+to the database/events. An empty or malformed preset prevents a fresh instance
+from starting. Host recovery with `hobnail set-password` still works.
 
 Sign in with username and password. The client returns to the requested `/app`
 path; foreign origins, protocol-relative paths, backslashes and control

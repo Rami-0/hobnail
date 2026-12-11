@@ -888,7 +888,7 @@ async fn fake_docker_inspect(tag: &str) -> String {
                 } else if path == format!("/containers/{web_id}/json") {
                     let body = serde_json::json!({
                         "Id": web_id, "Name": "/web",
-                        "Config": {"Cmd": ["--token=SECRET-CMD"], "Env": ["PASSWORD=hunter2"], "Healthcheck": {"Test": ["CMD", "SECRET-HEALTH-TEST"]}},
+                        "Config": {"Cmd": ["--token=SECRET-CMD"], "Env": ["PASSWORD=hunter2", "RH_SETUP_CODE=fixture-setup-code"], "Healthcheck": {"Test": ["CMD", "SECRET-HEALTH-TEST"]}},
                         "Mounts": [{"Type": "bind", "Source": "/private/SECRET-MOUNT", "Destination": "/app/data", "RW": false}],
                         "State": {
                             "Status": "running", "Running": true,
@@ -1739,8 +1739,72 @@ fn credentials_of(response: &Resp) -> (String, String) {
 }
 
 #[tokio::test]
+async fn owner_setup_requires_the_code_and_limits_failures_without_disclosing_it() {
+    let st = state();
+    let code = crate::auth::prepare_setup(&st, Some("fixture-setup-code".into()))
+        .unwrap()
+        .unwrap();
+    let addr = start(st.clone()).await;
+    let origin = format!("http://{addr}");
+    let headers = [
+        ("Origin", origin.as_str()),
+        ("Content-Type", "application/json"),
+    ];
+    let path = "/api/v1/onboarding/owner";
+    for supplied in [
+        None,
+        Some(""),
+        Some("fixture-setup-codE"),
+        Some(" fixture-setup-code"),
+        Some("fixture%2Dsetup%2Dcode"),
+    ] {
+        *st.login_limiter.lock().unwrap() = Default::default();
+        let body = serde_json::json!({"username":"admin", "password":PW, "setup_code":supplied})
+            .to_string();
+        let response = req(addr, "POST", path, &headers, &body).await;
+        assert_api_error(&response, 400, "invalid_setup_code", "setup code required");
+        assert!(!response.body.contains(&code));
+        assert!(!st.db.owner_exists());
+        let limited = req(addr, "POST", path, &headers, &body).await;
+        assert_api_error(
+            &limited,
+            429,
+            "rate_limited",
+            "setup failures use login limiter",
+        );
+    }
+    for path in ["/api/login", "/api/v1/invites/accept"] {
+        *st.login_limiter.lock().unwrap() = Default::default();
+        let body =
+            serde_json::json!({"username":"admin", "password":PW, "setup_code":code}).to_string();
+        let response = req(addr, "POST", path, &headers, &body).await;
+        assert!(response.status >= 400, "{}", response.body);
+        assert!(!st.db.owner_exists());
+    }
+    *st.login_limiter.lock().unwrap() = Default::default();
+    let body =
+        serde_json::json!({"username":"admin", "password":PW, "setup_code":code}).to_string();
+    let response = req(addr, "POST", path, &headers, &body).await;
+    assert_eq!(response.status, 201, "{}", response.body);
+    assert!(!response.body.contains(&code));
+    assert!(st.setup_code.lock().unwrap().is_none());
+    let replay = req(addr, "POST", path, &headers, &body).await;
+    assert_api_error(&replay, 409, "conflict", "setup only once");
+    let (cookie, _) = credentials_of(&response);
+    for path in ["/api/v1/session", "/api/events"] {
+        let response = req(addr, "GET", path, &[("Cookie", &cookie)], "").await;
+        assert_eq!(response.status, 200, "{}", response.body);
+        assert!(
+            !response.body.contains(&code),
+            "setup code disclosed by {path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn concurrent_owner_onboarding_issues_one_session() {
     let st = state();
+    crate::auth::prepare_setup(&st, Some("fixture-setup-code".into())).unwrap();
     let addr = start(st.clone()).await;
     let origin = format!("http://{addr}");
     let headers = [
@@ -1753,14 +1817,14 @@ async fn concurrent_owner_onboarding_issues_one_session() {
         "POST",
         path,
         &headers,
-        r#"{"username":"admin","password":"short"}"#,
+        r#"{"username":"admin","password":"short","setup_code":"fixture-setup-code"}"#,
     )
     .await;
     assert_api_error(&short, 400, "bad_request", "password policy");
     let oversized = req(addr, "POST", path, &headers, &"x".repeat(4097)).await;
     assert_api_error(&oversized, 413, "body_too_large", "body limit");
-    let a = r#"{"username":"alice","password":"correct horse battery"}"#;
-    let b = r#"{"username":"bob","password":"correct horse battery"}"#;
+    let a = r#"{"username":"alice","password":"correct horse battery","setup_code":"fixture-setup-code"}"#;
+    let b = r#"{"username":"bob","password":"correct horse battery","setup_code":"fixture-setup-code"}"#;
     let (a, b) = tokio::join!(
         req(addr, "POST", path, &headers, a),
         req(addr, "POST", path, &headers, b)
@@ -1780,7 +1844,7 @@ async fn concurrent_owner_onboarding_issues_one_session() {
         "POST",
         path,
         &headers,
-        r#"{"username":"third","password":"correct horse battery"}"#,
+        r#"{"username":"third","password":"correct horse battery","setup_code":"fixture-setup-code"}"#,
     )
     .await;
     assert_api_error(&r, 409, "conflict", "owner already exists");
@@ -2343,6 +2407,11 @@ async fn viewer_cannot_read_administrative_details() {
     )
     .await;
     assert_eq!(json_of(&env, "revealed env")["env"][0][1], "hunter2");
+    assert!(!env.body.contains("fixture-setup-code"));
+    assert_eq!(
+        json_of(&env, "setup code hidden")["env"][1][1],
+        "[redacted]"
+    );
     let owner_overview = req(
         addr,
         "GET",

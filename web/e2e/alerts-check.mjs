@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Alert rules and channels end to end, through the Alerts page, against a
 // throwaway fake instance started with --m2-fixtures (its fixture server
 // takes webhook deliveries at /fixture/hook and serves a reading that fails
@@ -40,7 +41,7 @@ const reading = async (state) => assert.equal((await fetch(new URL(`/fixture/m2/
 await fetch(new URL("/fixture/hook", fixture), { method: "DELETE" });
 
 const boot = (await call("/api/v1/session")).data;
-let login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { username: "admin", password });
+let login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { setup_code: setupCode, username: "admin", password });
 for (let i = 0; login.status === 429 && i < 3; i++) { await sleep(2000); login = await call("/api/login", "POST", { username: "admin", password }); }
 assert.ok(login.status < 300, `sign in: ${login.status}`);
 const owner = { cookie: login.cookie, csrf: login.data.csrf };

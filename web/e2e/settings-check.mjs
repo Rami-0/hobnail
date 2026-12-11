@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Run against a throwaway fake instance through scripts/e2e.sh.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -40,7 +41,7 @@ async function credentials(pathname, body) {
   return { cookie: result.cookie, csrf: ok(result, pathname).csrf };
 }
 const boot = ok(await call("/api/v1/session"), "read session");
-const owner = await credentials(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", { username: "admin", password });
+const owner = await credentials(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", { setup_code: setupCode, username: "admin", password });
 const cssInitial = ok(await call("/api/settings/appearance", "GET", undefined, owner), "read CSS");
 const initial = ok(await call("/api/settings/config", "GET", undefined, owner), "read config");
 const run = Date.now().toString(36);

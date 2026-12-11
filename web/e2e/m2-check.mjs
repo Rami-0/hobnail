@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Start a fresh fake-instance.sh with --m2-fixtures (and --docker-unavailable
 // for "empty"), then pass its URL and printed fixture control URL:
 // HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/m2-check.mjs URL FIXTURE 390 light selected
@@ -87,7 +88,10 @@ async function credentials(id) {
   await require(id, `!!${el(form)}`);
   await fill(`${form} input[name="username"]`, "admin");
   await fill(`${form} input[name="password"]`, password);
-  if (id === "onboarding") await fill(`${form} input[name="confirm"]`, password);
+  if (id === "onboarding") {
+    await fill(`${form} input[name="setup_code"]`, setupCode);
+    await fill(`${form} input[name="confirm"]`, password);
+  }
   await click(`${form} button[type="submit"]`);
 }
 

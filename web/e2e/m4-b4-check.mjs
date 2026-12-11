@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Run against a throwaway instance with [http] allow_hosts = ["127.0.0.1"].
 import assert from "node:assert/strict";
 import { createPrivateKey, X509Certificate } from "node:crypto";
@@ -31,7 +32,7 @@ let checks = 0;
 try {
   const headers = { Origin: base.origin, "Content-Type": "application/json" };
   const signIn = await fetch(new URL("/api/v1/onboarding/owner", base), {
-    method: "POST", headers, body: JSON.stringify({ username: "fixture-owner", password }),
+    method: "POST", headers, body: JSON.stringify({ setup_code: setupCode, username: "fixture-owner", password }),
   });
   assert.ok(signIn.ok, "Fixture owner created");
   const cookie = signIn.headers.get("set-cookie").split(";")[0];

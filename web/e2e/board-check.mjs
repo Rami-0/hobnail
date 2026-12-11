@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // M2b board/integration browser acceptance. Run only against a throwaway
 // fake-instance on 3300 or 3395–3399, through scripts/e2e.sh. No npm dependencies.
 import fs from "node:fs";
@@ -56,7 +57,10 @@ try {
   await go("/app", '!!document.querySelector("form")');
   const onboarding = await tab.ev(visible("onboarding")); const form = onboarding ? "onboarding" : "login";
   await fill(`form[data-testid="${form}"] input[name="username"]`, "admin"); await fill(`form[data-testid="${form}"] input[name="password"]`, PW);
-  if (onboarding) await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  if (onboarding) {
+    await fill('form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
+    await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  }
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "onboard or sign in through the browser");
   if (await tab.ev(visible("setup-step"))) {

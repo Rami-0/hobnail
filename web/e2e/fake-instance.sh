@@ -85,6 +85,7 @@ if [ "${FEED_FIXTURES:-}" = 1 ]; then
 fi
 docker run -d --name "$hb" -u "$uid" --network "container:$fd" \
   -v "$tmp/data":/data -v "$tmp/fake":/fake:ro \
+  -e RH_SETUP_CODE="${HB_SETUP_CODE:-hobnail-e2e-setup-code}" \
   -e RH_LISTEN=0.0.0.0:8080 -e RH_HOSTNAME=homelab -e RH_DATA_DIR=/data \
   -e RH_DOCKER_SOCKET="$socket" -e RH_HOST_SYS=/fake/sys -e RH_HOST_PROC=/proc \
   "$image" serve >/dev/null
