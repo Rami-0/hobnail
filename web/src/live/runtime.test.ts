@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // Entry preloads require a browser location; no page or timer is started here.
-Object.assign(globalThis, { window: { location: { pathname: "/app/login", search: "" }, setTimeout: () => 0 } });
+Object.assign(globalThis, { window: { location: { pathname: "/app/login", search: "" }, setTimeout: () => 0, clearTimeout: () => {} } });
 const pending: ((r: Response) => void)[] = [];
 globalThis.fetch = () => new Promise<Response>((resolve) => pending.push(resolve));
 const { bootstrap, containers, fetchBootstrap, fetchContainers, stream, onReconnect, onConfigChange } = await import("./runtime.ts");
@@ -43,14 +43,15 @@ test("runtime refetches bootstrap and containers and notifies pages only on reop
     close() { this.readyState = 2; }
     emit(type: string) { this.handlers.get(type)?.(); }
   }
-  let source: Source | undefined;
-  Object.assign(window, { EventSource: class extends Source { constructor() { super(); source = this; } } });
+  const sources: Source[] = [];
+  Object.assign(window, { EventSource: class extends Source { constructor() { super(); sources.push(this); } } });
   let reopens = 0;
   let configs = 0;
   const offReconnect = onReconnect(() => reopens++);
   const offConfig = onConfigChange(() => configs++);
   const release = stream.want("containers");
   stream.reconcile();
+  const source = sources[0];
   assert.ok(source);
   source.emit("open");
   assert.equal(reopens, 0, "initial fetches handle the first open");
@@ -60,10 +61,10 @@ test("runtime refetches bootstrap and containers and notifies pages only on reop
   assert.equal(configs, 1, "mounted pages refetch their own data");
   assert.equal(pending.length, 2, "one bootstrap and one containers request");
   await answer({ now: 2 });
-  await answer({ groups: [], now: 2, fetched_at: 2, docker_error: null });
+  await answer({ groups: [{ name: "restored", title: "Restored", containers: [], running: 0, stopped: 0, icon: null, collapsed: false }], now: 2, fetched_at: 2, docker_error: null });
   assert.equal(pending.length, 0);
   assert.equal(bootstrap.get().data?.now, 2);
-  assert.equal(containers.get().data?.fetched_at, 2);
+  assert.equal(containers.get().data?.groups[0]?.name, "restored");
   offReconnect();
   offConfig();
   release();
