@@ -428,7 +428,7 @@ async fn custom_api_secret_headers_and_body() {
     assert_eq!(o.values["token"], json!("<redacted>"));
     assert_eq!(o.values["method"], json!("POST"));
     assert_eq!(o.values["ctype"], json!("application/json"));
-    assert_eq!(o.values["body"], json!("{\"q\":1}"));
+    assert_eq!(o.values["body"], json!("<redacted>"));
 
     // Missing env var / file: named, never a value.
     let mut w2 = w.clone();
@@ -506,6 +506,26 @@ async fn custom_api_secret_headers_never_come_back() {
     assert!(o.error.is_some() && leaks(&o).is_empty(), "{o:?}");
     let _ = std::fs::remove_file(&file);
     std::env::remove_var(&var);
+}
+
+#[tokio::test]
+async fn custom_api_inline_request_values_never_come_back() {
+    let port = server().await;
+    let inline = "headers = { Authorization = 'Bearer inline-header-value', X-Token = 'inline-token-value' }\nbody = 'inline-body-value'\n";
+    for (endpoint, output) in [("/reflect", "text"), ("/reflect.json", "json")] {
+        let widget = api(port, endpoint, &format!("output = '{output}'\n{inline}"));
+        let result = go(&widget).await;
+        assert_eq!(result.error, None);
+        let response = format!("{:?} {:?}", result.values, result.display);
+        for value in [
+            "inline-header-value",
+            "inline-token-value",
+            "inline-body-value",
+        ] {
+            assert!(!response.contains(value), "{response}");
+        }
+        assert!(response.contains("<redacted>"), "{response}");
+    }
 }
 
 #[test]

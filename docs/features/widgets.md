@@ -1,5 +1,12 @@
 # Widgets
 
+Inline custom-API request headers and bodies are withheld from Settings
+responses, like channel values. Ordinary edits and Fetch now keep them on the
+server; changing the destination requires replacing or removing them together
+in the Config file tab, or editing the file on the host.
+Upstream responses that reflect those inline values redact them before they
+reach previews, extracted fields or tiles.
+
 - **custom-api:** fetch JSON from any URL, pick fields with paths, show them
   with a template or rows, optional status dot. Add and edit them in
   Settings → Integrations, under **Custom JSON widgets from the config

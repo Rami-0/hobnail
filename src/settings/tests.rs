@@ -3042,6 +3042,13 @@ async fn raw_widget_payloads_are_hidden_and_restored_by_id() {
         "[[widgets]]\nid = 'entry'\ntype = 'custom-api'\nurl = 'https://example.com/api'\nbody = 'private-body'\n[widgets.headers]\nAuthorization = 'private-header'\n",
     ] {
         let Some((dir, st)) = state_with_db(config) else { return; };
+        let (status, widgets) = get(&st, "widgets").await;
+        assert_eq!(status, StatusCode::OK, "{widgets}");
+        assert!(!widgets.to_string().contains("private-"), "{widgets}");
+        let entry = &widgets["widgets"][0];
+        assert!(entry["item"].get("headers").is_none());
+        assert!(entry["item"].get("body").is_none());
+        assert_eq!(entry["secrets"].as_array().unwrap().len(), 2);
         let (_, raw) = get(&st, "config").await;
         assert!(!raw.to_string().contains("private-"));
         let redacted = raw["text"].as_str().unwrap();
@@ -3070,4 +3077,40 @@ async fn raw_widget_payloads_are_hidden_and_restored_by_id() {
         let (status, result) = post(&st, "config", json!({"base_hash": saved["hash"], "text": replaced})).await;
         assert_eq!(status, StatusCode::OK, "{result}");
     }
+}
+
+#[tokio::test]
+async fn widget_edits_and_previews_keep_hidden_values_on_the_server() {
+    let config = "[[widgets]]\nid = 'entry'\ntype = 'custom-api'\nurl = 'https://example.com/api'\nbody = 'private-body'\nheaders = { Authorization = 'private-header' }\n";
+    let Some((dir, st)) = state_with_db(config) else {
+        return;
+    };
+    let (status, updated) = post(
+        &st,
+        "widgets",
+        json!({
+            "base_hash": hash(config), "action": "edit", "id": "entry",
+            "item": {"id": "entry", "type": "custom-api", "url": "https://example.com/api", "title": "Renamed"}
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert!(file(&dir).contains("private-body"));
+    assert!(file(&dir).contains("private-header"));
+    let preview = |url: &str| ops::PreviewReq {
+        saved_id: Some("entry".into()),
+        item: json!({"id": "entry", "type": "custom-api", "url": url}),
+    };
+    let kept = api::preview_widget(&st, preview("https://example.com/api")).unwrap();
+    assert_eq!(kept.body.as_deref(), Some("private-body"));
+    assert_eq!(kept.headers["Authorization"], "private-header");
+    assert!(api::preview_widget(&st, preview("https://other.example/api")).is_err());
+    let mut explicit = preview("https://other.example/api");
+    explicit.item["headers"] = J::Null;
+    explicit.item["body"] = J::Null;
+    let cleared = api::preview_widget(&st, explicit).unwrap();
+    assert!(cleared.headers.is_empty());
+    assert!(cleared.body.is_none());
+    let (_, export) = get(&st, "history/export").await;
+    assert!(!export.to_string().contains("private-"));
 }

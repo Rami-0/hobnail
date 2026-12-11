@@ -786,6 +786,7 @@ pub struct BaseReq {
 #[serde(deny_unknown_fields)]
 pub struct PreviewReq {
     pub item: J,
+    pub saved_id: Option<String>,
 }
 
 #[derive(Deserialize)]

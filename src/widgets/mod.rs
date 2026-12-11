@@ -1367,7 +1367,7 @@ async fn fetch_api(w: &WidgetConfig, policy: &HttpPolicy) -> Result<Fetched, Fai
     // Secret values: never put them in an error message or a log line, and
     // never let them come back in what the destination answers (one that
     // reflects request headers: TRACE, a debug or error page).
-    let mut secrets = Vec::new();
+    let mut secrets: Vec<String> = w.headers.values().chain(w.body.iter()).cloned().collect();
     for (k, var) in &w.headers_env {
         let v = std::env::var(var).map_err(|_| {
             Failure::new(format!("header {k}: environment variable {var} is not set"))

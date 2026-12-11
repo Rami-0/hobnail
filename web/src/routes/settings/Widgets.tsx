@@ -4,8 +4,9 @@ import { Collection, type Entry } from "./Collection.tsx";
 import type { Values } from "./forms.ts";
 import { endpoint, FailureNote, useSettings, type Control } from "./shared.tsx";
 
-type WidgetsData = { hash: string; widgets: Entry[]; system: { enabled: boolean } };
-const bound = (item: Values) => item.body !== undefined || [item.headers, item.headers_env, item.headers_file].some((map) =>
+type WidgetEntry = Entry & { secrets: { field: string; kind: string; set?: boolean }[] };
+type WidgetsData = { hash: string; widgets: WidgetEntry[]; system: { enabled: boolean } };
+const bound = (item: Values) => item.bound === true || item.body !== undefined || [item.headers, item.headers_env, item.headers_file].some((map) =>
   map && typeof map === "object" && Object.keys(map).length > 0);
 const fields: Control[] = [
   { key: "type", label: "Type", default: "custom-api", show: () => false },
@@ -57,7 +58,7 @@ export default function Widgets({ editorOnly }: { editorOnly?: boolean }) {
   const entries = (value: WidgetsData) => value.widgets.map((entry) => {
     const { status } = entry.item;
     const state = status && typeof status === "object" ? status as Values : {};
-    return { ...entry, original: entry.item, item: { ...entry.item, enabled: entry.enabled, mode: entry.item.rows && !entry.item.template ? "rows" : "template",
+    return { ...entry, original: entry.item, item: { ...entry.item, bound: entry.secrets.some((secret) => secret.kind === "plain" && secret.set), enabled: entry.enabled, mode: entry.item.rows && !entry.item.template ? "rows" : "template",
       status_field: state.field, status_ok: state.ok } };
   });
   return <>
@@ -68,9 +69,9 @@ export default function Widgets({ editorOnly }: { editorOnly?: boolean }) {
         renameRules={(id) => notifications?.rules.filter((rule) => rule.item.widget === id).map((rule) => String(rule.id)) ?? []}
         body={body} create={(input) => body(input, input)}
         preview={async (item, entry) => {
-          const kept = entry ? Object.fromEntries(["headers", "headers_env", "headers_file", "body", "output", "type"]
+          const kept = entry ? Object.fromEntries(["headers_env", "headers_file", "output", "type"]
             .filter((key) => entry.item[key] !== undefined).map((key) => [key, entry.item[key]])) : {};
-          const result = await api.post<{ ok: boolean; error?: string; values?: unknown }>(endpoint("widgets/preview"), { item: { ...item, ...kept } });
+          const result = await api.post<{ ok: boolean; error?: string; values?: unknown }>(endpoint("widgets/preview"), { item: { ...item, ...kept }, saved_id: entry?.id });
           return result.kind !== "ok" ? result.message : result.data.ok
             ? JSON.stringify(result.data.values ?? {}, null, 2) : result.data.error ?? "Fetch failed.";
         }}

@@ -168,7 +168,7 @@ async fn dispatch(state: &Arc<AppState>, call: &Call) -> Result<Reply, ApiError>
         (_, true, ["widgets"]) => json(list_post(state, call, &ops::WIDGETS)?),
         (_, true, ["widgets", "preview"]) => {
             let r: ops::PreviewReq = body(call)?;
-            let w = ops::preview_widget(&r.item)?;
+            let w = preview_widget(state, r)?;
             // Secret binding (guard.rs): a preview may only send header
             // secrets to the destination a saved widget already sends them to.
             if !w.headers_env.is_empty() || !w.headers_file.is_empty() {
@@ -704,14 +704,23 @@ fn widgets_get(state: &AppState) -> Result<J, ApiError> {
     let widgets: Vec<J> = list_items(&d, "widgets")
         .into_iter()
         .zip(cfg.widgets.iter())
-        .map(|(item, w)| {
+        .map(|(mut item, w)| {
             let locked = ops::is_command_json(&item);
+            let mut secrets = secret_refs(&item);
+            if let Some(fields) = item.as_object_mut() {
+                for key in ["headers", "body"] {
+                    if fields.remove(key).is_some() {
+                        secrets.push(json!({"field": key, "kind": "plain", "set": true}));
+                    }
+                }
+            }
             json!({
                 "id": w.id,
                 "type": w.kind,
                 "locked": locked,
                 "locked_reason": locked.then_some("command widget: defined in the config file on the host; read-only here"),
                 "enabled": w.is_enabled(),
+                "secrets": secrets,
                 "item": if locked { locked_view(&item) } else { item },
             })
         })
@@ -721,6 +730,46 @@ fn widgets_get(state: &AppState) -> Result<J, ApiError> {
         "system": {"enabled": cfg.system.enabled},
         "widgets": widgets,
     }))
+}
+
+/// Preview omitted inline values on the server, only at their saved destination.
+pub(super) fn preview_widget(
+    state: &AppState,
+    request: ops::PreviewReq,
+) -> Result<crate::widgets::WidgetConfig, ApiError> {
+    let mut item = request.item;
+    if let Some(id) = request.saved_id {
+        let (_, document) = load(state)?;
+        let saved = list_items(&document, "widgets")
+            .into_iter()
+            .find(|item| item["id"].as_str() == Some(&id))
+            .ok_or_else(|| ApiError::not_found("saved widget not found"))?;
+        if ops::is_command_json(&saved) {
+            return Err(ApiError::denied(super::guard::Denied(
+                super::guard::COMMAND_RULE.into(),
+            )));
+        }
+        let fields = item
+            .as_object_mut()
+            .ok_or_else(|| ApiError::bad_request("item must be an object"))?;
+        if ["headers", "body"]
+            .iter()
+            .any(|key| saved.get(key).is_some() && !fields.contains_key(*key))
+            && fields.get("url") != saved.get("url")
+        {
+            return Err(ApiError::denied(super::guard::Denied(
+                "refused: preview would send hidden values to a new destination; re-enter or remove headers and body together with the URL".into(),
+            )));
+        }
+        for key in ["headers", "body"] {
+            if !fields.contains_key(key) {
+                if let Some(value) = saved.get(key) {
+                    fields.insert(key.into(), value.clone());
+                }
+            }
+        }
+    }
+    ops::preview_widget(&item)
 }
 
 /// Secret references of a channel: env var names with set/not-set, files
