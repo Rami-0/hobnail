@@ -13,6 +13,7 @@
 # logged no error. Never touches port 3200 or the container "hobnail".
 # Needs docker, curl and jq. Exit 0 on success; the data dir and both
 # servers' logs are kept on failure.
+# Image arguments are opaque Docker references, including tag@sha256:digest.
 set -eu
 [ $# -ge 2 ] || { echo "usage: $0 <old image> <new image> [port]" >&2; exit 2; }
 old=$1; new=$2; port=${3:-3398}

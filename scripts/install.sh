@@ -89,6 +89,14 @@ get_asset() { # name
   say "verified $1"
 }
 
+# Read the image from the checksum-verified release compose file. Older
+# releases use a version tag; newer releases also bind that tag to a digest.
+compose_image() {
+  image=$(sed -n 's/^ *image: *\(ghcr.io\/rami-0\/hobnail:[^ ]*\) *$/\1/p' "$1")
+  [ -n "$image" ] || die "release compose file has no Hobnail image"
+  printf '%s\n' "$image"
+}
+
 wait_healthy() { # command...
   i=0
   while [ $i -lt 30 ]; do
@@ -134,6 +142,7 @@ install_docker() {
   $mk mkdir -p "$DIR/data"
 
   get_asset compose.yaml
+  IMAGE_DESC=$(compose_image "$TMP/compose.yaml")
   if [ -f "$DIR/compose.yaml" ]; then
     $mk cp "$DIR/compose.yaml" "$DIR/compose.yaml.bak"
     say "previous compose.yaml saved as compose.yaml.bak"
@@ -323,6 +332,7 @@ installed_version() {
     v=$($run docker exec "$CTR" /hobnail version 2>/dev/null | awk '{ print $2 }') || v=""
     if [ -z "$v" ]; then # stopped: the image tag says it
       img=$($run docker inspect -f '{{ .Config.Image }}' "$CTR" 2>/dev/null) || img=""
+      img=${img%%@*}
       v=${img##*:}
     fi
   else
@@ -476,7 +486,7 @@ upgrade() {
   fi
 
   if [ "$MODE" = docker ]; then
-    steps="pull ghcr.io/rami-0/hobnail:${TARGET#v}, write $DIR/compose.yaml (old one kept as compose.yaml.bak), recreate the container"
+    steps="pull the image from the verified release compose file, write $DIR/compose.yaml (old one kept as compose.yaml.bak), recreate the container"
   else
     steps="replace /usr/local/bin/hobnail and the service file, restart hobnail.service"
   fi
@@ -514,8 +524,10 @@ EOF
   fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || die "no release $TARGET (see https://github.com/$REPO/releases)"
   get_asset install.sh
   if [ "$MODE" = docker ]; then
-    $run docker pull "ghcr.io/rami-0/hobnail:${TARGET#v}" >/dev/null
-    say "pulled ghcr.io/rami-0/hobnail:${TARGET#v}"
+    get_asset compose.yaml
+    image=$(compose_image "$TMP/compose.yaml")
+    $run docker pull "$image" >/dev/null
+    say "pulled $image"
   fi
 
   pre_upgrade_backup

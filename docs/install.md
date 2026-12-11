@@ -485,3 +485,8 @@ request that changes the release files runs the same build as a dry run.
 The first time the image is published, open the package settings on GitHub
 (Your profile → Packages → hobnail → Package settings) and set its visibility
 to **Public**; packages start private.
+
+Release compose files bind the version tag to the published multi-architecture
+image digest. The installer pulls that reference from the checksum-verified
+compose file, including when preparing an upgrade. Older tag-only releases
+remain installable.

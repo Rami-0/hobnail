@@ -8,6 +8,7 @@
 # detached under a fixed name, and the host port is PORT (default 3390;
 # 3200 is refused, it is the live instance), the swap the README itself
 # suggests when 3200 is taken. Exit status 1 if any run fails.
+# Image arguments are opaque Docker references, including tag@sha256:digest.
 set -eu
 dir=$(cd "$(dirname "$0")/.." && pwd)
 port=${PORT:-3390}
