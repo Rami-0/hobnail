@@ -13,7 +13,7 @@ export function ContainerContext({ name, query }: { name: string; query: string 
   const bootstrap = useBootstrap(), live = useContainers();
   const row = live.data?.groups.flatMap((group) => group.containers).find((container) => container.name === name);
   const admin = !!bootstrap && !bootstrap.scoped && (bootstrap.role === "admin" || bootstrap.role === "owner");
-  const { data: detail } = useRead<ContainerDetail>(`/api/v1/containers/${encodeURIComponent(name)}`, "containers");
+  const { data: detail } = useRead<ContainerDetail>(`/api/v1/containers/${encodeURIComponent(name)}`);
   const root = `/app/containers/${encodeURIComponent(name)}`;
   return <div className="log-container-context">
     {row ? <ContainerHeader row={row} id={detail?.id} compose={detail?.compose} canEdit={admin} editHref={`${root}?edit=override`} testId="log-container-head" />

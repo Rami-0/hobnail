@@ -79,7 +79,10 @@
 .detail-table{overflow-x:auto}
 
 /* Bounded identity, with the full title available to assistive technology. */
-.cd-title{max-width:100%}
+.cd-title{max-width:100%;flex:1 1 200px}
 .ctr-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cd-title h1 .dot{flex:none}
 .cd-tabs.strip{scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent;padding-bottom:6px}
+.cd-tabs.strip::-webkit-scrollbar{display:block;height:5px}
+.cd-tabs.strip::-webkit-scrollbar-thumb{background:var(--sb-thumb);border-radius:var(--r-pill)}
+.container-tabs-hint{margin-top:-12px;font-size:var(--fs-xs);color:var(--text-2)}
