@@ -110,13 +110,17 @@ place, stop the server and run the command in a one-off container on the same
 data volume, without a memory limit, then start the server again:
 
 ```sh
+image=$(docker inspect --format '{{.Config.Image}}' hobnail)
 docker stop hobnail
-docker run --rm -it --user 1000:1000 -v /opt/stacks/hobnail/data:/data \
-  hobnail:latest reset-password <username>
+docker run --rm -it --user 1000:1000 -v /opt/hobnail/data:/data \
+  "$image" reset-password USERNAME
 docker start hobnail
 ```
 
-Use your stack folder's `data` directory for the volume. Do not use
+Replace `USERNAME` with the account to reset. This uses the installed
+container's image and the Docker installer's default data directory. If you
+installed elsewhere, mount that installation's `data` directory instead, and
+match its file owner's UID/GID if different from `1000:1000`. Do not use
 `docker compose run`: it applies the service's own memory limit.
 
 Run `hobnail list-legacy-hashes` against the same data directory or volume.

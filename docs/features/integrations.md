@@ -143,7 +143,11 @@ out. Nothing is contacted.
 
 ## Accepted limitations
 
-These are accepted pending owner sign-off at merge.
+The catalog registers 37 providers: 28 service providers, Generic HTTP,
+Reachability, SSL certificate expiry and 6 widget-only providers (Hobnail,
+RSS / Atom, Weather, Clock, Link list and Markdown note).
+The verification below is dated 2026-12-09; it is not a guarantee for every
+service version or deployment.
 
 - **Five providers have not been checked against a real instance.** On
   2026-12-09, every other service provider (23, counting Jellyseerr /
