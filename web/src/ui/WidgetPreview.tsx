@@ -14,24 +14,24 @@ export function sizeLabel(widget: Pick<Widget, "default_size">): string | null {
 /** A gallery card: the widget framed like a board tile. `live` is the real
  * widget with this host's data (Hobnail's own, a clock); without it the
  * real renderer draws the server's example data, marked as an example. */
-export function WidgetPreview({ widget, icon, color, title, children, compact = false, live }: {
-  widget: Widget; icon: string; color: string; title: string; children?: ReactNode; compact?: boolean; live?: ReactNode;
+export function WidgetPreview({ widget, icon, color, title, children, compact = false, live, onBoard = false, previewLabel }: {
+  widget: Widget; icon: string; color: string; title: string; children?: ReactNode; compact?: boolean; live?: ReactNode; onBoard?: boolean; previewLabel?: string;
 }) {
   const brand = brandColor(color);
   const size = sizeLabel(widget);
-  return <article className="widget-preview" data-compact={compact ? "" : undefined} data-live={live ? "" : undefined} style={brand ? { "--brand": brand } as CSSProperties : undefined}>
+  return <article className="widget-preview" data-compact={compact ? "" : undefined} data-live={live && previewLabel !== "Connected" ? "" : undefined} style={brand ? { "--brand": brand } as CSSProperties : undefined}>
     <div className="widget-preview-frame" aria-hidden="true" inert>
       <header className="widget-preview-head">
         <ServiceIcon className="service-icon widget-preview-icon" name={icon} title={title} enabled={false} tint />
-        <strong>{widget.name}</strong>
-        <span className="widget-preview-example">{live ? "Live" : "Example"}</span>
+        {title !== widget.name && <strong>{title}</strong>}
+        <span className="widget-preview-example">{previewLabel ?? (live ? "Live" : "Example")}</span>
       </header>
       {live ?? <div className="widget-content" data-brand={brand ? "" : undefined}><StructuredWidget body={widget.sample} /></div>}
     </div>
     <div className="widget-preview-meta">
       <div className="widget-preview-title">
         <strong className="widget-preview-name">{widget.name}</strong>
-        {widget.recommended && <Badge variant="secondary">Recommended</Badge>}
+        {onBoard ? <Badge variant="secondary">On this board</Badge> : widget.recommended && <Badge variant="secondary">Recommended</Badge>}
         {size && <span className="widget-preview-size" title="Default size on a board (columns × rows)">{size}</span>}
       </div>
       <p>{widget.description}</p>

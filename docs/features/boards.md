@@ -320,3 +320,8 @@ The next successful refresh replaces the reading and clears the badge.
 Generic HTTP integration tiles show evidence from manual connection tests.
 A failed retest retains the timestamp and latency of the previous successful
 test with a stale badge and the failure reason. See [Integrations](integrations.md).
+
+Add widget saves one tile in place, keeps the other widgets live, and scrolls
+the new tile into view with a brief static outline. The picker marks widgets
+already on the board and uses saved service data where available; a connected
+service without a tile shows a connection note instead of sample readings.

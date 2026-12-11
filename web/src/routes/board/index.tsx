@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, LayoutGridIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { itemCount as countItems, rectOf, reduceDocument } from "../../boards/document.ts";
+import { BoardVersions } from "../../boards/versions.ts";
 import { readingOrder, rows as rowCount } from "../../boards/grid.ts";
 import type { BoardSection } from "../../api/gen/BoardSection.ts";
 import { api, refreshSession, useSession } from "../../api/session.ts";
@@ -46,9 +47,11 @@ type Focus = { item: BoardItem; resolved?: ResolvedItem; from: DOMRect; title: s
 /** A section on the read page: a heading that folds it smoothly and its
  * canvas, tiles in reading order (the phone layout is that order, one
  * column). A section folded at load draws its tiles the first time it opens. */
-function BoardGroup({ section, view, updates, onExpand, wall }: { section: BoardSection; view: BoardView; updates: Record<string, WidgetView>; onExpand: (focus: Focus) => void; wall: boolean }) {
+function BoardGroup({ section, view, updates, onExpand, wall, added }: { added: Set<string>; section: BoardSection; view: BoardView; updates: Record<string, WidgetView>; onExpand: (focus: Focus) => void; wall: boolean }) {
   const [open, setOpen] = useState(!section.collapsed);
   const [drawn, setDrawn] = useState(open);
+  const isAdded = section.items.some((item) => !!item.id && added.has(item.id));
+  useEffect(() => { if (isAdded) { setOpen(true); setDrawn(true); } }, [isAdded]);
   const rects = section.items.map(rectOf);
   const id = `section-${section.id}`;
   const summary = sectionSummary(view, section.items.map((item) => item.id));
@@ -72,7 +75,7 @@ function BoardGroup({ section, view, updates, onExpand, wall }: { section: Board
       const resolved = view.resolved.find((r) => r.id === item.id);
       const update = resolved?.widget ? updates[resolved.widget.id] : null;
       const shown = resolved && update ? { ...resolved, widget: update } : resolved;
-      return <div key={item.id} className="canvas-item" style={cellVars(rectOf(item))}>
+      return <div key={item.id} data-board-item={item.id} data-added={item.id && added.has(item.id) ? "" : undefined} className="canvas-item" style={cellVars(rectOf(item))}>
         <Tile item={item} resolved={shown} onExpand={(from, title) => onExpand({ item, resolved: shown, from, title })} />
       </div>;
     })}</div>}</div></div>
@@ -110,9 +113,19 @@ export default function BoardPage() {
   /** Add widget keeps the read page under its tray; the editor shows only
    * the picker until something needs the whole editor (R-07). */
   const [lite, setLite] = useState(false);
+  const fullEditor = !!editing && !lite;
+  const hasEditor = !!editing;
   const full = useCallback(() => setLite(false), []);
   const [draft, setDraft] = useState<BoardDraft | null>(null);
   const [changed, setChanged] = useState(false);
+  const versions = useRef(new BoardVersions(0));
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!added.size) return;
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-board-item][data-added]')?.scrollIntoView({ block: "center", behavior: "instant" }));
+    const timer = setTimeout(() => setAdded(new Set()), 1800);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [added]);
   // A wall's next board arrives with its view already read: drawn at once.
   const [view, setView] = useState<BoardView | null>(() => takeView<BoardView>(id));
   const seeded = useRef(view !== null);
@@ -135,11 +148,11 @@ export default function BoardPage() {
   useEffect(() => { if (!seeded.current) void load(); }, [load]);
   // A changed container-name set can resolve a replacement compose target.
   useEffect(() => {
-    if (containerNames === undefined || editing) return;
+    if (containerNames === undefined || fullEditor) return;
     // A view read just before a wall's swap is current already.
     if (seeded.current) { seeded.current = false; return; }
     void load();
-  }, [load, containerNames, editing]);
+  }, [load, containerNames, fullEditor]);
   // The wall's cycle: read the next board, then swap to it (replacing this
   // history entry). A failed read stays here and tries again next turn.
   const boardIds = b?.boards.map((board) => board.id).join(",") ?? "";
@@ -164,16 +177,16 @@ export default function BoardPage() {
     timer = window.setTimeout(() => void turn(), cycle * 1000);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [cycle, boardIds, id]);
-  useEffect(() => onConfigChange(() => { if (!editing) void load(); }), [load, editing]);
+  useEffect(() => onConfigChange(() => { if (!hasEditor) void load(); }), [load, hasEditor]);
   const hasWidgets = view?.resolved.some((item) => item.widget !== null);
   useEffect(() => {
-    if (!b || !hasWidgets || editing) return;
+    if (!b || !hasWidgets || fullEditor) return;
     return watchReadTopic("widget", (data) => {
       const widget = data as WidgetView;
       setWidgetUpdates((previous) => ({ ...previous, [widget.id]: widget }));
     }, id);
-  }, [b, hasWidgets, editing, id]);
-  useEffect(() => watchBoards((event) => { if (event.id === id) { if (editing) setChanged(event.version > editing.version); else void load(); } }), [id, load, editing]);
+  }, [b, hasWidgets, fullEditor, id]);
+  useEffect(() => watchBoards((event) => { if (event.id === id) { if (editing) { versions.current.observe(event.version); setChanged(versions.current.conflict); } else void load(); } }), [id, load, editing]);
   useEffect(() => {
     if (!admin) return;
     const controller = new AbortController();
@@ -191,6 +204,7 @@ export default function BoardPage() {
     if (result.kind !== "ok") { setError(result.message); return; }
     if (result.data) setDraft(result.data);
     else {
+      versions.current = new BoardVersions(view.document.version);
       setPicker(mode); setQuick(once); setLite(once);
       setEditing(mode && view.document.sections.length === 0 ? reduceDocument(view.document, { type: "section", title: "Services" }) : view.document);
       setChanged(false);
@@ -213,8 +227,8 @@ export default function BoardPage() {
   if (!view) return <div className="page">{error || "Loading board…"}</div>;
   // One place for the editor, whether it shows only its picker over the
   // read page or the whole editor instead of it: switching keeps its state.
-  const editor = editing && <div className={lite ? "board-lite" : "page board-page board-editing"} {...(lite ? {} : boardLook(editing.appearance))}><Suspense fallback={lite ? null : <p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} quick={quick} lite={lite} onFull={full} onView={setView} scoped={!!b?.scoped} changed={changed} onRebase={(version) => { setChanged(false); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { setView(next); setEditing(null); setChanged(false); setDraft(null); if (!lite) refocus('[data-testid="board-edit"]'); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); if (!lite) refocus('[data-testid="board-edit"]'); }} /></Suspense></div>;
-  if (editing && !lite) return <>{null}{editor}</>;
+  const editor = editing && <div className={lite ? "board-lite" : "page board-page board-editing"} {...(lite ? {} : boardLook(editing.appearance))}><Suspense fallback={lite ? null : <p>Opening editor…</p>}><Editor view={view} initial={editing} initialPicker={picker} quick={quick} lite={lite} onFull={full} onView={setView} scoped={!!b?.scoped} changed={changed} onWriteStart={() => versions.current.begin()} onWriteEnd={(accepted, observed) => { const conflict = versions.current.finish(accepted, observed); setChanged(conflict); return conflict; }} onRebase={(version) => { versions.current.accept(version); setChanged(versions.current.conflict); setEditing((current) => current && { ...current, version }); }} onSave={(next) => { if (quick) { const old = new Set(view.document.sections.flatMap((section) => section.items.map((item) => item.id))); setAdded(new Set(next.document.sections.flatMap((section) => section.items.flatMap((item) => item.id && !old.has(item.id) ? [item.id] : [])))); } setView(next); setEditing(null); setChanged(false); setDraft(null); if (!lite) refocus('[data-testid="board-edit"]'); }} onCancel={() => { setEditing(null); setChanged(false); setDraft(null); void load(); if (!lite) refocus('[data-testid="board-edit"]'); }} /></Suspense></div>;
+  if (fullEditor) return <>{null}{editor}</>;
   const home = !!b && b.home_board === id;
   const sub = itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "tile" : "tiles"} in ${shown.length} ${shown.length === 1 ? "section" : "sections"}` : "";
   return <><div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
@@ -234,7 +248,7 @@ export default function BoardPage() {
     </TopTools>}
     {home ? <HomeHead name={session?.user?.name} board={view.board.name} sub={sub} look={back.look} crashes={back.crashes} />
       : <header className="board-head"><h1>{view.board.name}</h1>{sub && <p className="board-sub">{sub}</p>}</header>}
-    <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setLite(false); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
+    <Dialog open={!!draft} title="Resume your board draft?" onClose={() => setDraft(null)} testId="board-draft" footer={<><Button data-testid="draft-discard" onClick={async () => { const result = await api.request("DELETE", `/api/v1/boards/${id}/draft`); if (result.kind === "ok") setDraft(null); else setError(result.message); }}>Discard draft</Button><Button data-testid="draft-resume" variant="default" onClick={() => { if (draft) { setPicker(undefined); setLite(false); versions.current = new BoardVersions(draft.document.version); setEditing(draft.document); } setDraft(null); }}>Resume draft</Button></>}><p>An unfinished edit is saved for your account. Resume it or discard it.</p></Dialog>
     {error && <Note kind="bad">{error}</Note>}
     {shown.length === 0 ? <div className="board-empty-card"><EmptyState icon={<LayoutGridIcon aria-hidden="true" />} title={admin ? "Add your first service" : "This board is empty"} testId="board-empty"
       actions={admin && <>
@@ -242,7 +256,7 @@ export default function BoardPage() {
         <Button data-testid="board-empty-discover" onClick={() => void openEditor("discover", true)}>Browse containers</Button>
       </>}>
       {admin ? "Add live widgets, containers and links here: what this host shows, your services such as Pi-hole, or a clock or the weather." : "No sections or items have been added to this board yet."}
-    </EmptyState></div> : <div className="board-sections" inert={!!wall}>{shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} onExpand={setFocus} wall={!!wall} />)}</div>}
+    </EmptyState></div> : <div className="board-sections" inert={!!wall}>{shown.map((section) => <BoardGroup key={section.id} section={section} view={view} updates={widgetUpdates} onExpand={setFocus} wall={!!wall} added={added} />)}</div>}
     <BoardFocus focus={focus} onClose={() => setFocus(null)} />
     <Peek />
   </div>{editor}</>;

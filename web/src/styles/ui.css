@@ -558,7 +558,7 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .widget-preview-head{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--fs-sm)}
 .widget-preview-head strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .widget-preview-icon.service-icon{width:24px;height:24px;border-radius:var(--r-sm);font-size:var(--fs-xs)}
-.widget-preview-example{flex:none;padding:0 var(--s-2);border-radius:var(--r-pill);border:1px dashed var(--border-2,var(--border));font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
+.widget-preview-example{margin-inline-start:auto;flex:none;padding:0 var(--s-2);border-radius:var(--r-pill);border:1px dashed var(--border-2,var(--border));font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);color:var(--muted-foreground)}
 .widget-preview .widget-content{gap:var(--s-2)}
 .widget-preview-meta{display:grid;gap:var(--s-1);min-width:0}
 .widget-preview-title{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}

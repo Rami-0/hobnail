@@ -40,7 +40,8 @@ function startValues(entry: Provider, prefill?: Prefill): Values {
  * connects a new service (`prefill`), then chooses its widgets and adds
  * them to the picker's board and section (`board`): a connection is made
  * here only because a widget needs it. */
-export default function ProviderDialog({ providers, item, icons, onClose, onSaved, prefill, board }: {
+export default function ProviderDialog({ providers, item, icons, onClose, onSaved, prefill, board, onSaving, onSaveFailed }: {
+  onSaving?: () => void; onSaveFailed?: () => void;
   providers: Provider[]; item: IntegrationView | null;
   icons: boolean; onClose: () => void; onSaved: () => void;
   /** The new connection's provider and any detected URL. */
@@ -147,11 +148,13 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
         else setErrors({ [result.kind === "invalid" ? result.field ?? "form" : "form"]: result.message });
       }
     } else {
+      onSaving?.();
       const result = item || !board
         ? await api.request(item ? "PUT" : "POST", item ? `/api/v1/integrations/${item.id}` : "/api/v1/integrations", { body: integration })
         : await api.post("/api/v1/providers/install", { integration, board_id: board.id, section: board.section, add: true, widgets });
       if (result.kind === "ok") onSaved();
       else {
+        onSaveFailed?.();
         const field = result.kind === "invalid" ? result.field : undefined;
         const [, index, option] = /^widgets\.(\d+)\.(.+)$/.exec(field ?? "") ?? [];
         const widget = widgets[Number(index)];

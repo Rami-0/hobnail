@@ -925,3 +925,6 @@ p.tile-foot{justify-content:flex-start}
    wall; without it the key stays on one line at the larger text. */
 :root[data-wall] .rb-key p{display:none}
 .section-toggle[data-static]{cursor:default}
+
+/* A new tile is marked briefly, without moving or animating its contents. */
+.canvas-item[data-added]>.board-tile{outline:2px solid var(--board-accent);outline-offset:3px}
