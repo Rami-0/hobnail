@@ -38,8 +38,8 @@ export function treeOf(view: ContainersView | null): TreeStack[] {
       const cached = stackCache.get(g);
       if (cached) return cached;
       const ctrs = g.containers.map((c) => {
-        const cached = containerCache.get(c);
-        if (cached) return cached;
+        const cachedRow = containerCache.get(c);
+        if (cachedRow) return cachedRow;
         const terms: string[] = [];
         for (const t of [c.title, c.name, c.stack ?? "", c.image]) if (t && !terms.includes(t)) terms.push(t);
         const row = {
