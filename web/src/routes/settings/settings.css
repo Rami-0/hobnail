@@ -133,3 +133,8 @@
 .settings-section>.empty.compact,.settings-section .empty.compact{padding:var(--s-4) var(--s-4) var(--s-2)}
 .settings-section .empty.compact .empty-ic{display:none}
 .settings-section .empty.compact :is(h2,h3){font-size:var(--fs-body);font-weight:500;color:var(--text-2)}
+
+/* Database facts keep labels and readable values aligned, including on phones. */
+.settings-facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s-2) var(--s-4);margin:0}
+.settings-facts dt{color:var(--text-2)}
+.settings-facts dd{margin:0;text-align:end;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

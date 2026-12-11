@@ -1,7 +1,7 @@
 import { toast } from "../../ui/toast.ts";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 import { LayoutGridIcon, PlugIcon, PlusIcon, ZapIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useRef, useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "../../api/session.ts";
 import type { BoardSummary } from "../../api/gen/BoardSummary.ts";
 import type { DashboardSettings } from "../../api/gen/DashboardSettings.ts";
@@ -26,6 +26,7 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput } from "../../ui/Field.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { Note, EmptyState } from "../../ui/Note.tsx";
+import { toast } from "../../ui/toast.ts";
 import "./settings.css";
 
 import Users from "./Users.tsx";
@@ -85,6 +86,10 @@ function Boards({ admin, manage }: { admin: boolean; manage: boolean }) {
   const [deleting, setDeleting] = useState<BoardSummary | null>(null);
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
+  const boardForm = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    if (Object.keys(fields).length) boardForm.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role=alert]')?.focus();
+  }, [fields]);
   const [busy, setBusy] = useState(false);
   // `?add=board` (the palette's New board): the create dialog.
   const { search, setSearch } = useRoute();
@@ -127,15 +132,19 @@ function Boards({ admin, manage }: { admin: boolean; manage: boolean }) {
       <Button variant="ghost" size="icon" aria-label={`Move ${board.name} up`} disabled={busy || index === 0} onClick={() => { void move(board, boards[index - 1]); }}>↑</Button>
       <Button variant="ghost" size="icon" aria-label={`Move ${board.name} down`} disabled={busy || index === boards.length - 1} onClick={() => { void move(board, boards[index + 1]); }}>↓</Button>
       <Button variant="ghost" onClick={() => { setFields({}); setEditing(board); }}>Rename</Button>{manage && <Button variant="ghost" onClick={() => setDeleting(board)}>Delete</Button>}</div>}</div>)}</div>
-    <Dialog open={editing !== null} title={editing === "new" ? "Create board" : "Rename board"} onClose={() => setEditing(null)} testId="board-form" footer={<><Button onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" form="board-form" variant="default" busy={busy}>Save</Button></>}>
-      {editing && <form id="board-form" onSubmit={async (e) => { e.preventDefault(); if (busy) return; const form = new FormData(e.currentTarget); setBusy(true); setFields({});
+    <Dialog open={editing !== null} title={editing === "new" ? "Create board" : "Rename board"} onClose={() => setEditing(null)} testId="board-form" cancelLabel="Cancel" footer={<><Button type="submit" form="board-form" variant="default" busy={busy}>Save</Button></>}>
+      {editing && <form ref={boardForm} id="board-form" onSubmit={async (e) => { e.preventDefault(); if (busy) return; const form = new FormData(e.currentTarget); setBusy(true); setFields({});
         const body = { name: String(form.get("name")), icon: String(form.get("icon")) || null, ...(editing === "new" ? {} : { version: editing.version, position: editing.position }) };
         const result = await api.request<BoardSummary>(editing === "new" ? "POST" : "PATCH", `/api/v1/boards${editing === "new" ? "" : `/${editing.id}`}`, { body });
         if (result.kind === "ok") {
+          toast(editing === "new" ? "Board created." : "Board renamed.");
           setEditing(null); await refresh();
           // A new board opens, empty, ready for its first widget.
           if (editing === "new" && result.data.id) navigate(`/app/boards/${result.data.id}`);
-        } else { setFields({ [result.kind === "invalid" ? result.field ?? "form" : "form"]: result.message }); }
+        } else {
+          const field = result.kind === "invalid" && ["name", "icon"].includes(result.field ?? "") ? result.field ?? "form" : "form";
+          setFields({ [field]: field === "name" ? "Enter a board name with 1 to 80 characters, without control characters." : field === "icon" ? "Use a valid dashboard icon name." : "Hobnail could not save the board. Your input is kept; try again." });
+        }
         setBusy(false);
       }}><Field id="board-name" label="Name" error={fields.name}><TextInput name="name" required maxLength={80} defaultValue={editing === "new" ? "" : editing.name} /></Field>
         <Field id="board-icon" label="Icon name" hint="Dashboard icon name. Icons appear only when remote icons are enabled." error={fields.icon}><TextInput name="icon" defaultValue={editing === "new" ? "" : editing.icon ?? ""} /></Field>{fields.form && <Note kind="bad">{fields.form}</Note>}

@@ -8,6 +8,9 @@ setup. No console step is required for a fresh database.
 Sign in with username and password. The client returns to the requested `/app`
 path; foreign origins, protocol-relative paths, backslashes and control
 characters are refused. The application needs JavaScript.
+The owner, sign-in and invitation forms focus Username first. Account creation
+shows the eight-character password minimum and focuses Confirm password when
+the passwords differ, marking that field invalid.
 
 The Owner invites Admin and Viewer accounts, assigns roles and grants board
 and integration scopes in Settings → Users. An unrestricted Admin edits normal

@@ -66,25 +66,22 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
   const [tested, setTested] = useState<{ key: ConnectionTest; result: IntegrationVerdict }>();
   const connectionKey = () => ({ url: String(config.base_url ?? ""), pin: String(config.fingerprint ?? "").trim(), revision: revision.current });
   const verdict = tested?.result;
-  useEffect(() => { if (verdict) verdictRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [verdict]);
+  useEffect(() => { if (verdict) verdictRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" }); }, [verdict]);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [selected, setSelected] = useState<Record<string, Values | undefined>>(() => preset
     ? Object.fromEntries(preset.widgets.filter((w) => w.recommended).map((w) => [w.id, initial(w.fields)])) : {});
-  const [focusSecret] = useState(preset ? 1 : 0);
   const [widgetErrors, setWidgetErrors] = useState<Record<string, Record<string, string>>>({});
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!focusSecret) return;
     const timer = setTimeout(() => {
       const fields = form.current?.querySelectorAll<HTMLInputElement>(".provider-settings input:not([type=checkbox])");
-      const target = form.current?.querySelector<HTMLInputElement>('.provider-settings input[type="password"]')
-        ?? [...fields ?? []].find((input) => input.required && !input.value);
+      const target = [...fields ?? []].find((input) => input.required && !input.value) ?? fields?.[0];
       target?.focus();
     }, 60);
     return () => clearTimeout(timer);
-  }, [focusSecret]);
+  }, []);
 
   useLayoutEffect(() => {
     if (Object.keys(choosing ? widgetErrors : errors).length) {
@@ -183,8 +180,8 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
   } : undefined };
   if (!provider) return null;
   return <Dialog open wide className="integration-dialog" title={choosing ? `Add ${provider.name} to the board` : item ? "Edit integration" : `Connect ${provider.name}`}
-    onClose={() => { if (!busy) onClose(); }} testId="integration-form" footer={<>
-      <Button onClick={() => choosing ? setChoosing(false) : onClose()} disabled={busy}>{choosing || !item ? "Back" : "Cancel"}</Button>
+    onClose={() => { if (!busy) onClose(); }} testId="integration-form" cancelLabel={choosing ? undefined : "Cancel"} footer={<>
+      {choosing && <Button onClick={() => setChoosing(false)} disabled={busy}>Back</Button>}
       {!choosing && <Button busy={busy} disabled={config.enabled === false} data-testid="provider-draft-test" icon={<ZapIcon aria-hidden="true" />} onClick={() => void submit(true)}>Test connection</Button>}
       {!choosing && (item || !board) && <Button type="submit" form="integration-form" variant="default" busy={busy}>{item ? "Save" : "Save connection"}</Button>}
       {!choosing && board && !item && <Button variant="default" data-testid="provider-next" disabled={busy || !next} trailingIcon={<ArrowRightIcon aria-hidden="true" />}
@@ -193,6 +190,8 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
     </>}>
     {!item && board && <Steps steps={["Connect", "Choose widgets"]} current={step} />}
     <form ref={form} id="integration-form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(false); }}>
+      {/* Implicit Enter needs a submit control even before Next is enabled. */}
+      <Button type="submit" hidden tabIndex={-1} disabled={busy}>Continue</Button>
       {choosing ? <>
         <p className="muted">The connection is saved to Settings › Integrations; these tiles go on the board.</p>
         <div className="widget-gallery" data-testid="widget-gallery">{rows.map(({ widget, id, label, options }) =>
@@ -218,8 +217,10 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
           <summary>Advanced</summary>
           <div><SchemaForm id="integration" schema={schema.filter(advanced)} {...formProps} /></div>
         </details>}
+        {!verdict && config.enabled !== false && <Note kind="info">This connection has not been tested with these settings. Test it before saving to check that its widgets can load.</Note>}
         {verdict && <div ref={verdictRef}><Note testId="provider-draft-verdict" kind={verdict.ok ? "ok" : "warn"}>
           <strong>{verdict.ok ? `Connected in ${verdict.latency_ms} ms.` : "Hobnail could not connect."}</strong>{!verdict.ok && ` ${verdict.message}`}
+          {!verdict.ok && <p>Saving keeps this unavailable connection. Its widgets will show an error until the connection works.</p>}
           {verdict.ok && next && <p>Next, choose which widgets to add.</p>}
           {verdict.fingerprint && <><p>Compare this fingerprint with the certificate on your service.</p><p className="wrap"><code>{verdict.fingerprint}</code></p>
             <Button onClick={() => {

@@ -1443,6 +1443,11 @@ UNVERIFIED: Live repositories, private repository permissions and GitHub quota b
 
 ## Credentials and transport
 
+Connection forms focus the first empty required field, then the name when
+everything is filled. Enter in a connection input runs Test, then Next when
+adding widgets. Untested settings and failed tests show a warning before Save;
+an unavailable service can still be saved for later repair.
+
 Hobnail stores credentials in SQLite by integration and schema field, each
 with its exact origin (scheme, hostname and port). Same-origin path changes
 keep the bindings. On an origin change, replace or clear each saved field.
