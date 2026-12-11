@@ -20,7 +20,11 @@ tab.on("Page.javascriptDialogOpening", () => { void tab.send("Page.handleJavaScr
 rec.allow(({ method, status, url }) => method === "PUT" && status === 409 && /\/api\/v1\/boards\//.test(url) ? "intentional concurrent edit" : false);
 let checks = 0, failed = 0, boardId, hiddenBoardId, integrationId, owner;
 const check = (ok, message) => { checks++; if (!ok) failed++; console.log(`${ok ? "ok" : "FAIL"} ${message}`); if (!ok) throw new Error(message); };
-const wait = async (expression, label = expression) => check(await tab.until(expression, 30000), label);
+const wait = async (expression, label = expression) => {
+  const ready = await tab.until(expression, 30000);
+  if (!ready) console.log("wait diagnostic", expression, await tab.ev(`({ url: location.href, picker: !!document.querySelector('[data-testid="board-picker"]'), native: !!document.querySelector('[data-testid="hobnail-widgets"]'), dialogs: [...document.querySelectorAll('[role=dialog]')].map(el => el.getAttribute('data-testid')) })`));
+  check(ready, label);
+};
 const go = async (route, ready) => { await tab.send("Page.navigate", { url: base + route }); await wait(ready); };
 const fill = async (selector, text) => { await inp.click(selector); await inp.key("a", { modifiers: 2 }); await inp.key("Backspace"); await inp.type(text); };
 const visible = (test) => `!!document.querySelector('[data-testid="${test}"]')`;
