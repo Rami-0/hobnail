@@ -7,7 +7,7 @@ import { createClient } from "./client.ts";
 import type { Session } from "./gen/Session.ts";
 
 const entryReads = new Map<string, Promise<Response | null>>();
-const read = (path: string) => fetch(path, { credentials: "same-origin", headers: { Accept: "application/json" } });
+const read = (path: string) => fetch(path, { signal: AbortSignal.timeout(30_000), credentials: "same-origin", headers: { Accept: "application/json" } });
 
 function prefetchEntryRead(path: string): void {
   entryReads.set(path, read(path).catch(() => null));
