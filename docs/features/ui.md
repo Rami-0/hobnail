@@ -119,8 +119,9 @@ OS, the ◐ button overrides it per browser.
   where it has a filter (Containers, logs) and opens the palette elsewhere,
   `w` turns a board's wall mode on and off (see
   [Wall mode](boards.md#wall-mode)), `?` shows all shortcuts. They are off while you type in a field.
-- **Themes:** Dark, Light, Ember, High contrast (the theme button opens a keyboard-accessible menu of all five choices,
-  marks the current theme and announces a selection; the choice is kept per browser, and
+- **Themes:** Dark, Light, Ember, High contrast (the theme button opens a
+  keyboard-accessible menu of all five choices, marks the current theme
+  and announces a selection; the choice is kept per browser, and
   Settings → Appearance sets the default for browsers that have not chosen),
   all on the brand palette (`docs/BRANDING.md`). Auto follows
   the OS between Dark and Light. Ember is a deeper, redder dark with the
@@ -176,7 +177,8 @@ OS, the ◐ button overrides it per browser.
   disables transitions and animation.
 - **Page changes:** real `/app` URLs preserve route/range/dialog state;
   lazy routes load inside the persistent shell. JavaScript is required.
-- **Loading:** a static loading mark appears before JavaScript starts. Content that comes after the page (a first sample, a
+- **Loading:** a static loading mark appears before JavaScript starts.
+  Content that comes after the page (a first sample, a
   widget's first answer, the first log lines) waits as a skeleton on a busy
   region; a skeleton shows only after 150 ms, so a fast answer never
   flashes, and keeps the size of what replaces it. A quiet
@@ -264,3 +266,14 @@ service worker, no offline page, no data caching); a bottom bar on phones. Decis
 All application data requires login; scoped accounts see only granted data.
 See [login.md](login.md). Boards and the Account page are also part of the shell.
 The old UI is on `rust-only`; retired URLs return 404, with a link at `/`.
+
+The command palette matches Settings controls and common terms (for example,
+backup, invite and password), and `logs <container>` opens that container's
+logs even when it has a different display title. Boards, including the home
+board, are listed once under their saved names; searching “home” also finds
+the current home board.
+
+`web/e2e/findability-check.mjs` checks the static loading mark, home-board
+selection and confirmation, setting and logs searches, keyboard theme
+selection, shortcut groups at 1440 and 390 px, and the visible wall entry.
+Run it only against a throwaway loopback instance with `HB_PASSWORD` and `OUT`.

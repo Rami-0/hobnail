@@ -398,6 +398,7 @@ try {
     await step("lively: the theme spreads from its button, with a toast that springs up", async () => {
       await inp.click('[data-testid="theme"]');
       assert.ok(await tab.until(`document.querySelectorAll('.menu-body [role=menuitem]').length === 5`), "five theme choices");
+      assert.ok(await tab.until(`document.activeElement?.getAttribute('role') === 'menuitem'`), "theme menu has focus");
       const r = await sample(tab, `document.querySelector('[data-testid=theme-light]').click()`, `(() => { const a = document.documentElement.getAnimations({ subtree: true }).find((x) => x.effect?.pseudoElement === '::view-transition-new(root)'); return a ? 'spread ' + Math.round(a.currentTime ?? 0) : (document.querySelector('.toast') ? 'toast ' + Math.round(Number(getComputedStyle(document.querySelector('.toast')).opacity) * 100) : 'none'); })()`, 900);
       assert.ok(r.seen.some((v) => String(v).startsWith("spread")), `a view transition from the button (${JSON.stringify(r.seen.slice(0, 10))})`);
       moved(r, "theme and toast");
@@ -406,6 +407,7 @@ try {
       assert.ok(await tab.until(`document.activeElement?.dataset.testid === "theme"`), "theme focus returns after Esc");
       // back to dark
       await inp.click('[data-testid="theme"]');
+      assert.ok(await tab.until(`document.activeElement?.getAttribute('role') === 'menuitem'`), "theme menu has focus again");
       await inp.key("Home"); await inp.key("ArrowDown"); await inp.key("Enter"); await sleep(800);
       assert.ok(await tab.ev(`document.documentElement.dataset.theme === "dark"`), "arrows and Enter select Dark");
     });

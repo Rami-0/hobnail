@@ -252,7 +252,9 @@ thing to look at first.
 - It is an ordinary board afterwards: edit, restyle, rename, share with a
   scoped account or delete it. Deleting it clears the Home board setting and
   it is not created again; choose another board as Home board in
-  Settings → Boards. A scoped account sees the Home entry only when the
+  Settings → Boards, or use **Set as home** on a board (unscoped Admin/Owner).
+  A confirmation appears after saving, and Settings marks the home row.
+  The sidebar uses the board’s saved name. A scoped account sees the Home entry only when the
   board is granted to it.
 - `/app/overview` opens it.
 

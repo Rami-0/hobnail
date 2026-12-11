@@ -699,7 +699,7 @@ export function Sidebar({
                 </div>
               )}
               {b && (!b.scoped || b.home_board) && (
-                <NavLink href={home} label="Home" className="board-nav" current={r.name === "overview" || (r.name === "board" && r.id === b.home_board)}
+                <NavLink href={home} label={homeBoard?.name ?? "Home"} className="board-nav" current={r.name === "overview" || (r.name === "board" && r.id === b.home_board)}
                   icon={homeBoard ? <Mini board={homeBoard} /> : <HouseIcon aria-hidden="true" />} />
               )}
               {boards?.map((board) => (

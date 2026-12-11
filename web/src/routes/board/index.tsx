@@ -10,8 +10,9 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { refocus } from "../../ui/refocus.ts";
 import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { WidgetView } from "../../api/gen/WidgetView.ts";
-import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
+import { fetchBootstrap, useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
 import { navigate, useRoute } from "../../app/router.ts";
+import { toast } from "../../ui/toast.ts";
 import { enterWall } from "../../app/wall.ts";
 import { boardHref } from "../../app/paths.ts";
 import { holdView, nextBoard, takeView } from "../../boards/wall.ts";
@@ -101,6 +102,7 @@ export default function BoardPage() {
   const admin = !wall && (b?.role === "admin" || b?.role === "owner");
   // Asked alongside the board, so the greeting usually knows before it is first drawn.
   const back = useReturn(!!b && b.home_board === id);
+  const [savingHome, setSavingHome] = useState(false);
   const [editing, setEditing] = useState<BoardDocument | null>(null);
   const [picker, setPicker] = useState<"add" | "discover" | "widgets" | "links">();
   /** The editor was opened only to add one thing (Add widget, `?add=`). */
@@ -218,6 +220,13 @@ export default function BoardPage() {
   return <><div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
     {!wall && <TopTools>
       <Button variant="ghost" data-testid="board-wall" onClick={() => enterWall(id, null)}>Wall mode</Button>
+      {admin && !b?.scoped && !home && <Button variant="ghost" data-testid="board-set-home" disabled={savingHome} onClick={async () => {
+        setSavingHome(true);
+        const result = await api.request("PATCH", "/api/v1/settings", { body: { home_board: id } });
+        if (result.kind === "ok") { await fetchBootstrap(); toast(`${view.board.name} is now your home board`, { kind: "ok" }); }
+        else setError(result.message);
+        setSavingHome(false);
+      }}>Set as home</Button>}
       {admin && <>
       <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
       <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>

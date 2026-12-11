@@ -1,3 +1,4 @@
+import { toast } from "../../ui/toast.ts";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 import { LayoutGridIcon, PlugIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
@@ -117,12 +118,12 @@ function Boards({ admin, manage }: { admin: boolean; manage: boolean }) {
     {manage && <div className="settings-pair">
       <Select label="Home board" value={settings.home_board ?? ""} options={[{ value: "", label: "None" }, ...boards.map((board) => ({ value: board.id, label: board.name }))]} onChange={async (value) => {
         const result = await api.request<DashboardSettings>("PATCH", "/api/v1/settings", { body: { home_board: value || null } });
-        if (result.kind === "ok") { setSettings(result.data); await fetchBootstrap(); } else setError(result.message);
+        if (result.kind === "ok") { setSettings(result.data); await fetchBootstrap(); toast(value ? "Home board saved" : "Home board cleared", { kind: "ok" }); } else setError(result.message);
       }} />
-      <p className="muted">The sidebar's Home, and what Hobnail opens first.</p>
+      <p className="muted">The board shown first in the sidebar and when Hobnail opens.</p>
     </div>}
     {!boards.length && <EmptyState level={3} icon={<span>◇</span>} title="No boards yet">Create an empty board, then add the services and links you want.</EmptyState>}
-    <div className="settings-list">{boards.map((board, index) => <div key={board.id} className="settings-row"><a href={`/app/boards/${board.id}`}>{board.name}</a>{admin && <div className="settings-actions">
+    <div className="settings-list">{boards.map((board, index) => <div key={board.id} className="settings-row" data-home={board.id === settings.home_board ? "" : undefined}><a href={`/app/boards/${board.id}`}>{board.name}</a>{board.id === settings.home_board && <span className="muted">Home</span>}{admin && <div className="settings-actions">
       <Button variant="ghost" size="icon" aria-label={`Move ${board.name} up`} disabled={busy || index === 0} onClick={() => { void move(board, boards[index - 1]); }}>↑</Button>
       <Button variant="ghost" size="icon" aria-label={`Move ${board.name} down`} disabled={busy || index === boards.length - 1} onClick={() => { void move(board, boards[index + 1]); }}>↓</Button>
       <Button variant="ghost" onClick={() => { setFields({}); setEditing(board); }}>Rename</Button>{manage && <Button variant="ghost" onClick={() => setDeleting(board)}>Delete</Button>}</div>}</div>)}</div>
