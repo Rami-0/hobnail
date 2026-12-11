@@ -1411,7 +1411,8 @@ mod tests {
             Some(sha256_hex(first.as_bytes()))
         );
         assert_ne!(prepare_setup(&state, None).unwrap().unwrap(), first);
-        set_password_for_tests(&state.db, "correct horse");
+        // Any owner will do here; the test never signs in with it.
+        set_password_for_tests(&state.db, &random_token().unwrap());
         assert!(prepare_setup(&state, Some("".into())).unwrap().is_none());
         let locked = crate::testutil::state_with(vec![], "");
         assert!(locked.db.kv_set("auth.onboarding_locked", "1"));
