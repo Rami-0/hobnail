@@ -2251,7 +2251,7 @@ async fn viewer_cannot_read_administrative_details() {
     let inspect = req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await;
     assert_eq!(
         json_of(&inspect, "viewer inspect")["env_keys"],
-        serde_json::json!(["PASSWORD"])
+        serde_json::json!(["PASSWORD", "RH_SETUP_CODE"])
     );
     let view = json_of(&inspect, "viewer inspect");
     assert!(view["health_test"].is_null());
