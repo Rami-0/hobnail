@@ -169,6 +169,7 @@ p.tile-foot{justify-content:flex-start}
 /* widget states: waiting, an error, disabled, nothing to show, a missing target */
 .wstate{display:grid;gap:6px;align-content:center;flex:1;font-size:var(--fs-sm);color:var(--muted-foreground)}
 .wstate b{color:var(--foreground)}
+.tile-failed{justify-items:start}
 .skel{display:grid;gap:10px;padding:6px 0}
 .skel i{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--raise),color-mix(in srgb,var(--muted-foreground) 28%,var(--raise)),var(--raise));background-size:200% 100%;animation:shim 1.5s linear infinite}
 .skel i:nth-child(2){width:72%}.skel i:nth-child(3){width:48%}

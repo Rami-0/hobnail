@@ -481,8 +481,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
         </Button>
       )}
       <div className="app">
+        {/* A sidebar that throws leaves its empty column; the page stays. */}
         {inWall ? null : full ? (
-          <Sidebar
+          <LoadBoundary fallback={null} failed={<aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />}><Sidebar
             route={loc.route}
             site={b?.title ?? null}
             open={open}
@@ -499,7 +500,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
             onKeys={() => setKeys(true)}
             sideRef={sideRef}
             filterRef={filterRef}
-          />
+          /></LoadBoundary>
         ) : (
           <aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />
         )}

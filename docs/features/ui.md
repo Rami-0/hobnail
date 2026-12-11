@@ -133,7 +133,12 @@ OS, the ◐ button overrides it per browser.
   of problems, refreshed once a minute while the tab is hidden.
 - **Live:** one SSE stream per tab carries JSON events. Topics follow the
   mounted page. The stream closes on pagehide and after ten seconds hidden;
-  return reopens it, and a long absence refetches data. New builds offer reload.
+  return reopens it. Whenever it opens again (a return, a dropped
+  connection, a Hobnail restart or upgrade) the page reads its data again
+  once, so nothing changed meanwhile stays wrong; a part of the page that
+  failed while the server was away is drawn again, and the first data a
+  page asks for is tried again until the server answers. New builds offer
+  reload; a page whose code the upgrade replaced reloads by itself, once.
 - **Charts:** drawn in the browser from JSON series; hover for values, drag
   to zoom, gaps stay gaps.
 - **Theming:** every color is a CSS variable (the token list is in
@@ -187,7 +192,9 @@ OS, the ◐ button overrides it per browser.
   on phones; clicks go through it) says since when; the page keeps
   reconnecting (5 s, then longer, up to a minute; not while hidden) and the
   pill goes when the stream is back. A log pane says "Disconnected,
-  retrying" and the line counter adds it.
+  retrying" and the line counter adds it. A board tile that cannot be drawn
+  says so in its own cell, with Retry, and the rest of the board stays; a
+  part of the sidebar that fails vanishes and the sidebar stays.
 - **Empty and error states:** one component (icon, one-line title, one
   sentence, at most one action), rendered by React: first use (no
   containers, widgets, bookmarks, events, rules), no match (the containers

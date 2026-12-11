@@ -10,6 +10,7 @@ import { useRoute } from "../../app/router.ts";
 import { useFeedAccent } from "../../ui/accent.ts";
 import { Button } from "../../ui/Button.tsx";
 import { FeedAvatar } from "../../ui/FeedAvatar.tsx";
+import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
 import { widgetLink } from "../../ui/widgetLink.ts";
 import type { BoardItem } from "../../api/gen/BoardItem.ts";
 import type { ContainerRow } from "../../api/gen/ContainerRow.ts";
@@ -118,7 +119,24 @@ export interface TileProps {
   onExpand?: (from: DOMRect, title: string) => void;
 }
 
-export function Tile({ item, resolved, inert, expanded = false, onExpand }: TileProps) {
+/**
+ * One tile, contained: a tile that throws while drawing (a provider's
+ * unexpected shape, say) shows a quiet note in its own cell and the board
+ * stays. It is drawn again from Retry, when its widget has new data, and
+ * when the live stream comes back.
+ */
+export function Tile(props: TileProps) {
+  const [tries, setTries] = useState(0);
+  const failed = <article className="board-tile" data-testid="board-tile" data-failed="" inert={props.inert}>
+    <div className="wstate tile-failed" role="status">
+      <p>This tile could not be drawn.</p>
+      <Button size="sm" icon={<RotateCwIcon aria-hidden="true" />} onClick={() => setTries((n) => n + 1)}>Retry</Button>
+    </div>
+  </article>;
+  return <LoadBoundary key={tries} fallback={null} failed={failed} resetKey={props.resolved?.widget?.fetched_at}><TileView {...props} /></LoadBoundary>;
+}
+
+function TileView({ item, resolved, inert, expanded = false, onExpand }: TileProps) {
   const b = useBootstrap();
   const live = useContainers();
   const p = item.payload;
