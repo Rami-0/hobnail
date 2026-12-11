@@ -1,6 +1,6 @@
 import { api } from "../../api/session.ts";
 import { EASE_IN, EASE_OUT, ms } from "../../ui/motion.ts";
-import { chipName, fgProperty, filterRows, matcher, matchRanges, nextMatch, Ring, streamParams, type LogLine, type MatchPosition, type Row } from "./model.ts";
+import { chipName, fgProperty, FilterCache, matcher, matchRanges, nextMatch, Ring, streamParams, type LogLine, type MatchPosition, type Row } from "./model.ts";
 
 /** A row's height on one line, and a wrapped line's (logs.css .log-row). */
 const ROW = 24, LINE = 21;
@@ -69,6 +69,8 @@ export class LogPane {
   private regexWorker: Worker | null = null;
   private regexTimer = 0;
   private searchedRows: readonly Row[] | null = null;
+  private filterCache = new FilterCache();
+  private regexRevision = 0;
   private regexHits = new Map<number, [number, number][]>();
   private pending: LogLine[] = [];
   private pendingOlder: LogLine[] = [];
@@ -465,7 +467,7 @@ export class LogPane {
     const searchStarted = performance.now();
     if (query && regex && !search.error) this.searchRegex(query, sensitive);
     const only = this.options.only && !search.error && !this.searchPaused && (!regex || this.searchedRows !== null);
-    const filtered = filterRows(this.ring.rows, !query ? null : regex ? (_, id) => this.regexHits.has(id) : search.test, only, this.options.context, this.options.levels);
+    const filtered = this.filterCache.get(this.ring.rows, `${changedSearch}\n${this.regexRevision}`, !query ? null : regex ? (_, id) => this.regexHits.has(id) : search.test, only, this.options.context, this.options.levels);
     this.box.dataset.searchMs = (performance.now() - searchStarted).toFixed(3);
     this.box.dataset.searchLines = String(this.ring.rows.length);
     this.visible = filtered.rows; this.hits = filtered.hits; this.counts = filtered.counts;
@@ -562,6 +564,7 @@ export class LogPane {
     const finish = (error: boolean) => {
       this.cancelRegex();
       this.searchedRows = rows;
+      this.regexRevision++;
       if (error) this.regexHits.clear();
       if (error) this.searchPaused = true;
       this.schedule();

@@ -127,6 +127,8 @@ Container names are checked against Docker's name syntax before they go into a U
   ping every 2 s catches half-open sockets). Tested: closed 53 ms after the client left.
 - No unbounded buffer on the server: lines ≤ 16 KiB, a queue of 8 batches
   (each at most 256 lines or 64 KiB) and a 4-event body queue; a slow browser means backpressure on Docker, not memory.
+- Search results are retained across scroll, hover and resize repaints; new
+  lines extend the results while preserving matching context and level counts.
 - The browser keeps at most `[logs] ring` lines (default 5,000) per pane.
 
 Measured (release, see docs/measurements.md): one viewer on a 550 MB/h log keeps the
