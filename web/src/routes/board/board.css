@@ -284,7 +284,7 @@ p.tile-foot{justify-content:flex-start}
 .drag-handle svg{width:15px;height:15px}
 /* Reserve a tool row so editor controls never cover the tile content. */
 .canvas-item.editable{flex-direction:column;gap:4px}
-.tile-tools{position:relative;z-index:2;display:flex;flex:none;align-self:flex-end;gap:2px;padding:2px;border-radius:10px;background:var(--card);box-shadow:var(--shadow-xs)}
+.tile-tools{position:relative;z-index:2;margin-inline-end:26px;display:flex;flex:none;align-self:flex-end;gap:2px;padding:2px;border-radius:10px;background:var(--card);box-shadow:var(--shadow-xs)}
 .tile-tools .btn{width:28px;height:28px;padding:0}
 .tile-tools svg{width:15px;height:15px}
 .tile-tools .btn[aria-pressed="true"]{background:var(--muted);color:var(--foreground)}
@@ -308,7 +308,7 @@ p.tile-foot{justify-content:flex-start}
   .canvas-item.editable .board-tile :has(h3){display:flex;flex:1;align-items:center;gap:var(--s-2);min-width:0;padding:0;margin:0}
   .canvas-item.editable .board-tile h3{font-size:var(--fs-body);white-space:normal;overflow-wrap:break-word;overflow:visible;text-overflow:clip}
   .canvas-item.editable .drag-handle.btn{top:10px;left:8px;right:auto;translate:none}
-  .canvas-item.editable .tile-tools{padding:0 4px 4px;border:0;box-shadow:none;background:transparent}
+  .canvas-item.editable .tile-tools{margin-inline-end:0;padding:0 4px 4px;border:0;box-shadow:none;background:transparent}
   .drag-handle.btn{opacity:1}
   .canvas.editing{background-image:none}
   .canvas-empty{position:relative}
@@ -930,3 +930,31 @@ p.tile-foot{justify-content:flex-start}
 .canvas-item[data-added]>.board-tile{outline:2px solid var(--board-accent);outline-offset:3px}
 
 @container tile (max-height:119px){.editable .board-tile{padding-block:6px}.editable .bigl{display:block;padding:0;text-align:left}.editable .bigl>:not(h3){display:none}}
+
+.board-tile[data-error]>.widget-content{overflow:auto}
+.widget-recovery{flex:none;display:grid;gap:var(--s-2);margin-top:auto;font-size:var(--fs-sm)}
+.widget-recovery p{color:var(--muted-foreground)}
+.widget-loading{flex:1;min-height:0;overflow:hidden}
+.widget-skeleton{display:grid;gap:12px;min-height:100px;height:100%;align-content:start;padding:4px 0}
+.widget-skeleton>span{display:flex;align-items:center;gap:12px;min-height:24px}
+.widget-skeleton i,.widget-skeleton b{display:block;height:8px;border-radius:4px;background:var(--muted);animation:none}
+.widget-skeleton i{width:55%}.widget-skeleton b{width:24%;margin-left:auto}
+.widget-skeleton[data-shape="cells"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.widget-skeleton[data-shape="cells"]>span{display:grid;gap:8px;padding:8px;border:1px solid var(--border);border-radius:var(--r)}
+.widget-skeleton[data-shape="cells"] i{width:45%;height:6px}.widget-skeleton[data-shape="cells"] b{width:70%;height:18px;margin:0}
+.widget-skeleton[data-shape="chart"]{align-content:end;min-height:100px;border-left:1px solid var(--border);border-bottom:1px solid var(--border);padding:12px;gap:15px}
+.widget-skeleton[data-shape="chart"]>span{min-height:0;height:1px;background:var(--border)}
+.widget-skeleton[data-shape="chart"] i,.widget-skeleton[data-shape="chart"] b{display:none}
+.widget-skeleton[data-shape="map"]{grid-template-columns:3fr 2fr 1fr;grid-template-rows:2fr 1fr 1fr;gap:4px;min-height:140px}
+.widget-skeleton[data-shape="map"]>span{background:var(--muted);border-radius:var(--r-sm)}
+.widget-skeleton[data-shape="map"]>span:first-child{grid-row:span 2}.widget-skeleton[data-shape="map"] i,.widget-skeleton[data-shape="map"] b{display:none}
+.widget-skeleton[data-shape="ribbon"]{display:flex;align-items:start;gap:4px;min-height:40px}
+.widget-skeleton[data-shape="ribbon"]>span{flex:1;height:34px;background:var(--muted);border-radius:5px}
+.widget-skeleton[data-shape="ribbon"] i,.widget-skeleton[data-shape="ribbon"] b{display:none}
+.widget-skeleton[data-shape="log"]{padding:12px;background:var(--muted);border-radius:var(--r)}
+.widget-skeleton[data-shape="log"] i{width:85%;background:var(--border)}.widget-skeleton[data-shape="log"] b{display:none}
+@media (pointer:coarse),(max-width:699px){
+  .board-page .btn,.board-lite .btn{min-width:var(--hit);min-height:var(--hit)}
+  .board-page :is(.tile-tools .btn,.drag-handle.btn,.tile-expand.btn,.swatch.btn){width:var(--hit);height:var(--hit)}
+  .board-page .size-steppers{grid-template-columns:auto var(--hit) var(--hit)}
+}

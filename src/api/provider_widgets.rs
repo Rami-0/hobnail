@@ -920,8 +920,28 @@ fn refresh(
     if !user.can_see_board(&input.board) {
         return Err(ApiError::not_found());
     }
-    let key = state.db.dashboard(|conn| -> Result<String, ApiError> {
-        let (integration, widget, kind, options) = conn
+    let key = if !input.placement.starts_with("provider:") {
+        let on_board = state.db.dashboard(|conn| {
+            let board = boards::get(conn, &input.board)?;
+            let document = boards::document(conn, &board)?;
+            Ok::<_, ApiError>(document.sections.iter().flat_map(|section| &section.items).any(|item| {
+                matches!(&item.payload, boards::BoardPayload::Widget { widget_id, .. } if widget_id == &input.placement)
+            }))
+        })?;
+        if !on_board
+            || !state
+                .config
+                .current()
+                .widgets
+                .iter()
+                .any(|widget| widget.id == input.placement && widget.is_enabled())
+        {
+            return Err(ApiError::not_found());
+        }
+        input.placement.clone()
+    } else {
+        state.db.dashboard(|conn| -> Result<String, ApiError> {
+            let (integration, widget, kind, options) = conn
             .query_row(
                 "SELECT pw.integration_id, pw.widget, i.kind, pw.options FROM provider_widgets pw
                  JOIN integrations i ON i.id=pw.integration_id
@@ -941,19 +961,20 @@ fn refresh(
             )
             .optional()?
             .ok_or_else(ApiError::not_found)?;
-        if !user.can_use_connection(&integration, &kind) {
-            return Err(ApiError::not_found());
-        }
-        let spec = providers::get(&kind)
-            .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
-            .ok_or_else(ApiError::not_found)?;
-        let options = serde_json::from_slice::<Values>(options.as_bytes())
-            .map_err(|_| ApiError::not_found())?;
-        if providers::instant(&kind, spec.id, &options).is_some() {
-            return Err(ApiError::not_found());
-        }
-        Ok(cache_key(&kind, &integration, spec.id, &options))
-    })?;
+            if !user.can_use_connection(&integration, &kind) {
+                return Err(ApiError::not_found());
+            }
+            let spec = providers::get(&kind)
+                .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
+                .ok_or_else(ApiError::not_found)?;
+            let options = serde_json::from_slice::<Values>(options.as_bytes())
+                .map_err(|_| ApiError::not_found())?;
+            if providers::instant(&kind, spec.id, &options).is_some() {
+                return Err(ApiError::not_found());
+            }
+            Ok(cache_key(&kind, &integration, spec.id, &options))
+        })?
+    };
     let queued = state
         .widgets
         .lock()

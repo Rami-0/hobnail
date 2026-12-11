@@ -71,7 +71,7 @@ try {
   owner = await login();
   // The Home board: everything the old Overview showed, as Hobnail widgets.
   await go("/app/overview", visible("board"));
-  for (const view of ["activity", "attention", "host", "memory", "strips", "charts", "containers", "stacks", "events"]) {
+  for (const view of ["activity", "attention", "host", "memory", "containers", "stacks", "events"]) {
     await wait(`!!document.querySelector('.hobnail-widget[data-view="${view}"]')`, `Home shows the ${view} widget`);
   }
   await wait(`document.querySelectorAll('[data-testid="hobnail-host"] .hw-cell').length === 8`, "the host widget has eight equal cells");

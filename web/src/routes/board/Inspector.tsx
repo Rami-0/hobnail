@@ -130,10 +130,14 @@ export function TilePanel({ doc, s, i, item, title: shown, min, scoped, board, c
   };
   return <Side title={`Customize ${shown}`} testId="board-item-editor" onClose={onClose}>
     {p.kind === "widget" && p.widget_id.startsWith("provider:") && <WidgetOptions key={p.widget_id} board={board} placement={p.widget_id} onSaved={onOptions} />}
-    <Field id="item-title" label={p.kind === "link" ? "Title" : "Custom title"} hint={titleCut ? "Title shortened to 80 characters." : title(p).length >= 80 ? "80 character limit reached." : "Maximum 80 characters."}><TextInput value={title(p)} required={p.kind === "link"} maxLength={80} placeholder={p.kind === "link" ? "" : shown} onChange={(e) => { setTitleCut(false); setTitle(e.target.value); }} onPaste={(e) => {
+    <Field id="item-title" label={p.kind === "link" ? "Title" : "Custom title"} hint={titleCut ? "Title shortened to fit the 80-character limit." : title(p).length >= 80 ? "80 character limit reached." : "Maximum 80 characters."}><TextInput value={title(p)} required={p.kind === "link"} maxLength={80} placeholder={p.kind === "link" ? "" : shown} onChange={(e) => { setTitleCut(false); setTitle(e.target.value); }} onPaste={(e) => {
       const input = e.currentTarget;
       const next = input.value.slice(0, input.selectionStart ?? input.value.length) + e.clipboardData.getData("text") + input.value.slice(input.selectionEnd ?? input.value.length);
-      if (next.length > 80) { e.preventDefault(); setTitleCut(true); setTitle(next.slice(0, 80)); }
+      if (next.length > 80) {
+        e.preventDefault(); setTitleCut(true);
+        const cut = next.slice(0, 80);
+        setTitle(/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut);
+      }
     }} /></Field>
     <Field id="item-icon" label="Icon" hint="A dashboard-icons name, e.g. jellyfin"><TextInput value={icon} maxLength={96} onChange={(e) => setIcon(e.target.value)} /></Field>
     {p.kind === "link" ? <LinkUrl id="item-url" value={linkValue} onChange={setLink} />

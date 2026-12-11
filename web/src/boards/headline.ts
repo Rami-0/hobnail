@@ -108,8 +108,10 @@ export function ribbonKey(rows: readonly PulseRow[]): KeyEntry[] {
   const count = (section: Section) => rows.filter((row) => sectionOf(row) === section).length;
   const attention = count("attention"), ok = count("ok"), off = count("off");
   const out: KeyEntry[] = [];
-  if (attention) out.push({ section: "attention", label: `${attention} ${attention === 1 ? "needs" : "need"} you`,
-    tone: rows.some((row) => row.attention?.severity === "bad") ? "bad" : "warn" });
+  const bad = rows.filter((row) => sectionOf(row) === "attention" && row.attention?.severity === "bad").length;
+  const warn = attention - bad;
+  if (bad) out.push({ section: "attention", label: `${bad} ${bad === 1 ? "needs" : "need"} you`, tone: "bad" });
+  if (warn) out.push({ section: "attention", label: `${warn} ${warn === 1 ? "warning" : "warnings"}`, tone: "warn" });
   if (ok) out.push({ section: "ok", label: `${ok} running fine` });
   if (off) out.push({ section: "off", label: `${off} stopped` });
   return out;

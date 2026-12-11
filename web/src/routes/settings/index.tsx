@@ -1,7 +1,7 @@
 import { toast } from "../../ui/toast.ts";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 import { LayoutGridIcon, PlugIcon, PlusIcon, ZapIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useRef, useEffect, useState, type CSSProperties } from "react";
 import { api } from "../../api/session.ts";
 import type { BoardSummary } from "../../api/gen/BoardSummary.ts";
 import type { DashboardSettings } from "../../api/gen/DashboardSettings.ts";
@@ -186,6 +186,13 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
   const icons = !!boot?.remote_icons;
   // Connections are made where a widget needs one: a board's Add widget.
   const addWidget = `${homeHref(boot)}?add=widget`;
+  const revealed = useRef("");
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#connection-") || revealed.current === hash) return;
+    const row = document.getElementById(hash.slice(1));
+    if (row) { row.scrollIntoView({ block: "center", behavior: "instant" }); revealed.current = hash; }
+  }, [items]);
   const found = manage ? visibleDetected(detection.services ?? [], detection.dismissed, providers).length : 0;
   return <section className="set-int" data-testid="settings-integrations">
     {manage && <div className="toolbar set-int-bar"><a className="btn btn-default" data-testid="integration-add-widget" href={addWidget}><PlusIcon aria-hidden="true" />Add a widget</a>
@@ -198,7 +205,7 @@ function Integrations({ admin, manage }: { admin: boolean; manage: boolean }) {
       const status = checkTone(item);
       const widgets = item.admin?.widgets;
       const url = item.admin?.base_url ?? item.origin;
-      return <article key={item.id} className="integration-card" data-testid="integration-row" data-tone={status.tone} style={{ "--brand": brandColor(provider?.color) } as CSSProperties}>
+      return <article key={item.id} id={`connection-${item.id}`} className="integration-card" data-testid="integration-row" data-tone={status.tone} style={{ "--brand": brandColor(provider?.color) } as CSSProperties}>
         <header>
           {item.kind === "feed" && !item.admin?.icon ? <FeedAvatar icon={item.feed_icon} name={item.display_name ?? item.name} />
             : <ServiceIcon tint name={item.admin?.icon || provider?.icon} title={item.name} enabled={icons} />}

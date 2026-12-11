@@ -3425,12 +3425,19 @@ async fn the_home_board_is_seeded_once_and_respects_existing_boards() {
             "Needs attention",
             "Host",
             "Memory by container",
-            "Stack health, last 24 h",
-            "Host charts, last hour",
             "Top containers",
             "Stacks",
             "Recent events"
         ]
+    );
+    let seeded_document = view["document"].clone();
+    crate::api::home::seed(&seeded);
+    let same = owner
+        .json("GET", &format!("/api/v1/boards/{home}"), Value::Null, 200)
+        .await;
+    assert_eq!(
+        same["document"], seeded_document,
+        "existing layouts stay intact"
     );
     // Idempotent: a second start adds nothing; a deleted Home board stays deleted.
     crate::api::home::seed(&seeded);
@@ -4440,4 +4447,43 @@ async fn board_navigation_carries_tile_widths_in_reading_order() {
         scoped["boards"],
         json!([{"id":empty,"name":"Empty","icon":null,"tiles":[]}])
     );
+}
+
+#[tokio::test]
+async fn board_retry_refreshes_only_a_configured_widget_on_a_visible_board() {
+    let st = crate::testutil::state_with(
+        Vec::new(),
+        "[[widgets]]\nid='reading'\ntype='custom-api'\nurl='http://service.example.lan/reading'\n",
+    );
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let board = owner.board("Retry board").await;
+    let elsewhere = owner.board("Elsewhere").await;
+    let path = format!("/api/v1/boards/{board}");
+    let mut doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    doc["sections"] = json!([{"title":"Widgets","position":0,"collapsed":false,"items":[
+        {"x":0,"y":0,"w":4,"h":3,"payload":{"kind":"widget","widget_id":"reading"}}
+    ]}]);
+    owner.json("PUT", &path, doc, 200).await;
+    let viewer = owner
+        .guest(
+            "board-reader",
+            "viewer",
+            json!({"boards":[board],"integrations":[]}),
+        )
+        .await;
+    for (who, target, placement, status) in [
+        (&viewer, &board, "reading", 202),
+        (&viewer, &elsewhere, "reading", 404),
+        (&owner, &elsewhere, "reading", 404),
+        (&owner, &board, "absent", 404),
+    ] {
+        who.json(
+            "POST",
+            "/api/v1/providers/refresh",
+            json!({"board":target,"placement":placement}),
+            status,
+        )
+        .await;
+    }
 }

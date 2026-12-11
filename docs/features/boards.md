@@ -72,7 +72,7 @@ and obey visibility. See [login.md](login.md) and [api.md](../api.md).
 
 Every tile is added from one picker: **Add widget** on a board's read page
 (it opens the picker over the board, saves the one addition and closes),
-or **Edit board → Add** and a section's **Add item** (the addition joins the
+or **Edit board → Add widget** and a section's **Add widget** (the addition joins the
 edit). Tiles go into the section the picker was opened for (from the read
 page, the first; a board without sections gets one); nothing makes a new
 "Widgets" section. The palette's **Add widget** and **Add link** open it on
@@ -87,7 +87,7 @@ the current board, else on Home. Tabs:
 
 A widget that needs a value first (a weather tile's location, a feed's URL,
 a note's text, a list's links) asks for it inside its card and adds with
-**Add to board**; everything else adds in one click. Weather and a feed say
+**Add**; everything else adds in one click. Weather and a feed say
 so when they need provider internet access and it is off, with the switch.
 A widget's options are changed only in its tile's **Customize** panel.
 
@@ -232,7 +232,7 @@ created once when the server starts (new and upgraded installs alike):
 | Section | Tiles (12-column canvas) |
 |---|---|
 | Now | Containers at a glance (12x3), Since you last looked (4x4), Needs attention (8x4) |
-| This host | Host overview (7x3), Memory by container (5x7), Stack health, last 24 h (7x4), Host charts, last hour (12x4) |
+| This host | Host overview (7x4), Memory by container (5x4) |
 | Containers | Top 5 containers by CPU (4x4), Stacks (4x4), Recent events (4x4) |
 | Widgets | the config file's `[[widgets]]`, when there are any |
 | Bookmarks | the config file's `[[bookmarks]]` as Link list tiles, one per group (moved once, also onto an existing Home board) |
@@ -337,3 +337,13 @@ placements, outside `BoardDocument`. A single Save/Cancel/Undo model needs
 validated option values in the draft and an atomic board-and-options save API,
 including placement revisions for concurrent edits. Moving only the client
 controls to board Save would risk partial saves and lost option changes.
+
+Failed widget tiles offer Retry and, for administrators, their connection or
+widget settings. Failure timestamps say Last attempt or Last success; they do
+not claim a failed read updated the data. Retry uses the existing 30-second
+refresh limit and checks that the widget belongs to a board the viewer can see.
+Loading placeholders match the widget's cells, chart, list, ribbon, memory map
+or log, and are static for every motion setting. Board controls have 44 px touch
+targets on phones. The ribbon key distinguishes red problems and amber warnings.
+New installs start with one host summary and one stacks summary; detailed host
+charts and stack health remain available in Add widget. Saved boards stay intact.

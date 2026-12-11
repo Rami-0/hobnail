@@ -5,6 +5,7 @@
 import type { Field } from "../api/gen/Field.ts";
 import type { IntegrationView } from "../api/gen/IntegrationView.ts";
 import type { Provider } from "../api/gen/Provider.ts";
+import type { WidgetView } from "../api/gen/WidgetView.ts";
 import type { Widget } from "../api/gen/Widget.ts";
 
 /** The built-in provider whose widgets draw Hobnail's own data. */
@@ -62,4 +63,10 @@ export function connectedNames(integrations: IntegrationView[]): Map<string, str
     names.set(integration.kind, [...names.get(integration.kind) ?? [], integration.display_name ?? integration.name]);
   }
   return names;
+}
+
+/** Widget-only connections are deliberately absent from the connection list.
+ * Their catalog shape and built-in icon identify the matching local tiles. */
+export function utilityOnBoard(provider: Provider, widget: Widget, views: WidgetView[]): boolean {
+  return provider.widget_only && provider.id !== NATIVE && views.some((view) => view.icon === provider.icon && view.structured?.kind === widget.sample.kind);
 }
