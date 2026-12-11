@@ -337,7 +337,9 @@ main>.banner{max-width:var(--page-max);margin:0 auto var(--gap-page)}
 @media (pointer:coarse),(max-width:699px){
  .brand,.stack-name{display:inline-flex;align-items:center;min-height:var(--hit);min-width:var(--hit)}
  .nav-item,.tree-t,.tree-filter input,.ctr>a:first-child,.sh{min-height:var(--hit)}
- .sh>.tg{height:var(--hit)}
+ .sh>.tg{width:var(--hit);height:var(--hit)}
+ .group .ia,:is(.tree,.sh) .ia.logs{width:var(--hit);height:var(--hit);min-width:var(--hit)}
+ .group:has(.ia){height:auto;min-height:var(--hit);padding-block:0}
  .tree-filter input{height:var(--hit);font-size:var(--fs-input)}
 }
 /* Compact text actions retain a keyboard and pointer target. */

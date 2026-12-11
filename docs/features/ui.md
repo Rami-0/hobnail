@@ -277,3 +277,6 @@ the current home board.
 selection and confirmation, setting and logs searches, keyboard theme
 selection, shortcut groups at 1440 and 390 px, and the visible wall entry.
 Run it only against a throwaway loopback instance with `HB_PASSWORD` and `OUT`.
+
+Phone and touch sidebar stack toggles, log shortcuts and board-add controls use
+44 px targets, matching the navigation rows.
