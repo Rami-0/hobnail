@@ -115,11 +115,11 @@ function message(r: { kind: string; message?: string; status?: number }): string
 }
 
 let bootSeq = 0;
-/** Resolves false when trying again may help (no answer); a newer fetch in flight counts as settled. */
+/** Resolves false when trying again may help (no answer); a superseded fetch retries unless data already arrived. */
 export async function fetchBootstrap(): Promise<boolean> {
   const seq = ++bootSeq;
   const r = await api.get<Bootstrap>("/api/v1/bootstrap");
-  if (seq !== bootSeq) return true;
+  if (seq !== bootSeq) return bootstrap.get().data !== null;
   if (r.kind === "ok") {
     bootstrap.set({ data: r.data, error: null });
     skew.set(r.data.now - Date.now() / 1000);
@@ -139,11 +139,11 @@ function setView(v: ContainersView): void {
 }
 
 let ctrSeq = 0;
-/** Resolves false when trying again may help (no answer); a newer fetch in flight counts as settled. */
+/** Resolves false when trying again may help (no answer); a superseded fetch retries unless data already arrived. */
 export async function fetchContainers(): Promise<boolean> {
   const seq = ++ctrSeq;
   const r = await api.get<ContainersView>("/api/v1/containers");
-  if (seq !== ctrSeq) return true;
+  if (seq !== ctrSeq) return containers.get().data !== null;
   if (r.kind === "ok") setView(r.data);
   else containers.update((c) => ({ data: c.data, error: message(r) }));
   return settled(r);
