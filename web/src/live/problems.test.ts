@@ -70,7 +70,10 @@ test("every surface counts the same problems (UXO-03)", () => {
   assert.equal(filtered.flatMap((s) => s.rows).length, EXPECTED);
   // Home: the headline's "need you", the ribbon's key, Needs attention.
   assert.equal(problems(rows).length, EXPECTED);
-  assert.equal(ribbonKey(rows)[0]?.label, `${EXPECTED} need you`);
+  // The legend separates red problems and amber warnings, using the same set.
+  const attention = ribbonKey(rows).filter((entry) => entry.section === "attention");
+  assert.deepEqual(attention.map((entry) => [entry.tone, entry.label]), [["bad", "3 need you"], ["warn", "4 warnings"]]);
+  assert.equal(attention.reduce((n, entry) => n + Number.parseInt(entry.label, 10), 0), EXPECTED);
   const h = headline(rows).parts.map((p) => "text" in p ? p.text : `[${p.name}]`).join("");
   assert.match(h, new RegExp(`and ${EXPECTED - 2} others need you`));
   const overview = { running: 0, stopped: 0, problems: 0, firing: 4 };
