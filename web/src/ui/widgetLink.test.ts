@@ -9,3 +9,13 @@ test("provider item links render as navigation only for HTTP(S) without URL cred
     assert.equal(widgetLink(url), null);
   }
 });
+
+test("links reject control characters and spaces before URL normalization", () => {
+  for (const c of ["\t", "\n", "\r", "\0", "\u001f", "\u007f", "\u0085", " "]) {
+    for (const link of [`https://fixture.test/${c}item`, `${c}https://fixture.test/item`, `mailto:one${c}@fixture.test`]) {
+      assert.equal(widgetLink(link, true), null, JSON.stringify(link));
+    }
+  }
+  assert.equal(widgetLink("mailto:one@fixture.test", true), "mailto:one@fixture.test");
+  assert.equal(widgetLink("https://fixture.test/one%20two"), "https://fixture.test/one%20two");
+});

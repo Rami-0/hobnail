@@ -1,6 +1,7 @@
 // Provider links allow HTTP(S) navigation. Rich text may also link to email.
 export function widgetLink(input: string | null, mail = false): string | null {
-  if (!input) return null;
+  // eslint-disable-next-line no-control-regex
+  if (!input || /[\u0000-\u0020\u007f-\u009f]/u.test(input)) return null;
   try {
     const url = new URL(input);
     if (mail && url.protocol === "mailto:" && url.pathname) return url.href;

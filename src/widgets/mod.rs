@@ -1171,7 +1171,10 @@ fn validate_one(w: &WidgetConfig) -> Result<(), String> {
 }
 
 pub fn safe_link(l: &str) -> bool {
-    let lower = l.trim().to_ascii_lowercase();
+    if l.chars().any(|c| c.is_control() || c == ' ') {
+        return false;
+    }
+    let lower = l.to_ascii_lowercase();
     lower.starts_with("http://")
         || lower.starts_with("https://")
         || (lower.starts_with('/') && !matches!(lower.as_bytes().get(1), Some(b'/' | b'\\')))
