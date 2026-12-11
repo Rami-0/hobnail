@@ -41,7 +41,7 @@ On any Linux machine with Docker, start a throwaway instance:
 docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
-  ghcr.io/rami-0/hobnail:0.1.4
+  ghcr.io/rami-0/hobnail:0.1.5
 ```
 
 Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
@@ -55,7 +55,7 @@ and host metrics work; the container pages say Docker is unavailable:
 ```sh
 docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
-  ghcr.io/rami-0/hobnail:0.1.4
+  ghcr.io/rami-0/hobnail:0.1.5
 ```
 
 Access to the Docker socket is equivalent to root on the host, even with a
