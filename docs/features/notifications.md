@@ -99,7 +99,8 @@ state already says ("47.4% > 1%", not "47.4% > 1% (47.4)").
 Secrets never go in `config.toml`. Put them in **`secrets.env`** next to the
 compose file (mode 600, read by compose via `env_file`), then apply with
 `docker compose up -d` (a restart is needed for env changes; config changes are
-hot-reloaded):
+hot-reloaded). Hobnail never shows these values: the Inspect tab of its own
+container lists the variable names only.
 
 ```sh
 # secrets.env

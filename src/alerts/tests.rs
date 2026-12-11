@@ -29,6 +29,7 @@ fn app(dir: &std::path::Path, config: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container: Default::default(),
     });
     assert!(
         st.config.snapshot().error.is_none(),

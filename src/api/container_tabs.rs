@@ -41,6 +41,9 @@ pub(super) struct ContainerInspect {
     entrypoint: Option<Vec<String>>,
     health_test: Option<Vec<String>>,
     env_keys: Vec<String>,
+    /// Hobnail's own container: its environment holds the secrets Hobnail
+    /// reads, so no role can read its values.
+    env_withheld: bool,
     mounts: Vec<ContainerMount>,
 }
 
@@ -56,7 +59,8 @@ pub(super) struct ContainerMount {
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(super) struct ContainerEnvironment {
-    env: Vec<(String, String)>,
+    /// No value: a variable the configuration reads a secret from.
+    env: Vec<(String, Option<String>)>,
 }
 
 #[derive(Serialize)]
@@ -64,6 +68,8 @@ pub(super) struct ContainerEnvironment {
 pub(super) struct ContainerProcesses {
     titles: Vec<String>,
     processes: Vec<Vec<String>>,
+    /// Hobnail's own container: commands show the program only.
+    args_withheld: bool,
 }
 
 #[derive(Serialize)]
@@ -99,6 +105,25 @@ fn upstream() -> ApiError {
     )
 }
 
+/// Keeps only the program of each command line in `top` (the first word of
+/// a `CMD`, `COMMAND` or `ARGS` column).
+fn program_only(top: &mut docker::Top) {
+    let columns: Vec<usize> = top
+        .titles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| ["cmd", "command", "args"].contains(&t.to_ascii_lowercase().as_str()))
+        .map(|(i, _)| i)
+        .collect();
+    for row in &mut top.processes {
+        for &i in &columns {
+            if let Some(cell) = row.get_mut(i) {
+                *cell = cell.split_whitespace().next().unwrap_or("").to_owned();
+            }
+        }
+    }
+}
+
 fn run(
     state: &AppState,
     account: &Principal,
@@ -120,6 +145,7 @@ fn run(
         })
         .ok_or_else(ApiError::not_found)?;
     let admin = !account.is_scoped() && account.role >= Role::Admin;
+    let own = state.env.own_container.is(&snapshot.containers, c);
     let socket = &state.env.docker_socket;
     let inspect = || docker::inspect_blocking(socket, &c.id).map_err(|_| upstream());
     let ok = StatusCode::OK;
@@ -188,17 +214,27 @@ fn run(
                     entrypoint: i.config.entrypoint.filter(|_| admin),
                     health_test: i.config.healthcheck.and_then(|h| h.test).filter(|_| admin),
                     env_keys,
+                    env_withheld: own,
                     mounts,
                 },
             )
         }
         Handler::ContainerEnv => {
+            if own {
+                return Err(ApiError::new(
+                    StatusCode::FORBIDDEN,
+                    "own_environment",
+                    "Hobnail does not show its own environment: it holds the secrets \
+                     Hobnail reads. Read them on the server.",
+                ));
+            }
+            let secrets = config.secret_env_names();
             let i = inspect()?;
             let env = i
                 .config
                 .env_pairs()
                 .into_iter()
-                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .map(|(k, v)| (k.to_owned(), (!secrets.contains(k)).then(|| v.to_owned())))
                 .collect();
             super::json(ok, &ContainerEnvironment { env })
         }
@@ -211,6 +247,9 @@ fn run(
                 ));
             }
             let mut top = docker::top_blocking(socket, &c.id).map_err(|_| upstream())?;
+            if own {
+                program_only(&mut top);
+            }
             let q = parse_query(query);
             if let Some(column) = query_get(&q, "sort")
                 .and_then(|s| s.parse::<usize>().ok())
@@ -227,6 +266,7 @@ fn run(
                 &ContainerProcesses {
                     titles: top.titles,
                     processes: top.processes,
+                    args_withheld: own,
                 },
             )
         }
@@ -380,5 +420,32 @@ pub(super) async fn get(
         Ok(Ok(response)) => response,
         Ok(Err(error)) => error.response(),
         Err(_) => internal(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn program_only_keeps_the_first_word_of_commands() {
+        let mut top = docker::Top {
+            titles: ["PID", "USER", "COMMAND"].map(String::from).to_vec(),
+            processes: vec![
+                ["1", "root", "/app/server --token abc"]
+                    .map(String::from)
+                    .to_vec(),
+                ["7", "app", ""].map(String::from).to_vec(),
+            ],
+        };
+        program_only(&mut top);
+        assert_eq!(top.processes[0], ["1", "root", "/app/server"]);
+        assert_eq!(top.processes[1], ["7", "app", ""]);
+        let mut ps = docker::Top {
+            titles: ["UID", "PID", "CMD"].map(String::from).to_vec(),
+            processes: vec![["root", "1", "sh -c secret"].map(String::from).to_vec()],
+        };
+        program_only(&mut ps);
+        assert_eq!(ps.processes[0], ["root", "1", "sh"]);
     }
 }

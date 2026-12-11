@@ -885,6 +885,12 @@ async fn fake_docker_inspect(tag: &str) -> String {
                         "200 OK",
                         include_str!("../fixtures/system-df.json").to_string(),
                     )
+                } else if path.starts_with(&format!("/containers/{web_id}/top")) {
+                    let body = serde_json::json!({
+                        "Titles": ["PID", "USER", "COMMAND"],
+                        "Processes": [["1", "root", "/app/server --token SECRET-ARG"]]
+                    });
+                    ("200 OK", body.to_string())
                 } else if path == format!("/containers/{web_id}/json") {
                     let body = serde_json::json!({
                         "Id": web_id, "Name": "/web",
@@ -923,6 +929,14 @@ async fn fake_docker_inspect(tag: &str) -> String {
 /// `a.b-c_d` (a name that needs encoding care) and three hidden ones, with
 /// history and events for all of them (so a filter that fails shows).
 async fn privacy_state(tag: &str) -> Arc<AppState> {
+    privacy_state_with(tag, PRIVACY_TOML, Default::default()).await
+}
+
+async fn privacy_state_with(
+    tag: &str,
+    toml: &str,
+    own_container: crate::docker::OwnContainer,
+) -> Arc<AppState> {
     use crate::testutil::ctr;
     let socket = fake_docker_inspect(tag).await;
     let mut web = ctr("web", Some("shop"), "running");
@@ -954,7 +968,7 @@ async fn privacy_state(tag: &str) -> Arc<AppState> {
         N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("config.toml"), PRIVACY_TOML).unwrap();
+    std::fs::write(dir.join("config.toml"), toml).unwrap();
     let st = AppState::new(crate::state::Env {
         listen: vec![],
         data_dir: dir.clone(),
@@ -967,6 +981,7 @@ async fn privacy_state(tag: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container,
     });
     assert!(
         st.config.snapshot().error.is_none(),
@@ -2143,6 +2158,61 @@ async fn locked_onboarding_requires_console_recovery() {
     let session = get_session(addr, &[]).await;
     assert_eq!(session["onboarding_locked"], false);
     assert_eq!(session["owner_exists"], true);
+}
+
+#[tokio::test]
+async fn own_container_environment_is_never_readable() {
+    let web_id = crate::testutil::ctr("web", None, "running").id;
+    // `web` plays Hobnail's own container, recognised by the engine's
+    // per-container directory in this process's mounts.
+    let mountinfo =
+        format!("640 620 8:1 /var/lib/docker/containers/{web_id}/hostname /etc/hostname rw - ext4 /dev/sda1 rw\n");
+    let own = crate::docker::OwnContainer::from_sources(&mountinfo, "0::/\n", "elsewhere");
+    let st = privacy_state_with("own-env", PRIVACY_TOML, own).await;
+    let addr = start(st).await;
+    let (owner, _) = login(addr).await;
+    let h = [("Cookie", owner.as_str())];
+    let env = req(addr, "GET", "/api/v1/containers/web/env", &h, "").await;
+    assert_api_error(&env, 403, "own_environment", "own env");
+    assert!(!env.body.contains("hunter2"));
+    let inspect = json_of(
+        &req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await,
+        "own inspect",
+    );
+    assert_eq!(inspect["env_withheld"], true);
+    assert_eq!(inspect["env_keys"], serde_json::json!(["PASSWORD"]));
+    let top = req(addr, "GET", "/api/v1/containers/web/top", &h, "").await;
+    assert!(!top.body.contains("SECRET-ARG"), "{}", top.body);
+    let top = json_of(&top, "own top");
+    assert_eq!(top["args_withheld"], true);
+    assert_eq!(top["processes"][0][2], "/app/server");
+}
+
+#[tokio::test]
+async fn configured_secret_values_are_withheld_on_any_container() {
+    let toml =
+        format!("{PRIVACY_TOML}\n[channels.vault]\ntype = \"webhook\"\nurl_env = \"PASSWORD\"\n");
+    let st = privacy_state_with("secret-env", &toml, Default::default()).await;
+    let addr = start(st).await;
+    let (owner, _) = login(addr).await;
+    let h = [("Cookie", owner.as_str())];
+    let env = req(addr, "GET", "/api/v1/containers/web/env", &h, "").await;
+    assert!(!env.body.contains("hunter2"), "{}", env.body);
+    assert_eq!(
+        json_of(&env, "redacted env")["env"],
+        serde_json::json!([["PASSWORD", null]])
+    );
+    let inspect = json_of(
+        &req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await,
+        "inspect",
+    );
+    assert_eq!(inspect["env_withheld"], false);
+    let top = json_of(
+        &req(addr, "GET", "/api/v1/containers/web/top", &h, "").await,
+        "top",
+    );
+    assert_eq!(top["args_withheld"], false);
+    assert_eq!(top["processes"][0][2], "/app/server --token SECRET-ARG");
 }
 
 #[tokio::test]

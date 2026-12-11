@@ -160,6 +160,22 @@ pub struct UpdatesConfig {
     pub check: bool,
 }
 
+impl Config {
+    /// Names of the environment variables the configuration reads secrets
+    /// from (the `*_env` keys of channels and widgets).
+    pub fn secret_env_names(&self) -> std::collections::BTreeSet<&str> {
+        self.channels
+            .values()
+            .flat_map(crate::alerts::ChannelConfig::env_names)
+            .chain(
+                self.widgets
+                    .iter()
+                    .flat_map(|w| w.headers_env.values().map(String::as_str)),
+            )
+            .collect()
+    }
+}
+
 impl Default for UpdatesConfig {
     fn default() -> Self {
         Self { check: true }

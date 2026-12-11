@@ -108,6 +108,22 @@ const MAX_RECIPIENTS: usize = 20;
 const TELEGRAM_MAX: usize = 4000;
 
 impl ChannelConfig {
+    /// Every environment variable this channel reads a value from.
+    pub fn env_names(&self) -> impl Iterator<Item = &str> {
+        [
+            &self.url_env,
+            &self.webhook_url_env,
+            &self.token_env,
+            &self.chat_id_env,
+            &self.password_env,
+            &self.api_key_env,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.headers_env.values())
+        .map(String::as_str)
+    }
+
     fn set_fields(&self) -> Vec<&'static str> {
         let mut v = Vec::new();
         let mut f = |name, set: bool| {
