@@ -3,6 +3,9 @@
 Every container on the host is discovered from the Docker socket (mounted
 read-only; the app only ever sends `GET`), grouped by compose project, with no
 config at all. The Docker events stream keeps the list current within ~0.3 s.
+While a page is open, Hobnail also checks every 15 s that Docker still
+answers (`GET /_ping`), so a hung daemon shows the Docker banner within about
+20 s.
 
 - State, health, uptime, published ports, compose project/service, image.
 - Live CPU and memory from cgroup v2 files (no Docker stats API calls); history
