@@ -291,8 +291,9 @@ fn facts(host: &Host, admin: bool) -> Vec<HostGroup> {
 fn process_command(
     p: &crate::host::collect::ProcRow,
     own: Option<&crate::model::Container>,
+    self_pid: Option<u32>,
 ) -> String {
-    let own_process = p.pid == std::process::id()
+    let own_process = Some(p.pid) == self_pid
         || own.is_some_and(|c| {
             p.cid
                 .as_ref()
@@ -321,13 +322,18 @@ pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView 
     };
     let report = processes.filter(|_| admin);
     let processes = report.as_ref().map(|report| {
+        // Read our PID in the sampled procfs, which may use the host's
+        // namespace rather than this container's namespace.
+        let self_pid = std::fs::read_link(std::path::Path::new(&state.env.host_proc).join("self"))
+            .ok()
+            .and_then(|path| path.to_str()?.parse().ok());
         report
             .top
             .iter()
             .filter_map(|p| {
                 Some(HostProcess {
                     pid: p.pid,
-                    command: process_command(p, own),
+                    command: process_command(p, own, self_pid),
                     container: container(p.cid.as_ref())?,
                     uid: p.uid,
                     cpu_pct: p.cpu,
@@ -465,12 +471,14 @@ mod tests {
             threads: 1,
             cid: Some(own.id[..12].into()),
         };
-        assert_eq!(process_command(&row, Some(&own)), "server");
-        assert_eq!(process_command(&row, None), row.cmd);
+        assert_eq!(process_command(&row, Some(&own), None), "server");
+        assert_eq!(process_command(&row, None, None), row.cmd);
         row.cid = Some("f".repeat(64));
-        assert_eq!(process_command(&row, Some(&own)), row.cmd);
+        assert_eq!(process_command(&row, Some(&own), None), row.cmd);
         row.pid = std::process::id();
         row.cid = None;
-        assert_eq!(process_command(&row, None), "server");
+        assert_eq!(process_command(&row, None, Some(u32::MAX)), row.cmd);
+        row.pid = u32::MAX;
+        assert_eq!(process_command(&row, None, Some(u32::MAX)), "server");
     }
 }
