@@ -1467,10 +1467,11 @@ can verify independently.
 Provider requests stop at redirects. Hobnail resolves the hostname once,
 checks the resulting addresses and connects using those same addresses.
 Private LAN destinations pass the default address policy. Loopback, link-local,
-metadata and other reserved addresses are blocked unless explicitly permitted
-by the server operator. With a nonempty `[http] allow_hosts`, only matching
-hosts can be used. The operator is trusting those hosts' DNS answers for the
-address-policy exemption. See [Outgoing HTTP](../configuration.md#outgoing-http).
+metadata and other reserved addresses are blocked unless the server operator
+lists the host by exact name in `[http] allow_hosts` (a glob such as `*` never
+exempts them). With a nonempty `[http] allow_hosts`, only matching
+hosts can be used. The operator is trusting exactly listed hosts' DNS answers
+for the address-policy exemption. See [Outgoing HTTP](../configuration.md#outgoing-http).
 
 ## Internet access and polling
 

@@ -238,7 +238,7 @@ channels = ["ops-webhook", "slack", "telegram"]   # empty: shown on the page onl
 [[alerts]]
 name = "shop-up"
 type = "http"
-url = "http://192.168.1.10:8070/health"
+url = "http://192.168.1.10:8070/health"   # loopback or link-local: list the host in [http] allow_hosts
 interval = "60s"                  # default 60s, at least 5s
 timeout = "5s"                    # default 5s; at least 1s, not longer than interval
 expect_status = 200               # default: any 2xx/3xx (redirects are not followed)
@@ -286,7 +286,10 @@ Template variables: `{{rule}}`, `{{subject}}` (container name, URL,
 (firing / recovery / test), `{{title}}` and, in webhook bodies,
 `{{message}}`.
 
-Secret values are never logged or returned in ordinary client payloads. Channels obey `[http] allow_hosts`. State lives in
+Secret values are never logged or returned in ordinary client payloads. Channels obey `[http] allow_hosts` and, like
+widgets, refuse loopback, link-local and metadata addresses unless the host is
+listed there by exact name (see
+[Outgoing HTTP](../configuration.md#outgoing-http)). State lives in
 `{data_dir}/alerts-state.json`. Test a channel with
 `hobnail notify-test <channel>`.
 

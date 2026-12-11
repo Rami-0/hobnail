@@ -15,6 +15,8 @@
 //! `Authorization` headers are not recorded.
 //!
 //! Point channels at it, e.g. `url = "http://127.0.0.1:9999/hook"`,
+//! with `127.0.0.1` in `[http] allow_hosts` (loopback is a restricted
+//! address otherwise),
 //! `webhook_url_env` = `http://127.0.0.1:9999/slack/T/B/x`, or
 //! `api_base = "http://127.0.0.1:9999"` for Telegram.
 //!
@@ -265,7 +267,9 @@ mod tests {
     #[tokio::test]
     async fn records_and_replies() {
         let (addr, mock) = start("127.0.0.1:0".parse().unwrap(), false).await.unwrap();
-        let p = HttpPolicy::default();
+        let p = HttpPolicy {
+            allow_hosts: vec!["127.0.0.1".into()],
+        };
         let base = format!("http://{addr}");
         let r = send(
             CReq::post_json(

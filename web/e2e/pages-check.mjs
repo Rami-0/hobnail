@@ -56,6 +56,10 @@ url = "http://127.0.0.1:8081/fixture/health"
 output = "text"
 template = "Health check: {{_text}}"
 refresh = "3s"
+
+# The fixture listens on loopback, which only an exact entry reaches.
+[http]
+allow_hosts = ["*", "127.0.0.1"]
 `;
 let browser;
 const failures = [];

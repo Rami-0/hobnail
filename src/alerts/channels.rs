@@ -1168,6 +1168,25 @@ body = '{"message":"body-secret"}'
         let e = send(&t, &vars(), &policy).await.unwrap_err();
         assert_eq!(e, "host smtp.example.com is not in http.allow_hosts");
     }
+
+    #[tokio::test]
+    async fn http_and_smtp_channels_refuse_restricted_addresses() {
+        let policy = HttpPolicy::default();
+        let hook = resolve(&chan(
+            "type='webhook'\nurl='http://127.0.0.1:9/hook/SECRET'",
+        ))
+        .unwrap();
+        let mail = resolve(&chan(&SMTP.replace("smtp.example.com", "127.0.0.1"))).unwrap();
+        for t in [hook, mail] {
+            let e = send(&t, &vars(), &policy).await.unwrap_err();
+            assert!(
+                e.starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+                    && e.contains("http.allow_hosts")
+                    && !e.contains("SECRET"),
+                "{e}"
+            );
+        }
+    }
 }
 
 /// Escape the three characters Slack's message formatting interprets.

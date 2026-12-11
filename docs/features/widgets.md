@@ -23,6 +23,9 @@
   `enabled = true`, and **file-only**: the app can never create, change or enable
   one (it would be remote command execution in a container with the Docker
   socket). In Settings they are listed read-only with a lock.
+- custom-api requests refuse loopback, link-local and metadata addresses
+  unless the host is listed by exact name in `[http] allow_hosts` (see
+  [Outgoing HTTP](../configuration.md#outgoing-http)).
 - One failing widget never breaks the page; each has its own timeout and
   refresh; widgets are fetched only while someone is viewing (or an alert rule
   uses them).

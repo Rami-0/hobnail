@@ -212,7 +212,9 @@ impl Default for IconsConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct HttpPolicy {
     /// If non-empty, only these hosts (exact host names/IPs, or `*.example.com`
-    /// globs) may be contacted. Empty = any host.
+    /// globs) may be contacted. Empty = any host. An exact entry also lets
+    /// that host resolve to a restricted address (loopback, link-local,
+    /// metadata); a glob entry, `*` included, never does.
     pub allow_hosts: Vec<String>,
 }
 
@@ -223,6 +225,14 @@ impl HttpPolicy {
                 .allow_hosts
                 .iter()
                 .any(|p| crate::util::glob_match(p, host))
+    }
+
+    /// Whether `host` is listed by name, without wildcards, so the operator
+    /// has chosen to reach it even at a restricted address.
+    pub fn exempts(&self, host: &str) -> bool {
+        self.allow_hosts
+            .iter()
+            .any(|p| !p.contains(['*', '?']) && p.eq_ignore_ascii_case(host))
     }
 }
 

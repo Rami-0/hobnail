@@ -8,7 +8,7 @@ use std::{
 use tokio::net::TcpStream;
 
 use super::{
-    client::{self, BoundError, Destination},
+    client::{self, BoundError, Check, Destination},
     pin::Leaf,
 };
 use crate::{
@@ -83,7 +83,7 @@ impl ProbeTarget<'_> {
             return Err(Class::Tls.into());
         }
         let addresses = target
-            .resolve(self.policy, Some((self.revision, self.local_only)))
+            .resolve(self.policy, Check::Bound(self.revision, self.local_only))
             .await
             .map_err(bound_error)?;
         client::note_public(&addresses, self.reached_public);

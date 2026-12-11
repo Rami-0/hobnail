@@ -451,6 +451,9 @@ async fn container_down_and_recovery_reach_every_channel_once() {
     std::env::set_var(&auth_var, "Bearer e2e");
     let config = format!(
         r#"
+[http]
+allow_hosts = ["127.0.0.1"]
+
 [channels.hook]
 type = "webhook"
 url = "http://{addr}/hook"
@@ -608,6 +611,9 @@ async fn failing_and_misconfigured_channels_are_visible_and_secret_free() {
     std::env::set_var(&tg_var, "999:TOPSECRET-TOKEN");
     let config = format!(
         r#"
+[http]
+allow_hosts = ["127.0.0.1"]
+
 [channels.tg]
 type = "telegram"
 token_env = "{tg_var}"
@@ -685,7 +691,9 @@ async fn telegram_error_never_contains_the_token() {
         .unwrap();
     let var = format!("RH_TEST_TG_DIRECT_{}", std::process::id());
     std::env::set_var(&var, "123456:VERY-SECRET-TOKEN");
-    let policy = crate::config::HttpPolicy::default();
+    let policy = crate::config::HttpPolicy {
+        allow_hosts: vec!["127.0.0.1".into()],
+    };
     let vars = test_vars("tg", "h", 0);
     // An HTTP error, a connection error, and a timeout.
     for base in [
@@ -726,6 +734,9 @@ async fn http_rule_fires_and_recovers() {
     let config = |path: &str| {
         format!(
             r#"
+[http]
+allow_hosts = ["127.0.0.1"]
+
 [channels.hook]
 type = "webhook"
 url = "http://{addr}/hook"
@@ -758,6 +769,33 @@ channels = ["hook"]
 }
 
 #[tokio::test]
+async fn http_check_refuses_restricted_addresses_unless_listed() {
+    let (addr, mock) = crate::mock::start("127.0.0.1:0".parse().unwrap(), false)
+        .await
+        .unwrap();
+    let rule: rules::RuleConfig = toml_edit::de::from_str(&format!(
+        "name='site'\ntype='http'\nurl='http://{addr}/health'"
+    ))
+    .unwrap();
+    let res = rules::http_check(&rule, &crate::config::HttpPolicy::default()).await;
+    assert!(!res.ok);
+    assert!(
+        res.detail
+            .starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+            && res.detail.contains("http.allow_hosts"),
+        "{}",
+        res.detail
+    );
+    assert!(mock.received().is_empty());
+    let listed = crate::config::HttpPolicy {
+        allow_hosts: vec!["127.0.0.1".into()],
+    };
+    let res = rules::http_check(&rule, &listed).await;
+    assert!(res.ok, "{}", res.detail);
+    assert_eq!(mock.received().len(), 1);
+}
+
+#[tokio::test]
 async fn notify_test_cli() {
     let (addr, mock) = crate::mock::start("127.0.0.1:0".parse().unwrap(), false)
         .await
@@ -767,7 +805,7 @@ async fn notify_test_cli() {
     std::fs::write(
         &path,
         format!(
-            "[channels.hook]\ntype='webhook'\nurl='http://{addr}/hook'\n[channels.down]\ntype='webhook'\nurl='http://{addr}/fail'\n"
+            "[http]\nallow_hosts=['127.0.0.1']\n[channels.hook]\ntype='webhook'\nurl='http://{addr}/hook'\n[channels.down]\ntype='webhook'\nurl='http://{addr}/fail'\n"
         ),
     )
     .unwrap();

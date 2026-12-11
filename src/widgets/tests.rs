@@ -205,8 +205,16 @@ async fn server() -> u16 {
     port
 }
 
+/// The test servers listen on loopback, a restricted address that only an
+/// exact `allow_hosts` entry lets through.
+fn loopback() -> HttpPolicy {
+    HttpPolicy {
+        allow_hosts: vec!["127.0.0.1".into()],
+    }
+}
+
 async fn go(w: &WidgetConfig) -> WidgetOutput {
-    run(w, &HttpPolicy::default()).await
+    run(w, &loopback()).await
 }
 
 // ---------------------------------------------------------------- custom-api
@@ -363,6 +371,22 @@ async fn custom_api_connection_refused() {
     let e = o.error.unwrap();
     assert!(e.starts_with(&format!("connect 127.0.0.1:{port}")), "{e}");
     assert!(!o.values.contains_key("_status"));
+}
+
+#[tokio::test]
+async fn custom_api_refuses_restricted_addresses_by_default() {
+    let port = server().await;
+    for list in [vec![], vec!["*".to_string()]] {
+        let policy = HttpPolicy { allow_hosts: list };
+        let o = run(&api(port, "/ok", ""), &policy).await;
+        let e = o.error.unwrap();
+        assert!(
+            e.starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+                && e.ends_with("list it in http.allow_hosts to allow it"),
+            "{e}"
+        );
+        assert!(!o.values.contains_key("_status"));
+    }
 }
 
 #[tokio::test]
