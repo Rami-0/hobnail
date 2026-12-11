@@ -4,13 +4,15 @@ Application data requires login. On first run, copy the setup code from the
 container log (`docker logs hobnail`) or binary service journal
 (`sudo journalctl -u hobnail`). Open `/app`, enter that code and set the owner
 username and password (at least eight characters). Wrong codes use the login
-back-off. The code works only until an owner exists; restarting before setup
-generates a new code. Existing owner accounts are unaffected.
+back-off. The installer prints the code after first startup, and its Docker
+LAN/VPN bind choices survive upgrades in `compose.override.yaml`. For a host
+name, set `RH_ALLOWED_HOSTS`. The code works only until an owner exists;
+restarting before setup generates a new code. Existing owner accounts are unaffected.
 
 For automation, set `RH_SETUP_CODE` to 16–128 ASCII letters, digits, hyphens or
 underscores before starting Hobnail. Use a randomly generated secret. The code
 is printed only in the startup log and is never returned by an API or written
-to the database/events. An empty or malformed preset prevents a fresh instance
+to the database/events. In-app container logs and environment views redact it. An empty or malformed preset prevents a fresh instance
 from starting. Host recovery with `hobnail set-password` still works.
 
 Sign in with username and password. The client returns to the requested `/app`

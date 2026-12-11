@@ -27,9 +27,9 @@ docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   ghcr.io/rami-0/hobnail:0.1.5
 ```
 
-Copy the setup code printed in the startup log. Open
-<http://127.0.0.1:3200/app>, enter that code, create the Owner account and
-follow the guided setup. Stop it with Ctrl+C; `--rm` deletes the container and
+Open <http://127.0.0.1:3200/app> and create the Owner account. If the form asks
+for a setup code, copy it from the startup log (the pinned 0.1.5 image
+predates setup codes). Then follow the guided setup. Stop it with Ctrl+C; `--rm` deletes the container and
 everything it stored.
 
 - `-e RH_LISTEN=0.0.0.0:3200` is needed inside a container: the binary
@@ -66,10 +66,12 @@ To upgrade, download the latest installer and run `sh install.sh upgrade`
 ([Upgrading](#upgrading)). The upgrade keeps your data and backs it up first. To remove the service while keeping data, run
 `sh install.sh uninstall`. Add `--purge` to delete the data too.
 
-Open <http://127.0.0.1:3200/app> on the server or follow the
-[SSH instructions](../README.md#first-sign-in) from your workstation. Set the
-setup code from the container log (`docker logs hobnail`) or service journal
-(`sudo journalctl -u hobnail`), then the owner username and password in the browser.
+The installer prints the one-time setup code after startup. Open the chosen
+LAN/VPN address at port 3200 from your workstation, or
+<http://127.0.0.1:3200/app> on the server. Enter the code, then choose the owner
+username and password. You can also find the code in `docker logs hobnail` or
+`sudo journalctl -u hobnail`. With loopback only, use an
+[SSH tunnel](../README.md#first-sign-in) from your workstation.
 Guided setup then asks which services and links to show and opens the Home
 board with them ([guided setup](features/login.md#guided-setup)).
 Discovery is available on the Containers page, subject to account scopes.
@@ -82,7 +84,17 @@ Do not reuse a production database for experiments.
 `sh install.sh docker` writes `/opt/hobnail/compose.yaml` (the previous one is
 kept as `compose.yaml.bak`), sets `DOCKER_GID` in `/opt/hobnail/.env` to the
 group of `/var/run/docker.sock`, creates `/opt/hobnail/data` owned by uid
-1000, pulls the image and starts it. By hand:
+1000, pulls the image and starts it. Docker Compose **2.24.0 or newer** is
+required for the optional `env_file` entry. On a terminal, the installer lists
+detected LAN/VPN addresses and offers a comma-separated choice (Enter keeps
+loopback only). Chosen addresses are saved in `compose.override.yaml`, which
+reinstalls and upgrades never overwrite. Loopback remains available too.
+
+For unattended installation, use `--bind 192.168.1.10,100.64.0.10` or
+`HOBNAIL_BIND`; there is no prompt when stdin is not a terminal. `--yes` also
+keeps first installation non-interactive. With neither option, unattended
+installs keep loopback only. Only specific IPv4/IPv6 literals are accepted;
+use an existing override to change the choices later. By hand:
 
 ```sh
 mkdir hobnail && cd hobnail
@@ -94,9 +106,10 @@ docker compose up -d
 
 Upgrade with `sh install.sh upgrade` (see [Upgrading](#upgrading)), or change
 the image tag in `compose.yaml` and run `docker compose up -d`. The installer
-backs up the old Compose file as `compose.yaml.bak`. Reapply any custom ports
-or environment settings from that file after upgrading, then run
-`docker compose up -d` again. Settings in `compose.override.yaml` are kept.
+backs up the old Compose file as `compose.yaml.bak`. Local ports and environment
+settings belong in `compose.override.yaml`, which is kept during upgrades.
+Move any settings from an older customized `compose.yaml` into the override
+before upgrading; the base file is replaced.
 
 ### Upgrading
 
@@ -176,9 +189,12 @@ TMPDIR="$HOME" sh install.sh native
 
 ### Open it to your network
 
-Both installs listen on 127.0.0.1 only. Add your LAN or VPN address, never
-`0.0.0.0` unless the host is firewalled. Docker: under `ports:` in
-`compose.yaml` (see below). Native: `sudo systemctl edit hobnail`, then
+Both installs keep loopback access. The Docker installer can add chosen LAN or
+VPN addresses; change them under `ports:` in `compose.override.yaml` (see
+below), then run `docker compose up -d` from that directory. Never use
+`0.0.0.0` unless the host is firewalled. For a host name, set `RH_ALLOWED_HOSTS`
+in the override environment and recreate the container; unknown Host responses
+name that setting. Native: `sudo systemctl edit hobnail`, then
 
 ```ini
 [Service]

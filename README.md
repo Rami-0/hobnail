@@ -44,10 +44,10 @@ docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   ghcr.io/rami-0/hobnail:0.1.5
 ```
 
-Copy the setup code printed in the startup log. Open
-<http://127.0.0.1:3200/app>, enter that code, create the Owner account and
-follow the guided setup. It listens on this machine only. Its data lives inside the
-container, so Ctrl+C removes everything. If port 3200 is taken, use
+Open <http://127.0.0.1:3200/app> and create the Owner account. If the form asks
+for a setup code, copy it from the startup log (the pinned 0.1.5 image
+predates setup codes). Then follow the guided setup. It listens on this machine only. Its data lives
+inside the container, so Ctrl+C removes everything. If port 3200 is taken, use
 `-p 127.0.0.1:3201:3200` and open port 3201 instead.
 
 Without access to Docker, leave out the socket line. Boards, links, widgets
@@ -79,7 +79,11 @@ curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh
   sh install.sh docker
 ```
 
-The installer starts Hobnail and stores its data in `/opt/hobnail/data`.
+The installer offers detected LAN/VPN addresses, saves your choice in
+`compose.override.yaml` (kept on upgrade), and prints the setup code after
+startup. Non-interactive installs keep loopback only; use `--bind <LAN-IP>`
+to choose an address. Docker Compose 2.24.0 or newer is required. Hobnail stores
+its data in `/opt/hobnail/data`.
 Container discovery and logs use the host Docker socket. Access to that socket
 is equivalent to root on the host, even with a read-only mount. See the
 [Docker guide](docs/install.md#docker) for manual Compose setup and socket
@@ -100,8 +104,10 @@ The installer starts `hobnail.service` and stores its data in
 
 ### First sign-in
 
-1. If your browser runs on the server, open [http://127.0.0.1:3200/app](http://127.0.0.1:3200/app).
-   If you’re on another device, run this on **that device**, replacing
+1. If you selected a LAN/VPN address in the Docker installer, open
+   `http://<chosen-IP>:3200/app` from your workstation. For a host name, set
+   `RH_ALLOWED_HOSTS` in the override first. If your browser runs on the server, open [http://127.0.0.1:3200/app](http://127.0.0.1:3200/app).
+   With loopback only and a browser on another device, run this on **that device**, replacing
    `user@your-server` with your SSH login. Keep the session open and visit the
    same URL in your browser.
 
@@ -109,8 +115,8 @@ The installer starts `hobnail.service` and stores its data in
    ssh -N -L 127.0.0.1:3200:127.0.0.1:3200 user@your-server
    ```
 
-2. Copy the setup code from `docker logs hobnail` or
-   `sudo journalctl -u hobnail`, then enter it to create the **Owner** account.
+2. Copy the setup code printed by the installer (also in `docker logs hobnail`
+   or `sudo journalctl -u hobnail`), then enter it to create the **Owner** account.
 3. Guided setup opens next: pick a look, tick the services and links Hobnail
    found (Docker services are grouped by Compose stack), set any addresses,
    then **Create board**. Your **Home** board opens with your picks under its
