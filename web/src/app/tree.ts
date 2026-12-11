@@ -1,4 +1,6 @@
 // Data and filtering for the sidebar stack tree.
+import type { ContainerRow } from "../api/gen/ContainerRow.ts";
+import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 
 export interface TreeCtr {
@@ -23,6 +25,9 @@ export interface TreeStack {
   ctrs: TreeCtr[];
 }
 
+const containerCache = new WeakMap<ContainerRow, TreeCtr>();
+const stackCache = new WeakMap<GroupRow, TreeStack>();
+
 const TROUBLE = new Set(["unhealthy", "restarting", "dead"]);
 
 export function treeOf(view: ContainersView | null): TreeStack[] {
@@ -30,10 +35,14 @@ export function treeOf(view: ContainersView | null): TreeStack[] {
   return view.groups
     .filter((g) => g.containers.length > 0)
     .map((g) => {
+      const cached = stackCache.get(g);
+      if (cached) return cached;
       const ctrs = g.containers.map((c) => {
+        const cached = containerCache.get(c);
+        if (cached) return cached;
         const terms: string[] = [];
         for (const t of [c.title, c.name, c.stack ?? "", c.image]) if (t && !terms.includes(t)) terms.push(t);
-        return {
+        const row = {
           name: c.name,
           title: c.title,
           dot: c.dot,
@@ -41,8 +50,10 @@ export function treeOf(view: ContainersView | null): TreeStack[] {
           running: c.state === "running",
           search: terms.join(" ").toLowerCase(),
         };
+        containerCache.set(c, row);
+        return row;
       });
-      return {
+      const stack = {
         name: g.name,
         title: g.title,
         running: ctrs.filter((c) => c.running).length,
@@ -51,6 +62,8 @@ export function treeOf(view: ContainersView | null): TreeStack[] {
         project: g.containers.some((c) => c.stack === g.name),
         ctrs,
       };
+      stackCache.set(g, stack);
+      return stack;
     });
 }
 

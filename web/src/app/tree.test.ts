@@ -122,3 +122,20 @@ test("prefs: storage keys and formats", () => {
   assert.deepEqual(readFolded(broken), {});
   assert.ok(!readTreeOpen(broken));
 });
+
+
+test("tree reuses unchanged stacks and rows across container changes", () => {
+  const before = treeOf(view);
+  const group = view.groups[0];
+  assert.ok(group);
+  const row = group.containers[0];
+  assert.ok(row);
+  const next = { ...view, groups: [{ ...group, containers: [{ ...row, title: "Changed" }, ...group.containers.slice(1)] }, ...view.groups.slice(1)] };
+  const after = treeOf(next);
+  assert.equal(treeOf(view)[0], before[0]);
+  assert.equal(after[1], before[1]);
+  assert.notEqual(after[0], before[0]);
+  assert.equal(after[0]?.ctrs[1], before[0]?.ctrs[1]);
+  assert.notEqual(after[0]?.ctrs[0], before[0]?.ctrs[0]);
+  assert.equal(filterTree(after, "db")[0]?.ctrs[0], before[0]?.ctrs[1]);
+});
