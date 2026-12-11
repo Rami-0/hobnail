@@ -46,7 +46,7 @@ HB_SETUP_CODE=${HB_SETUP_CODE:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=' 
 export HB_PASSWORD HB_SETUP_CODE
 summary=$OUT/summary.md
 printf '| Check | Result | Seconds |\n|---|---|---:|\n' >"$summary"
-failed=0; n=0
+n=0
 
 # Every command in the loop reads /dev/null: `docker run -i` would otherwise
 # swallow the rest of the suite list from the loop's stdin.
@@ -55,7 +55,9 @@ trap stop EXIT
 
 echo "$SUITE" | while IFS='|' read -r check opts envs extra; do
   check=$(echo "$check" | tr -d ' '); [ -n "$check" ] || continue
-  n=$((n + 1)); label=$check; [ -z "$(echo "$envs" | tr -d ' ')" ] || label="$check ($(echo $envs))"
+  n=$((n + 1)); label=$check
+  env_label=$(printf '%s' "$envs" | awk '{$1=$1; print}')
+  [ -z "$env_label" ] || label="$check ($env_label)"
   tag=$(printf '%02d-%s' "$n" "$check")
   mkdir -p "$OUT/$tag"
   start=$(date +%s); result=pass
@@ -70,7 +72,7 @@ echo "$SUITE" | while IFS='|' read -r check opts envs extra; do
     args="http://127.0.0.1:$port"
     case " $opts " in *" --m2-fixtures "*) args="$args http://$(docker port "hobnail-p0-h-fd-$port" 8081/tcp | head -1)" ;; esac
     args="$args $extra"
-    names=""; for kv in $envs; do export "$kv"; names="$names ${kv%%=*}"; done
+    names=""; for kv in $envs; do export "${kv?}"; names="$names ${kv%%=*}"; done
     # The fake Docker's files (df-calls.json): the check reads them at /fake.
     fake_dir=$(docker inspect -f '{{ index .Config.Labels "io.hobnail.e2e.dir" }}' "hobnail-p0-h-fd-$port")/fake
     # shellcheck disable=SC2086
