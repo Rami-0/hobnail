@@ -109,7 +109,12 @@ function Environment({ root, keys }: { root: string; keys: string[] }) {
   const { data, error } = useRead<ContainerEnvironment>(`${root}/env`);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Loading environment…</p>;
-  return <Table className="cd-env" heads={["Key", "Value"]} rows={(data.env.length ? data.env : keys.map((k) => [k, ""] as const)).map(([k, v]) => [<code key="k">{k}</code>, <span key="v" className="mono wrap">{v}</span>])} />;
+  return <Table className="cd-env" heads={["Key", "Value"]} rows={(data.env.length ? data.env : keys.map((k) => [k, ""] as const)).map(([k, v]) => [<code key="k">{k}</code>,
+    v === null ? <span key="v" className="muted" data-testid="env-secret">Hidden · Hobnail reads a secret from it</span> : <span key="v" className="mono wrap">{v}</span>])} />;
+}
+
+function Masked({ keys }: { keys: string[] }) {
+  return <Table className="cd-env" heads={["Key", "Value"]} rows={keys.map((key) => [<code key="k">{key}</code>, <span key="v"><span className="muted" aria-hidden="true">••••••••</span><span className="sr">hidden</span></span>])} />;
 }
 
 function Inspect({ root, admin, image }: { root: string; admin: boolean; image: string }) {
@@ -166,11 +171,12 @@ function Inspect({ root, admin, image }: { root: string; admin: boolean; image: 
           [m.kind, <span key="s" className="mono wrap">{m.source ?? "—"}</span>, <span key="d" className="mono wrap">{m.destination}</span>, m.writable ? "read and write" : "read only"])} />
         : <div className="card-list"><p className="line muted">No mounts.</p></div>}
     </Section>
-    <Section title="Environment" id="cd-i-env" action={admin && data.env_keys.length ? <Button size="sm" variant="ghost" data-testid="reveal-env" aria-expanded={revealed} onClick={() => setRevealed(!revealed)}
+    <Section title="Environment" id="cd-i-env" action={admin && data.env_keys.length && !data.env_withheld ? <Button size="sm" variant="ghost" data-testid="reveal-env" aria-expanded={revealed} onClick={() => setRevealed(!revealed)}
       icon={revealed ? <EyeOffIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}>{revealed ? "Hide values" : "Reveal values"}</Button> : undefined}>
+      {data.env_withheld && <p className="muted small cd-hnote" data-testid="env-withheld">This is Hobnail's own container. Its environment holds the secrets Hobnail reads, so the values are never shown here. Read them on the server.</p>}
       {!data.env_keys.length ? <div className="card-list"><p className="line muted">No environment variables.</p></div>
-        : revealed && admin ? <Environment root={root} keys={data.env_keys} />
-        : <Table className="cd-env" heads={["Key", "Value"]} rows={data.env_keys.map((key) => [<code key="k">{key}</code>, <span key="v"><span className="muted" aria-hidden="true">••••••••</span><span className="sr">hidden</span></span>])} />}
+        : revealed && admin && !data.env_withheld ? <Environment root={root} keys={data.env_keys} />
+        : <Masked keys={data.env_keys} />}
     </Section>
   </div>;
 }
@@ -185,6 +191,7 @@ function Processes({ root }: { root: string }) {
   return <section className="sec" data-testid="container-processes" aria-labelledby="cd-procs">
     <div className="sec-h"><h2 id="cd-procs">{data ? `${data.processes.length} ${data.processes.length === 1 ? "process" : "processes"}` : "Processes"}</h2>
       <span className="muted small">refreshed every 3 s</span></div>
+    {data?.args_withheld && <p className="muted small cd-hnote">This is Hobnail's own container: commands show the program only, without arguments.</p>}
     {data && error && <p role="alert">{error}</p>}
     {!data ? <p role={error ? "alert" : "status"}>{error || "Loading processes…"}</p> :
       <div className="card-list tw detail-table"><table className="tbl proc">

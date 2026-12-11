@@ -160,6 +160,22 @@ pub struct UpdatesConfig {
     pub check: bool,
 }
 
+impl Config {
+    /// Names of the environment variables the configuration reads secrets
+    /// from (the `*_env` keys of channels and widgets).
+    pub fn secret_env_names(&self) -> std::collections::BTreeSet<&str> {
+        self.channels
+            .values()
+            .flat_map(crate::alerts::ChannelConfig::env_names)
+            .chain(
+                self.widgets
+                    .iter()
+                    .flat_map(|w| w.headers_env.values().map(String::as_str)),
+            )
+            .collect()
+    }
+}
+
 impl Default for UpdatesConfig {
     fn default() -> Self {
         Self { check: true }
@@ -212,7 +228,9 @@ impl Default for IconsConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct HttpPolicy {
     /// If non-empty, only these hosts (exact host names/IPs, or `*.example.com`
-    /// globs) may be contacted. Empty = any host.
+    /// globs) may be contacted. Empty = any host. An exact entry also lets
+    /// that host resolve to a restricted address (loopback, link-local,
+    /// metadata); a glob entry, `*` included, never does.
     pub allow_hosts: Vec<String>,
 }
 
@@ -223,6 +241,14 @@ impl HttpPolicy {
                 .allow_hosts
                 .iter()
                 .any(|p| crate::util::glob_match(p, host))
+    }
+
+    /// Whether `host` is listed by name, without wildcards, so the operator
+    /// has chosen to reach it even at a restricted address.
+    pub fn exempts(&self, host: &str) -> bool {
+        self.allow_hosts
+            .iter()
+            .any(|p| !p.contains(['*', '?']) && p.eq_ignore_ascii_case(host))
     }
 }
 
@@ -337,6 +363,19 @@ pub fn parse(text: &str, file: &str) -> Result<Config, String> {
     Ok(cfg)
 }
 
+/// Errors from host-loaded documents can quote inline values. Keep only location.
+pub(crate) fn public_file_error(file: &str, error: &str) -> String {
+    let mut parts = error.strip_prefix(file).unwrap_or("").split(':').skip(1);
+    let location = match (parts.next(), parts.next()) {
+        (Some(line), Some(col)) => match (line.parse::<usize>(), col.parse::<usize>()) {
+            (Ok(line), Ok(col)) => format!(":{line}:{col}"),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    };
+    format!("{file}{location}: invalid configuration; check the file on the host")
+}
+
 fn line_col(text: &str, offset: usize) -> (usize, usize) {
     let before = &text[..offset.min(text.len())];
     let line = before.matches('\n').count() + 1;
@@ -439,6 +478,7 @@ impl ConfigStore {
                 true
             }
             Err(e) => {
+                let e = public_file_error(&display, &e);
                 crate::warn!("config invalid, keeping last good config", error = e);
                 let changed = inner.error.as_deref() != Some(e.as_str());
                 inner.error = Some(e);
@@ -464,6 +504,58 @@ mod tests {
         assert_eq!(c.page.columns, 4);
         assert!(c.docker.enabled);
         assert!(c.widgets.is_empty());
+    }
+
+    #[test]
+    fn secret_environment_names_cover_every_channel_and_widget_reference() {
+        let c = parse(
+            r#"
+[channels.hook]
+type = "webhook"
+url_env = "HOOK_URL"
+headers_env = { Authorization = "HEADER_SECRET" }
+[channels.slack]
+type = "slack"
+webhook_url_env = "SLACK_URL"
+[channels.telegram]
+type = "telegram"
+token_env = "TG_TOKEN"
+chat_id_env = "TG_CHAT"
+[channels.mail]
+type = "smtp"
+host = "smtp.example.com"
+username = "example"
+password_env = "SMTP_PASSWORD"
+from = "dashboard@example.com"
+to = ["ops@example.com"]
+[channels.resend]
+type = "resend"
+api_key_env = "RESEND_KEY"
+to = ["ops@example.com"]
+[[widgets]]
+id = "example"
+type = "custom-api"
+url = "https://api.example.com"
+headers_env = { Authorization = "WIDGET_AUTH", "X-Token" = "HEADER_SECRET" }
+"#,
+            "config.toml",
+        )
+        .unwrap();
+        assert_eq!(
+            c.secret_env_names(),
+            [
+                "HOOK_URL",
+                "HEADER_SECRET",
+                "SLACK_URL",
+                "TG_TOKEN",
+                "TG_CHAT",
+                "SMTP_PASSWORD",
+                "RESEND_KEY",
+                "WIDGET_AUTH",
+            ]
+            .into_iter()
+            .collect()
+        );
     }
 
     #[test]

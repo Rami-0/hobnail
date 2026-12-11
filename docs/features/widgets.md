@@ -1,5 +1,12 @@
 # Widgets
 
+Inline custom-API request headers and bodies are withheld from Settings
+responses, like channel values. Ordinary edits and Fetch now keep them on the
+server; changing the destination requires replacing or removing them together
+in the Config file tab, or editing the file on the host.
+Upstream responses that reflect those inline values redact them before they
+reach previews, extracted fields or tiles.
+
 - **custom-api:** fetch JSON from any URL, pick fields with paths, show them
   with a template or rows, optional status dot. Add and edit them in
   Settings → Integrations, under **Custom JSON widgets from the config
@@ -23,6 +30,9 @@
   `enabled = true`, and **file-only**: the app can never create, change or enable
   one (it would be remote command execution in a container with the Docker
   socket). In Settings they are listed read-only with a lock.
+- custom-api requests refuse loopback, link-local and metadata addresses
+  unless the host is listed by exact name in `[http] allow_hosts` (see
+  [Outgoing HTTP](../configuration.md#outgoing-http)).
 - One failing widget never breaks the page; each has its own timeout and
   refresh; widgets are fetched only while someone is viewing (or an alert rule
   uses them).
@@ -32,6 +42,10 @@
   their values are replaced with `<redacted>` in what the widget shows, stores
   and returns (`_text`, extracted values, the raw JSON, errors), also in the
   Fetch now preview.
+
+Custom-API widget forms preserve omitted headers and bodies only at their
+saved URL. Change the URL and replace or remove the payload together in the
+Config file tab, or edit the file on the host.
 
 ## Add a widget
 
@@ -102,7 +116,7 @@ timeout = "5s"                 # default 5s, 100ms to 5m
 url = "http://192.168.1.10:8025/api/v1/info"
 # method = "GET"               # any method; default GET
 # body = '{"query": "..."}'    # request body (content-type defaults to JSON)
-# headers = { Accept = "application/json" }
+# headers = { Accept = "application/json" }   # not Host: it comes from url
 # Secrets never go in the config. Header values can come from an
 # environment variable (give its NAME) or a file (first line, trimmed):
 # headers_env = { Authorization = "MAILPIT_AUTH" }

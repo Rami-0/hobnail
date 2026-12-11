@@ -205,8 +205,16 @@ async fn server() -> u16 {
     port
 }
 
+/// The test servers listen on loopback, a restricted address that only an
+/// exact `allow_hosts` entry lets through.
+fn loopback() -> HttpPolicy {
+    HttpPolicy {
+        allow_hosts: vec!["127.0.0.1".into()],
+    }
+}
+
 async fn go(w: &WidgetConfig) -> WidgetOutput {
-    run(w, &HttpPolicy::default()).await
+    run(w, &loopback()).await
 }
 
 // ---------------------------------------------------------------- custom-api
@@ -366,6 +374,26 @@ async fn custom_api_connection_refused() {
 }
 
 #[tokio::test]
+async fn custom_api_refuses_restricted_addresses_by_default() {
+    let port = server().await;
+    for list in [
+        vec![],
+        vec!["*".into()],
+        vec!["*".into(), "localhost".into()],
+    ] {
+        let policy = HttpPolicy { allow_hosts: list };
+        let o = run(&api(port, "/ok", ""), &policy).await;
+        let e = o.error.unwrap();
+        assert!(
+            e.starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+                && e.ends_with("list it in http.allow_hosts to allow it"),
+            "{e}"
+        );
+        assert!(!o.values.contains_key("_status"));
+    }
+}
+
+#[tokio::test]
 async fn custom_api_allow_hosts() {
     let port = server().await;
     let policy = HttpPolicy {
@@ -400,7 +428,7 @@ async fn custom_api_secret_headers_and_body() {
     assert_eq!(o.values["token"], json!("<redacted>"));
     assert_eq!(o.values["method"], json!("POST"));
     assert_eq!(o.values["ctype"], json!("application/json"));
-    assert_eq!(o.values["body"], json!("{\"q\":1}"));
+    assert_eq!(o.values["body"], json!("<redacted>"));
 
     // Missing env var / file: named, never a value.
     let mut w2 = w.clone();
@@ -478,6 +506,26 @@ async fn custom_api_secret_headers_never_come_back() {
     assert!(o.error.is_some() && leaks(&o).is_empty(), "{o:?}");
     let _ = std::fs::remove_file(&file);
     std::env::remove_var(&var);
+}
+
+#[tokio::test]
+async fn custom_api_inline_request_values_never_come_back() {
+    let port = server().await;
+    let inline = "headers = { Authorization = 'Bearer inline-header-value', X-Token = 'inline-token-value' }\nbody = 'inline-body-value'\n";
+    for (endpoint, output) in [("/reflect", "text"), ("/reflect.json", "json")] {
+        let widget = api(port, endpoint, &format!("output = '{output}'\n{inline}"));
+        let result = go(&widget).await;
+        assert_eq!(result.error, None);
+        let response = format!("{:?} {:?}", result.values, result.display);
+        for value in [
+            "inline-header-value",
+            "inline-token-value",
+            "inline-body-value",
+        ] {
+            assert!(!response.contains(value), "{response}");
+        }
+        assert!(response.contains("<redacted>"), "{response}");
+    }
 }
 
 #[test]
@@ -606,6 +654,9 @@ fn validation_errors() {
         (&format!("{base}link = \"javascript:alert(1)\"\n"), "link must start"),
         (&format!("{base}method = \"G E T\"\n"), "invalid method"),
         (&format!("{base}headers = {{ \"bad name\" = \"x\" }}\n"), "invalid header name"),
+        (&format!("{base}headers = {{ Host = \"x\" }}\n"), "header Host is set from the url"),
+        (&format!("{base}headers_env = {{ HOST = \"X\" }}\n"), "header Host is set from the url"),
+        (&format!("{base}headers_file = {{ hOsT = \"/data/secrets/host\" }}\n"), "header Host is set from the url"),
         (&format!("{base}template = \"{{{{nope}}}}\"\n"), "template: unknown field \"nope\""),
         (
             &format!("{base}template = \"{{{{a | shout}}}}\"\n[widgets.fields]\na = \"a\"\n"),

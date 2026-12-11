@@ -169,9 +169,9 @@ pub fn check_base(cur: &Current, base_hash: &str) -> Result<(), ApiError> {
 /// The parsed, valid config on disk (form tabs need a valid file).
 pub fn current_config(cur: &Current) -> Result<crate::config::Config, ApiError> {
     crate::config::parse(&cur.text, LABEL).map_err(|e| {
-        let (msg, pos) = split_error(&e);
+        let (_, pos) = split_error(&e);
         let mut err = ApiError::invalid(
-            &format!("the config file is invalid ({msg}); fix it in the Config file tab"),
+            "the config file is invalid; repair it on the host",
             None,
             pos,
         );
@@ -277,8 +277,19 @@ pub fn edit(
     let _g = lock();
     let cur = read_current(state)?;
     check_base(&cur, base_hash)?;
-    let draft = f(&cur)?;
-    commit(state, &cur, user, draft)
+    let draft = f(&cur).map_err(|error| source_error(&cur, error))?;
+    commit(state, &cur, user, draft).map_err(|error| source_error(&cur, error))
+}
+
+/// A failed patch may quote retained values from an invalid host document.
+fn source_error(cur: &Current, error: ApiError) -> ApiError {
+    match current_config(cur) {
+        Ok(_) => error,
+        Err(mut safe) => {
+            safe.status = error.status;
+            safe
+        }
+    }
 }
 
 pub(crate) struct Undo {
@@ -303,10 +314,10 @@ pub fn edit_with_undo(
     let _g = lock();
     let cur = read_current(state)?;
     check_base(&cur, base_hash)?;
-    let draft = f(&cur)?;
+    let draft = f(&cur).map_err(|error| source_error(&cur, error))?;
     let token = crate::auth::random_token().map_err(ApiError::internal)?;
     let after = doc::sha256_hex(doc::keep_line_ends(&cur.text, draft.text.clone()).as_bytes());
-    let mut reply = commit(state, &cur, user, draft)?;
+    let mut reply = commit(state, &cur, user, draft).map_err(|error| source_error(&cur, error))?;
     *state.settings_undo.lock().unwrap() = Some(Undo {
         token: token.clone(),
         actor: user.into(),
@@ -334,6 +345,13 @@ pub fn undo(state: &AppState, user: &str, token: &str) -> Result<J, ApiError> {
             .ok_or_else(ApiError::stale)?;
         receipt.before.clone()
     };
+    validate(&before, &[]).map_err(|_| {
+        ApiError::invalid(
+            "the saved config is invalid; repair it on the host",
+            None,
+            None,
+        )
+    })?;
     // The receipt authenticates the exact pre-delete config and destination
     // bindings. The client supplies no config, path, or destination.
     commit_checked(

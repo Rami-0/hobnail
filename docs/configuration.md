@@ -199,13 +199,30 @@ Hobnail closes one.
 allow_hosts = ["192.168.1.10", "127.0.0.1", "*.example.com"]   # empty = any host
 ```
 
-Applies to widgets, HTTP checks, icon fetches, notifications and integration
-tests and refreshes. It matches hostnames (not URL paths). Provider requests check
-all resolved addresses and connect using those checked addresses. With no list,
-LAN addresses are allowed but loopback/link-local/metadata, multicast, reserved
-and selected translation addresses are refused. Explicit matching hosts are the
-host operator override. Matching hostnames' DNS answers are trusted for that
-address-policy exemption. Provider requests stop at redirects and use public
+Applies to every request whose URL comes from configuration: custom-API
+widgets, HTTP alert checks, notification channels (webhook, Slack, Telegram,
+Resend and SMTP), dashboard-icon fetches, and integration tests and refreshes.
+It matches hostnames (not URL paths). With a list, only matching hosts can be
+contacted; entries are exact host names or IP addresses, or globs with `*` and
+`?`.
+
+Each of those requests resolves the host once, checks every resolved address
+and connects using those checked addresses. Loopback, link-local, cloud
+metadata, multicast, reserved and selected translation addresses are refused;
+LAN addresses are allowed. An exact entry (no `*` or `?`) is the operator
+override: that host is allowed even when it resolves to a refused address, so
+a service on this machine needs, for example, `"127.0.0.1"` or `"localhost"`
+listed. Its DNS answers are trusted for that exemption. A glob entry, `*`
+included, only lets matching names through; it never exempts a refused
+address. To keep every other host reachable while allowing one loopback
+service, list both: `allow_hosts = ["*", "127.0.0.1"]`. A blocked request
+fails with an error that names the host and `http.allow_hosts`.
+Icon fetch failures are logged with that setting and show a letter fallback;
+integration errors name the setting without exposing the configured URL.
+
+The update check and the container health check use fixed URLs and skip the
+address check; the update check still obeys the host list (see
+[Update check](#update-check)). Provider requests stop at redirects and use public
 certificate roots by default. The integration editor also supports an explicit
 SHA-256 leaf pin. Public provider HTTP requests require the SQLite dashboard
 setting **Provider internet access**, which is off by default. See

@@ -49,9 +49,15 @@ disabled or deleted. Invitations are single-use, expire, and can be revoked.
   slide on authenticated responses. Hobnail adds `Secure` when a
   [trusted proxy](../configuration.md#incoming-reverse-proxy) reports HTTPS.
   Plain HTTP continues to work.
-- Failed logins use per-client-IP and global exponential back-off (1, 2, 4 …
-  60 seconds; five global failures are free). The limiter uses the connection
-  peer by default. A trusted proxy can supply the client IP via
+- Failed logins use per-client-address exponential back-off (1, 2, 4 …
+  60 seconds; IPv6 addresses share a /64 slot). Global back-off starts after
+  five failures and applies only while at least three distinct address slots
+  have failed within the last minute. It is capped at three seconds. An
+  address with a successful sign-in in the last fifteen minutes skips the
+  global delay, while its own failed-login delay still applies. One noisy
+  address cannot delay everyone else's sign-in. Argon2 and the single hashing
+  permit continue to bound distributed guessing work. The limiter uses the
+  connection peer by default. A trusted proxy can supply the client IP via
   [`X-Forwarded-For`](../configuration.md#incoming-reverse-proxy). Password
   changes have separate per-account back-off. The client displays the retry
   countdown.

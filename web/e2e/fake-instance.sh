@@ -42,11 +42,13 @@ stop() {
 if [ "$cmd" = stop ]; then stop; echo "stopped $hb, $fd"; exit 0; fi
 
 stop
-m2=0; socket=/fake/docker.sock
+m2=0; security=0; socket=/fake/docker.sock; host_proc=/proc
 for option in "$@"; do
   [ "$option" != --m2-fixtures ] || m2=1
+  [ "$option" != --security-fixtures ] || security=1
   [ "$option" != --docker-unavailable ] || socket=/fake/unavailable.sock
 done
+if [ "$security" = 1 ]; then m2=1; set -- "$@" --m2-fixtures --services; fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/hobnail-fake.XXXXXX")
 mkdir -p "$tmp/data" "$tmp/fake"
 uid="$(id -u):$(id -g)"
@@ -68,6 +70,41 @@ fields = { reading = "$.reading" }
 status = { field = "_status", ok = [200] }
 TOML
 fi
+if [ "$security" = 1 ]; then
+  # A sampled PID namespace different from the server's own namespace.
+  host_proc=/fake/proc
+  mkdir -p "$tmp/fake/proc/424242"
+  ln -s 424242 "$tmp/fake/proc/self"
+  printf 'cpu 100 0 50 1000 0 0 0 0\ncpu0 100 0 50 1000 0 0 0 0\n' >"$tmp/fake/proc/stat"
+  printf 'MemTotal: 1048576 kB\nMemFree: 524288 kB\nMemAvailable: 524288 kB\n' >"$tmp/fake/proc/meminfo"
+  printf '100000.00 90000.00\n' >"$tmp/fake/proc/uptime"
+  printf '424242 (hobnail) S 1 0 0 0 0 0 0 0 0 0 10 5 0 0 20 0 2 0 100 2097152 512\n' >"$tmp/fake/proc/424242/stat"
+  printf 'hobnail\000serve\000--fixture-option\000' >"$tmp/fake/proc/424242/cmdline"
+  printf '0::/\n' >"$tmp/fake/proc/424242/cgroup"
+  cat >>"$tmp/data/config.toml" <<'TOML'
+
+[[widgets]]
+id = "retained-request"
+type = "custom-api"
+url = "http://127.0.0.1:8081/fixture/retained-request"
+method = "POST"
+headers = { Authorization = "fixture-hidden-header" }
+body = "fixture-hidden-body"
+fields = { retained = "$.retained" }
+
+[[widgets]]
+id = "file-only"
+type = "command"
+command = ["sh", "-c", "printf '{}' "]
+enabled = false
+
+[channels.retained-hook]
+type = "webhook"
+url = "http://127.0.0.1:8081/fixture/hook"
+headers = { Authorization = "fixture-hidden-header" }
+body = '{"message":"fixture-hidden-body"}'
+TOML
+fi
 if [ "${FEED_FIXTURES:-}" = 1 ] && [ "$m2" != 1 ]; then
   cat >"$tmp/data/config.toml" <<'TOML'
 [http]
@@ -86,7 +123,7 @@ fi
 docker run -d --name "$hb" -u "$uid" --network "container:$fd" \
   -v "$tmp/data":/data -v "$tmp/fake":/fake:ro \
   -e RH_LISTEN=0.0.0.0:8080 -e RH_HOSTNAME=homelab -e RH_DATA_DIR=/data \
-  -e RH_DOCKER_SOCKET="$socket" -e RH_HOST_SYS=/fake/sys -e RH_HOST_PROC=/proc \
+  -e RH_DOCKER_SOCKET="$socket" -e RH_HOST_SYS=/fake/sys -e RH_HOST_PROC="$host_proc" \
   "$image" serve >/dev/null
 i=0; until curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 100 ] || { docker logs "$hb" >&2; echo "hobnail did not start" >&2; exit 1; }; sleep 0.1; done
 

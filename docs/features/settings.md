@@ -119,6 +119,13 @@ atomically (temp file + rename, same mode) → add a revision → record a
 4. Pasted secret-looking values (Slack/Discord webhook URLs, Telegram tokens)
    produce a warning that names the line, never the value.
 
+Inline custom-API widget headers and bodies are hidden in the Config file
+editor, revision views and diffs. Unchanged placeholders preserve their
+values; changing a destination requires replacing or removing the hidden
+payload at the same time. Backup restores apply the config-write guards before
+staging and again before replacing files. The backup directory can only be
+changed in the file on the host.
+
 **Tabs:**
 
 - *General:* Title, Greeting, Search URL (an http(s) link with `{q}`), Show

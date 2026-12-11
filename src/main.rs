@@ -245,7 +245,7 @@ async fn healthcheck() -> i32 {
         .unwrap_or_else(|| "127.0.0.1:3200".parse().unwrap());
     let req = http::client::Request::get(format!("http://{addr}/healthz"))
         .timeout(Duration::from_secs(3));
-    match http::client::send(req, &config::HttpPolicy::default()).await {
+    match http::client::send_fixed(req, &config::HttpPolicy::default()).await {
         Ok(r) if r.is_success() => 0,
         Ok(r) => {
             eprintln!("healthz returned {}", r.status);

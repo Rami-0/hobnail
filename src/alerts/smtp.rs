@@ -25,7 +25,7 @@ use tokio::net::TcpStream;
 
 use super::channels::excerpt;
 use crate::config::HttpPolicy;
-use crate::http::client::{self, Destination};
+use crate::http::client::{self, Check, Destination};
 use crate::util::base64;
 
 /// How the connection is protected.
@@ -390,7 +390,7 @@ async fn connect_and_deliver(
         port: s.port,
         tls: s.security != Security::Plain,
     }
-    .resolve(policy, None)
+    .resolve(policy, Check::Configured)
     .await?;
     let tcp = TcpStream::connect(addresses.as_slice())
         .await

@@ -43,6 +43,9 @@ const boot = ok(await call("/api/v1/session"), "read session");
 const owner = await credentials(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", { username: "admin", password });
 const cssInitial = ok(await call("/api/settings/appearance", "GET", undefined, owner), "read CSS");
 const initial = ok(await call("/api/settings/config", "GET", undefined, owner), "read config");
+// The fixture server and the refused channel are on loopback, which only an
+// exact allow_hosts entry reaches. The end of the check restores the file.
+ok(await call("/api/settings/config", "POST", { base_hash: initial.hash, text: `${initial.text}\n[http]\nallow_hosts = ["*", "127.0.0.1"]\n` }, owner), "allow the loopback fixture");
 const run = Date.now().toString(36);
 const board = ok(await call("/api/v1/boards", "POST", { name: `Settings scope ${run}` }, owner), "create scope target");
 

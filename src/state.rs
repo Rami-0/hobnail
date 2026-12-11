@@ -53,6 +53,8 @@ pub struct Env {
     /// Open connections one peer address (IPv6: /64) may hold; 0 is no
     /// per-peer limit (RH_MAX_CONNECTIONS_PER_PEER).
     pub max_connections_per_peer: usize,
+    /// How to recognise Hobnail's own container among the listed ones.
+    pub own_container: crate::docker::OwnContainer,
 }
 
 /// Highest `RH_MAX_CONNECTIONS`. Every open connection can pin about
@@ -155,6 +157,7 @@ impl Env {
                 .collect::<Result<Vec<_>, _>>()?,
             max_connections,
             max_connections_per_peer,
+            own_container: crate::docker::OwnContainer::detect(),
         })
     }
 }

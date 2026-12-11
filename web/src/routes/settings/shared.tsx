@@ -233,7 +233,7 @@ export function Controls({ fields, input, base, errors, onChange, children }: {
     // "equal to") moves to one that is offered.
     const change = (value: string | boolean) => onChange(settleChoices(fields, { ...input, [key]: value }));
     const value = String(input[key] ?? "");
-    const hint = dyn(field.hint, input);
+    const hint = dyn(field.hint, { ...base, ...input });
     if (format === "choices") {
       const selected = value.split(",").map((entry) => entry.trim()).filter(Boolean);
       return <fieldset className="choices" key={key}>

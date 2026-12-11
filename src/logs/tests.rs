@@ -135,6 +135,7 @@ fn state_on(socket: &std::path::Path, tag: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container: Default::default(),
     });
     st.containers.send_replace(Arc::new(crate::model::Snapshot {
         containers: vec![ctr("web", Some("shop"), "running")],

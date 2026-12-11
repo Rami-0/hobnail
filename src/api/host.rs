@@ -288,10 +288,29 @@ fn facts(host: &Host, admin: bool) -> Vec<HostGroup> {
     out
 }
 
+fn process_command(
+    p: &crate::host::collect::ProcRow,
+    own: Option<&crate::model::Container>,
+    self_pid: Option<u32>,
+) -> String {
+    let own_process = Some(p.pid) == self_pid
+        || own.is_some_and(|c| {
+            p.cid
+                .as_ref()
+                .is_some_and(|id| id.len() >= 12 && (c.id.starts_with(id) || id.starts_with(&c.id)))
+        });
+    if own_process {
+        p.comm.clone()
+    } else {
+        p.cmd.clone()
+    }
+}
+
 pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView {
     let (host, processes) = crate::host::live_sample(state, admin && subscribed);
     let config = state.config.current();
     let snapshot = state.snapshot();
+    let own = state.env.own_container.find(&snapshot.containers);
     let container = |id: Option<&String>| match id {
         None => Some(None),
         Some(id) => snapshot
@@ -303,13 +322,18 @@ pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView 
     };
     let report = processes.filter(|_| admin);
     let processes = report.as_ref().map(|report| {
+        // Read our PID in the sampled procfs, which may use the host's
+        // namespace rather than this container's namespace.
+        let self_pid = std::fs::read_link(std::path::Path::new(&state.env.host_proc).join("self"))
+            .ok()
+            .and_then(|path| path.to_str()?.parse().ok());
         report
             .top
             .iter()
             .filter_map(|p| {
                 Some(HostProcess {
                     pid: p.pid,
-                    command: p.cmd.clone(),
+                    command: process_command(p, own, self_pid),
                     container: container(p.cid.as_ref())?,
                     uid: p.uid,
                     cpu_pct: p.cpu,
@@ -427,5 +451,34 @@ pub(super) async fn get(
         Ok(Ok(response)) => response,
         Ok(Err(error)) => error.response(),
         Err(_) => internal(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_process_arguments_are_withheld_in_host_data_too() {
+        let own = crate::testutil::ctr("dashboard", None, "running");
+        let mut row = crate::host::collect::ProcRow {
+            pid: u32::MAX,
+            comm: "server".into(),
+            cmd: "server --token test-value".into(),
+            uid: None,
+            cpu: 0.0,
+            rss: 0,
+            threads: 1,
+            cid: Some(own.id[..12].into()),
+        };
+        assert_eq!(process_command(&row, Some(&own), None), "server");
+        assert_eq!(process_command(&row, None, None), row.cmd);
+        row.cid = Some("f".repeat(64));
+        assert_eq!(process_command(&row, Some(&own), None), row.cmd);
+        row.pid = std::process::id();
+        row.cid = None;
+        assert_eq!(process_command(&row, None, Some(u32::MAX)), row.cmd);
+        row.pid = u32::MAX;
+        assert_eq!(process_command(&row, None, Some(u32::MAX)), "server");
     }
 }

@@ -46,6 +46,7 @@ fn state_with(text: Option<&str>) -> (PathBuf, Arc<AppState>) {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container: Default::default(),
     };
     (dir, AppState::new(env))
 }
@@ -2935,4 +2936,181 @@ async fn update_check_switch_and_notice() {
         .await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
     }
+}
+
+#[tokio::test]
+async fn form_edits_keep_inline_payloads_at_their_saved_destination() {
+    for path in ["channels", "widgets"] {
+        for payload in [
+            r#"body = '{"message":"private-body"}'"#,
+            "headers = { Authorization = 'private-header' }",
+        ] {
+            let config = if path == "channels" {
+                format!("[channels.entry]\ntype = 'webhook'\nurl = 'https://example.com/api'\n{payload}\n")
+            } else {
+                format!("[[widgets]]\nid = 'entry'\ntype = 'custom-api'\nurl = 'https://example.com/api'\n{payload}\n")
+            };
+            let identity = if path == "channels" { "name" } else { "id" };
+            let (dir, st) = state_with(Some(&config));
+            let mut item = json!({"type": if path == "channels" { "webhook" } else { "custom-api" }, "url": "https://other.example/new"});
+            item[identity] = json!("renamed");
+            let (status, problem) = post(
+                &st,
+                path,
+                json!({"base_hash": hash(&config), "action": "edit", "id": "entry", "item": item}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{problem}");
+            assert_eq!(problem["field"], "url");
+            assert_eq!(file(&dir), config);
+            if path == "channels" {
+                item["url"] = J::Null;
+                item["url_env"] = json!("SERVICE_URL");
+                let (status, problem) = post(&st, path, json!({"base_hash": hash(&config), "action": "edit", "id": "entry", "item": item})).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{problem}");
+                item.as_object_mut().unwrap().remove("url_env");
+            }
+            item["url"] = json!("https://example.com/api");
+            item["timeout"] = json!("12s");
+            let (status, saved) = post(
+                &st,
+                path,
+                json!({"base_hash": hash(&config), "action": "edit", "id": "entry", "item": item}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{saved}");
+            assert!(file(&dir).contains("private-"));
+            item["url"] = json!("https://other.example/new");
+            item["headers"] = J::Null;
+            item["body"] = J::Null;
+            let (status, saved) = post(&st, path, json!({"base_hash": saved["hash"], "action": "edit", "id": "renamed", "item": item})).await;
+            assert_eq!(status, StatusCode::OK, "{saved}");
+            assert!(!file(&dir).contains("private-"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn raw_editor_keeps_backup_directory_file_only() {
+    let original = "[backup]\ndir = '/data/snapshots'\nkeep = 3\n";
+    for updated in [
+        "[backup]\ndir = '/data/other'\n",
+        "",
+        "[backup]\nkeep = 4\n",
+    ] {
+        let (dir, st) = state_with(Some(original));
+        let (_, validation) = post(&st, "config/validate", json!({"text": updated})).await;
+        assert_eq!(validation["locked"], true, "{validation}");
+        let (status, problem) = post(
+            &st,
+            "config",
+            json!({"base_hash": hash(original), "text": updated}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{problem}");
+        assert_eq!(file(&dir), original);
+    }
+    let (_, st) = state_with(Some(""));
+    assert_eq!(
+        post(
+            &st,
+            "config",
+            json!({"base_hash": hash(""), "text": original})
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, st) = state_with(Some(original));
+    assert_eq!(
+        post(
+            &st,
+            "config",
+            json!({"base_hash": hash(original), "text": original.replace("keep = 3", "keep = 4")})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn raw_widget_payloads_are_hidden_and_restored_by_id() {
+    for config in [
+        "[[widgets]]\nid = 'entry'\ntype = 'custom-api'\nurl = 'https://example.com/api'\nbody = 'private-body'\nheaders = { Authorization = 'private-header' }\n",
+        "widgets = [{ id = 'entry', type = 'custom-api', url = 'https://example.com/api', body = 'private-body', headers = { Authorization = 'private-header' } }]\n",
+        "[[widgets]]\nid = 'entry'\ntype = 'custom-api'\nurl = 'https://example.com/api'\nbody = 'private-body'\n[widgets.headers]\nAuthorization = 'private-header'\n",
+    ] {
+        let Some((dir, st)) = state_with_db(config) else { return; };
+        let (status, widgets) = get(&st, "widgets").await;
+        assert_eq!(status, StatusCode::OK, "{widgets}");
+        assert!(!widgets.to_string().contains("private-"), "{widgets}");
+        let entry = &widgets["widgets"][0];
+        assert!(entry["item"].get("headers").is_none());
+        assert!(entry["item"].get("body").is_none());
+        assert_eq!(entry["secrets"].as_array().unwrap().len(), 2);
+        let (_, raw) = get(&st, "config").await;
+        assert!(!raw.to_string().contains("private-"));
+        let redacted = raw["text"].as_str().unwrap();
+        let moved = redacted.replace("https://example.com/api", "https://other.example/api");
+        let (status, problem) = post(&st, "config", json!({"base_hash": hash(config), "text": moved})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{problem}");
+        let (_, validation) = post(&st, "config/validate", json!({"text": moved})).await;
+        assert_eq!(validation["locked"], true);
+        assert_eq!(file(&dir), config);
+        let edited = format!("{redacted}\n[page]\ntitle = 'Updated'\n");
+        let (status, saved) = post(&st, "config", json!({"base_hash": hash(config), "text": edited})).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        assert!(file(&dir).contains("private-body"));
+        assert!(file(&dir).contains("private-header"));
+        let (_, list) = get(&st, "revisions").await;
+        for revision in list["revisions"].as_array().unwrap() {
+            let id = revision["id"].as_i64().unwrap();
+            for path in [format!("revision/{id}"), format!("revision/{id}/diff")] {
+                let (status, data) = get(&st, &path).await;
+                assert_eq!(status, StatusCode::OK, "{data}");
+                assert!(!data.to_string().contains("private-"), "{data}");
+            }
+        }
+        // Supplying replacements makes a destination change explicit.
+        let replaced = moved.replace("headers = \"<set on host>\"", "headers = { Authorization = 'replacement' }").replace("<set on host>", "replacement");
+        let (status, result) = post(&st, "config", json!({"base_hash": saved["hash"], "text": replaced})).await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+    }
+}
+
+#[tokio::test]
+async fn widget_edits_and_previews_keep_hidden_values_on_the_server() {
+    let config = "[[widgets]]\nid = 'entry'\ntype = 'custom-api'\nurl = 'https://example.com/api'\nbody = 'private-body'\nheaders = { Authorization = 'private-header' }\n";
+    let Some((dir, st)) = state_with_db(config) else {
+        return;
+    };
+    let (status, updated) = post(
+        &st,
+        "widgets",
+        json!({
+            "base_hash": hash(config), "action": "edit", "id": "entry",
+            "item": {"id": "entry", "type": "custom-api", "url": "https://example.com/api", "title": "Renamed"}
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert!(file(&dir).contains("private-body"));
+    assert!(file(&dir).contains("private-header"));
+    let preview = |url: &str| ops::PreviewReq {
+        saved_id: Some("entry".into()),
+        item: json!({"id": "entry", "type": "custom-api", "url": url}),
+    };
+    let kept = api::preview_widget(&st, preview("https://example.com/api")).unwrap();
+    assert_eq!(kept.body.as_deref(), Some("private-body"));
+    assert_eq!(kept.headers["Authorization"], "private-header");
+    assert!(api::preview_widget(&st, preview("https://other.example/api")).is_err());
+    let mut explicit = preview("https://other.example/api");
+    explicit.item["headers"] = J::Null;
+    explicit.item["body"] = J::Null;
+    let cleared = api::preview_widget(&st, explicit).unwrap();
+    assert!(cleared.headers.is_empty());
+    assert!(cleared.body.is_none());
+    let (_, export) = get(&st, "history/export").await;
+    assert!(!export.to_string().contains("private-"));
 }

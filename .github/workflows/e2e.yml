@@ -140,7 +140,7 @@ jobs:
           - shard: 2
             checks: app-check a11y-check csp-check chunk-check board-check
           - shard: 3
-            checks: slice-check pages-check settings-check disk-check
+            checks: slice-check pages-check settings-check security-check disk-check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

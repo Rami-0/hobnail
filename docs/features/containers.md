@@ -46,4 +46,9 @@ config at all. The Docker events stream keeps the list current within ~0.3 s.
 The React inventory is `/app/containers`; data requires login and respects
 account scopes. Scoped accounts see only containers targeted by granted boards.
 Discovery does not populate new boards automatically. Inspect environment
-values and process commands require Admin/Owner.
+values and process commands require Admin/Owner. No role reads the
+environment values of Hobnail's own container (it holds `secrets.env`), and
+its Processes and Host tables show each program without its arguments;
+Inspect also withholds its configured commands. On any container,
+the value of a variable the configuration reads a secret from (a `*_env`
+key) is shown as hidden.

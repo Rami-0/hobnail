@@ -1425,6 +1425,109 @@ pub fn container_cgroup_dir(host_sys: &str, id: &str) -> Option<PathBuf> {
     cgroup_dir_in(&Path::new(host_sys).join("fs/cgroup"), id)
 }
 
+/// What tells Hobnail's own container apart from the others, read once at
+/// start: the container ids its mounts name (the engine bind-mounts
+/// `/etc/hostname`, `/etc/hosts` and `/etc/resolv.conf` from its directory
+/// for this container) or its cgroup names, then the host name (Docker's
+/// default host name is the short id; a container can also be named like
+/// it). Empty outside a container, where it matches nothing.
+#[derive(Debug, Clone, Default)]
+pub struct OwnContainer {
+    ids: Vec<String>,
+    hostname: String,
+}
+
+/// Docker's short container id, and how much of an id two must share.
+const SHORT_ID: usize = 12;
+
+impl OwnContainer {
+    pub fn detect() -> Self {
+        let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+        let hostname = std::fs::read_to_string("/etc/hostname")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::var("HOSTNAME").ok())
+            .unwrap_or_default();
+        Self::from_sources(
+            &read("/proc/self/mountinfo"),
+            &read("/proc/self/cgroup"),
+            &hostname,
+        )
+    }
+
+    pub fn from_sources(mountinfo: &str, cgroup: &str, hostname: &str) -> Self {
+        let full_id = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+        let mut ids: Vec<String> = Vec::new();
+        let mut add = |id: &str| {
+            if full_id(id) && !ids.iter().any(|known| known == id) {
+                ids.push(id.to_ascii_lowercase());
+            }
+        };
+        // `.../docker/containers/<id>/hostname`, `.../overlay-containers/<id>/...`.
+        for line in mountinfo.lines() {
+            let mut fields = line.split_ascii_whitespace();
+            let Some(path) = fields.nth(3) else {
+                continue;
+            };
+            // Only Docker's per-container identity mounts identify us;
+            // arbitrary bind mounts may name a different container.
+            if !matches!(
+                fields.next(),
+                Some("/etc/hostname" | "/etc/hosts" | "/etc/resolv.conf")
+            ) {
+                continue;
+            }
+            let parts: Vec<&str> = path.split('/').collect();
+            for pair in parts.windows(2) {
+                if matches!(pair[0], "containers" | "overlay-containers") {
+                    add(pair[1]);
+                }
+            }
+        }
+        // cgroup v1 or a host cgroup namespace: `/docker/<id>`,
+        // `/system.slice/docker-<id>.scope`, `libpod-<id>.scope`.
+        for line in cgroup.lines() {
+            for part in line.rsplit(':').next().unwrap_or("").split('/') {
+                let part = part.strip_suffix(".scope").unwrap_or(part);
+                add(part
+                    .strip_prefix("docker-")
+                    .or_else(|| part.strip_prefix("libpod-"))
+                    .unwrap_or(part));
+            }
+        }
+        Self {
+            ids,
+            hostname: hostname.trim().to_string(),
+        }
+    }
+
+    /// Hobnail's own container in `containers`, if it is there.
+    pub fn find<'a>(&self, containers: &'a [Container]) -> Option<&'a Container> {
+        self.ids
+            .iter()
+            .find_map(|id| {
+                containers.iter().find(|c| {
+                    c.id.eq_ignore_ascii_case(id)
+                        || (c.id.len() == SHORT_ID && id.starts_with(&c.id.to_ascii_lowercase()))
+                })
+            })
+            .or_else(|| {
+                let name = self.hostname.as_str();
+                containers.iter().find(|c| {
+                    !name.is_empty()
+                        && ((name.len() >= SHORT_ID && c.id.starts_with(name)) || c.name == name)
+                })
+            })
+    }
+
+    /// Whether `container` is Hobnail's own, among `containers`.
+    pub fn is(&self, containers: &[Container], container: &Container) -> bool {
+        self.find(containers)
+            .is_some_and(|own| own.id == container.id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1817,6 +1920,85 @@ mod tests {
         write_cg(&tmp.0, "aa11", 100_010, 100, 0);
         let m = s.sample_at(&cs, t0 + Duration::from_secs(2));
         assert!((m["aa11"].cpu_percent - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn own_container_by_mounts_cgroup_then_host_name() {
+        let id = |c: char| c.to_string().repeat(64);
+        let ctr = |name: &str, id: String| Container {
+            id,
+            name: name.into(),
+            ..Default::default()
+        };
+        let all = vec![
+            ctr("web", id('a')),
+            ctr("hobnail", id('b')),
+            ctr("db", id('c')),
+        ];
+        let found = |own: OwnContainer| own.find(&all).map(|c| c.name.clone());
+        // Docker: hostname, hosts and resolv.conf come from the engine's
+        // per-container directory. Overlay layer ids are not container ids.
+        let mountinfo = format!(
+            "100 90 0:50 / / ro - overlay overlay rw,upperdir=/var/lib/docker/overlay2/{a}/diff\n\
+             630 620 8:1 /var/lib/docker/containers/{a} /other-container ro - ext4 /dev/sda1 ro\n\
+             640 620 8:1 /var/lib/docker/containers/{b}/hostname /etc/hostname rw - ext4 /dev/sda1 rw\n",
+            a = id('a'),
+            b = id('b'),
+        );
+        let own = OwnContainer::from_sources(&mountinfo, "0::/\n", "custom-name");
+        assert_eq!(found(own), Some("hobnail".into()));
+        // Podman's layout.
+        let podman = format!(
+            "1 0 0:1 /containers/storage/overlay-containers/{}/userdata/hostname /etc/hostname rw\n",
+            id('b')
+        );
+        assert_eq!(
+            found(OwnContainer::from_sources(&podman, "", "")),
+            Some("hobnail".into())
+        );
+        // Full ids must agree in full, even when their first 12 digits agree.
+        let other = format!("{}{}", &id('b')[..12], "0".repeat(52));
+        assert_eq!(
+            found(OwnContainer::from_sources(
+                &format!("640 620 8:1 /docker/containers/{other}/hosts /etc/hosts rw"),
+                "",
+                ""
+            )),
+            None
+        );
+        let short = ctr("short", id('b')[..12].to_string());
+        assert!(
+            OwnContainer::from_sources(&podman, "", "").is(std::slice::from_ref(&short), &short)
+        );
+        // cgroup v1 and the systemd driver.
+        let v1 = format!("12:memory:/docker/{}\n", id('c'));
+        assert_eq!(
+            found(OwnContainer::from_sources("", &v1, "")),
+            Some("db".into())
+        );
+        let scope = format!("0::/system.slice/docker-{}.scope\n", id('a'));
+        assert_eq!(
+            found(OwnContainer::from_sources("", &scope, "")),
+            Some("web".into())
+        );
+        // Fallbacks: the short id as host name, then a name.
+        let host = &id('c')[..12];
+        assert_eq!(
+            found(OwnContainer::from_sources("", "", host)),
+            Some("db".into())
+        );
+        assert_eq!(
+            found(OwnContainer::from_sources("", "", "web")),
+            Some("web".into())
+        );
+        // Not in a container, or a container not listed: none.
+        assert_eq!(found(OwnContainer::default()), None);
+        assert_eq!(
+            found(OwnContainer::from_sources("", "0::/\n", "laptop")),
+            None
+        );
+        assert!(OwnContainer::from_sources("", "", "web").is(&all, &all[0]));
+        assert!(!OwnContainer::from_sources("", "", "web").is(&all, &all[1]));
     }
 
     #[test]
