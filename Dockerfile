@@ -17,7 +17,7 @@ ARG RH_CHECKS=1
 RUN if [ "$RH_CHECKS" = 1 ]; then npm run check && npm run test; fi \
  && npm run build && npm run size
 
-FROM rust:1.100-alpine@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS build
+FROM rust:1.100-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
 RUN apk add --no-cache musl-dev busybox-static && rustup component add rustfmt clippy
 WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./

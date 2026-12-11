@@ -16,10 +16,10 @@ RUN npm run check && npm run test && npm run build && npm run size
 
 # The target's own musl headers and libraries and its static busybox (one
 # short emulated step: apk only).
-FROM rust:1.100-alpine@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS arm-packages
+FROM rust:1.100-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS arm-packages
 RUN apk add --no-cache musl-dev busybox-static
 
-FROM --platform=$BUILDPLATFORM rust:1.100-alpine@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS cross
+FROM --platform=$BUILDPLATFORM rust:1.100-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS cross
 RUN apk add --no-cache clang lld musl-dev
 RUN rustup target add aarch64-unknown-linux-musl \
  && printf '#!/bin/sh\nexec clang --target=aarch64-linux-musl --sysroot=/arm64 -fuse-ld=lld "$@"\n' > /usr/local/bin/arm64-link \
