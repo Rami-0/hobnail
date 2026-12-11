@@ -41,8 +41,8 @@ answers (`GET /_ping`), so a hung daemon shows the Docker banner within about
   on a plain-HTTP LAN page; its toast quotes what was copied.
 - Overrides (config or Settings → Containers and groups): name, group, icon,
   url, description, hide, order; `[docker] exclude` globs; `[[groups]]`.
-  `size` is still accepted and offered ("Card size") but has no effect: there
-  is no card grid.
+  `size` is still accepted in older configs and preserved when editing, but is
+  omitted from the dialog because it has no effect on the table.
 - Labels on containers: `hobnail.hide`, `.name`, `.group`, `.icon`, `.url`
   (the older `rust-homepage.*` labels still work; `hobnail.*` wins).
 
