@@ -130,4 +130,3 @@ jobs:
           name: digest-${{ matrix.arch }}
           path: digests/*
           if-no-files-found: error
-

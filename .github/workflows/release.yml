@@ -162,6 +162,10 @@ jobs:
         env:
           DIGEST: ${{ steps.manifest.outputs.digest }}
         run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "::error::release image digest is missing or invalid"
+            exit 1
+          }
           v=${TAG#v}
           sed "s|image: ghcr.io/rami-0/hobnail:.*|image: $IMAGE:$v@$DIGEST|" deploy/compose.yaml > dist/compose.yaml
           sed "s|^PINNED=\"\"$|PINNED=\"$TAG\"|" scripts/install.sh > dist/install.sh
