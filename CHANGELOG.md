@@ -4,6 +4,38 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## 0.1.6
+
+### Before you upgrade
+- Existing owners sign in as usual. On a fresh install, creating the owner
+  requires a one-time code from the installer or startup log. Automated
+  installs can set [`RH_SETUP_CODE`](docs/features/login.md).
+- If a widget, integration or notification needs a loopback, link-local or
+  other restricted address, list the exact host in
+  [`[http] allow_hosts`](docs/configuration.md#outgoing-http). A wildcard
+  alone no longer grants that access.
+
+### Boards and navigation
+- On phones, the board name has more room. Open **More** for the account
+  menu, sign-out and theme controls. Search stays in the header.
+- Guided setup adds service widgets and offers optional starter alerts.
+  Add widgets directly to a section and choose the home board in Settings.
+- Forms warn before discarding edits. Escape closes a search immediately.
+  Notification presets help set up delivery and show failed attempts.
+
+### Reliability and performance
+- Boards and the sidebar update the rows affected by a change. Log filtering
+  reuses previous results, and history cleanup avoids scanning sample tables.
+- Live views refresh after reconnecting. JSON requests time out after 30
+  seconds, and container problem counts agree across views.
+
+### Security and installation
+- Hobnail hides its own container environment and command arguments, keeps
+  sensitive widget request values on the server and records account and
+  credential changes in the administration history.
+- Verified installs use the published image digest. Docker upgrades retain
+  the network binding chosen during installation.
+
 ## 0.1.5
 
 ### Fixed
