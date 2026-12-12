@@ -3,6 +3,9 @@
 Every container on the host is discovered from the Docker socket (mounted
 read-only; the app only ever sends `GET`), grouped by compose project, with no
 config at all. The Docker events stream keeps the list current within ~0.3 s.
+While a page is open, Hobnail also checks every 15 s that Docker still
+answers (`GET /_ping`), so a hung daemon shows the Docker banner within about
+20 s.
 
 - State, health, uptime, published ports, compose project/service, image.
 - Live CPU and memory from cgroup v2 files (no Docker stats API calls); history
@@ -38,8 +41,8 @@ config at all. The Docker events stream keeps the list current within ~0.3 s.
   on a plain-HTTP LAN page; its toast quotes what was copied.
 - Overrides (config or Settings → Containers and groups): name, group, icon,
   url, description, hide, order; `[docker] exclude` globs; `[[groups]]`.
-  `size` is still accepted and offered ("Card size") but has no effect: there
-  is no card grid.
+  `size` is still accepted in older configs and preserved when editing, but is
+  omitted from the dialog because it has no effect on the table.
 - Labels on containers: `hobnail.hide`, `.name`, `.group`, `.icon`, `.url`
   (the older `rust-homepage.*` labels still work; `hobnail.*` wins).
 
@@ -47,3 +50,36 @@ The React inventory is `/app/containers`; data requires login and respects
 account scopes. Scoped accounts see only containers targeted by granted boards.
 Discovery does not populate new boards automatically. Inspect environment
 values and process commands require Admin/Owner.
+
+## Problems
+
+One rule decides what counts as a problem, and every number that says
+"problem" or "need you" uses it: a container is a problem when it needs its
+owner. Red: unhealthy, restarting, dead. Amber: health check still starting,
+paused, stopped with a non-zero exit code, or two or more exits in the last
+hour. Without repeated exits, a container that stopped cleanly (exit 0)
+or was created and never started is not a problem. The rule lives once on each side
+(`CardView::attention` in `src/read_model/mod.rs`; `web/src/live/problems.ts`).
+
+These all show the same number: the tab title and favicon badge (also while
+the tab is hidden), the Containers table's Problems chip and filter, the Home
+headline and ribbon ("N need you"), and Needs attention's "problems". A stack
+in the sidebar has a dot in the colour of its worst problem. Needs attention's
+"more problems" link counts only current container problems; extra alerts
+and recovered events are labelled as other items in the expanded view.
+
+Firing alerts are a different count: they are labelled "alerts" or "firing"
+(the Alerts badge in the sidebar and phone bar, Needs attention's "alerts")
+and are never added to the problem count. The sidebar's containers strip
+counts status dots and names its states ("2 unhealthy", "1 starting, paused
+or restarting"), not problems.
+
+Container Logs keeps the same identity, stack, short ID and Commands header as
+the other container sections, with Containers highlighted in navigation. Edit
+uses an outline action so the incident's Logs action remains prominent.
+
+Long container headings and log-pane names are ellipsized to one line; their
+full text remains in the accessible name and title. Container section tabs show
+a horizontal scrollbar when they overflow on a phone (and support arrow keys).
+
+Flat and grouped inventories show published ports at the same desktop width.

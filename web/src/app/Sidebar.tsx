@@ -21,6 +21,10 @@
 // One Settings menu at a time: the sidebar's, while it is wide enough to
 // show it; in the rail (and on phones, until the drawer opens) the Settings
 // page shows its own page picker instead (routes/settings, shell.css).
+//
+// The parts drawn from live data (the tree, the usage rings, the footprint)
+// each sit in a LoadBoundary: one that throws vanishes and the sidebar
+// stays; it is drawn again when the live stream comes back.
 import {
   BellIcon,
   BoxIcon,
@@ -44,10 +48,12 @@ import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLay
 
 import { useSession } from "../api/session.ts";
 import type { BoardNavigation } from "../api/gen/BoardNavigation.ts";
+import { modName } from "./keys.ts";
 import { homeHref } from "./home.ts";
-import { useBootstrap, useContainers, useStrips, useSystem, useVitalsRings, vitalsOf, watchBoards } from "../live/index.ts";
+import { onReconnect, useBootstrap, useContainers, useStrips, useSystem, useVitalsRings, vitalsOf, watchBoards } from "../live/index.ts";
 import { seedVitals } from "../live/runtime.ts";
 import { Button } from "../ui/Button.tsx";
+import { LoadBoundary } from "../ui/LoadBoundary.tsx";
 import { TextInput } from "../ui/Field.tsx";
 import { HealthStrip, Sparkline } from "../ui/Sparkline.tsx";
 import { level } from "../ui/svg.ts";
@@ -68,9 +74,17 @@ const stackLogsUrl = (name: string) => `/app/stacks/${encodeURIComponent(name)}/
 let lastOutside: string | null = null;
 
 export function Brand({ site }: { site: string | null }) {
+  // A logo that failed while the server was down loads again when it is back.
+  const [tries, setTries] = useState(0);
+  const broken = useRef(false);
+  useEffect(() => onReconnect(() => {
+    if (!broken.current) return;
+    broken.current = false;
+    setTries((n) => n + 1);
+  }), []);
   return (
     <a className="brand" href={appHref("/")} title={site ? `Hobnail · ${site}` : "Hobnail"}>
-      <img className="logo" src="/icon.svg" alt="" width="32" height="32" />
+      <img key={tries} className="logo" src="/icon.svg" alt="" width="32" height="32" onError={() => { broken.current = true; }} />
       <span className="brand-name">
         Hobnail
         {site && <span className="brand-site">{site}</span>}
@@ -198,7 +212,7 @@ const StackItem = memo(function StackItem({ stack, ctrs, active, folded, filteri
         <a className="stack-name" href={`${appHref("/containers")}?stack=${encodeURIComponent(stack.name)}`} title={stack.title}>
           {stack.title}
         </a>
-        {stack.trouble && <span className="dot bad" role="img" aria-label="problem in this stack" />}
+        {stack.trouble && <span className={`dot ${stack.trouble}`} role="img" aria-label="problem in this stack" />}
         <span className={stack.running === stack.total ? "cnt num all-up" : "cnt num"} data-testid="tree-count" title={`${stack.running} of ${stack.total} running`}>
           {stack.running}/{stack.total}
         </span>
@@ -667,7 +681,7 @@ export function Sidebar({
         <Button variant="ghost" className="finder" data-testid="palette-open" data-rtip="Jump to…" aria-label="Search or jump to…" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-expanded={palette} onClick={onPalette}>
           <SearchIcon aria-hidden="true" />
           <span className="finder-t">Jump to…</span>
-          <kbd className="cmd-k" />
+          <kbd className="cmd-k">{modName(navigator.platform || navigator.userAgent)} K</kbd>
         </Button>
       )}
       <div className="deck" ref={deckRef}>
@@ -685,21 +699,21 @@ export function Sidebar({
                 </div>
               )}
               {b && (!b.scoped || b.home_board) && (
-                <NavLink href={home} label="Home" className="board-nav" current={r.name === "overview" || (r.name === "board" && r.id === b.home_board)}
+                <NavLink href={home} label={homeBoard?.name ?? "Home"} className="board-nav" current={r.name === "overview" || (r.name === "board" && r.id === b.home_board)}
                   icon={homeBoard ? <Mini board={homeBoard} /> : <HouseIcon aria-hidden="true" />} />
               )}
               {boards?.map((board) => (
                 <NavLink key={board.id} href={`/app/boards/${board.id}`} label={board.name} className="board-nav" icon={<Mini board={board} />} current={r.name === "board" && r.id === board.id} />
               ))}
               <div className="group"><span className="nav-sep">Monitor</span></div>
-              <NavLink href={appHref("/containers")} label="Containers" icon={<BoxIcon aria-hidden="true" />} current={r.name === "containers" || r.name === "container"} extra={<CtrStrip />} />
-              {(!phone || open) && !railed && <Tree active={active} filterRef={filterRef} open={treeOpen} onToggle={onTree} />}
+              <NavLink href={appHref("/containers")} label="Containers" icon={<BoxIcon aria-hidden="true" />} current={r.name === "containers" || r.name === "container" || r.name === "container_logs"} extra={<CtrStrip />} />
+              {(!phone || open) && !railed && <LoadBoundary fallback={null} failed={null}><Tree active={active} filterRef={filterRef} open={treeOpen} onToggle={onTree} /></LoadBoundary>}
               <Button variant="ghost" type="button" className="nav-item rail-only" data-rtip="Stacks" onClick={onStacks}>
                 <FunnelIcon aria-hidden="true" />
                 <span className="nav-label">Stacks and containers</span>
               </Button>
               {b && !b.scoped && <NavLink href="/app/host" label="Host" current={r.name === "host"} icon={<ServerIcon aria-hidden="true" />} extra={b.features.system && (!phone || open) ? <HostSpark /> : null} />}
-              <NavLink href="/app/logs" label="Logs" current={["logs", "container_logs", "stack_logs"].includes(r.name)} icon={<ScrollTextIcon aria-hidden="true" />} />
+              <NavLink href="/app/logs" label="Logs" current={["logs", "stack_logs"].includes(r.name)} icon={<ScrollTextIcon aria-hidden="true" />} />
               {b && !b.scoped && (
                 <>
                   <NavLink href="/app/history" label="History" current={r.name === "history"} icon={<HistoryIcon aria-hidden="true" />} />
@@ -733,12 +747,11 @@ export function Sidebar({
           </Pane>
         </div>
       </div>
-      {b && !b.scoped && b.features.system && (!phone || open) && <Usage />}
+      {b && !b.scoped && b.features.system && (!phone || open) && <LoadBoundary fallback={null} failed={null}><Usage /></LoadBoundary>}
       <div className="side-foot">
         <LiveIndicator />
-        {/* The footprint takes only the room the version and the shortcuts
-            leave: whole, or not at all (it wraps out of sight). */}
-        <span className="grow foot-fill">{b && !b.scoped && b.features.system && (!phone || open) && <SelfRss />}</span>
+        {/* The footer wraps so the footprint and release link remain readable. */}
+        <span className="grow foot-fill">{b && !b.scoped && b.features.system && (!phone || open) && <LoadBoundary fallback={null} failed={null}><SelfRss /></LoadBoundary>}</span>
         <Button variant="ghost" type="button" className="linklike keys-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={onKeys}>
           <KeyboardIcon aria-hidden="true" />
         </Button>

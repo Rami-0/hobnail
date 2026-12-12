@@ -11,7 +11,7 @@ test("the containers strip is an aggregate, whatever the number of containers", 
   assert.deepEqual(stripCounts(null), { ok: 0, warn: 0, bad: 0, off: 0 });
   const many = view([...Array<"ok">(150).fill("ok"), "bad", "warn", "off", "off"]);
   assert.deepEqual(stripCounts(many), { ok: 150, warn: 1, bad: 1, off: 2 });
-  assert.equal(stripLabel(stripCounts(many)), "150 running, 1 starting or restarting, 1 with a problem, 2 stopped");
+  assert.equal(stripLabel(stripCounts(many)), "150 running, 1 starting, paused or restarting, 1 unhealthy, 2 stopped");
   assert.equal(stripLabel({ ok: 3, warn: 0, bad: 0, off: 0 }), "3 running");
 });
 

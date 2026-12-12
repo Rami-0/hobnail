@@ -1,6 +1,8 @@
 import { restartCommand } from "../routes/container/commands.ts";
 import { DISK_HREF } from "../routes/host/disk.ts";
-import { boardHref } from "./paths.ts";
+import { availableTabs, settingsTabs } from "./settings-tabs.ts";
+import type { Role } from "../api/gen/Role.ts";
+import { boardHref, logsHref } from "./paths.ts";
 
 export type PaletteKind = "Page" | "Settings" | "Board" | "Bookmark" | "Container" | "Action" | "Logs" | "Open" | "Search";
 
@@ -28,6 +30,8 @@ const WORD_START = /[\s\-_./:]/;
 
 export function score(item: PaletteItem, query: string): number {
   const name = item.name.toLowerCase();
+  if (item.kind === "Logs" && /^logs?\s/.test(query) &&
+    query.split(/\s+/).every((word) => `${name} ${item.keywords ?? ""}`.toLowerCase().includes(word))) return 30;
   if (name === query) return 100;
   if (name.startsWith(query)) return 50;
   const i = name.indexOf(query);
@@ -176,4 +180,37 @@ export function wallActions(board: string | null, boards: number, inWall: boolea
     { kind: "Action", name: "Wall mode", detail: "This board, full screen", keywords, href: boardHref(board, { cycle: null }), run: () => go.enter(board, null) },
     ...(boards > 1 ? [{ kind: "Action" as const, name: "Wall mode, cycling boards", detail: "Every minute", keywords: `${keywords} rotate cycle`, href: boardHref(board, { cycle: WALL_CYCLE }), run: () => go.enter(board, WALL_CYCLE) }] : []),
   ];
+}
+
+/** Settings are searchable by their controls as well as the tab title. */
+const SETTINGS_WORDS = {
+  general: "title greeting search url stopped stats cpu memory footprint updates upgrade version",
+  containers: "docker groups exclude hide rename icon override stack",
+  appearance: "theme dark light ember contrast auto motion animation css custom colors colours",
+  history: "backup backups restore snapshot retention recording sample interval database collect data",
+  config: "raw toml file revision diff restore configuration",
+  security: "login sign in audit activity",
+  boards: "home default board create rename order delete",
+  integrations: "provider connection credential service internet widget",
+  users: "invite invitation account role permission scope access password reset",
+};
+
+export function settingsItems(role: Role | undefined, scoped: boolean): PaletteItem[] {
+  return [
+    ...(role && role !== "viewer" ? availableTabs(role, scoped) : []).map((tab): PaletteItem => ({
+      kind: "Settings", name: settingsTabs[tab], keywords: SETTINGS_WORDS[tab], href: `/app/settings/${tab}`,
+    })),
+    { kind: "Settings", name: "Password and sessions", keywords: "account change password sign out devices", href: "/app/account" },
+  ];
+}
+
+/** Logs plus a container name match even when its display title differs. */
+export function containerLogsItem(name: string, title: string): PaletteItem {
+  return { kind: "Logs", name: `Logs: ${title}`, keywords: name, href: logsHref(name) };
+}
+
+/** The home board keeps its real name and occurs only once. */
+export function boardItems(boards: readonly { id: string; name: string }[], home: string | null): PaletteItem[] {
+  return boards.map((board) => ({ kind: board.id === home ? "Page" : "Board", name: board.name,
+    keywords: board.id === home ? "home" : undefined, href: boardHref(board.id) }));
 }

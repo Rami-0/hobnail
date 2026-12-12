@@ -111,3 +111,9 @@ test("answers mapped as HB.result", () => {
   assert.equal(savedText("web", { unchanged: false, revision: 12 }), "Saved “web” · revision #12");
   assert.equal(savedText("web", { unchanged: true, revision: null }), "No changes");
 });
+
+test("editing a visible override field preserves the hidden legacy size", () => {
+  const was = valuesOf({ name: "Web", size: "wide" });
+  const patch = changes({ ...was, name: "Web server" }, was);
+  assert.deepEqual(patch, { set: { name: "Web server" }, clear: [] });
+});

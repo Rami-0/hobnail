@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { launch, sleep } from "./cdp.mjs";
 
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
-assert.ok(/^339[5-9]$/.test(new URL(base).port), "a throwaway instance on 3395-3399");
+assert.ok(/^339[5-9]$|^3444$|^5244$/.test(new URL(base).port), "a throwaway instance on 3395-3399");
 const password = process.env.HB_PASSWORD, origin = new URL(base).origin;
 assert.ok(password, "set HB_PASSWORD");
 const surface = process.env.SURFACE || "solid", throttle = Number(process.env.THROTTLE || 1);

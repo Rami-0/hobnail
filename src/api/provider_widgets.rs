@@ -561,6 +561,11 @@ fn options_to_json(options: &Values) -> String {
 fn validate_options(widget: &providers::Widget, options: &mut Values) -> Result<(), ApiError> {
     providers::validate(widget.fields, options)
         .map_err(|field| ApiError::bad_request("Enter a valid widget option.", Some(&field)))?;
+    if widget.fields.iter().any(|field| field.id == "links") {
+        if let Some((field, message)) = providers::link_rows_error(options) {
+            return Err(ApiError::bad_request(message, Some(&field)));
+        }
+    }
     (widget.validate)(options)
         .map_err(|field| ApiError::bad_request("Enter a valid widget option.", Some(field)))
 }
@@ -920,8 +925,28 @@ fn refresh(
     if !user.can_see_board(&input.board) {
         return Err(ApiError::not_found());
     }
-    let key = state.db.dashboard(|conn| -> Result<String, ApiError> {
-        let (integration, widget, kind, options) = conn
+    let key = if !input.placement.starts_with("provider:") {
+        let on_board = state.db.dashboard(|conn| {
+            let board = boards::get(conn, &input.board)?;
+            let document = boards::document(conn, &board)?;
+            Ok::<_, ApiError>(document.sections.iter().flat_map(|section| &section.items).any(|item| {
+                matches!(&item.payload, boards::BoardPayload::Widget { widget_id, .. } if widget_id == &input.placement)
+            }))
+        })?;
+        if !on_board
+            || !state
+                .config
+                .current()
+                .widgets
+                .iter()
+                .any(|widget| widget.id == input.placement && widget.is_enabled())
+        {
+            return Err(ApiError::not_found());
+        }
+        input.placement.clone()
+    } else {
+        state.db.dashboard(|conn| -> Result<String, ApiError> {
+            let (integration, widget, kind, options) = conn
             .query_row(
                 "SELECT pw.integration_id, pw.widget, i.kind, pw.options FROM provider_widgets pw
                  JOIN integrations i ON i.id=pw.integration_id
@@ -941,19 +966,20 @@ fn refresh(
             )
             .optional()?
             .ok_or_else(ApiError::not_found)?;
-        if !user.can_use_connection(&integration, &kind) {
-            return Err(ApiError::not_found());
-        }
-        let spec = providers::get(&kind)
-            .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
-            .ok_or_else(ApiError::not_found)?;
-        let options = serde_json::from_slice::<Values>(options.as_bytes())
-            .map_err(|_| ApiError::not_found())?;
-        if providers::instant(&kind, spec.id, &options).is_some() {
-            return Err(ApiError::not_found());
-        }
-        Ok(cache_key(&kind, &integration, spec.id, &options))
-    })?;
+            if !user.can_use_connection(&integration, &kind) {
+                return Err(ApiError::not_found());
+            }
+            let spec = providers::get(&kind)
+                .and_then(|provider| provider.widgets.iter().find(|w| w.id == widget))
+                .ok_or_else(ApiError::not_found)?;
+            let options = serde_json::from_slice::<Values>(options.as_bytes())
+                .map_err(|_| ApiError::not_found())?;
+            if providers::instant(&kind, spec.id, &options).is_some() {
+                return Err(ApiError::not_found());
+            }
+            Ok(cache_key(&kind, &integration, spec.id, &options))
+        })?
+    };
     let queued = state
         .widgets
         .lock()
@@ -1393,6 +1419,29 @@ pub(crate) fn poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_options_validate_and_round_trip_without_rewriting_saved_lines() {
+        let widget = &providers::get("bookmarks").unwrap().widgets[0];
+        let mut options = Values::from_iter([(
+            "links".into(),
+            serde_json::json!([
+                " Router | https://router.example.test/@user?q=1#top | Router_Icon ",
+                "Docs|docs.example.test:8080|",
+            ]),
+        )]);
+        let before = options_to_json(&options);
+        validate_options(widget, &mut options).unwrap();
+        assert_eq!(options_to_json(&options), before);
+        let decoded: Values = serde_json::from_str(&before).unwrap();
+        assert_eq!(decoded, options);
+        options.insert(
+            "links".into(),
+            serde_json::json!(["Docs | https://example.test", "Bad | javascript:alert(1)"]),
+        );
+        let error = validate_options(widget, &mut options).unwrap_err();
+        assert_eq!(error.field.as_deref(), Some("links.1.url"));
+    }
 
     #[test]
     fn each_tick_starts_one_placement_later() {

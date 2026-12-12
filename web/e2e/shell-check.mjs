@@ -127,11 +127,10 @@ try {
         assert.ok(await tab.until(`!!document.querySelector('.side-foot [data-testid=self-rss]')`), "the footprint shows");
         const rss = await tab.ev(`document.querySelector('[data-testid=self-rss]').textContent`);
         assert.match(rss, /^Hobnail · \d+(\.\d)? MiB$/, `footprint text: ${rss}`);
-        // Neither the version nor the footprint is cut: the footprint shows
-        // whole, or wraps out of sight when the foot has no room for it.
-        const foot = await tab.ev(`(() => { const box = (el) => el.getBoundingClientRect(); const f = box(document.querySelector('.side-foot')); const v = document.querySelector('.side-foot .ver'); const el = document.querySelector('[data-testid=self-rss]'); const fill = box(el.parentElement); const r = box(el); return { ver: v.scrollWidth <= v.clientWidth + 1 && box(v).right <= f.right + 1, rss: r.top >= fill.bottom - 1 || (el.scrollWidth <= el.clientWidth + 1 && r.left >= fill.left - 1 && r.right <= fill.right + 1), shown: r.top < fill.bottom - 1 }; })()`);
+        // The footer wraps instead of hiding the footprint.
+        const foot = await tab.ev(`(() => { const box = (el) => el.getBoundingClientRect(); const f = box(document.querySelector('.side-foot')); const v = document.querySelector('.side-foot .ver'); const el = document.querySelector('[data-testid=self-rss]'); const fill = box(el.parentElement); const r = box(el); return { ver: v.scrollWidth <= v.clientWidth + 1 && box(v).right <= f.right + 1, rss: el.scrollWidth <= el.clientWidth + 1 && r.left >= fill.left - 1 && r.right <= fill.right + 1, shown: r.top < fill.bottom - 1 }; })()`);
         assert.ok(foot.ver, "the version is shown whole");
-        assert.ok(foot.rss, "the footprint is whole or out of sight, never cut");
+        assert.ok(foot.rss, "the footprint is whole, never hidden or cut");
         assert.ok(foot.shown, "at 1440 the footprint has room");
         assert.equal(await tab.ev(`document.querySelector('.tree-t').getAttribute('aria-expanded')`), "false", "the tree is folded by default");
         assert.equal(await tab.ev(`document.querySelectorAll('[data-testid=tree-stack]').length`), 0, "a folded tree draws no stacks");
@@ -375,6 +374,11 @@ try {
       const r = await sample(tab, `document.querySelector('.keys-btn').focus(); document.querySelector('.keys-btn').click()`, probe, 700);
       moved(r, "dialog opening");
       assert.ok(String(r.last).startsWith("100|none"), `open at rest: ${r.last}`);
+      for (const width of [1440, 390]) {
+        await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        assert.ok(await tab.ev(`[...document.querySelectorAll('.keys-l')].every((el) => el.clientHeight >= el.scrollHeight - 1)`), `${width}: all shortcut rows fit their groups`);
+      }
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
       await shot(tab, "1440-dark-dialog");
       const c = await sample(tab, `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`, probe, 700);
       moved(c, "dialog closing", 3);
@@ -392,11 +396,20 @@ try {
       moved(c, "menu closing", 3);
     });
     await step("lively: the theme spreads from its button, with a toast that springs up", async () => {
-      const r = await sample(tab, `document.querySelector('[data-testid=theme]').click()`, `(() => { const a = document.documentElement.getAnimations({ subtree: true }).find((x) => x.effect?.pseudoElement === '::view-transition-new(root)'); return a ? 'spread ' + Math.round(a.currentTime ?? 0) : (document.querySelector('.toast') ? 'toast ' + Math.round(Number(getComputedStyle(document.querySelector('.toast')).opacity) * 100) : 'none'); })()`, 900);
+      await inp.click('[data-testid="theme"]');
+      assert.ok(await tab.until(`document.querySelectorAll('.menu-body [role=menuitem]').length === 5`), "five theme choices");
+      assert.ok(await tab.until(`document.activeElement?.getAttribute('role') === 'menuitem'`), "theme menu has focus");
+      const r = await sample(tab, `document.querySelector('[data-testid=theme-light]').click()`, `(() => { const a = document.documentElement.getAnimations({ subtree: true }).find((x) => x.effect?.pseudoElement === '::view-transition-new(root)'); return a ? 'spread ' + Math.round(a.currentTime ?? 0) : (document.querySelector('.toast') ? 'toast ' + Math.round(Number(getComputedStyle(document.querySelector('.toast')).opacity) * 100) : 'none'); })()`, 900);
       assert.ok(r.seen.some((v) => String(v).startsWith("spread")), `a view transition from the button (${JSON.stringify(r.seen.slice(0, 10))})`);
       moved(r, "theme and toast");
+      // Esc returns focus; arrow navigation selects the theme directly.
+      await inp.click('[data-testid="theme"]'); await inp.key("Escape");
+      assert.ok(await tab.until(`document.activeElement?.dataset.testid === "theme"`), "theme focus returns after Esc");
       // back to dark
-      for (let i = 0; i < 4; i++) { await tab.ev(`document.querySelector('[data-testid=theme]').click()`); await sleep(800); }
+      await inp.click('[data-testid="theme"]');
+      assert.ok(await tab.until(`document.activeElement?.getAttribute('role') === 'menuitem'`), "theme menu has focus again");
+      await inp.key("Home"); await inp.key("ArrowDown"); await inp.key("Enter"); await sleep(800);
+      assert.ok(await tab.ev(`document.documentElement.dataset.theme === "dark"`), "arrows and Enter select Dark");
     });
     await tab.close();
   }

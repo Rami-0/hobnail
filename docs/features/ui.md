@@ -68,7 +68,8 @@ OS, the ◐ button overrides it per browser.
   containers only (one `docker inspect` each, Admin/Owner only). It lists at
   most eight rows, then "N more problems"; its foot links clean stops and
   the alerts of the last 24 hours. "Problems" is the same count as the
-  table's "Problems" filter.
+  table's "Problems" filter and the tab title
+  ([containers.md](containers.md#problems)).
 - **Alerts:** firing incidents and the alert log link to their subject (the
   container, the Host page, the widget, the URL), name the rule and show a
   clock time ("since …" in one right-aligned column); rows about a container
@@ -118,9 +119,9 @@ OS, the ◐ button overrides it per browser.
   where it has a filter (Containers, logs) and opens the palette elsewhere,
   `w` turns a board's wall mode on and off (see
   [Wall mode](boards.md#wall-mode)), `?` shows all shortcuts. They are off while you type in a field.
-- **Themes:** Dark, Light, Ember, High contrast (the theme button steps
-  through Auto, Dark, Light, Ember, High contrast, one click per step, and
-  says the theme it switched to; the choice is kept per browser, and
+- **Themes:** Dark, Light, Ember, High contrast (the theme button opens a
+  keyboard-accessible menu of all five choices, marks the current theme
+  and announces a selection; the choice is kept per browser, and
   Settings → Appearance sets the default for browsers that have not chosen),
   all on the brand palette (`docs/BRANDING.md`). Auto follows
   the OS between Dark and Light. Ember is a deeper, redder dark with the
@@ -130,10 +131,16 @@ OS, the ◐ button overrides it per browser.
 - **Install:** "Add to Home Screen" from the browser menu (a manifest and
   icons; no service worker, so nothing works offline). The installed app has
   a reload button in the top bar. The tab title and favicon show the number
-  of problems, refreshed once a minute while the tab is hidden.
+  of problems ([containers.md](containers.md#problems); firing alerts are not
+  added), refreshed once a minute while the tab is hidden.
 - **Live:** one SSE stream per tab carries JSON events. Topics follow the
   mounted page. The stream closes on pagehide and after ten seconds hidden;
-  return reopens it, and a long absence refetches data. New builds offer reload.
+  return reopens it. Whenever it opens again (a return, a dropped
+  connection, a Hobnail restart or upgrade) the page reads its data again
+  once, so nothing changed meanwhile stays wrong; a part of the page that
+  failed while the server was away is drawn again, and the first data a
+  page asks for is tried again until the server answers. New builds offer
+  reload; a page whose code the upgrade replaced reloads by itself, once.
 - **Charts:** drawn in the browser from JSON series; hover for values, drag
   to zoom, gaps stay gaps.
 - **Theming:** every color is a CSS variable (the token list is in
@@ -170,7 +177,8 @@ OS, the ◐ button overrides it per browser.
   disables transitions and animation.
 - **Page changes:** real `/app` URLs preserve route/range/dialog state;
   lazy routes load inside the persistent shell. JavaScript is required.
-- **Loading:** content that comes after the page (a first sample, a
+- **Loading:** a static loading mark appears before JavaScript starts.
+  Content that comes after the page (a first sample, a
   widget's first answer, the first log lines) waits as a skeleton on a busy
   region; a skeleton shows only after 150 ms, so a fast answer never
   flashes, and keeps the size of what replaces it. A quiet
@@ -187,7 +195,9 @@ OS, the ◐ button overrides it per browser.
   on phones; clicks go through it) says since when; the page keeps
   reconnecting (5 s, then longer, up to a minute; not while hidden) and the
   pill goes when the stream is back. A log pane says "Disconnected,
-  retrying" and the line counter adds it.
+  retrying" and the line counter adds it. A board tile that cannot be drawn
+  says so in its own cell, with Retry, and the rest of the board stays; a
+  part of the sidebar that fails vanishes and the sidebar stays.
 - **Empty and error states:** one component (icon, one-line title, one
   sentence, at most one action), rendered by React: first use (no
   containers, widgets, bookmarks, events, rules), no match (the containers
@@ -198,7 +208,8 @@ OS, the ◐ button overrides it per browser.
   with the raw error under "Details", that comes and goes with the live
   updates: a calm "Docker isn't connected" with a link to the install guide
   while Docker has never answered, a problem ("lost its connection") once it
-  had; Needs attention then says the state is unknown
+  had, also when a Docker that is still connected stops answering (checked
+  every 15 s while a page is open, so it shows within about 20 s); Needs attention then says the state is unknown
   instead of "all clear". A failing widget says the cause in plain words ("Refused:
   nothing is listening there", "No answer in time") with the raw error under
   "Details".
@@ -255,3 +266,17 @@ service worker, no offline page, no data caching); a bottom bar on phones. Decis
 All application data requires login; scoped accounts see only granted data.
 See [login.md](login.md). Boards and the Account page are also part of the shell.
 The old UI is on `rust-only`; retired URLs return 404, with a link at `/`.
+
+The command palette matches Settings controls and common terms (for example,
+backup, invite and password), and `logs <container>` opens that container's
+logs even when it has a different display title. Boards, including the home
+board, are listed once under their saved names; searching “home” also finds
+the current home board.
+
+`web/e2e/findability-check.mjs` checks the static loading mark, home-board
+selection and confirmation, setting and logs searches, keyboard theme
+selection, shortcut groups at 1440 and 390 px, and the visible wall entry.
+Run it only against a throwaway loopback instance with `HB_PASSWORD` and `OUT`.
+
+Phone and touch sidebar stack toggles, log shortcuts and board-add controls use
+44 px targets, matching the navigation rows.

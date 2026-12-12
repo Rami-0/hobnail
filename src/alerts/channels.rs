@@ -439,6 +439,21 @@ fn url_secrets(url: &str, out: &mut Vec<String>) {
     }
 }
 
+/// Static values in a hidden JSON payload may be credentials. Scrub them
+/// individually too, since a service may quote just one value in an error.
+fn body_secrets(value: &Value, secrets: &mut Vec<String>) {
+    match value {
+        Value::String(text) if !text.is_empty() && !text.contains("{{") => {
+            secrets.push(text.clone())
+        }
+        Value::Array(values) => values.iter().for_each(|value| body_secrets(value, secrets)),
+        Value::Object(values) => values
+            .values()
+            .for_each(|value| body_secrets(value, secrets)),
+        _ => {}
+    }
+}
+
 /// Resolve secrets. An error here means the channel is misconfigured.
 pub fn resolve(c: &ChannelConfig) -> Result<Target, String> {
     let mut secrets = Vec::new();
@@ -454,9 +469,19 @@ pub fn resolve(c: &ChannelConfig) -> Result<Target, String> {
             url_secrets(&url, &mut secrets);
             for (k, v) in &c.headers {
                 secrets.push(v.clone());
+                if let Some(token) = v.strip_prefix("Bearer ").filter(|token| !token.is_empty()) {
+                    secrets.push(token.to_owned());
+                }
                 headers.push((k.clone(), v.clone()));
             }
             secrets.extend(c.body.iter().cloned());
+            if let Some(body) = c
+                .body
+                .as_deref()
+                .and_then(|body| serde_json::from_str::<Value>(body).ok())
+            {
+                body_secrets(&body, &mut secrets);
+            }
             for (k, var) in &c.headers_env {
                 let v = secret(Some(var), None)?;
                 if hyper::header::HeaderValue::from_str(&v).is_err() {
@@ -776,6 +801,27 @@ body = '{"message":"body-secret"}'
             ),
             "<redacted> <redacted> <redacted>"
         );
+    }
+
+    #[test]
+    fn preset_credentials_are_scrubbed_when_a_service_quotes_one_value() {
+        let target = resolve(&chan(
+            r#"
+type = "webhook"
+url = "https://example.test/notify"
+headers = { Authorization = "Bearer fixture-header-token" }
+body = '{"token":"fixture-body-token","user":"fixture-user-key","message":"{{message}}"}'
+"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            target.scrub("invalid fixture-header-token, fixture-body-token, fixture-user-key"),
+            "invalid <redacted>, <redacted>, <redacted>"
+        );
+        let vars = Vars::from_iter([("message".into(), "a \"quote\" and newline\n".into())]);
+        let rendered: Value = serde_json::from_slice(&payload(&target, &vars)).unwrap();
+        assert_eq!(rendered["token"], "fixture-body-token");
+        assert_eq!(rendered["message"], "a \"quote\" and newline\n");
     }
 
     #[test]

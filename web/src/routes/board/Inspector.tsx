@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { MinusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import type { Accent } from "../../api/gen/Accent.ts";
@@ -31,7 +31,7 @@ const wide = () => matchMedia(WIDE).matches;
  * it, so the same content is a modal dialog. */
 function Side(props: { title: string; testId: string; onClose: () => void; children: ReactNode }) {
   const roomy = useSyncExternalStore(subscribe, wide, () => true);
-  if (!roomy) return <Dialog open title={props.title} testId={props.testId} onClose={props.onClose} footer={<Button variant="default" onClick={props.onClose}>Done</Button>}>
+  if (!roomy) return <Dialog open guard={() => false} title={props.title} testId={props.testId} onClose={props.onClose} footer={<Button variant="default" onClick={props.onClose}>Done</Button>}>
     <div className="inspector-body inspector-dialog">{props.children}</div></Dialog>;
   return <Aside {...props} />;
 }
@@ -43,7 +43,7 @@ function Aside({ title, testId, onClose, children }: { title: string; testId: st
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("input, button:not(.inspector-close)")?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !ref.current?.contains(document.activeElement) || document.querySelector('[role="listbox"]')) return;
+      if (e.defaultPrevented || e.key !== "Escape" || !ref.current?.contains(document.activeElement) || ref.current.querySelector('[role="listbox"][data-open]')) return;
       e.stopPropagation(); close.current();
     };
     document.addEventListener("keydown", key);
@@ -101,6 +101,7 @@ export function TilePanel({ doc, s, i, item, title: shown, min, scoped, board, c
   /** A widget's own options were saved: redraw it. */
   onOptions: () => void;
 }) {
+  const [titleCut, setTitleCut] = useState(false);
   const p = item.payload;
   const look = item.look ?? plain;
   const at = { section: s, item: i };
@@ -129,7 +130,15 @@ export function TilePanel({ doc, s, i, item, title: shown, min, scoped, board, c
   };
   return <Side title={`Customize ${shown}`} testId="board-item-editor" onClose={onClose}>
     {p.kind === "widget" && p.widget_id.startsWith("provider:") && <WidgetOptions key={p.widget_id} board={board} placement={p.widget_id} onSaved={onOptions} />}
-    <Field id="item-title" label={p.kind === "link" ? "Title" : "Custom title"}><TextInput value={title(p)} required={p.kind === "link"} maxLength={80} placeholder={p.kind === "link" ? "" : shown} onChange={(e) => setTitle(e.target.value)} /></Field>
+    <Field id="item-title" label={p.kind === "link" ? "Title" : "Custom title"} hint={titleCut ? "Title shortened to fit the 80-character limit." : title(p).length >= 80 ? "80 character limit reached." : "Maximum 80 characters."}><TextInput value={title(p)} required={p.kind === "link"} maxLength={80} placeholder={p.kind === "link" ? "" : shown} onChange={(e) => { setTitleCut(false); setTitle(e.target.value); }} onPaste={(e) => {
+      const input = e.currentTarget;
+      const next = input.value.slice(0, input.selectionStart ?? input.value.length) + e.clipboardData.getData("text") + input.value.slice(input.selectionEnd ?? input.value.length);
+      if (next.length > 80) {
+        e.preventDefault(); setTitleCut(true);
+        const cut = next.slice(0, 80);
+        setTitle(/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut);
+      }
+    }} /></Field>
     <Field id="item-icon" label="Icon" hint="A dashboard-icons name, e.g. jellyfin"><TextInput value={icon} maxLength={96} onChange={(e) => setIcon(e.target.value)} /></Field>
     {p.kind === "link" ? <LinkUrl id="item-url" value={linkValue} onChange={setLink} />
       : <LinkUrl id="item-link" label="Link" optional value={linkValue} onChange={setLink} />}

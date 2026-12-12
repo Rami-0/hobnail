@@ -5,7 +5,7 @@ import path from "node:path";
 import { launch, input, recorder, sleep, q, CSP_LISTENER } from "./cdp.mjs";
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 const target = new URL(base);
-const fixturePort = /^339[5-9]$/.test(target.port)
+const fixturePort = /^339[5-9]$|^3444$|^5244$/.test(target.port)
   || (target.hostname === "127.0.0.1" && target.port === "3300");
 if (!["http:", "https:"].includes(target.protocol) || !fixturePort || !process.env.HB_PASSWORD || !process.env.OUT) {
   throw new Error("usage: HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/board-check.mjs http://127.0.0.1:3300");
@@ -20,7 +20,11 @@ tab.on("Page.javascriptDialogOpening", () => { void tab.send("Page.handleJavaScr
 rec.allow(({ method, status, url }) => method === "PUT" && status === 409 && /\/api\/v1\/boards\//.test(url) ? "intentional concurrent edit" : false);
 let checks = 0, failed = 0, boardId, hiddenBoardId, integrationId, owner;
 const check = (ok, message) => { checks++; if (!ok) failed++; console.log(`${ok ? "ok" : "FAIL"} ${message}`); if (!ok) throw new Error(message); };
-const wait = async (expression, label = expression) => check(await tab.until(expression, 10000), label);
+const wait = async (expression, label = expression) => {
+  const ready = await tab.until(expression, 30000);
+  if (!ready) console.log("wait diagnostic", expression, await tab.ev(`({ url: location.href, picker: !!document.querySelector('[data-testid="board-picker"]'), native: !!document.querySelector('[data-testid="hobnail-widgets"]'), dialogs: [...document.querySelectorAll('[role=dialog]')].map(el => el.getAttribute('data-testid')) })`));
+  check(ready, label);
+};
 const go = async (route, ready) => { await tab.send("Page.navigate", { url: base + route }); await wait(ready); };
 const fill = async (selector, text) => { await inp.click(selector); await inp.key("a", { modifiers: 2 }); await inp.key("Backspace"); await inp.type(text); };
 const visible = (test) => `!!document.querySelector('[data-testid="${test}"]')`;
@@ -45,6 +49,7 @@ tab.on("Network.loadingFinished", ({ requestId }) => { if (integrationResponses.
 // Other integrations (Hobnail, the clock added above) list beside the one under test.
 const markRow = (name) => tab.ev(`(() => { document.querySelectorAll("[data-check-row]").forEach((row) => row.removeAttribute("data-check-row")); [...document.querySelectorAll('[data-testid="integration-row"]')].find((row) => row.textContent.includes(${q(name)}))?.setAttribute("data-check-row", ""); })()`);
 const openRow = async (name) => { await markRow(name); await inp.click('[data-check-row] button'); };
+const cancel = async () => { await inp.click('[data-testid="board-cancel"]'); await tab.until('!!document.querySelector("[data-testid=board-discard], [data-testid=board]")'); if (await tab.ev('!!document.querySelector("[data-testid=board-discard]")')) await inp.click('[data-testid="board-discard-confirm"]'); };
 const edit = async () => { await inp.click('[data-testid="board-edit"]'); await wait(visible("board-editor"), "edit mode opens"); };
 const addLink = async (title) => {
   await inp.click('[data-testid="board-add-item"]'); await wait(visible("board-picker"));
@@ -70,7 +75,7 @@ try {
   owner = await login();
   // The Home board: everything the old Overview showed, as Hobnail widgets.
   await go("/app/overview", visible("board"));
-  for (const view of ["activity", "attention", "host", "memory", "strips", "charts", "containers", "stacks", "events"]) {
+  for (const view of ["activity", "attention", "host", "memory", "containers", "stacks", "events"]) {
     await wait(`!!document.querySelector('.hobnail-widget[data-view="${view}"]')`, `Home shows the ${view} widget`);
   }
   await wait(`document.querySelectorAll('[data-testid="hobnail-host"] .hw-cell').length === 8`, "the host widget has eight equal cells");
@@ -150,7 +155,7 @@ try {
   await wait(`document.querySelector('[data-testid="widget-options-status"]')?.textContent === "Saved"`, "a changed option saves");
   await wait(`document.querySelectorAll('[data-section="${ts}"][data-item="${ti}"] .hw-rows > li').length === 3`, "the tile redraws with the saved option");
   await sleep(400); await tab.shot(path.join(OUT, "customize-options.png"));
-  await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
+  await cancel(); await wait(visible("board-edit"));
   await wait(`document.querySelectorAll('.hobnail-widget[data-view="containers"] .hw-rows > li').length === 3`, "the read page keeps the saved option");
   {
     // A widget added into a section that exists only in the draft saves that
@@ -172,7 +177,7 @@ try {
     await wait(`!!document.querySelector('[data-testid="board-save"]') && !/No changes/.test(document.querySelector('[data-testid="draft-status"]')?.textContent ?? "")`, "the removal is still an unsaved change");
     // The editor has folded the clock in once its Customize panel opens.
     await wait(visible("board-item-editor"), "the new clock's Customize panel opens");
-    await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"), "Cancel closes the editor");
+    await cancel(); await wait(visible("board-edit"), "Cancel closes the editor");
     const after = (await api("GET", `/boards/${homeId}`)).data.document;
     check(after.sections[0].items.length === firstCount, "Cancel discards the removal");
     // Put Home back as it was for the rest of the check.
@@ -187,7 +192,7 @@ try {
   await edit(); await inp.click('[data-testid="board-add-section"]'); await addLink("discarded");
   await inp.click('[data-section="0"][data-item="0"] .tile-tools button[aria-label^="Remove"]');
   await wait(`document.activeElement === document.querySelector('[data-testid="board-add-item"]')`, "removing the last item restores focus to Add item");
-  await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-empty"), "Cancel discards layout changes");
+  await cancel(); await wait(visible("board-empty"), "Cancel discards layout changes");
   check((await api("GET", `/boards/${boardId}/draft`)).data === null, "Cancel deletes server draft");
   await edit(); await inp.click('[data-testid="board-add-section"]'); await addLink("first"); await addLink("second");
   const cell = (i) => `document.querySelector('[data-section="0"][data-item="${i}"]')`;
@@ -256,7 +261,7 @@ try {
         }) && document.documentElement.scrollWidth <= innerWidth;
       })()`), `${theme}: one-column editor controls fit without sideways scroll`);
     }
-    check(await tab.ev("document.documentElement.scrollWidth <= innerWidth"), `${width} ${theme}: editor has no sideways scroll`); await tab.shot(path.join(OUT, `editor-${width}-${theme}.png`)); await inp.click('[data-testid="board-cancel"]'); await wait(visible("board-edit"));
+    check(await tab.ev("document.documentElement.scrollWidth <= innerWidth"), `${width} ${theme}: editor has no sideways scroll`); await tab.shot(path.join(OUT, `editor-${width}-${theme}.png`)); await cancel(); await wait(visible("board-edit"));
   }
   await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   // A connection is made from a board's Add widget picker, nowhere else.

@@ -2,7 +2,7 @@
 // URL, the current one `aria-current="page"`. On a phone the row scrolls
 // and keeps the current tab in view (OV-36). Links are plain anchors: the
 // router takes over /app links, any other URL is a full page load.
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { SegThumb } from "./SegThumb.tsx";
 
 export interface TabItem {
@@ -38,6 +38,16 @@ const move = (event: KeyboardEvent<HTMLAnchorElement>) => {
 
 export function TabNav({ label, items, current, testId, layout, variant = "underline" }: TabNavProps) {
   const ref = useRef<HTMLElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav || layout !== "container") return;
+    const measure = () => setOverflow(nav.scrollWidth > nav.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    measure();
+    return () => observer.disconnect();
+  }, [layout, items.length]);
   const ids = items.map((t) => t.id).join("\n");
   useEffect(() => {
     const nav = ref.current;
@@ -55,9 +65,12 @@ export function TabNav({ label, items, current, testId, layout, variant = "under
     </a>
   ));
   return (
+    <>
     <nav ref={ref} className={`tab-nav ${variant === "segmented" ? "seg" : "tabs"} ${layout === "settings" ? "set-nav" : layout === "container" ? "cd-tabs strip" : layout === "strip" ? "strip" : ""}`} aria-label={label} data-testid={testId}>
       {variant === "segmented" && <SegThumb />}
       {layout === "settings" ? <ul>{links.map((link) => <li key={link.key}>{link}</li>)}</ul> : links}
     </nav>
+    {layout === "container" && overflow && <p className="container-tabs-hint">Scroll for more sections</p>}
+    </>
   );
 }

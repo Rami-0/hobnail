@@ -101,6 +101,13 @@ atomically (temp file + rename, same mode) → add a revision → record a
   session token from `GET /api/v1/session`; no plain-form write fallback.
 - One toast system for the whole app: at most three, dismissible, above the
   phone's bottom bar, never over an open dialog (the dialog's note is used).
+  Successful settings saves say “Settings saved.” Database figures use readable
+  binary units and aligned labels. Recent sign-ins omit empty detail separators.
+
+Dialogs automatically guard changed text and native form controls on Esc,
+backdrop, Close and Back; reverting the fields removes the prompt. Search-only
+dialogs close directly. A form can provide its own guard for richer controls.
+Board validation keeps input, explains the field and focuses it.
 
 **Guards** (`src/settings/guard.rs`, applied to every write path):
 

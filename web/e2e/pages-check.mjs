@@ -121,10 +121,13 @@ try {
         try {
           await sleep(11000);
           // Churn continues while the tab is hidden. Hide the problems
-          // in the snapshot we actually apply the override to.
+          // (every row with attention: web/src/live/problems.ts) in the
+          // snapshot we actually apply the override to, and the two churn
+          // containers (fake-docker.mjs --churn: svc006 health, svc008
+          // stop/start), which turn into problems between snapshots.
           const containers = await api("/api/v1/containers");
           const names = containers.groups.flatMap(g => g.containers)
-            .filter(c => ["unhealthy", "restarting", "dead"].includes(c.label)).map(c => c.name);
+            .filter(c => c.attention !== null || c.name === "svc006" || c.name === "svc008").map(c => c.name);
           assert.ok(names.length > 0, "fixture has problem containers to hide");
           await api("/api/settings/containers/override", { base_hash: alarmConfig.hash, names, set: { hide: true } });
           await wait('performance.getEntriesByType("resource").some(e => new URL(e.name).pathname === "/api/v1/alarm")', "hidden tab polls v1 alarm");

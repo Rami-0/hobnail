@@ -21,6 +21,7 @@ import { XIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button } from "./Button.tsx";
+import { inputChanged, rememberInputs } from "./dialog-input.ts";
 import { dialogOpened } from "./layers.ts";
 import type { Rect } from "./motion.ts";
 import { Presence } from "./Presence.tsx";
@@ -51,7 +52,7 @@ export interface DialogProps {
   title: string;
   description?: ReactNode;
   onClose: (reason: DialogCloseReason) => void;
-  /** True while the dialog holds unsaved input: closing asks first. */
+  /** Override automatic input tracking (for live-saving controls or richer forms). */
   guard?: () => boolean;
   footer?: ReactNode;
   cancelLabel?: string;
@@ -96,6 +97,7 @@ export function Dialog({
   useLayoutEffect(() => {
     live.current = { onClose, guard, open, asking };
   });
+  const inputs = useRef(new Map<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, string>());
   const pending = useRef<DialogCloseReason>("cancel");
   // A phone's dialog is a bottom sheet.
   const sheet = typeof window !== "undefined" && window.matchMedia("(max-width:699px)").matches;
@@ -103,7 +105,7 @@ export function Dialog({
 
   /** A close request: asks first when the guard says there is unsaved input. */
   const request = useCallback((reason: DialogCloseReason) => {
-    if (live.current.guard?.()) {
+    if (live.current.guard ? live.current.guard() : inputChanged(inputs.current)) {
       pending.current = reason;
       setAsking(true);
       return;
@@ -125,9 +127,11 @@ export function Dialog({
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const openUrl = window.location.href;
     const release = dialogOpened();
+    inputs.current = rememberInputs(el);
     const first =
-      initialFocus?.current ?? el.querySelector<HTMLElement>(`.dlg-b :is(${FOCUSABLE})`) ?? el.querySelector<HTMLElement>(FOCUSABLE);
+      initialFocus?.current ?? el.querySelector<HTMLElement>('.dlg-b :is(input:not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled]))') ?? el.querySelector<HTMLElement>(`.dlg-b :is(${FOCUSABLE})`) ?? el.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? el).focus();
+    lastField.current = first;
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -139,14 +143,18 @@ export function Dialog({
       }
     };
     const onFocusIn = (e: FocusEvent) => {
-      if (e.target instanceof HTMLElement && e.target.closest(".dlg-b")) lastField.current = e.target;
+      if (e.target instanceof HTMLElement && e.target.closest(".dlg-b")) {
+        lastField.current = e.target;
+        // Newly revealed fields start tracking before their first edit.
+        for (const [field, value] of rememberInputs(el)) if (!inputs.current.has(field)) inputs.current.set(field, value);
+      }
     };
     // Back: see the header comment.
     let restoring = false;
     const onPop = () => {
       if (restoring || !live.current.open) return;
       if (window.location.href === openUrl) return;
-      if (live.current.guard?.()) {
+      if (live.current.guard ? live.current.guard() : inputChanged(inputs.current)) {
         restoring = true;
         window.history.pushState(null, "", openUrl);
         window.dispatchEvent(new PopStateEvent("popstate"));
@@ -167,6 +175,7 @@ export function Dialog({
       el.removeEventListener("keydown", onKey);
       el.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("popstate", onPop);
+      inputs.current.clear();
       release();
       setAsking(false);
       if (opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });
@@ -190,7 +199,7 @@ export function Dialog({
     <DialogBackdrop className="dlg-bd" />
     <DialogContent
       ref={ref}
-      initialFocus={() => initialFocus?.current ?? ref.current?.querySelector<HTMLElement>(`.dlg-b :is(${FOCUSABLE})`) ?? null}
+      initialFocus={() => initialFocus?.current ?? ref.current?.querySelector<HTMLElement>('.dlg-b :is(input:not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled]))') ?? ref.current?.querySelector<HTMLElement>(`.dlg-b :is(${FOCUSABLE})`) ?? null}
       className={cls}
       data-testid={testId}
     >

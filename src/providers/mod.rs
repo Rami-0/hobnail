@@ -1092,3 +1092,8 @@ async fn compact_display_text_fits_widget_cache() {
     )
     .await;
 }
+
+/// Field-local errors for the legacy line representation of Link list rows.
+pub fn link_rows_error(options: &Values) -> Option<(String, &'static str)> {
+    bookmarks::row_error(options)
+}

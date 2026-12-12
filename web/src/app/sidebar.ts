@@ -20,11 +20,16 @@ export function stripCounts(view: ContainersView | null): StripCounts {
   return c;
 }
 
-/** "12 running, 1 needs attention, 2 stopped" for the strip's label. */
+/**
+ * "12 running, 1 unhealthy, 2 stopped" for the strip's label. The strip
+ * counts status dots, not problems (live/problems.ts): a container stopped
+ * with an error is a problem but draws a grey dot, so the label names the
+ * states and never says "problem".
+ */
 export function stripLabel(c: StripCounts): string {
   const parts = [`${c.ok} running`];
-  if (c.warn) parts.push(`${c.warn} starting or restarting`);
-  if (c.bad) parts.push(`${c.bad} with a problem`);
+  if (c.warn) parts.push(`${c.warn} starting, paused or restarting`);
+  if (c.bad) parts.push(`${c.bad} unhealthy`);
   if (c.off) parts.push(`${c.off} stopped`);
   return parts.join(", ");
 }

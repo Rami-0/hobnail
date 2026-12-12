@@ -28,6 +28,7 @@ pub enum SetupStep {
     Discover,
     Select,
     Connections,
+    Alerts,
     Review,
 }
 
@@ -55,6 +56,9 @@ pub struct SetupItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     integration_choice: Option<String>,
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    #[cfg_attr(test, ts(optional, type = "Record<string, unknown>"))]
+    widget_options: crate::providers::Values,
 }
 
 impl SetupItem {
@@ -99,6 +103,12 @@ fn field_length(value: &str, field: &str, max: usize) -> Result<(), ApiError> {
 }
 
 fn draft_lengths(item: &SetupItem) -> Result<(), ApiError> {
+    if serde_json::to_vec(&item.widget_options).map_or(true, |options| options.len() > 16 * 1024) {
+        return Err(ApiError::bad_request(
+            "Widget options are too large.",
+            Some("widget_options"),
+        ));
+    }
     field_length(&item.name, "name", LABEL_BYTES)?;
     field_length(&item.group, "group", LABEL_BYTES)?;
     field_length(
@@ -624,6 +634,7 @@ fn target(
     (
         Option<&'static crate::providers::Provider>,
         crate::providers::Target,
+        Option<String>,
     ),
     ApiError,
 > {
@@ -635,6 +646,13 @@ fn target(
         .into_iter()
         .find(|item| item.id == test.item_id && item.included)
         .ok_or_else(ApiError::not_found)?;
+    let digest = match &item.target {
+        SetupTarget::Provider { .. } => Some(integrations::draft_digest(
+            &integration_input(conn, user.id, &item)?,
+            None,
+        )),
+        _ => None,
+    };
     let result = (|| match &item.target {
         SetupTarget::Provider { .. } => {
             let input = integration_input(conn, user.id, &item)?;
@@ -669,7 +687,7 @@ fn target(
     })();
     let (provider, mut target) = result.map_err(|error| item_error(&item.id, error))?;
     state.provider_connections.bind_draft(&mut target, user.id);
-    Ok((provider, target))
+    Ok((provider, target, digest))
 }
 
 fn payload(conn: &Connection, owner: i64, item: &SetupItem) -> Result<BoardPayload, ApiError> {
@@ -696,16 +714,110 @@ fn payload(conn: &Connection, owner: i64, item: &SetupItem) -> Result<BoardPaylo
     })
 }
 
+/// Setup connects services for their data, just like Add widget. Materialize
+/// each connection's recommended widget on the board being committed.
+fn materialize_widgets(
+    conn: &Connection,
+    board: &str,
+    sections: &mut [BoardSection],
+    choices: &HashMap<String, &SetupItem>,
+) -> Result<(), ApiError> {
+    for section in sections {
+        let items = std::mem::take(&mut section.items);
+        for item in items {
+            let BoardPayload::Integration {
+                integration_id,
+                title,
+            } = &item.payload
+            else {
+                section.items.push(item);
+                continue;
+            };
+            let kind: String = conn.query_row(
+                "SELECT kind FROM integrations WHERE id=?1",
+                [integration_id],
+                |row| row.get(0),
+            )?;
+            let provider = integrations::provider(&kind)?;
+            let choice = choices.get(integration_id).expect("selected integration");
+            // Without explicit JSON paths, a credentialed generic connection
+            // starts with its safe HTTP status widget.
+            let credentialed: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM integration_credentials WHERE integration_id=?1)",
+                [integration_id],
+                |row| row.get(0),
+            )?;
+            let widget = provider
+                .widgets
+                .iter()
+                .find(|widget| {
+                    if crate::providers::requires_paths(
+                        &kind,
+                        "json",
+                        credentialed,
+                        &choice.widget_options,
+                    ) {
+                        widget.id == "status"
+                    } else {
+                        widget.recommended
+                    }
+                })
+                .ok_or_else(|| {
+                    ApiError::bad_request(
+                        "Add this service's widgets after setup.",
+                        Some("provider"),
+                    )
+                })?;
+            let mut options = choice.widget_options.clone();
+            crate::providers::validate(widget.fields, &mut options).map_err(|field| {
+                item_error(
+                    &choice.id,
+                    ApiError::bad_request(
+                        "Enter a valid widget option.",
+                        Some(&format!("widget_options.{field}")),
+                    ),
+                )
+            })?;
+            (widget.validate)(&options).map_err(|field| {
+                item_error(
+                    &choice.id,
+                    ApiError::bad_request(
+                        "Enter a valid widget option.",
+                        Some(&format!("widget_options.{field}")),
+                    ),
+                )
+            })?;
+            let placement = boards::next_id(conn, None)?;
+            let widget_id = format!("provider:{placement}");
+            conn.execute("INSERT INTO provider_widgets(id,integration_id,board_id,widget,options) VALUES (?1,?2,?3,?4,?5)",
+                params![widget_id, integration_id, board, widget.id, serde_json::to_string(&options).expect("serializable options")])?;
+            let payload = BoardPayload::Widget {
+                widget_id,
+                title: title.clone(),
+            };
+            if let Some(size) = widget.default_size {
+                section.append_sized(payload, size.w.into(), size.h.into());
+            } else {
+                section.append(payload);
+            }
+            section.items.last_mut().expect("appended widget").id = Some(placement);
+        }
+    }
+    Ok(())
+}
+
+type Committed = (SetupResult, Option<u32>, Vec<(String, String)>);
+
 fn commit(
     conn: &Connection,
     user: &Principal,
     revision: u32,
     config: &crate::config::Config,
     now: i64,
-) -> Result<(SetupResult, Option<u32>), ApiError> {
+) -> Result<Committed, ApiError> {
     let mut saved = read(conn, user.id)?;
     if let Some(board_id) = saved.board_id {
-        return Ok((SetupResult { board_id }, None));
+        return Ok((SetupResult { board_id }, None, Vec::new()));
     }
     require_revision(&saved, revision)?;
     if saved.document.step != SetupStep::Review {
@@ -715,6 +827,8 @@ fn commit(
         ));
     }
     let mut sections: Vec<BoardSection> = Vec::new();
+    let mut checks = Vec::new();
+    let mut choices = HashMap::new();
     let mut identities = HashSet::new();
     let mut new_endpoints = HashSet::new();
     let endpoints = saved_endpoints(conn)?;
@@ -788,6 +902,17 @@ fn commit(
             },
             None => payload(conn, user.id, item).map_err(local)?,
         };
+        if reuse.is_none() && matches!(item.target, SetupTarget::Provider { .. }) {
+            if let BoardPayload::Integration { integration_id, .. } = &payload {
+                checks.push((
+                    integrations::draft_digest(&integration_input(conn, user.id, item)?, None),
+                    integration_id.clone(),
+                ));
+            }
+        }
+        if let BoardPayload::Integration { integration_id, .. } = &payload {
+            choices.insert(integration_id.clone(), item);
+        }
         validator.validate(&payload, None).map_err(local)?;
         sections[index].append(payload);
     }
@@ -804,6 +929,7 @@ fn commit(
                 ));
             }
             let at = doc.sections.len().min(1);
+            materialize_widgets(conn, &id, &mut sections, &choices)?;
             doc.sections.splice(at..at, sections);
             for (position, section) in doc.sections.iter_mut().enumerate() {
                 section.position = position as u32;
@@ -815,6 +941,8 @@ fn commit(
             board
         }
         None => {
+            let board = boards::create(conn, "Home", None, now)?;
+            materialize_widgets(conn, &board.id, &mut sections, &choices)?;
             let doc = BoardDocument {
                 version: 0,
                 name: None,
@@ -822,7 +950,6 @@ fn commit(
                 appearance: Default::default(),
                 sections,
             };
-            let board = boards::create(conn, "Home", None, now)?;
             boards::store(conn, &board.id, doc, now)?;
             dashboard_settings::set_default_board(conn, Some(&board.id))?;
             dashboard_settings::set(conn, super::home::HOME_BOARD, Some(&board.id))?;
@@ -835,7 +962,11 @@ fn commit(
     conn.execute("DELETE FROM setup_credentials WHERE user_id=?1", [user.id])?;
     saved.board_id = Some(board.id.clone());
     store(conn, user.id, &saved, now)?;
-    Ok((SetupResult { board_id: board.id }, Some(board.version + 1)))
+    Ok((
+        SetupResult { board_id: board.id },
+        Some(board.version + 1),
+        checks,
+    ))
 }
 
 pub(super) async fn route(
@@ -889,23 +1020,29 @@ pub(super) async fn route(
         }
         Handler::SetupTest => {
             let test = super::read_json(req, 8192).await?;
-            let (provider, target) = db.dashboard(|conn| target(state, conn, user, test))?;
+            let (provider, target, digest) =
+                db.dashboard(|conn| target(state, conn, user, test))?;
             integrations::limit_test(state, user.id)?;
-            super::json(
-                StatusCode::OK,
-                &integrations::test_connection(state, provider, target).await,
-            )
+            let verdict = integrations::test_connection(state, provider, target).await;
+            if let Some(digest) = digest {
+                integrations::note_draft_check(state, user.id, digest, &verdict);
+            }
+            super::json(StatusCode::OK, &verdict)
         }
         Handler::SetupCommit => {
             let input: SetupCommit = super::read_json(req, 8192).await?;
-            let (result, version) = db.dashboard(|conn| {
+            let (result, version, checks) = db.dashboard(|conn| {
                 let result = commit(conn, user, input.revision, &config, now)?;
                 if result.1.is_some() {
                     state.provider_connections.invalidate_draft(user.id);
                 }
                 Ok::<_, ApiError>(result)
             })?;
+            for (digest, id) in checks {
+                integrations::adopt_draft_check(state, user.id, &digest, &id);
+            }
             if let Some(version) = version {
+                super::provider_widgets::placements_changed(state);
                 boards::publish(state, &result.board_id, version);
                 state.changed("reload");
             }

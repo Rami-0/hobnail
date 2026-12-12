@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ApiResult } from "../../api/client.ts";
 import { api } from "../../api/session.ts";
+import { watchReadTopic, type ReadTopic } from "../../live/runtime.ts";
 import { onConfigChange } from "../../live/index.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Checkbox } from "../../ui/Checkbox.tsx";
@@ -21,10 +22,10 @@ export type Failure = Exclude<ApiResult<never>, { kind: "ok" }>;
 export type Save = { hash: string; revision?: number | null; warnings?: string[]; unchanged?: boolean; undo_token?: string };
 
 export function saved(result: Save) {
-  toast(result.unchanged ? "Already up to date." : result.revision ? `Saved revision #${result.revision}.` : "Saved.");
+  toast(result.unchanged ? "Already up to date." : "Settings saved.");
 }
 
-export function useSettings<T>(path: string) {
+export function useSettings<T>(path: string, topic?: ReadTopic) {
   const [data, setData] = useState<T>();
   const [failure, setFailure] = useState<Failure>();
   const started = useRef(0);
@@ -49,8 +50,13 @@ export function useSettings<T>(path: string) {
     const controller = new AbortController();
     void Promise.resolve().then(() => load(controller.signal));
     const unlisten = onConfigChange(() => { void load(controller.signal); });
-    return () => { controller.abort(); unlisten(); };
-  }, [load]);
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const unwatch = topic ? watchReadTopic(topic, () => {
+      if (pending !== undefined) return;
+      pending = setTimeout(() => { pending = undefined; void load(controller.signal); }, 500);
+    }) : undefined;
+    return () => { controller.abort(); unlisten(); unwatch?.(); clearTimeout(pending); };
+  }, [load, topic]);
   return { data, failure, load };
 }
 
@@ -84,7 +90,7 @@ export type Control = {
   max?: number;
   /** `cards`: one of a few explained choices. `segmented`: one of a few
    * short ones. `choices`: any number of them. */
-  format?: "url" | "link" | "duration" | "number" | "list" | "choices" | "cards" | "segmented" | "paths" | "rows" | "text" | "switch" | "code";
+  format?: "url" | "link" | "duration" | "number" | "list" | "choices" | "cards" | "segmented" | "paths" | "rows" | "text" | "secret" | "switch" | "code";
   options?: readonly (string | Choice)[] | ((values: Values) => readonly (string | Choice)[]);
   show?: (values: Values) => boolean;
   locked?: (base: Values) => boolean;
@@ -212,8 +218,9 @@ export function collectFields(fields: Control[], input: Values) {
   return { values, errors };
 }
 
-export function Controls({ fields, input, base, errors, onChange, children }: {
+export function Controls({ fields, input, base, errors, onChange, children, disabled: pending = false }: {
   fields: Control[];
+  disabled?: boolean;
   input: Values;
   base: Values;
   errors: Record<string, string>;
@@ -227,7 +234,7 @@ export function Controls({ fields, input, base, errors, onChange, children }: {
   const [open, setOpen] = useState(() => more.some((field) => isSet(field, base)));
   const control = (field: Control) => {
     const { key, format, label } = field;
-    const disabled = field.locked?.(base);
+    const disabled = pending || field.locked?.(base);
     const options = choicesOf(field, input);
     // A choice that left the list with this change (a host rule has no
     // "equal to") moves to one that is offered.
@@ -260,7 +267,7 @@ export function Controls({ fields, input, base, errors, onChange, children }: {
       {errors[key] && <Note kind="bad">{errors[key]}</Note>}
     </div>;
     const unit = dyn(field.unit, input);
-    const text = <TextInput name={key} value={value} placeholder={dyn(field.placeholder, input)} required={dyn(field.required, input)}
+    const text = <TextInput name={key} value={value} type={format === "secret" ? "password" : "text"} autoComplete={format === "secret" ? "new-password" : undefined} placeholder={dyn(field.placeholder, input)} required={dyn(field.required, input)}
       inputMode={format === "number" ? "decimal" : format === "url" ? "url" : undefined}
       onChange={(event) => change(event.target.value)} disabled={disabled} />;
     const body = <Field key={key} id={`${id}-${key}`} label={label} error={errors[key]} hint={hint}>

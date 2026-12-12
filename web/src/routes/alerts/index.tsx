@@ -1,3 +1,4 @@
+import { alertMessage } from "./message.ts";
 import { Badge } from "../../ui/Badge.tsx";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 import { lazy, Suspense } from "react";
@@ -31,7 +32,7 @@ export default function Alerts() {
   const names = new Set(containers?.groups.flatMap((g) => g.containers.map((c) => c.name)));
   if (boot?.scoped) return <div className="page narrow"><div className="card-list"><EmptyState compact level={2} icon={<LockIcon aria-hidden="true" />} title="Alerts are unavailable with board-scoped access.">Ask the owner if you need them.</EmptyState></div></div>;
   const firing = data?.firing.length ?? 0;
-  return <div className="page narrow al" data-testid="alerts">
+  return <div className="page al" data-testid="alerts">
     <PageHeader title="Alerts" description="What is firing now, the rules and where they are sent." />
     {error && <Note kind="bad">{error}</Note>}
     {!data ? !error && <div className="card"><div className="cbody"><div className="skel"><i /><i /><i /></div></div></div> : <>
@@ -43,7 +44,7 @@ export default function Alerts() {
         </div>
         {firing ? <ul className="card-list incidents">{data.firing.map((incident) => <li key={`${incident.rule}:${incident.subject}`} data-testid="row" className="line incident">
           <span className="dot bad" aria-hidden="true" />
-          <span className="t"><b><a href={incident.href}>{incident.subject}</a></b>
+          <span className="t"><b><a href={incident.href} title={incident.subject}>{incident.subject}</a></b>
             <small>{incident.rule}, since <RelativeTime at={incident.since} />{!incident.notified && ". Notification pending or suppressed"}</small></span>
           <Badge variant="destructive">{incident.state}</Badge>
           {incident.container && names.has(incident.subject) && <a className="btn sm" href={logsHref(incident.subject, incident.since)}>Logs</a>}
@@ -83,7 +84,7 @@ export default function Alerts() {
           <span className={`dot ${levelClass(event.level) || "ok"}`} aria-hidden="true" />
           <span className="grow ev-t"><span className="ev-k">{eventLabel(event.kind)}</span>
             {names.has(event.subject) ? <a href={containerHref(event.subject)}>{event.subject}</a> : <span>{event.subject}</span>}
-            {event.message && <span className="ev-s">{event.message}</span>}</span>
+            {event.message && <span className="ev-s">{alertMessage(event.message)}</span>}</span>
           <span className="when"><RelativeTime at={event.at} /></span>
           {names.has(event.subject) ? <a className="btn sm ghost" href={logsHref(event.subject, event.at)} aria-label={`Logs of ${event.subject} at that moment`}>Logs</a> : <span className="ev-pad" aria-hidden="true" />}
         </li>)}</ul>}

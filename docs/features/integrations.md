@@ -1385,15 +1385,23 @@ UNVERIFIED: Zone availability in browser builds outside the Chromium fixture.
 
 ## Link list
 
-(Formerly Bookmarks.) A widget only: enter up to 16 lines in the form
-`Name | https://example.com | optional-icon` when adding the tile, and edit
-them in **Customize**; give the tile a title for a group label.
+The widget options use one row per link: Name, URL and optional Icon. Add or
+remove rows and use Move up / Move down with a pointer or keyboard; **Apply
+links** validates every row and focuses the first invalid field. Bare host
+addresses use HTTP, following the guided setup address field. Old pipe-separated
+lines remain the stored format and are preserved until their row is edited;
+the raw editor continues to accept them. Links without icons get a local letter
+plate, with no remote request or hover motion.
+
+(Formerly Bookmarks.) A widget only: add up to 16 links when adding the tile,
+and edit them in **Customize**; give the tile a title for a group label. Raw
+options retain the line format `Name | https://example.com | optional-icon`.
 Config-file `[[bookmarks]]` were moved once onto the Home board as Link list
 tiles, one per bookmark group in a "Bookmarks" section (bookmarks whose name
 or URL contains `|` are left out). The config entries are kept and still
 appear in the palette's search; Settings has no Bookmarks tab. Only
-absolute HTTP(S) URLs without credentials are accepted. An optional
-dashboard-icons slug uses the existing opt-in icon system. The widget never
+HTTP(S) navigation addresses without credentials are accepted; bare addresses
+are expanded to HTTP. An optional dashboard-icons slug uses the existing opt-in icon system. The widget never
 fetches or checks the saved URLs.
 
 Verified from: [URL Standard](https://url.spec.whatwg.org/) and Hobnail's
@@ -1442,6 +1450,11 @@ and [SemVer precedence](https://semver.org/).
 UNVERIFIED: Live repositories, private repository permissions and GitHub quota behavior.
 
 ## Credentials and transport
+
+Connection forms focus the first empty required field, then the name when
+everything is filled. Enter in a connection input runs Test, then Next when
+adding widgets. Untested settings and failed tests show a warning before Save;
+an unavailable service can still be saved for later repair.
 
 Hobnail stores credentials in SQLite by integration and schema field, each
 with its exact origin (scheme, hostname and port). Same-origin path changes

@@ -2,14 +2,16 @@ import { BoxIcon, CpuIcon, GlobeIcon, LayoutGridIcon, ScrollTextIcon } from "luc
 import { useState, type ReactNode } from "react";
 import { api } from "../../api/session.ts";
 import { Button } from "../../ui/Button.tsx";
-import { toast } from "../../ui/toast.ts";
+import { useRoute } from "../../app/router.ts";
+import { RelativeTime } from "../../ui/RelativeTime.tsx";
+import { channelHealth, deliveryReason, destinationError, isPreset, PRESETS, presetChannel, presetErrors, type ChannelHealth, type ChannelTest } from "./channelPresets.ts";
 import { Note } from "../../ui/Note.tsx";
 import { Collection, type Entry } from "./Collection.tsx";
 import type { Values } from "./forms.ts";
 import { compareChoices, CONDITIONS, DEFAULT_ON, METRICS, RULE_TYPES, ruleDelivery, ruleErrors, ruleForm, ruleRequest, ruleSummary, unitOf } from "./rules.ts";
 import { endpoint, FailureNote, useSettings, type Choice, type Control } from "./shared.tsx";
 
-type Channel = Entry & { secrets: { field: string; kind: "plain" | "env" | "file"; name?: string; path?: string; set?: boolean; exists?: boolean }[]; warnings: string[] };
+type Channel = Entry & { secrets: { field: string; kind: "plain" | "env" | "file"; name?: string; path?: string; set?: boolean; exists?: boolean }[]; warnings: string[]; status?: ChannelHealth | null; last_test?: ChannelTest | null };
 type Data = { hash: string; channels: Channel[]; rules: Entry[] };
 const envName = (value: string) => /^[A-Z_][A-Z0-9_]*$/.test(value) ? undefined : "Enter an environment variable name.";
 const named = (value: string) => /^[\w-]{1,64}$/.test(value) ? undefined : "Use 1–64 letters, digits, hyphens or underscores.";
@@ -23,7 +25,7 @@ const CHANNEL_TYPES: Choice[] = [
 const SOURCES: Record<string, Choice> = {
   env: { value: "env", label: "Environment variable" },
   file: { value: "file", label: "File in data/secrets" },
-  plain: { value: "plain", label: "Plain URL (not secret)" },
+  plain: { value: "plain", label: "Enter URL in app" },
 };
 const typeLabel = (type: unknown) => CHANNEL_TYPES.find((entry) => entry.value === type)?.label ?? String(type);
 const sourceKeys = ["url_env", "url_file", "url", "webhook_url_env", "webhook_url_file", "token_env", "token_file", "api_key_env", "api_key_file"];
@@ -57,21 +59,25 @@ const sender = (value: string) => /^(?:[^<>"]*<[^\s@<>,;"]+@[^\s@<>,;"]+>|[^\s@<
 const channelFields: Control[] = [
   { key: "name", label: "Name", required: true, validate: named },
   { key: "type", label: "Type", default: "webhook", options: CHANNEL_TYPES, locked: bound,
-    hint: (input) => CHANNEL_TYPES.find((entry) => entry.value === input.type)?.hint },
-  { key: "source", label: "Secret source", default: "env", show: (input) => !smtp(input), locked: bound,
-    options: (input) => (input.type === "webhook" ? ["env", "file", "plain"] : ["env", "file"]).map((key) => SOURCES[key] ?? key),
+    hint: (input) => [...PRESETS, ...CHANNEL_TYPES].find((entry) => entry.value === input.type)?.hint },
+  { key: "source", label: "Secret source", default: "plain", show: (input) => !smtp(input) && !isPreset(input), locked: bound,
+    options: (input) => (input.type === "webhook" ? ["plain", "env", "file"] : ["env", "file"]).map((key) => SOURCES[key] ?? key),
     hint: (input) => input.source === "plain" ? undefined
       : `The ${secretOf(input).what} stays on the host. Hobnail is told where to read it, never the value.` },
   ...sourceKeys.map((key): Control => ({
-    key, label: key.endsWith("_env") ? "Environment variable name" : key.endsWith("_file") ? "Secret file path" : "Plain URL",
+    key, label: key.endsWith("_env") ? "Environment variable name" : key.endsWith("_file") ? "Secret file path" : "Destination URL",
     default: ENV_DEFAULT[key],
-    show: (input) => activeSource(input) === key, required: key !== "url", locked: bound,
-    format: key === "url" ? "url" : undefined, validate: key.endsWith("_env") ? envName : undefined,
-    placeholder: (input) => key.endsWith("_env") ? secretOf(input).env : key.endsWith("_file") ? "/data/secrets/…" : undefined,
-    hint: (input) => key === "url" ? "Stored as plain text. Use a variable or file for credentials. Leave blank to keep an existing URL."
+    show: (input) => isPreset(input) ? key === "url" && input.type !== "pushover" : activeSource(input) === key, required: key !== "url", locked: bound,
+    format: key === "url" ? "secret" : undefined, validate: key === "url" ? destinationError : key.endsWith("_env") ? envName : undefined,
+    placeholder: (input) => key.endsWith("_env") ? secretOf(input).env : key.endsWith("_file") ? "/data/secrets/…" : input.type === "discord" ? "https://discord.com/api/webhooks/…" : input.type === "ntfy" ? "https://ntfy.sh" : input.type === "gotify" ? "https://gotify.example.com" : "https://example.com/webhook",
+    hint: (input) => key === "url" ? input.type === "ntfy" ? "Server root URL, without the topic. Empty uses https://ntfy.sh/." : input.type === "gotify" ? "Server root URL; Hobnail adds /message." : "Stored in the config file; hidden on later reads. Leave blank to keep an existing URL."
       : key.endsWith("_env") ? `Set ${String(input[key] || secretOf(input).env)}=… in secrets.env on the host, then restart the container.`
       : `A one-line file with the ${secretOf(input).what}.`,
   })),
+  { key: "topic", label: "Topic", required: true, show: (input) => input.type === "ntfy", placeholder: "homelab-alerts" },
+  { key: "preset_token", label: "Access token", format: "secret", required: (input) => input.type !== "ntfy",
+    show: (input) => ["ntfy", "gotify", "pushover"].includes(String(input.type)), hint: "Stored in the config file and hidden on later reads. ntfy tokens are optional." },
+  { key: "user_key", label: "User or group key", format: "secret", required: true, show: (input) => input.type === "pushover" },
   { key: "chat_id", label: "Chat ID", show: (input) => input.type === "telegram", locked: (input) => !!input.chat_id_env },
   { key: "host", label: "Server", required: true, half: true, show: smtp, locked: bound, placeholder: "smtp.example.com",
     validate: (value) => /^[^\s/@:]+$/.test(value) ? undefined : "Enter the server's name, without a scheme or port." },
@@ -97,6 +103,7 @@ const channelFields: Control[] = [
 const SMTP_KEYS = ["host", "port", "security", "username", "password_env", "password_file"];
 
 function channelBody(patch: Values, input: Values, original?: Values) {
+  if (isPreset(input)) return { ...presetChannel(input), url_env: null, url_file: null };
   const { source, ...changes } = patch;
   const key = activeSource(input);
   if (source !== undefined || changes.type !== undefined) {
@@ -117,6 +124,7 @@ function channelBody(patch: Values, input: Values, original?: Values) {
 }
 
 function newChannel(input: Values) {
+  if (isPreset(input)) return presetChannel(input);
   const key = activeSource(input);
   return { name: input.name, type: input.type, timeout: input.timeout,
     ...(key ? { [key]: input[key] } : {}),
@@ -195,7 +203,7 @@ function channels(data: Data): Entry[] {
     // Bound: the secret goes to a destination chosen apart from it, so both
     // are fixed in the config file on the host (settings/guard.rs).
     const boundDestination = item.type === "telegram" && plain("api_base")
-      || item.type === "webhook" && entry.secrets.some(({ field }) => field.startsWith("headers_") || field === "headers")
+      || item.type === "webhook" && entry.secrets.some(({ field }) => field.startsWith("headers_") || field === "headers" || field === "body")
       || item.type === "smtp" && !!(item.password_env || item.password_file);
     const security = item.type === "smtp" ? { security: item.security ?? (item.port === 465 ? "tls" : "starttls") } : {};
     return { ...entry, item: { ...item, ...security, name: entry.id, source, bound: boundDestination } };
@@ -210,12 +218,17 @@ function rules(data: Data): Entry[] {
 
 function ChannelDetails({ channel }: { channel: Channel }) {
   const { item } = channel;
+  const health = channelHealth(channel.status, channel.last_test);
   const to = Array.isArray(item.to) && item.to.length ? ` → ${item.to.join(", ")}` : "";
   const where = item.type === "smtp" && item.host ? ` · ${String(item.host)}${item.port ? `:${String(item.port)}` : ""}` : "";
   return <>
     <p>{typeLabel(item.type)}{where}{to}</p>
-    {bound(item) && <p>Secret references and their destination are set on the host.</p>}
-    {channel.secrets.map((secret) => <p key={secret.field}><code>{secret.name ?? secret.path ?? secret.field}</code> · {secret.set || secret.exists ? "Available" : "Missing"}</p>)}
+    <p className={health.failed ? "bad-fg" : "muted"} role={health.failed ? "status" : undefined}>
+      {health.label}{health.at !== undefined && <> · <RelativeTime at={health.at} /></>}{health.reason && <> · {health.reason}</>}
+      {!!channel.status?.pending && <> · {channel.status.pending} pending</>}
+    </p>
+    {bound(item) && <p>The saved payload and its destination stay together. Create a replacement channel to change them.</p>}
+    {channel.secrets.map((secret) => <p key={secret.field}><code>{secret.name ?? secret.path ?? secret.field}</code> · {secret.set || secret.exists ? "Configured" : "Missing"}</p>)}
     {channel.warnings.map((warning) => <p key={warning}>{warning}</p>)}
   </>;
 }
@@ -232,15 +245,14 @@ function channelNotes(input: Values) {
 
 async function testDelivery(name: string) {
   const result = await api.post<{ ok: boolean; error?: string }>(endpoint("channels/test"), { name });
-  if (result.kind !== "ok") return { ok: false, message: result.message };
-  return { ok: result.data.ok, message: result.data.error ?? "Test sent." };
+  if (result.kind !== "ok") return { ok: false, message: result.kind === "sign_in" || result.kind === "forbidden" ? result.message : deliveryReason(result.message) };
+  return { ok: result.data.ok, message: result.data.ok ? "Test sent." : deliveryReason(result.data.error ?? "") };
 }
 
 const saveAndTest = {
   label: "Save and send test",
   async run(item: Values) {
-    const result = await testDelivery(String(item.name));
-    toast(result.message, { kind: result.ok ? "ok" : "bad" });
+    return testDelivery(String(item.name));
   },
 };
 
@@ -256,7 +268,10 @@ function SendTest({ name }: { name: string }) {
 }
 
 export default function Notifications({ editorOnly }: { editorOnly?: boolean }) {
-  const { data, failure, load } = useSettings<Data>("notifications");
+  const { search } = useRoute();
+  const adding = search.get("add") === "channel";
+  const { data, failure, load } = useSettings<Data>("notifications", "alerts");
+  const fields = channelFields.map((field) => field.key === "type" && adding ? Object.assign({}, field, { options: [...PRESETS, ...CHANNEL_TYPES] }) : field);
   const refresh = (get: (data: Data) => Entry[]) => async () => {
     const result = await load();
     if (result.kind === "ok") return { hash: result.data.hash, entries: get(result.data) };
@@ -264,12 +279,12 @@ export default function Notifications({ editorOnly }: { editorOnly?: boolean }) 
   return <>
     <FailureNote failure={failure} retry={() => { void load(); }} />
     {data && <>
-      <Collection secondaryAction kind="channel" title="Notification channels" path="channels" fields={channelFields} hash={data.hash}
+      <Collection emptyHint="Choose Add channel to create the first notification destination." secondaryAction kind="channel" title="Notification channels" path="channels" fields={fields} validate={adding ? presetErrors : undefined} hash={data.hash}
         entries={channels(data)} editorOnly={editorOnly} renameKey="name" body={channelBody} create={newChannel} afterSave={saveAndTest}
         renameRules={(id) => data.rules.filter((rule) => Array.isArray(rule.item.channels) && rule.item.channels.includes(id)).map((rule) => String(rule.id))}
         row={channelDetails} renderDetails={channelNotes}
         extra={sendTest} refresh={refresh(channels)} />
-      <Collection kind="rule" title="Alert rules" path="alerts" fields={ruleFieldsFor(data.channels.map((channel) => String(channel.id)))}
+      <Collection emptyHint="Choose Add rule to decide what to watch and when to notify you." kind="rule" title="Alert rules" path="alerts" fields={ruleFieldsFor(data.channels.map((channel) => String(channel.id)))}
         hash={data.hash} entries={rules(data)}
         editorOnly={editorOnly} reorder body={ruleBody} create={newRule} validate={ruleErrors} renameKey="name" row={ruleRow} refresh={refresh(rules)} />
     </>}

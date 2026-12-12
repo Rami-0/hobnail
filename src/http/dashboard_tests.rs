@@ -1869,9 +1869,28 @@ async fn setup_reviews_matches_to_saved_integrations_before_reuse_or_creation() 
     let payloads = board["document"]["sections"][0]["items"]
         .as_array()
         .unwrap();
-    assert_eq!(payloads[0]["payload"]["integration_id"], id);
+    assert_eq!(payloads[0]["payload"]["kind"], "widget");
+    let placements = owner
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/providers/widgets?integration={id}&board={}",
+                result["board_id"].as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(
+        placements["json"][0]["id"],
+        payloads[0]["payload"]["widget_id"]
+    );
     assert_eq!(payloads[0]["payload"]["title"], "Reused");
-    assert_ne!(payloads[1]["payload"]["integration_id"], id);
+    assert_eq!(payloads[1]["payload"]["kind"], "widget");
+    assert_ne!(
+        payloads[0]["payload"]["widget_id"],
+        payloads[1]["payload"]["widget_id"]
+    );
     let connections = owner
         .json("GET", "/api/v1/integrations", Value::Null, 200)
         .await;
@@ -3425,12 +3444,19 @@ async fn the_home_board_is_seeded_once_and_respects_existing_boards() {
             "Needs attention",
             "Host",
             "Memory by container",
-            "Stack health, last 24 h",
-            "Host charts, last hour",
             "Top containers",
             "Stacks",
             "Recent events"
         ]
+    );
+    let seeded_document = view["document"].clone();
+    crate::api::home::seed(&seeded);
+    let same = owner
+        .json("GET", &format!("/api/v1/boards/{home}"), Value::Null, 200)
+        .await;
+    assert_eq!(
+        same["document"], seeded_document,
+        "existing layouts stay intact"
     );
     // Idempotent: a second start adds nothing; a deleted Home board stays deleted.
     crate::api::home::seed(&seeded);
@@ -3545,7 +3571,7 @@ async fn guided_setup_adds_the_chosen_services_to_the_home_board() {
         [
             ("Now".to_owned(), 3),
             ("Apps".to_owned(), 1),
-            ("This host".to_owned(), 4),
+            ("This host".to_owned(), 2),
             ("Containers".to_owned(), 3)
         ]
     );
@@ -4439,5 +4465,191 @@ async fn board_navigation_carries_tile_widths_in_reading_order() {
     assert_eq!(
         scoped["boards"],
         json!([{"id":empty,"name":"Empty","icon":null,"tiles":[]}])
+    );
+}
+
+#[tokio::test]
+async fn board_retry_refreshes_only_a_configured_widget_on_a_visible_board() {
+    let st = crate::testutil::state_with(
+        Vec::new(),
+        "[[widgets]]\nid='reading'\ntype='custom-api'\nurl='http://service.example.lan/reading'\n",
+    );
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let board = owner.board("Retry board").await;
+    let elsewhere = owner.board("Elsewhere").await;
+    let path = format!("/api/v1/boards/{board}");
+    let mut doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    doc["sections"] = json!([{"title":"Widgets","position":0,"collapsed":false,"items":[
+        {"x":0,"y":0,"w":4,"h":3,"payload":{"kind":"widget","widget_id":"reading"}}
+    ]}]);
+    owner.json("PUT", &path, doc, 200).await;
+    let viewer = owner
+        .guest(
+            "board-reader",
+            "viewer",
+            json!({"boards":[board],"integrations":[]}),
+        )
+        .await;
+    for (who, target, placement, status) in [
+        (&viewer, &board, "reading", 202),
+        (&viewer, &elsewhere, "reading", 404),
+        (&owner, &elsewhere, "reading", 404),
+        (&owner, &board, "absent", 404),
+    ] {
+        who.json(
+            "POST",
+            "/api/v1/providers/refresh",
+            json!({"board":target,"placement":placement}),
+            status,
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn setup_places_data_widgets_and_keeps_each_matching_connection_test() {
+    let owner = browser_owner(start(state()).await).await;
+    let items: Vec<_> = (1..=3).map(|index| json!({
+        "id":format!("{index:032x}"),"included":true,"name":format!("Service {index}"),"group":"Tools",
+        "target":{"kind":"provider","provider":"http","base_url":format!("http://127.0.0.1:{index}/"),"enabled":true}
+    })).collect();
+    let credentials = json!([{"item_id":format!("{:032x}", 1),"field":"secret","base_url":"http://127.0.0.1:1/","secret":"fixture-key"}]);
+    owner.json("PUT", SETUP_DRAFT, json!({"revision":0,"document":{"step":"connections","items":items},"credentials":credentials}), 200).await;
+    for index in 1..=3 {
+        let result = owner
+            .json(
+                "POST",
+                SETUP_TEST,
+                json!({"revision":1,"item_id":format!("{index:032x}")}),
+                200,
+            )
+            .await;
+        assert_eq!(result["ok"], false);
+    }
+    // Changing a tested endpoint must not carry its old verdict forward.
+    let mut changed = items;
+    changed[2]["target"]["base_url"] = json!("http://127.0.0.1:4/");
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":1,"document":{"step":"alerts","items":changed},"credentials":[]}),
+            200,
+        )
+        .await;
+    assert_eq!(
+        owner.json("GET", SETUP_DRAFT, Value::Null, 200).await["document"]["step"],
+        "alerts"
+    );
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":2,"document":{"step":"review","items":changed},"credentials":[]}),
+            200,
+        )
+        .await;
+    let created = owner
+        .json("POST", SETUP_COMMIT, json!({"revision":3}), 200)
+        .await;
+    let board = created["board_id"].as_str().unwrap();
+    let doc = owner
+        .json("GET", &format!("/api/v1/boards/{board}"), Value::Null, 200)
+        .await;
+    let tiles = doc["document"]["sections"][0]["items"].as_array().unwrap();
+    assert_eq!(tiles.len(), 3);
+    assert!(tiles.iter().all(|item| item["payload"]["kind"] == "widget"
+        && item["payload"]["widget_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("provider:")));
+    let integrations = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    for integration in integrations.as_array().unwrap() {
+        let name = integration["name"].as_str().unwrap();
+        assert_eq!(integration["check"].is_null(), name == "Service 3");
+        let id = integration["id"].as_str().unwrap();
+        let placements = owner
+            .json(
+                "GET",
+                &format!("/api/v1/providers/widgets?integration={id}&board={board}"),
+                Value::Null,
+                200,
+            )
+            .await;
+        let widget = if name == "Service 1" {
+            "status"
+        } else {
+            "json"
+        };
+        assert_eq!(placements[widget].as_array().unwrap().len(), 1);
+    }
+    // A repeated commit cannot duplicate widget placements.
+    owner
+        .json("POST", SETUP_COMMIT, json!({"revision":3}), 200)
+        .await;
+    let again = owner
+        .json("GET", &format!("/api/v1/boards/{board}"), Value::Null, 200)
+        .await;
+    assert_eq!(again["document"], doc["document"]);
+}
+
+#[tokio::test]
+async fn setup_validates_and_saves_recommended_widget_options() {
+    let owner = browser_owner(start(state()).await).await;
+    let mut item = json!({"id":format!("{:032x}", 1),"included":true,"name":"Repository activity","group":"Tools",
+        "target":{"kind":"provider","provider":"github","base_url":"https://api.github.com","enabled":true}});
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":0,"document":{"step":"review","items":[item]},"credentials":[]}),
+            200,
+        )
+        .await;
+    let invalid = owner
+        .json("POST", SETUP_COMMIT, json!({"revision":1}), 400)
+        .await;
+    assert_eq!(
+        invalid["error"]["field"],
+        format!("items.{:032x}.widget_options.repositories", 1)
+    );
+    assert_eq!(
+        owner
+            .json("GET", "/api/v1/integrations", Value::Null, 200)
+            .await,
+        json!([]),
+        "failed widget validation rolls back the connection"
+    );
+    item["widget_options"] = json!({"repositories":["example/project"]});
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":1,"document":{"step":"review","items":[item]},"credentials":[]}),
+            200,
+        )
+        .await;
+    let created = owner
+        .json("POST", SETUP_COMMIT, json!({"revision":2}), 200)
+        .await;
+    let integrations = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    let id = integrations[0]["id"].as_str().unwrap();
+    let board = created["board_id"].as_str().unwrap();
+    let widgets = owner
+        .json(
+            "GET",
+            &format!("/api/v1/providers/widgets?integration={id}&board={board}"),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(
+        widgets["repositories"][0]["options"]["repositories"],
+        json!(["example/project"])
     );
 }

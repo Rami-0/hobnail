@@ -3,6 +3,7 @@
 // direction, grouping) remembered per browser. Pure (no DOM): view.test.ts.
 import type { ContainerRow } from "../../api/gen/ContainerRow.ts";
 import type { GroupRow } from "../../api/gen/GroupRow.ts";
+import { isProblem } from "../../live/problems.ts";
 
 export type StateFilter = "" | "running" | "stopped" | "problem";
 export type SortKey = "name" | "state" | "cpu" | "mem" | "uptime" | "stack";
@@ -119,9 +120,8 @@ export function isRunning(r: Pick<ContainerRow, "state">): boolean {
   return r.state === "running";
 }
 
-export function isProblem(r: Pick<ContainerRow, "attention">): boolean {
-  return r.attention !== null;
-}
+/** The Problems chip and filter: the one definition (live/problems.ts). */
+export { isProblem };
 
 function matchesState(f: StateFilter, r: ContainerRow): boolean {
   switch (f) {

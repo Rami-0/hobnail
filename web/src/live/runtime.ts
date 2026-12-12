@@ -5,8 +5,12 @@ import type { Alarm } from "../api/gen/Alarm.ts";
 // `start()`.
 //
 // - Stream: one EventSource per tab; closed after 10 s hidden and on
-//   pagehide (back/forward cache), opened again on return; after more than
-//   a minute away everything is fetched again.
+//   pagehide (back/forward cache), opened again on return. Whenever it opens
+//   again (a drop, a server restart, a return) everything is fetched again
+//   once (resync.ts: coalesced, backing off while it flaps), and
+//   onReconnect listeners run (a failed page or image tries again).
+// - The first bootstrap and containers fetches are tried again with
+//   back-off until they get an answer.
 // - Messages are applied in animation frames (store.ts), at most one render
 //   per frame, held while the user touches or scrolls.
 // - `containers` replaces the containers view (and seeds the stats hub),
@@ -25,8 +29,10 @@ import type { StatsEvent } from "../api/gen/StatsEvent.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import { api, getSession, subscribeSession } from "../api/session.ts";
-import { HIDDEN_CLOSE_MS, STALE_AFTER_MS } from "./backoff.ts";
+import type { ApiResult } from "../api/client.ts";
+import { HIDDEN_CLOSE_MS } from "./backoff.ts";
 import { EMPTY_RING, newerView, shareStrips, shareView, pushRing, seedRing, sumSeries, vitalsOf, type Ring } from "./reducer.ts";
+import { Resync, retryUntil } from "./resync.ts";
 import { createScheduler, createStore, type Store } from "./store.ts";
 import { StatsHub } from "./stats.ts";
 import { LiveStream, type SourceLike, type StreamMessage, type Topic } from "./stream.ts";
@@ -89,21 +95,36 @@ export function onConfigChange(cb: () => void): () => void {
   };
 }
 
+const reconnectListeners = new Set<() => void>();
+
+/** Called after the live stream opened again (the server answers again): retry what failed meanwhile. */
+export function onReconnect(cb: () => void): () => void {
+  reconnectListeners.add(cb);
+  return () => {
+    reconnectListeners.delete(cb);
+  };
+}
+
 // ---- fetches ----
+
+/** No answer, or one that may differ on a later try (a proxy's 502 while the server restarts). */
+const settled = (r: ApiResult<unknown>): boolean => r.kind !== "network" && r.kind !== "error" && r.kind !== "rate_limited";
 
 function message(r: { kind: string; message?: string; status?: number }): string {
   return r.kind === "network" ? (r.message ?? "network error") : `${r.message ?? "error"} (HTTP ${r.status ?? "?"})`;
 }
 
 let bootSeq = 0;
-export async function fetchBootstrap(): Promise<void> {
+/** Resolves false when trying again may help (no answer); a superseded fetch retries unless data already arrived. */
+export async function fetchBootstrap(): Promise<boolean> {
   const seq = ++bootSeq;
   const r = await api.get<Bootstrap>("/api/v1/bootstrap");
-  if (seq !== bootSeq) return;
+  if (seq !== bootSeq) return bootstrap.get().data !== null;
   if (r.kind === "ok") {
     bootstrap.set({ data: r.data, error: null });
     skew.set(r.data.now - Date.now() / 1000);
   } else bootstrap.update((c) => ({ data: c.data, error: message(r) }));
+  return settled(r);
 }
 
 /** A view from a fetch or an event: the newer Docker read wins; its numbers seed the stats hub. */
@@ -118,12 +139,14 @@ function setView(v: ContainersView): void {
 }
 
 let ctrSeq = 0;
-export async function fetchContainers(): Promise<void> {
+/** Resolves false when trying again may help (no answer); a superseded fetch retries unless data already arrived. */
+export async function fetchContainers(): Promise<boolean> {
   const seq = ++ctrSeq;
   const r = await api.get<ContainersView>("/api/v1/containers");
-  if (seq !== ctrSeq) return;
+  if (seq !== ctrSeq) return containers.get().data !== null;
   if (r.kind === "ok") setView(r.data);
   else containers.update((c) => ({ data: c.data, error: message(r) }));
+  return settled(r);
 }
 
 let stripSeq = 0;
@@ -218,6 +241,18 @@ function refetchAll(): void {
   for (const l of configListeners) l();
 }
 
+const timers = {
+  setTimeout: (fn: () => void, ms: number) => window.setTimeout(fn, ms),
+  clearTimeout: (id: unknown) => window.clearTimeout(id as number),
+  now: () => Date.now(),
+};
+
+/** After the stream opened again: what it patches may have changed meanwhile. */
+const resync = new Resync(timers, () => {
+  refetchAll();
+  for (const l of reconnectListeners) l();
+});
+
 function onMessage(m: StreamMessage): void {
   switch (m.type) {
     case "host":
@@ -271,11 +306,10 @@ export const stream = new LiveStream(
   {
     open: (url) =>
       typeof window.EventSource === "function" ? (new window.EventSource(url) as unknown as SourceLike) : null,
-    setTimeout: (fn, ms) => window.setTimeout(fn, ms),
-    clearTimeout: (id) => window.clearTimeout(id as number),
-    now: () => Date.now(),
+    ...timers,
   },
   onMessage,
+  () => resync.request(),
 );
 
 // ---- the page: visibility, pagehide, the user's scrolling ----
@@ -286,7 +320,6 @@ function busy(): void {
 }
 let started = false;
 let hideT: number | null = null;
-let hiddenAt = 0;
 let alarmT: number | null = null;
 
 async function pollAlarm(): Promise<void> {
@@ -300,15 +333,12 @@ function stopAlarm(): void {
   hiddenProblems.set(null);
 }
 
+/** Back from hidden or the cache: the stream opens again, and its reopen refetches. */
 function back(): void {
   if (hideT !== null) window.clearTimeout(hideT);
   hideT = null;
   stopAlarm();
-  const away = hiddenAt ? Date.now() - hiddenAt : 0;
-  hiddenAt = 0;
-  if (!stream.isPaused()) return;
-  stream.resume();
-  if (away > STALE_AFTER_MS) refetchAll();
+  if (stream.isPaused()) stream.resume();
 }
 
 /** Idempotent: wire the page events once. Called by the hooks. */
@@ -321,7 +351,6 @@ export function start(): void {
       if (hideT !== null) window.clearTimeout(hideT);
       hideT = window.setTimeout(() => {
         hideT = null;
-        hiddenAt = Date.now();
         stream.pause();
         // A pinned tab still shows its problem count: one tiny poll a minute.
         alarmT = window.setInterval(() => void pollAlarm(), 60000);
@@ -331,7 +360,6 @@ export function start(): void {
   window.addEventListener("pagehide", () => {
     if (hideT !== null) window.clearTimeout(hideT);
     hideT = null;
-    hiddenAt = Date.now();
     stream.pause();
   });
   window.addEventListener("pageshow", (e) => {
@@ -357,14 +385,14 @@ export function wantBootstrap(): void {
   start();
   if (bootWanted) return;
   bootWanted = true;
-  void fetchBootstrap();
+  retryUntil(fetchBootstrap, timers);
 }
 
 let ctrWanted = false;
 function wantContainersData(): void {
   if (ctrWanted) return;
   ctrWanted = true;
-  void fetchContainers();
+  retryUntil(fetchContainers, timers);
 }
 
 export function wantContainers(): () => void {

@@ -88,7 +88,7 @@ export function StructuredWidget({ body, renderIcon }: {
         const link = widgetLink(item.link);
         const date = item.time === null ? null : new Date(item.time * 1000);
         return h("li", { key, className: "sw-row" },
-          item.icon && renderIcon?.(item.icon, item.title),
+          renderIcon?.(item.icon ?? "", item.title),
           h("span", { className: "sw-label" }, link ? h("a", { href: link }, item.title) : item.title),
           item.secondary && h("span", { className: "sw-secondary" }, item.secondary),
           date && Number.isFinite(date.getTime()) && h("time", { dateTime: date.toISOString(), className: "sw-secondary" }, date.toLocaleString()));

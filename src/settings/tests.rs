@@ -2936,3 +2936,29 @@ async fn update_check_switch_and_notice() {
         assert_eq!(s, StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn notification_rows_keep_the_last_test_failure_without_exposing_payloads() {
+    let text = "[channels.fixture]\ntype = 'webhook'\nurl = 'http://127.0.0.1:9/fixture-secret'\nbody = '{\"message\":\"{{message}}\",\"token\":\"fixture-token\"}'\n";
+    let Some((dir, st)) = state_with_db(text) else {
+        return;
+    };
+    let (status, tested) = post(&st, "channels/test", json!({"name": "fixture"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tested["ok"], false);
+    let (status, rows) = get(&st, "notifications").await;
+    assert_eq!(status, StatusCode::OK);
+    let channel = &rows["channels"][0];
+    assert_eq!(channel["last_test"]["ok"], false);
+    assert!(channel["last_test"]["at"].as_i64().is_some());
+    assert!(channel["last_test"]["error"].as_str().is_some());
+    assert!(channel["item"].get("body").is_none());
+    assert!(channel["item"].get("url").is_none());
+    let encoded = serde_json::to_string(&rows).unwrap();
+    assert!(!encoded.contains("fixture-secret"));
+    assert!(!encoded.contains("fixture-token"));
+    let (status, again) = get(&st, "notifications").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["channels"][0]["last_test"], channel["last_test"]);
+    std::fs::remove_dir_all(dir).ok();
+}

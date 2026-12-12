@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSP
 import { AppWindowIcon, ArrowDownIcon, ArrowUpIcon, BoxIcon, ChevronDownIcon, GripVerticalIcon, LayoutDashboardIcon, Link2Icon, PaletteIcon, PlugIcon, PlusIcon, Redo2Icon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { SchemaForm } from "../../configuration/SchemaForm.tsx";
 import { schemaValues, type Values } from "../../configuration/schema.ts";
-import { connectable, connectedNames, inputFields, mayNeedInternet, NATIVE, oneClick, services, utilities } from "../../boards/picker.ts";
+import { connectable, connectedNames, inputFields, mayNeedInternet, NATIVE, oneClick, services, utilities, utilityOnBoard } from "../../boards/picker.ts";
 import { Switch } from "../../ui/Switch.tsx";
 import type { Provider } from "../../api/gen/Provider.ts";
+import type { WidgetView } from "../../api/gen/WidgetView.ts";
 import type { Widget } from "../../api/gen/Widget.ts";
 import type { IntegrationView } from "../../api/gen/IntegrationView.ts";
 import { WidgetPreview } from "../../ui/WidgetPreview.tsx";
+import { WidgetContent } from "../../ui/WidgetContent.tsx";
 import { StructuredWidget } from "../../ui/StructuredWidget.ts";
 import type { DashboardSettings } from "../../api/gen/DashboardSettings.ts";
 import { DetectedCards, useDetected } from "../../integrations/Detected.tsx";
@@ -93,7 +95,8 @@ function metrics(canvas: HTMLElement) {
   return { box, col: (box.width + gap) / COLS, row: row + gap };
 }
 
-export default function Editor({ view, initial, initialPicker, quick = false, lite = false, onFull, scoped, changed, onSave, onCancel, onRebase, onView }: {
+export default function Editor({ view, initial, initialPicker, quick = false, lite = false, onFull, scoped, changed, onSave, onCancel, onRebase, onView, onWriteStart, onWriteEnd }: {
+  onWriteStart: () => void; onWriteEnd: (accepted?: number, observed?: number) => boolean;
   view: BoardView; initial: BoardDocument; initialPicker?: "add" | "discover" | "widgets" | "links"; scoped: boolean; changed: boolean; onSave: (view: BoardView) => void; onCancel: () => void; onRebase: (version: number) => void;
   /** Opened by the read page's Add widget: one addition is saved at once
    * and the editor closes; closing the picker cancels. */
@@ -123,6 +126,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const [suggestions, setSuggestions] = useState<BoardSuggestion[]>([]);
   const [query, setQuery] = useState("");
   const [link, setLink] = useState("");
+  const [discard, setDiscard] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -139,6 +143,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const [tab, setTab] = useState<PickerTab>(initialPicker === "discover" ? "containers" : initialPicker === "links" ? "links" : "widgets");
   const [catalog, setCatalog] = useState<{ providers: Provider[]; internet: boolean; integrations: IntegrationView[] } | null>(null);
   /** The widget whose required values are being typed in the picker. */
+  const [placements, setPlacements] = useState<{ id: string; provider: string; integration: string; widget: string }[]>([]);
   const [filling, setFilling] = useState<{ key: string; values: Values; errors: Record<string, string> } | null>(null);
   const [internetBusy, setInternetBusy] = useState(false);
   /** Quick mode: an addition to save once the document has it. */
@@ -146,9 +151,11 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const [connect, setConnect] = useState<Connect | null>(null);
   const [lastPicker, setLastPicker] = useState(0);
   /** The connect dialog's section, as the server counts it. */
+  const connectVersion = useRef(0);
   const [connectSection, setConnectSection] = useState(0);
   const [scan, setScan] = useState(0);
   const [adding, setAdding] = useState("");
+  const installing = useRef(false);
   const detection = useDetected(!scoped && picker !== null, scan);
   const boot = useBootstrap();
   const live = useContainers();
@@ -191,12 +198,12 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   };
   useEffect(() => {
     latest.current = doc;
-    if (conflict || busy) return;
+    if (conflict || busy || lite) return;
     timer.current = setTimeout(() => { timer.current = null; void saveDraft(doc); }, 600);
     return () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
     // saveDraft only closes over this mounted board's immutable path.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, conflict, busy]);
+  }, [doc, conflict, busy, lite]);
   useEffect(() => {
     const href = window.location.href;
     const click = (e: MouseEvent) => {
@@ -227,14 +234,16 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     return () => window.removeEventListener("keydown", keys);
   }, []);
   const settle = async () => { if (timer.current) clearTimeout(timer.current); timer.current = null; await pendingDraft.current; };
-  const cancel = async () => {
+  const discardChanges = async () => {
     if (operation.current) return; operation.current = true; setBusy(true); await settle();
     const result = await api.request("DELETE", `${path}/draft`);
     if (result.kind === "ok") { leaving.current = true; onCancel(); } else { setError(result.message); operation.current = false; setBusy(false); }
   };
+  const cancel = () => { if (operation.current) return; if (modified) setDiscard(true); else void discardChanges(); };
   const save = async () => {
-    if (operation.current || conflict) return; operation.current = true; setBusy(true); setError(""); await settle();
+    if (operation.current || conflict || changed) return; operation.current = true; setBusy(true); setError(""); onWriteStart(); await settle();
     const result = await api.request<BoardView>("PUT", path, { body: latest.current });
+    onWriteEnd(result.kind === "ok" ? result.data.document.version : undefined);
     if (result.kind === "ok") { leaving.current = true; onSave(result.data); }
     else { if (result.kind === "stale") setConflict(true); setError(result.message); operation.current = false; setBusy(false); }
   };
@@ -418,14 +427,43 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     });
     return () => controller.abort();
   }, [wantCatalog]);
+  useEffect(() => {
+    if (!catalog || picker === null) return;
+    const controller = new AbortController();
+    void Promise.all(catalog.integrations.map(async (integration) => {
+      const result = await api.get<Record<string, { id: string }[]>>(`/api/v1/providers/widgets?integration=${encodeURIComponent(integration.id)}&board=${encodeURIComponent(view.board.id)}`, { signal: controller.signal });
+      return result.kind === "ok" ? Object.entries(result.data).flatMap(([widget, entries]) => entries.map(({ id }) => ({ id, widget, provider: integration.kind, integration: integration.id }))) : [];
+    })).then(async (lists) => {
+      const saved = lists.flat();
+      const known = new Set(saved.map((entry) => entry.id));
+      // A failed local tile may have no body to identify its catalog card.
+      const unknown = view.resolved.flatMap((entry) => entry.widget?.id.startsWith("provider:") && !entry.widget.structured && !known.has(entry.widget.id) ? [entry.widget.id] : []);
+      const missing = await Promise.all(unknown.map(async (id) => {
+        const result = await api.get<{ id: string; provider: string; integration: string; widget: string }>(`/api/v1/providers/placement?board=${encodeURIComponent(view.board.id)}&placement=${encodeURIComponent(id)}`, { signal: controller.signal });
+        return result.kind === "ok" ? [result.data] : [];
+      }));
+      if (!controller.signal.aborted) setPlacements([...saved, ...missing.flat()]);
+    });
+    return () => controller.abort();
+  }, [catalog, picker, view.board.id, view.resolved]);
+  const placed = (provider: string, widget: string, integration?: string) => placements.find((entry) => entry.provider === provider && entry.widget === widget && (!integration || entry.integration === integration)
+    && doc.sections.some((section) => section.items.some((item) => item.payload.kind === "widget" && item.payload.widget_id === entry.id)));
+  const placedView = (provider: string, widget: string, integration?: string): WidgetView | undefined => {
+    const placement = placed(provider, widget, integration);
+    return view.resolved.find((item) => item.widget?.id === placement?.id)?.widget ?? undefined;
+  };
   /** Fold server-side additions (widgets a connect step installed) into this
    * edit, keeping the user's own changes. Returns the merged document. */
-  const pull = async (message: string) => {
+  const pull = async (message: string, expected?: number) => {
     if (operation.current) return null; operation.current = true; setBusy(true); await settle();
     const result = await api.get<BoardView>(path);
-    if (result.kind !== "ok") { setError(result.message); operation.current = false; setBusy(false); return null; }
-    const next = rebase(baseNow.current, latest.current, result.data.document); baseNow.current = result.data.document; setBase(result.data.document); setHistory({ past: [], doc: next, future: [] }); setConflict(false); onRebase(result.data.document.version); onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
-    return next;
+    if (result.kind !== "ok") { if (expected !== undefined) onWriteEnd(); setError(result.message); operation.current = false; setBusy(false); return null; }
+    const next = rebase(baseNow.current, latest.current, result.data.document);
+    const collision = expected !== undefined && onWriteEnd(expected, result.data.document.version);
+    baseNow.current = result.data.document; setBase(result.data.document); setHistory({ past: [], doc: next, future: [] });
+    setConflict(collision); if (expected === undefined) onRebase(result.data.document.version);
+    onView(result.data); setError(""); setAnnouncement(message); operation.current = false; setBusy(false);
+    return { view: result.data, document: next, conflict: collision };
   };
   /** Redraw the tiles from the server after a widget's options changed. */
   const refresh = async () => {
@@ -442,13 +480,13 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     const was = connect; setConnect(null);
     if (saved) {
       setScan((n) => n + 1); setCatalog(null);
-      const next = await pull(quick ? "Integration connected and its widgets added." : "Integration connected and its widgets added. Choose Save to keep the layout.");
-      if (next && quick) setAutosave(true);
+      const next = await pull(quick ? "Integration connected and its widgets added." : "Integration connected and its widgets added. Choose Save to keep the layout.", connectVersion.current);
+      if (next && quick && !next.conflict) { leaving.current = true; onSave(next.view); }
     }
     else if (was) openPicker(lastPicker, was.tab);
   };
   /** The picker closed: in quick mode nothing else is being edited. */
-  const closePicker = () => { setPicker(null); setFilling(null); if (quick && !modified) void cancel(); };
+  const closePicker = () => { if (operation.current || installing.current) return; setPicker(null); setFilling(null); if (quick && !modified) void cancel(); };
   useEffect(() => {
     if (!autosave) return;
     setAutosave(false);
@@ -457,6 +495,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autosave, doc]);
   const selectedTargets = new Set(doc.sections.flatMap(({ items }) => items.map(({ payload }) => payloadIdentity(payload))));
+  const selectedWidgets = view.resolved.flatMap((entry) => entry.widget && selectedTargets.has(payloadIdentity({ kind: "widget", widget_id: entry.widget.id })) ? [entry.widget] : []);
   const fresh = freshSuggestions(suggestions, selectedTargets);
   const needle = query.trim().toLowerCase();
   const matching = fresh.filter((suggestion) => suggestion.title.toLowerCase().includes(needle));
@@ -503,9 +542,10 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const ensureSection = async (section: number): Promise<number | null> => {
     const body = sectionOnly(baseNow.current, latest.current, section);
     if (!body) return serverSection(baseNow.current, latest.current, section) ?? section;
-    operation.current = true; await settle();
+    operation.current = true; onWriteStart(); await settle();
     const result = await api.request<BoardView>("PUT", path, { body });
     operation.current = false;
+    onWriteEnd(result.kind === "ok" ? result.data.document.version : undefined);
     if (result.kind !== "ok") { if (result.kind === "stale") setConflict(true); setError(result.message); return null; }
     const saved = result.data.document;
     const next = adoptSection(baseNow.current, saved, latest.current, section);
@@ -515,27 +555,34 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   };
   const addInstant = async (provider: Provider, widget: Widget, options: Values = {}, integration?: string) => {
     const section = picker;
-    if (section === null || operation.current) return;
+    if (section === null || operation.current || installing.current) return;
+    installing.current = true;
+    await settle();
     const at = await ensureSection(section);
-    if (at === null) return;
+    if (at === null) { installing.current = false; return; }
     const id = `${integration ?? provider.id}:${widget.id}`;
-    setAdding(id);
+    setAdding(id); setBusy(true); onWriteStart();
+    const expected = baseNow.current.version + 1;
     const before = new Set(latest.current.sections.flatMap((entry) => entry.items.flatMap((item) => item.payload.kind === "widget" ? [item.payload.widget_id] : [])));
     const target = integration ? { integration_id: integration }
       : { integration: { kind: provider.id, name: provider.name, base_url: "", enabled: true, options: {}, credentials: {} } };
     const result = await api.post("/api/v1/providers/install", { ...target, board_id: view.board.id, section: at, add: true, widgets: [{ id: widget.id, options }] });
-    setAdding("");
+    installing.current = false; setAdding("");
     if (result.kind !== "ok") {
+      setBusy(false); onWriteEnd();
       if (filling?.key === id && result.kind === "invalid" && result.field) {
         const [, , option] = /^widgets\.(\d+)\.(.+)$/.exec(result.field) ?? [];
         setFilling({ ...filling, errors: { [option ?? "form"]: result.message } });
       } else setError(result.message);
       return;
     }
-    setPicker(null); setFilling(null);
-    const next = await pull(quick ? `${widget.name} added.` : `${widget.name} added.${widget.fields.length ? " Its options are in the Customize panel." : ""} Choose Save to keep the layout.`);
-    const i = next?.sections[section]?.items.findIndex((item) => item.payload.kind === "widget" && !before.has(item.payload.widget_id)) ?? -1;
-    if (quick) { if (next) setAutosave(true); return; }
+    setFilling(null);
+    const pulled = await pull(quick ? `${widget.name} added.` : `${widget.name} added.${widget.fields.length ? " Its options are in the Customize panel." : ""} Choose Save to keep the layout.`, expected);
+    if (!pulled) return;
+    const next = pulled.view;
+    setPicker(null);
+    const i = pulled.document.sections[section]?.items.findIndex((item) => item.payload.kind === "widget" && !before.has(item.payload.widget_id)) ?? -1;
+    if (quick) { if (!pulled.conflict) { leaving.current = true; onSave(next); } return; }
     if (i >= 0) {
       setAdded(`${section}:${i}`); focusItem(section, i);
       if (widget.fields.length) setPanel({ kind: "tile", s: section, i });
@@ -563,9 +610,10 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     const id = `${integration?.id ?? provider.id}:${widget.id}`;
     const open = filling?.key === id;
     const fields = inputFields(widget);
+    const existing = integration ? placedView(provider.id, widget.id, integration.id) : undefined;
     const offline = mayNeedInternet(provider) && !catalog?.internet;
-    return <WidgetPreview compact key={id} widget={widget} icon={provider.icon} color={provider.color} title={integration?.name ?? provider.name}
-      live={widget.sample.kind === "clock" ? <div className="widget-content"><StructuredWidget body={widget.sample} /></div> : undefined}>
+    return <WidgetPreview compact key={id} widget={widget} icon={provider.icon} color={provider.color} title={integration?.name ?? provider.name} onBoard={!!placed(provider.id, widget.id, integration?.id) || utilityOnBoard(provider, widget, selectedWidgets)}
+      live={integration ? (existing ? <WidgetContent widget={existing} /> : <p className="tile-note">Connected. Live data appears after adding.</p>) : widget.sample.kind === "clock" ? <div className="widget-content"><StructuredWidget body={widget.sample} /></div> : undefined} previewLabel={integration && !existing ? "Connected" : undefined}>
       {offline && <div className="picker-internet" data-testid="picker-internet">
         <p className="catalog-warn">{provider.public_internet ? `${provider.name} needs provider internet access, which is off.` : "A public feed needs provider internet access, which is off."}</p>
         <Switch label="Allow provider internet access" checked={false} busy={internetBusy} onChange={() => void allowInternet()} />
@@ -576,7 +624,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
         {filling.errors.form && <p className="field-error" role="alert">{filling.errors.form}</p>}
       </form>}
       <Button size="sm" variant={open ? "default" : "outline"} data-testid="widget-add" data-widget={`${provider.id}:${widget.id}`} busy={adding === id} disabled={!!adding}
-        icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => pick(provider, widget, integration?.id)}>{open ? "Add to board" : "Add"}</Button>
+        icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => pick(provider, widget, integration?.id)}>Add</Button>
     </WidgetPreview>;
   };
   useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(null), 900); return () => clearTimeout(t); }, [added]);
@@ -611,7 +659,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
         </div>}
         {tab === "widgets" && <p className="picker-note"><LayoutDashboardIcon aria-hidden="true" />One click adds a widget; change its options in its Customize panel.</p>}
         {tab === "widgets" && native && nativeWidgets.length > 0 && <><h3 className="picker-heading">This host</h3><div className="native-gallery" data-testid="hobnail-widgets">
-          {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name}
+          {nativeWidgets.map((widget) => <WidgetPreview compact key={widget.id} widget={widget} icon={native.icon} color={native.color} title={native.name} onBoard={!!placed(native.id, widget.id) || view.resolved.some((item) => item.widget?.structured?.kind === "hobnail" && item.widget.structured.view === widget.id)}
             live={<HobnailWidget preview view={widget.id} options={viewOptions(widget.id, fieldDefaults(widget.fields))} />}>
             <Button size="sm" variant="outline" data-testid="hobnail-add" data-widget={widget.id} busy={adding === `${native.id}:${widget.id}`} disabled={!!adding}
               icon={<PlusIcon aria-hidden="true" />} aria-label={`Add ${widget.name}`} onClick={() => void addInstant(native, widget)}>Add</Button>
@@ -664,14 +712,16 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
           <form className="picker-link" data-testid="board-link-form" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); add({ kind: "link", title: String(data.get("title")), url: String(data.get("url")), icon: String(data.get("icon")) || null }, "Link added"); }}>
             <h3><Link2Icon aria-hidden="true" />Add a link</h3>
             <div className="picker-link-fields"><Field id="link-title" label="Title"><TextInput ref={linkTitle} name="title" required maxLength={80} placeholder="Router" /></Field><LinkUrl id="link-url" value={link} onChange={setLink} /><Field id="link-icon" label="Icon name" hint="Optional, e.g. jellyfin"><TextInput name="icon" /></Field></div>
-            <div className="page-actions"><Button type="submit" variant="default" icon={<PlusIcon aria-hidden="true" />}>Add link</Button>{!scoped && <LinkTest url={link} />}</div>
+            <div className="page-actions"><Button type="submit" variant="default" icon={<PlusIcon aria-hidden="true" />}>Add</Button>{!scoped && <LinkTest url={link} />}</div>
           </form>
         </>}
       </div>
     </Dialog>
     {connect && catalog && <Suspense fallback={null}><ProviderDialog providers={integrationProviders} item={null} board={{ id: view.board.id, section: connectSection }}
       prefill={connect.prefill} icons={boot?.remote_icons ?? false}
+      onSaving={() => { connectVersion.current = baseNow.current.version + 1; onWriteStart(); }} onSaveFailed={() => { onWriteEnd(); }}
       onClose={() => void endConnect(false)} onSaved={() => void endConnect(true)} /></Suspense>}
+    <Dialog testId="board-discard" open={discard} title="Discard your changes?" onClose={() => setDiscard(false)} footer={<><Button onClick={() => setDiscard(false)}>Keep editing</Button><Button variant="destructive" data-testid="board-discard-confirm" busy={busy} onClick={() => void discardChanges()}>Discard</Button></>}><p>Your changes have not been saved to the board. Keep editing or discard them and the saved draft.</p></Dialog>
     <Dialog testId="board-leave" open={pendingHref !== null} title="Leave this edit?" onClose={() => setPendingHref(null)} footer={<><Button onClick={() => setPendingHref(null)}>Keep editing</Button><Button variant="default" onClick={async () => { await settle(); const saved = await saveDraft(latest.current); if (!saved) { setPendingHref(null); setError("Could not preserve the draft. Keep editing and retry when the server is available."); return; } leaving.current = true; if (pendingHref) navigate(pendingHref); }}>Leave and keep draft</Button></>}><p>Your changes have not been saved to the board. Keep editing or leave with a server-side draft.</p></Dialog>
   </>;
   if (lite && !needsFull) return <><output className="sr" aria-live="polite">{announcement}</output>{layers}</>;
@@ -685,10 +735,10 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
         <Button variant="ghost" size="icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" data-testid="board-redo" disabled={!history.future.length || busy} onClick={redo}><Redo2Icon aria-hidden="true" /></Button>
         <span className="editor-bar-sep" aria-hidden="true" />
         <Button variant="ghost" data-testid="board-style" aria-pressed={panel?.kind === "board"} icon={<PaletteIcon aria-hidden="true" />} aria-label="Board style" title="Board style" onClick={() => setPanel(panel?.kind === "board" ? null : { kind: "board" })}><span className="bar-label">Style</span></Button>
-        <Button variant="ghost" data-testid="board-add-tile" icon={<PlusIcon aria-hidden="true" />} disabled={busy || itemCount(doc) >= 512} aria-label="Add a tile" title="Add a tile" onClick={addFromBar}><span className="bar-label">Add</span></Button>
+        <Button variant="ghost" data-testid="board-add-tile" icon={<PlusIcon aria-hidden="true" />} disabled={busy || itemCount(doc) >= 512} aria-label="Add widget" title="Add widget" onClick={addFromBar}><span className="bar-label">Add widget</span></Button>
       </div>
       <div className="page-actions"><Button variant="outline" busy={busy} data-testid="board-cancel" onClick={() => { void cancel(); }}>Cancel</Button>
-        <Button variant="default" busy={busy} disabled={conflict} data-testid="board-save" onClick={() => { void save(); }}>Save</Button></div>
+        <Button variant="default" busy={busy} disabled={conflict || changed} data-testid="board-save" onClick={() => { void save(); }}>Save</Button></div>
     </div>
     <p className="editor-hint"><span className="hint-wide">Drag a tile anywhere; drag its corner to resize (on touch, press and hold first). On a focused <GripVerticalIcon aria-label="grip" width={14} height={14} />, arrows move and <kbd>Shift</kbd> + arrows resize.</span>
       <span className="hint-phone">Reorder tiles with the arrows on each one. Resize and place them freely on a wider screen.</span></p>
@@ -702,7 +752,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
     <div className="editor-body" data-panel={panel ? panel.kind : undefined}>
     <fieldset className="editor-fields" disabled={busy}><legend className="sr">Board layout</legend>
     {doc.sections.length === 0 && <div className="canvas-empty board-start"><LayoutDashboardIcon aria-hidden="true" /><strong>Start with a section</strong><span>Sections group tiles under a title. Add one, then drag widgets into it.</span>
-      <Button variant="default" icon={<PlusIcon aria-hidden="true" />} onClick={addFromBar}>Add a tile</Button></div>}
+      <Button variant="default" icon={<PlusIcon aria-hidden="true" />} onClick={addFromBar}>Add widget</Button></div>}
     {doc.sections.map((section, s) => {
       const saved = rectsOf(section);
       let rects = saved; let placeholder: Rect | null = null;
@@ -723,7 +773,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
         <div className="section-title-input"><TextInput id={`section-${s}`} aria-label="Section title" value={section.title} required maxLength={80} onChange={(e) => change({ type: "rename", section: s, title: e.target.value }, "Section renamed", `rename:${s}`)} /></div>
         <span className="section-count" aria-label={`${section.items.length} items`}>{section.items.length}</span>
         <div className="editor-section-tools">
-          <Button variant="ghost" size="sm" data-testid="board-add-item" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add item</Button>
+          <Button variant="ghost" size="sm" data-testid="board-add-item" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add widget</Button>
           <Button variant="ghost" size="icon" aria-label="Move section up" title="Move section up" disabled={s === 0} onClick={() => change({ type: "move-section", section: s, to: s - 1 }, "Section moved up")}><ArrowUpIcon aria-hidden="true" /></Button>
           <Button variant="ghost" size="icon" aria-label="Move section down" title="Move section down" disabled={s === doc.sections.length - 1} onClick={() => change({ type: "move-section", section: s, to: s + 1 }, "Section moved down")}><ArrowDownIcon aria-hidden="true" /></Button>
           <Button variant="ghost" size="icon" aria-label={`Delete section ${section.title}`} title="Delete section" onClick={() => { change({ type: "delete-section", section: s }, "Section removed"); focusItem(Math.min(s, doc.sections.length - 2), 0); }}><Trash2Icon aria-hidden="true" /></Button>
@@ -731,7 +781,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
       </div>
       <div className="fold"><div><div className="canvas editing" data-canvas={s} style={canvasVars(height)}>
         {section.items.length === 0 && !placeholder && <div className="canvas-empty"><LayoutDashboardIcon aria-hidden="true" /><strong>Drag widgets here</strong><span>or add one from what Hobnail found.</span>
-          <Button size="sm" variant="outline" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add</Button></div>}
+          <Button size="sm" variant="outline" icon={<PlusIcon aria-hidden="true" />} onClick={() => openPicker(s)}>Add widget</Button></div>}
         {placeholder && <div className="canvas-placeholder" style={cellVars(placeholder)} aria-hidden="true"><span>{placeholder.w} × {placeholder.h}</span></div>}
         {order.map((i) => {
           const item = section.items[i]; const at = saved[i];

@@ -2,7 +2,7 @@ import { Card, CardContent } from "../ui/Card.tsx";
 import { Field, TextInput } from "../ui/Field.tsx";
 import { PageHeader } from "../ui/PageHeader.tsx";
 import { LogInIcon } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { InviteValidation } from "../api/gen/InviteValidation.ts";
 import { api, refreshSession, useSession } from "../api/session.ts";
@@ -28,11 +28,14 @@ function Credentials({ mode, token, next }: {
   token: string | undefined;
   next: string;
 }) {
+  const usernameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { usernameInput.current?.focus(); }, []);
   const creating = mode !== "login";
-  const title = mode === "invite" ? "Accept invitation" : creating ? "Set owner password" : "Sign in to Hobnail";
+  const title = mode === "invite" ? "Accept invitation" : creating ? "Create owner account" : "Sign in to Hobnail";
   const path = mode === "invite" ? "/api/v1/invites/accept" : creating ? "/api/v1/onboarding/owner" : "/api/login";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [mismatch, setMismatch] = useState(false);
   const [wait, setWait] = useState(0);
   const [invite, setInvite] = useState<InviteValidation>();
 
@@ -58,9 +61,11 @@ function Credentials({ mode, token, next }: {
     const username = String(form.get("username"));
     const password = String(form.get("password"));
     if (creating && password !== form.get("confirm")) {
-      setError("The passwords do not match.");
+      setMismatch(true);
+      event.currentTarget.querySelector<HTMLInputElement>('[name="confirm"]')?.focus();
       return;
     }
+    setMismatch(false);
     setBusy(true);
     setError("");
     const r = await api.post(path, { username, password, token });
@@ -94,9 +99,9 @@ function Credentials({ mode, token, next }: {
         <CardContent>
         <form data-testid={mode} method="post" action={path} onSubmit={(event) => void submit(event)}>
           <Field id="username" label="Username">
-            <TextInput name="username" autoComplete="username" required maxLength={64} />
+            <TextInput name="username" ref={usernameInput} autoComplete="username" required maxLength={64} />
           </Field>
-          <Field id="pw" label="Password">
+          <Field id="pw" label="Password" hint={creating ? "Use at least 8 characters." : undefined}>
             <TextInput
               type="password" name="password"
               autoComplete={creating ? "new-password" : "current-password"}
@@ -104,8 +109,8 @@ function Credentials({ mode, token, next }: {
               aria-describedby={message ? "login-msg" : undefined}
             />
           </Field>
-          {creating && <Field id="confirm" label="Confirm password">
-            <TextInput type="password" name="confirm" autoComplete="new-password" required maxLength={1024} />
+          {creating && <Field id="confirm" label="Confirm password" error={mismatch ? "The passwords do not match." : undefined}>
+            <TextInput type="password" name="confirm" onChange={() => setMismatch(false)} autoComplete="new-password" required maxLength={1024} />
           </Field>}
           {message && <p className="form-msg" id="login-msg" role="alert" data-testid="login-error">{message}</p>}
           <div className="login-acts">

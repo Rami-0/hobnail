@@ -1,3 +1,4 @@
+import { LinkRows } from "./LinkRows.tsx";
 import type { Field as Spec } from "../api/gen/Field.ts";
 import { Button } from "../ui/Button.tsx";
 import { Field, Textarea, TextInput } from "../ui/Field.tsx";
@@ -30,6 +31,7 @@ export function SchemaForm({ id, schema, values, errors, onChange, bound, cleare
     const url = String(values.base_url ?? "");
     const required = field.required && (!secret || !bound?.[key] || cleared?.[key] || origin(url) !== bound[key]);
     const hint = (secret && secretHint(bound?.[key], url, cleared?.[key])) || help;
+    if (key === "links" && kind === "list") return <LinkRows key={key} id={name} value={value} errors={errors} onChange={(next) => change(next)} />;
     return <div key={key}>
       <Field id={name} label={kind === "bool" ? null : label} error={errors?.[key]} hint={hint}>
         {kind === "bool" ? <Switch label={label} aria-required={required || undefined} checked={value === true || value === "true"} onChange={change} />

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
-import { badgedTitle, EMPTY_RING, mergeStats, newerView, problemCount, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
+import { badgedTitle, EMPTY_RING, mergeStats, newerView, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
 
 const row = (name: string, over: Partial<ContainerRow> = {}): ContainerRow =>
   ({
@@ -69,13 +69,7 @@ test("the newer Docker read wins the start-up race", () => {
   assert.equal(newerView(fresh, tie), tie);
 });
 
-test("problem count: unhealthy, restarting, dead", () => {
-  const v = view(1, [
-    [row("a", { label: "unhealthy" }), row("b", { label: "restarting" })],
-    [row("c", { label: "dead" }), row("d", { label: "stopped" }), row("e", { label: "starting" })],
-  ]);
-  assert.equal(problemCount(v), 3);
-  assert.equal(problemCount(null), 0);
+test("tab title: the problem count first, nothing when there are none", () => {
   assert.equal(badgedTitle("Containers · Hobnail", 3), "(3) Containers · Hobnail");
   assert.equal(badgedTitle("Containers · Hobnail", 0), "Containers · Hobnail");
 });

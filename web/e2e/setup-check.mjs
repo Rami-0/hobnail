@@ -140,7 +140,7 @@ try {
   }
   await click('form[data-testid="onboarding"] button[type="submit"]');
   await step("Pick a look");
-  await require("the steps are named", `[...document.querySelectorAll(".setup-top .step-label")].map((l) => l.textContent).join() === "Look,Services,Finish"`);
+  await require("the steps are named", `[...document.querySelectorAll(".setup-top .step-label")].map((l) => l.textContent).join() === "Look,Services,Connections,Alerts,Finish"`);
   if (failures) {
     // A failed draft load offers Retry, which loads it again.
     await failOnce("/api/v1/onboarding/draft", "GET", 503, { code: "unavailable", message: "Fixture load failure." });
@@ -149,6 +149,7 @@ try {
     await clickNoteButton("Retry");
     await step("Pick a look");
   }
+  await require("Auto is selected before choosing a look", 'document.querySelector("[data-theme-card=auto]")?.getAttribute("aria-pressed") === "true"');
   // The Appearance step's theme cards (app/ThemeCards.tsx) set the default theme.
   await click(`[data-theme-card="${theme}"]`);
   await require("theme applied", `document.documentElement.dataset.theme === ${q(theme)}`);
@@ -170,6 +171,16 @@ try {
   await nav("continue");
   await step("Choose what goes on your board");
   if (!empty) await require("Docker suggestions loaded", 'document.body.textContent.includes("Found on this server")');
+  await require("navigation stays visible above the long services list", `(() => {
+    const footer = document.querySelector('.setup-actions').getBoundingClientRect();
+    return footer.top >= 0 && footer.bottom <= innerHeight + 1;
+  })()`);
+  if (!empty) {
+    await click('.setup-bulk button:first-child');
+    await require("Select all confirms its count before adding rows", `document.querySelector('[role=dialog][data-open]')?.textContent.includes('items to your board') && document.querySelectorAll('[data-testid=setup-selection]').length === 0`);
+    await user.key("Escape");
+    await require("cancelling bulk selection leaves the board empty", `!document.querySelector('[role=dialog][data-open]') && !document.querySelector('[data-testid=setup-selection]')`);
+  }
   await require("an empty choice says so in one line", `!document.querySelector(${q(attr("setup-selection"))}) && document.body.textContent.includes("Nothing chosen yet")`);
 
   if (!empty) {
@@ -267,7 +278,7 @@ try {
     }
   }
   await nav("continue");
-  await step(empty ? "Create your board" : "Connect your services");
+  await step("Connect your services");
 
   if (!empty) {
     if (process.env.SETUP_CATALOG_RETRY === "1") {
@@ -282,6 +293,7 @@ try {
     const blocked = "http://127.0.0.2:2/";
     const good = "http://127.0.0.1:8081/fixture/http";
     await require("both provider connection forms loaded", `!!${el(httpUrl)} && !!${el(piHole + ' input[name="base_url"]')}`);
+    await require("Pi-hole v6 hides its v5 token and advanced controls start folded", `!${el(piHole + ' input[name="api_token"]')} && ${el(piHole + ' .advanced')}?.open === false`);
     await require("manual link URL field is available", `${el(linkUrl)}?.closest(".setup-item").querySelector("h3").textContent === "New link"`);
     if (detectedApp) {
       await require("the detected app's block says where it was found and holds its address", `[...document.querySelectorAll(".setup-item")].some((s) =>
@@ -302,6 +314,8 @@ try {
     await nav("skip");
     await step("Create your board");
     await require("a pending credential does not prevent skipping", 'document.body.textContent.includes("Only saved credentials are included")');
+    await nav("back");
+    await step("Tell me when something breaks");
     await nav("back");
     await step("Connect your services");
     await require("URL and pending credential survived Skip and Back", `${el(linkUrl)}?.value === "http://127.0.0.1:1/" && ${el(credential)}?.value.length > 0`);
@@ -337,9 +351,21 @@ try {
     await fill(credential, "guided-fixture-bearer");
     await require("a typed sign-in is not saved until asked", 'document.querySelector(".setup-status").textContent.includes("Credential not saved")');
     await nav("continue");
-    await step("Create your board");
+    await step("Tell me when something breaks");
     await require("Continue saved the typed sign-in", '!document.body.textContent.includes("Only saved credentials are included") && !document.querySelector(".setup-status").textContent.includes("Credential not saved")');
   }
+  if (empty) await nav("continue");
+  await step("Tell me when something breaks");
+  await require("starter rules are unchecked and explain delivery", `document.querySelectorAll('.setup-starter-rules [role=checkbox][aria-checked=true]').length === 0 && document.body.textContent.includes('notify nobody until you add a channel')`);
+  if (!empty) await checkbox("Disk almost full");
+  await shot("alerts");
+  await nav("continue");
+  await step("Create your board");
+  await require("only accepted starter rules are saved", `(async () => {
+    const data = await fetch('/api/settings/notifications').then(r => r.json());
+    const starters = data.rules.filter(r => String(r.id).startsWith('starter-'));
+    return ${empty ? "starters.length === 0" : "starters.length === 1 && starters[0].id === 'starter-disk-full' && starters[0].item.above === 90 && starters[0].item.channels.length === 0"};
+  })()`);
   await require("the last step says the board starts with Hobnail's own widgets", 'document.querySelector(".setup-fields").textContent.includes("Hobnail’s own widgets")');
   await require("Skip setup is gone on the last step", `!${el(attr("setup-skip"))}`);
   if (!empty) await require("review names the selected service and its section", 'document.querySelector(".setup-fields").textContent.includes("Selected service") && document.querySelector(".setup-fields").textContent.includes("Home tools")');
@@ -360,6 +386,12 @@ try {
   } else {
     await require("the Home board contains the four chosen items", `document.querySelectorAll(${q(attr("board-tile"))}).length >= 4 && ["Selected service", "Home tools", "New link", "Generic HTTP", "Pi-hole"].every(text => document.body.textContent.includes(text))`);
   }
+  if (!empty) await require("setup services became data widgets and kept their tests", `(async () => {
+    const integrations = await fetch('/api/v1/integrations').then(r => r.json());
+    const dns = integrations.find(i => i.name === 'Pi-hole');
+    const http = integrations.find(i => i.name === 'Generic HTTP');
+    return dns?.admin?.widgets === 1 && dns.check?.verdict.ok === true && http?.admin?.widgets === 1;
+  })()`);
   await shot("board");
   for (const kind of ["csp", "console", "exceptions", "failed"]) {
     assert.equal(events[kind].length, 0, `Unexpected ${kind} during setup (${events[kind].length})`);

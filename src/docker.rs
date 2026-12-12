@@ -4,7 +4,10 @@
 //! `GET /events` connection that sits idle until a container changes state.
 //! A change triggers a debounced re-list. A safety re-list runs every 60s.
 //! Nothing here polls faster than that, so it is cheap to keep running with no
-//! viewers (alerting depends on fresh container state).
+//! viewers (alerting depends on fresh container state). While someone has a
+//! page open, a `GET /_ping` every 15 s (a few bytes) checks that a quiet
+//! events connection still has a Docker behind it: a daemon that stops
+//! answering is reported within about 20 s instead of at the next re-list.
 
 use bytes::Bytes;
 use http_body_util::BodyExt;
@@ -28,6 +31,9 @@ const MAX_EVENT_LINE: usize = 256 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const SAFETY_RELIST: Duration = Duration::from_secs(60);
+/// With viewers, how often a quiet events connection checks that Docker answers.
+const PING_EVERY: Duration = Duration::from_secs(15);
+const PING_TIMEOUT: Duration = Duration::from_secs(5);
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
 /// How long `die` timestamps are remembered.
@@ -59,6 +65,16 @@ pub async fn list_containers(socket: &str) -> Result<Vec<Container>, String> {
     .await
     .map_err(|_| "docker: listing containers timed out".to_string())??;
     parse_containers(&body)
+}
+
+/// `GET /_ping`: Docker answers within `limit` (PING_TIMEOUT).
+async fn ping(socket: &str, limit: Duration) -> Result<(), String> {
+    tokio::time::timeout(limit, async {
+        let resp = get(socket, "/_ping").await?;
+        read_body(resp.into_body(), 64).await.map(drop)
+    })
+    .await
+    .map_err(|_| "docker: not answering".to_string())?
 }
 
 /// Open a GET request on the socket and check the status.
@@ -436,11 +452,13 @@ impl Watcher {
         let mut lines = LineBuffer::default();
         let mut dirty_since: Option<Instant> = None;
         let mut next_safety = Instant::now() + SAFETY_RELIST;
+        let mut next_ping = Instant::now() + PING_EVERY;
         loop {
-            let deadline = match dirty_since {
+            let relist_at = match dirty_since {
                 Some(t) => (t + DEBOUNCE).min(next_safety),
                 None => next_safety,
             };
+            let deadline = relist_at.min(next_ping);
             tokio::select! {
                 frame = body.frame() => {
                     let data: Bytes = match frame {
@@ -472,8 +490,19 @@ impl Watcher {
                     if !self.state.config.current().docker.enabled {
                         return "docker: disabled in config".into();
                     }
+                    let now = Instant::now();
+                    // A re-list is an answer too.
+                    next_ping = now + PING_EVERY;
+                    if now < relist_at {
+                        if self.state.viewers() > 0 {
+                            if let Err(e) = ping(&self.socket(), PING_TIMEOUT).await {
+                                return e;
+                            }
+                        }
+                        continue;
+                    }
                     dirty_since = None;
-                    next_safety = Instant::now() + SAFETY_RELIST;
+                    next_safety = now + SAFETY_RELIST;
                     if let Err(e) = self.relist().await {
                         return e;
                     }
@@ -2085,6 +2114,28 @@ mod tests {
             let _ = s.write_all(&reply);
         });
         (path.to_string_lossy().into_owned(), serve)
+    }
+
+    /// The liveness check: an answer is fine, a socket that accepts and
+    /// stays silent (a hung or paused daemon) is "not answering" at the limit.
+    #[tokio::test]
+    async fn ping_tells_a_silent_docker_from_one_that_answers() {
+        let (path, serve) = answering("ping", b"HTTP/1.0 200 OK\r\n\r\nOK".to_vec());
+        assert_eq!(ping(&path, Duration::from_secs(2)).await, Ok(()));
+        serve.join().unwrap();
+
+        let path = std::env::temp_dir().join(format!("rh-ping-silent-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let hold = std::thread::spawn(move || listener.accept().map(|(s, _)| s));
+        let started = Instant::now();
+        let err = ping(path.to_str().unwrap(), Duration::from_millis(200))
+            .await
+            .unwrap_err();
+        assert_eq!(err, "docker: not answering");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        drop(hold.join());
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
