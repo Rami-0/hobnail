@@ -85,3 +85,11 @@ test("weather: conditions now, a curve of the next hours that starts at now, and
   assert.match(markup, /class="trend-now" style="left:0%/, "now is the curve's first point");
   assert.match(markup, /Today.*aria-label="Light rain, 14° to 21°".*Wed.*aria-label="Clear, 10° to 20°"/);
 });
+
+test("a list row without an icon still renders its supplied local fallback", () => {
+  const markup = renderToStaticMarkup(createElement(StructuredWidget, {
+    body: { kind: "item_list", items: [{ title: "Router", link: "http://router.example.test", secondary: null, time: null }] },
+    renderIcon: (icon, title) => createElement("span", { className: "fallback", "data-icon": icon }, title[0]),
+  }));
+  assert.match(markup, /class="fallback" data-icon="">R<\/span>/);
+});

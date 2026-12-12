@@ -10,6 +10,7 @@ import { bytes, duration } from "../format/index.ts";
 import { useBootstrap, useContainers, useStatsMap, useSystem } from "../live/index.ts";
 import { cellLabel, headline, ribbonCells, ribbonKey, ribbonOrder, subline, uptimeText, type Cell } from "./headline.ts";
 import { openPeek } from "./peek.ts";
+import { WidgetSkeleton } from "./WidgetSkeleton.tsx";
 import { CardButton } from "../ui/CardButton.tsx";
 
 /** The narrowest cell, and the gap between cells (board.css .rb). */
@@ -106,7 +107,7 @@ function Ribbon({ rows }: { rows: ContainerRow[] }) {
       <span className="rb-tip" ref={tip} aria-hidden="true" />
     </div>
     <div className="rb-key" data-testid="ribbon-key">
-      <ul>{ribbonKey(rows).map((entry) => <li key={entry.section} data-section={entry.section} data-tone={entry.tone}>
+      <ul>{ribbonKey(rows).map((entry) => <li key={`${entry.section}:${entry.tone ?? ""}`} data-section={entry.section} data-tone={entry.tone}>
         {entry.section === "attention" ? <a href="/app/containers?state=problem">{entry.label}</a> : entry.label}</li>)}</ul>
       <p>{grouped ? "A block is a container, or a group of healthy or stopped ones." : "Each block is a container."} Wider means more memory. Select one for details.</p>
     </div>
@@ -130,6 +131,6 @@ export function PulseWidget() {
       {rows && <p className="pulse-sub">{subline(rows, b?.hostname ?? "", uptime)}</p>}
       {data?.docker_error && rows?.length === 0 && <p className="pulse-note">Containers appear here once Hobnail can read the Docker socket.</p>}
     </div>
-    {rows && rows.length > 0 ? <Ribbon rows={rows} /> : !rows && !error && <div className="rb rb-wait" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
+    {rows && rows.length > 0 ? <Ribbon rows={rows} /> : !rows && !error && <WidgetSkeleton view="pulse" />}
   </div>;
 }

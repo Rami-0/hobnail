@@ -72,7 +72,7 @@ and obey visibility. See [login.md](login.md) and [api.md](../api.md).
 
 Every tile is added from one picker: **Add widget** on a board's read page
 (it opens the picker over the board, saves the one addition and closes),
-or **Edit board → Add** and a section's **Add item** (the addition joins the
+or **Edit board → Add widget** and a section's **Add widget** (the addition joins the
 edit). Tiles go into the section the picker was opened for (from the read
 page, the first; a board without sections gets one); nothing makes a new
 "Widgets" section. The palette's **Add widget** and **Add link** open it on
@@ -87,7 +87,7 @@ the current board, else on Home. Tabs:
 
 A widget that needs a value first (a weather tile's location, a feed's URL,
 a note's text, a list's links) asks for it inside its card and adds with
-**Add to board**; everything else adds in one click. Weather and a feed say
+**Add**; everything else adds in one click. Weather and a feed say
 so when they need provider internet access and it is off, with the switch.
 A widget's options are changed only in its tile's **Customize** panel.
 
@@ -232,7 +232,7 @@ created once when the server starts (new and upgraded installs alike):
 | Section | Tiles (12-column canvas) |
 |---|---|
 | Now | Containers at a glance (12x3), Since you last looked (4x4), Needs attention (8x4) |
-| This host | Host overview (7x3), Memory by container (5x7), Stack health, last 24 h (7x4), Host charts, last hour (12x4) |
+| This host | Host overview (7x4), Memory by container (5x4) |
 | Containers | Top 5 containers by CPU (4x4), Stacks (4x4), Recent events (4x4) |
 | Widgets | the config file's `[[widgets]]`, when there are any |
 | Bookmarks | the config file's `[[bookmarks]]` as Link list tiles, one per group (moved once, also onto an existing Home board) |
@@ -252,7 +252,9 @@ thing to look at first.
 - It is an ordinary board afterwards: edit, restyle, rename, share with a
   scoped account or delete it. Deleting it clears the Home board setting and
   it is not created again; choose another board as Home board in
-  Settings → Boards. A scoped account sees the Home entry only when the
+  Settings → Boards, or use **Set as home** on a board (unscoped Admin/Owner).
+  A confirmation appears after saving, and Settings marks the home row.
+  The sidebar uses the board’s saved name. A scoped account sees the Home entry only when the
   board is granted to it.
 - `/app/overview` opens it.
 
@@ -273,7 +275,7 @@ labelled and explain themselves.
 Wall mode shows one board on its own, full screen, for a TV or a tablet
 on the wall: no sidebar, top bar or bottom bar, and nothing to edit.
 
-- **Turn it on** with `w` on a board, from the palette (**Wall mode**, or
+- **Turn it on** with **Wall mode** on a board, with `w`, from the palette (**Wall mode**, or
   **Wall mode, cycling boards** when there is more than one board), or by
   adding `?wall=1` to a board's address:
   `/app/boards/<id>?wall=1`.
@@ -318,3 +320,30 @@ The next successful refresh replaces the reading and clears the badge.
 Generic HTTP integration tiles show evidence from manual connection tests.
 A failed retest retains the timestamp and latency of the previous successful
 test with a stale badge and the failure reason. See [Integrations](integrations.md).
+
+Add widget saves one tile in place, keeps the other widgets live, and scrolls
+the new tile into view with a brief static outline. The picker marks widgets
+already on the board and uses saved service data where available; a connected
+service without a tile shows a connection note instead of sample readings.
+
+Customize closes with Escape even when the board contains the container ribbon;
+an open choice list inside the panel takes Escape first. Long titles wrap,
+and the title field reports its 80-character limit and any shortened paste.
+Editor tools have their own row; phone editor titles wrap across the available
+width. Cancel asks before discarding changed layout and its saved draft.
+
+The widget-options save model remains separate: options are stored on provider
+placements, outside `BoardDocument`. A single Save/Cancel/Undo model needs
+validated option values in the draft and an atomic board-and-options save API,
+including placement revisions for concurrent edits. Moving only the client
+controls to board Save would risk partial saves and lost option changes.
+
+Failed widget tiles offer Retry and, for administrators, their connection or
+widget settings. Failure timestamps say Last attempt or Last success; they do
+not claim a failed read updated the data. Retry uses the existing 30-second
+refresh limit and checks that the widget belongs to a board the viewer can see.
+Loading placeholders match the widget's cells, chart, list, ribbon, memory map
+or log, and are static for every motion setting. Board controls have 44 px touch
+targets on phones. The ribbon key distinguishes red problems and amber warnings.
+New installs start with one host summary and one stacks summary; detailed host
+charts and stack health remain available in Add widget. Saved boards stay intact.

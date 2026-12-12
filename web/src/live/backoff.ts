@@ -15,8 +15,17 @@ export function nextRetryMs(ms: number): number {
 /** Time a tab may stay hidden before its stream is closed (plan 4.2). */
 export const HIDDEN_CLOSE_MS = 10000;
 
-/** Hidden longer than this: everything is fetched again on return. */
-export const STALE_AFTER_MS = 60000;
+/**
+ * The refetch after the stream opens again: at once, then no sooner than
+ * this after the last one; each reopen within twice that wait doubles it
+ * (a flapping stream), up to RESYNC_MAX_MS; a quiet spell resets it.
+ */
+export const RESYNC_MIN_MS = 2000;
+export const RESYNC_MAX_MS = 30000;
+
+/** A first fetch (bootstrap, containers) that got no answer is tried again after 1 s, doubling to 30 s. */
+export const FIRST_FETCH_RETRY_MS = 1000;
+export const FIRST_FETCH_MAX_MS = 30000;
 
 /** The "live updates stopped" pill waits this long, so quick reconnects show nothing (ROB-13). */
 export const STALE_PILL_MS = 4000;

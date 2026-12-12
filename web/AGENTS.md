@@ -64,9 +64,13 @@ the JSON API. Same origin, no Node in production.
 - One stream per tab: `GET /api/v1/stream?topics=…`, the topics being what
   the mounted hooks asked for (`useContainers` → `containers,stats`,
   `useSystem`/vitals → `system`). Closed on `pagehide` and after 10 s
-  hidden, opened again on return (everything refetched after a minute
-  away); a stream the browser closed is retried after 5 s, doubling to a
-  minute. `useLiveStatus()`: `connecting` | `live` | `reconnecting` |
+  hidden, opened again on return; a stream the browser closed is retried
+  after 5 s, doubling to a minute. Each time it opens again (a drop, a
+  server restart, a return) bootstrap, containers and strips are refetched
+  and `onConfigChange` and `onReconnect` listeners run, once per reopen
+  (`live/resync.ts`: coalesced, 2 s doubling to 30 s while it flaps). The
+  first bootstrap and containers fetches are retried (1 s doubling to
+  30 s) until they get an answer. `useLiveStatus()`: `connecting` | `live` | `reconnecting` |
   `stopped` (paused, or no topic, or no EventSource).
 - Stream messages are applied in one animation frame (at most one render
   per frame) and held while the user touches or scrolls.
@@ -78,7 +82,9 @@ the JSON API. Same origin, no Node in production.
   `useVitalsRings`, `useStrips`, `useLiveStatus`, `useLiveInfo`,
   `useNewBuild`, `useNow` (server-corrected seconds, every 30 s),
   `useReached(at)` (true from that server second on), `serverNow()`,
-  `onConfigChange(cb)`.
+  `onConfigChange(cb)`, `onReconnect(cb)` (a `LoadBoundary` that failed
+  draws its part again; one that failed on a missing chunk reloads the
+  page once, `ui/chunk.ts`).
 
 ## Commands (from the repository root; Node runs in a container)
 

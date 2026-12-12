@@ -82,3 +82,6 @@ says so and names the setting, with no retry: asking again does not help. The pa
 and the tile open `/app/host#docker-disk`. With `[docker] enabled = false`
 the section and the palette item are not shown, the tile says discovery is
 off, and the route refuses (`docker_disabled`) without asking the socket.
+
+Container names in Top processes and Process usage by container open that
+container's Logs tab directly.

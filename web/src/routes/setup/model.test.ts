@@ -16,41 +16,32 @@ const link: SetupItem = {
 };
 const widget: SetupItem = { id: "w", included: true, name: "Reading", group: "", target: { kind: "board", payload: { kind: "widget", widget_id: "m2" } } };
 
-test("with something to connect: Look, Services, Connections, Finish; edits kept, boundaries hold", () => {
+test("the step count stays stable before and after services are selected", () => {
   const before: SetupDocument = { step: "appearance", theme: "ember", items: [link] };
-  assert.deepEqual(stepsShown(before.items), ["appearance", "select", "connections", "review"]);
+  assert.deepEqual(stepsShown(), ["appearance", "select", "connections", "alerts", "review"]);
   assert.equal(move(before, "back"), before);
-  const select = move(before, "continue");
-  assert.equal(select.step, "select");
-  const connections = move(select, "continue");
-  assert.equal(connections.step, "connections");
-  const review = move(connections, "continue");
-  assert.equal(review.step, "review");
-  assert.equal(move(review, "continue"), review);
-  assert.deepEqual(move(move(move(review, "back"), "back"), "back"), before);
-  assert.deepEqual([...selectedGroups(review)], [["Tools", before.items]]);
-});
-
-test("with nothing to connect the connections step is skipped both ways", () => {
-  for (const items of [[], [widget], [{ ...link, included: false }]]) {
-    const select: SetupDocument = { step: "select", theme: null, items };
-    assert.equal(needsConnections(items), false);
-    assert.deepEqual(stepsShown(items), ["appearance", "select", "review"]);
-    const review = move(select, "continue");
-    assert.equal(review.step, "review");
-    assert.equal(move(review, "back").step, "select");
+  let next = before;
+  for (const step of ["select", "connections", "alerts", "review"]) {
+    next = move(next, "continue");
+    assert.equal(next.step, step);
   }
-  // A draft left on connections after its last service went: both ways out.
-  const stranded: SetupDocument = { step: "connections", theme: null, items: [] };
-  assert.equal(move(stranded, "back").step, "select");
-  assert.equal(move(stranded, "continue").step, "review");
+  assert.equal(move(next, "continue"), next);
+  for (let n = 0; n < 4; n++) next = move(next, "back");
+  assert.deepEqual(next, before);
+  assert.deepEqual([...selectedGroups({ ...before, step: "review" })], [["Tools", before.items]]);
+  for (const items of [[], [widget], [{ ...link, included: false }]]) {
+    assert.equal(needsConnections(items), false);
+    const select: SetupDocument = { step: "select", theme: null, items };
+    assert.equal(move(select, "continue").step, "connections");
+    assert.equal(move({ ...select, step: "connections" }, "continue").step, "alerts");
+  }
 });
 
 test("a draft saved on the old discover step is shown and moved as the services step", () => {
   const discover: SetupDocument = { step: "discover", theme: null, items: [] };
   assert.equal(shownStep(discover.step), "select");
   assert.equal(move(discover, "back").step, "appearance");
-  assert.equal(move(discover, "continue").step, "review");
+  assert.equal(move(discover, "continue").step, "connections");
   for (const step of ["appearance", "select", "connections", "review"] as const) {
     assert.notEqual(move({ step, theme: null, items: [link] }, "continue").step, "discover");
     assert.notEqual(move({ step, theme: null, items: [link] }, "back").step, "discover");
@@ -197,4 +188,17 @@ test("a service lacks its sign-in until a required secret is saved; a reused con
   assert.equal(missingCredential(service, undefined, undefined), undefined);
   const bookmark: SetupItem = { ...service, target: { kind: "board", payload: { kind: "link", title: "Docs", url: "https://example.test" } } };
   assert.equal(missingCredential(bookmark, fields, undefined), undefined);
+});
+
+test("conditional credentials only require the selected API variant", () => {
+  const fields = [
+    { ...field("version", "select", false), default: "v6" },
+    { ...field("password", "secret", true), when: { field: "version", equals: "v6" } },
+    { ...field("api_token", "secret", true), when: { field: "version", equals: "v5" } },
+  ];
+  const service: SetupItem = { ...link, target: { kind: "provider", provider: "pihole", base_url: "https://service.test", enabled: true, options: {} } };
+  assert.equal(missingCredential(service, fields, { password: "https://service.test" }), undefined);
+  assert.equal(missingCredential(service, fields, { api_token: "https://service.test" })?.id, "password");
+  const v5: SetupItem = { ...service, target: { kind: "provider", provider: "pihole", base_url: "https://service.test", enabled: true, options: { version: "v5" } } };
+  assert.equal(missingCredential(v5, fields, { api_token: "https://service.test" }), undefined);
 });

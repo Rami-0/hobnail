@@ -1,3 +1,4 @@
+import { linkErrors, readLinks } from "./linkRows.ts";
 import { origin } from "../boards/document.ts";
 import type { Field } from "../api/gen/Field.ts";
 
@@ -40,7 +41,8 @@ export function schemaValues(fields: Field[], input: Values, bound?: Record<stri
       continue;
     }
     if (kind === "list") {
-      const list = (Array.isArray(value) ? value.map(String) : String(value).split("\n")).map((s) => s.trim()).filter(Boolean);
+      if (id === "links") Object.assign(errors, linkErrors(readLinks(value)));
+      const list = (Array.isArray(value) ? value.map(String) : String(value).split("\n")).map((s) => id === "links" ? s : s.trim()).filter(Boolean);
       if ((field.required && !list.length) || list.length > 16 || list.some((s) => max !== null && s.length > max)) {
         errors[id] = "Enter up to 16 valid lines.";
       }

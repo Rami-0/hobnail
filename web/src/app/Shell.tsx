@@ -187,8 +187,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   }, [full, settled]);
 
   // ---- tab title and favicon ----
+  // Problems only (live/problems.ts); firing alerts have their own badge on Alerts.
   const firing = useAlertCount();
-  const problems = hidden ?? Math.max(problemCount(ctrs.data), firing);
+  const problems = hidden ?? problemCount(ctrs.data);
   useTabTitle(title, b?.title ?? null, problems);
 
   // ---- the owner's default theme, for a browser that has not chosen ----
@@ -481,8 +482,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
         </Button>
       )}
       <div className="app">
+        {/* A sidebar that throws leaves its empty column; the page stays. */}
         {inWall ? null : full ? (
-          <Sidebar
+          <LoadBoundary fallback={null} failed={<aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />}><Sidebar
             route={loc.route}
             site={b?.title ?? null}
             open={open}
@@ -499,7 +501,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
             onKeys={() => setKeys(true)}
             sideRef={sideRef}
             filterRef={filterRef}
-          />
+          /></LoadBoundary>
         ) : (
           <aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />
         )}
@@ -582,11 +584,11 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <HouseIcon aria-hidden="true" />
           <span>Home</span>
         </a>
-        <a className="bb-i" href={appHref("/containers")} aria-current={r === "containers" || r === "container" ? "page" : undefined}>
+        <a className="bb-i" href={appHref("/containers")} aria-current={r === "containers" || r === "container" || r === "container_logs" ? "page" : undefined}>
           <BoxIcon aria-hidden="true" />
           <span>Containers</span>
         </a>
-        <a className="bb-i" href="/app/logs" aria-current={["logs", "container_logs", "stack_logs"].includes(r) ? "page" : undefined}>
+        <a className="bb-i" href="/app/logs" aria-current={["logs", "stack_logs"].includes(r) ? "page" : undefined}>
           <ScrollTextIcon aria-hidden="true" />
           <span>
             Logs
@@ -598,7 +600,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <span>
             Alerts
           </span>
-          {firing > 0 && <b className="bb-n">{firing}</b>}
+          {firing > 0 && <b className="bb-n" title="Alerts firing">{firing}<span className="sr"> firing</span></b>}
         </a>
         </>}
         <Button variant="ghost"

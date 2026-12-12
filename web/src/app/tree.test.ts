@@ -28,8 +28,9 @@ const ctr = (name: string, stack: string, state = "running", label = "running") 
 
 const view = {
   groups: [
-    { name: "shop", title: "Shop", icon: null, collapsed: false, running: 1, stopped: 1, containers: [ctr("web", "shop"), ctr("db", "shop", "exited", "stopped")] },
-    { name: "tools", title: "Tools", icon: null, collapsed: false, running: 1, stopped: 0, containers: [ctr("proxy", "", "running", "unhealthy")] },
+    { name: "shop", title: "Shop", icon: null, collapsed: false, running: 1, stopped: 1, containers: [ctr("web", "shop"), { ...ctr("db", "shop", "exited", "stopped"), exit_code: 1, attention: { severity: "warn", reason: "stopped, exit 1" } }] },
+    { name: "tools", title: "Tools", icon: null, collapsed: false, running: 1, stopped: 0, containers: [{ ...ctr("proxy", "", "running", "unhealthy"), attention: { severity: "bad", reason: "unhealthy" } }] },
+    { name: "calm", title: "Calm", icon: null, collapsed: false, running: 0, stopped: 1, containers: [ctr("old", "calm", "exited", "stopped")] },
     { name: "empty", title: "Empty", icon: null, collapsed: false, running: 0, stopped: 0, containers: [] },
   ],
   fetched_at: 1,
@@ -37,16 +38,18 @@ const view = {
   now: 1,
 } as unknown as ContainersView;
 
-test("tree: stacks with counts, trouble and project flags; empty groups left out", () => {
+test("tree: stacks with counts, worst problem and project flags; empty groups left out", () => {
   const t = treeOf(view);
   assert.deepEqual(
     t.map((s) => [s.name, s.running, s.total, s.trouble, s.project]),
     [
-      ["shop", 1, 2, false, true],
-      ["tools", 1, 1, true, false],
+      // A non-zero exit is a problem (amber); a clean stop is not (live/problems.ts).
+      ["shop", 1, 2, "warn", true],
+      ["tools", 1, 1, "bad", false],
+      ["calm", 0, 1, null, true],
     ],
   );
-  assert.deepEqual(treeTotals(t), { running: 2, total: 3 });
+  assert.deepEqual(treeTotals(t), { running: 2, total: 4 });
   assert.equal(t[0]?.ctrs[0]?.search, "web shop img/web");
   assert.deepEqual(treeOf(null), []);
 });
@@ -62,15 +65,15 @@ test("filter: a stack name keeps all its containers; otherwise only matches; emp
     [["tools", ["proxy"]]],
   );
   assert.equal(filterTree(t, "nothing").length, 0);
-  assert.equal(filterTree(t, "").length, 2);
+  assert.equal(filterTree(t, "").length, 3);
 });
 
 test("rows: a line per stack, and its containers while it is open", () => {
   const all = filterTree(treeOf(view), "");
-  assert.equal(treeRows(all, {}, false, null), 5);
-  assert.equal(treeRows(all, { shop: true }, false, null), 3);
+  assert.equal(treeRows(all, {}, false, null), 7);
+  assert.equal(treeRows(all, { shop: true }, false, null), 5);
   // the open container's stack and a filter keep a folded stack open
-  assert.equal(treeRows(all, { shop: true }, false, "db"), 5);
+  assert.equal(treeRows(all, { shop: true }, false, "db"), 7);
   assert.equal(treeRows(filterTree(treeOf(view), "web"), { shop: true }, true, null), 2);
 });
 

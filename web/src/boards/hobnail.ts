@@ -13,6 +13,7 @@ import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import { containerHref, logsHref } from "../app/paths.ts";
 import { ago, bytes, clockTime, duration, pct } from "../format/index.ts";
+import { isProblem } from "../live/problems.ts";
 import { eventLabel } from "../routes/container/events.ts";
 import { DISK_HREF, totalSize } from "../routes/host/disk.ts";
 import type { PipState } from "../ui/trend.ts";
@@ -287,10 +288,19 @@ export function attentionCounts(groups: readonly GroupRow[] | null, view: { runn
   return {
     running: groups.reduce((n, group) => n + group.running, 0),
     stopped: groups.reduce((n, group) => n + group.stopped, 0),
-    problems: rows.filter((row) => row.attention !== null).length,
+    problems: rows.filter(isProblem).length,
     firing: view.firing,
-    cleanStops: rows.filter((row) => row.state !== "running" && row.attention === null).length,
+    cleanStops: rows.filter((row) => row.state !== "running" && !isProblem(row)).length,
   };
+}
+
+// The footer counts current container problems separately from alerts and
+// recovered events that also appear in Needs attention.
+export function hiddenAttention(items: readonly OverviewAttention[], shown: number, groups: readonly GroupRow[] | null, total: number): { problems: number; other: number } {
+  const names = groups ? new Set(groups.flatMap((g) => g.containers).filter(isProblem).map((r) => r.name)) : null;
+  const current = (item: OverviewAttention) => item.container && (names ? names.has(item.name) : item.reason !== "recovered");
+  const visible = new Set(items.slice(0, shown).filter(current).map((item) => item.name));
+  return { problems: Math.max(0, total - visible.size), other: items.slice(shown).filter((item) => !current(item)).length };
 }
 
 /**

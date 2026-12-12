@@ -92,19 +92,19 @@ try {
         await inp.click('button[data-testid="drawer-open"]');
         await sleep(1000);
       }
+      // A missing route chunk (an upgrade replaced it) reloads the page
+      // once, while the server answers; the fresh document has the chunk.
+      await tab.ev(`window.__beforeReload = 1`);
       await block("*.js");
       await inp.click('[data-testid="sidebar"] a[href="/app/history"]');
-      const reload = 'main [role="alert"] button';
-      assert.ok(await tab.until(`document.querySelector('${reload}')?.textContent === "Reload"`), "missing chunk offers Reload");
+      assert.ok(await tab.until(`!window.__beforeReload && !!document.querySelector('[data-testid="history"] .ch-canvas svg')`, 20000), "missing route chunk reloads the page and recovers the route and plot");
       assert.ok(missing, "one asset request returned 404");
-      assert.ok(await inp.box(reload, false), "Reload is visible");
-      assert.ok(await tab.until(`!!document.querySelector('[data-testid="sidebar"]')`), "shell survives");
-
+      assert.equal(await tab.ev(`document.body.textContent.includes("Could not load")`), false, "no load error after the reload");
       await tab.send("Fetch.disable");
-      await inp.click(reload);
-      assert.ok(await tab.until(`!!document.querySelector('[data-testid="history"] .ch-canvas svg')`, 20000), "reload recovers the route and plot");
-      console.log(`${label}: missing route chunk shows Reload and recovers after reload`);
+      console.log(`${label}: missing route chunk reloads once and recovers`);
 
+      // A second miss within the guard does not reload again: it offers Reload.
+      const reload = 'main [role="alert"] button';
       await block("UsageCharts-*.js");
       await tab.send("Page.reload");
       assert.ok(await tab.until(`!!document.querySelector('[data-testid="history"]')`), "history loads with the chart offline");

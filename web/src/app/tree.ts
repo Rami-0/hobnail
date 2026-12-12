@@ -1,5 +1,6 @@
 // Data and filtering for the sidebar stack tree.
 import type { ContainersView } from "../api/gen/ContainersView.ts";
+import { worstProblem } from "../live/problems.ts";
 
 export interface TreeCtr {
   name: string;
@@ -16,14 +17,12 @@ export interface TreeStack {
   title: string;
   running: number;
   total: number;
-  /** A container in it is unhealthy, restarting or dead. */
-  trouble: boolean;
+  /** Its worst problem (live/problems.ts): red, amber, or none. */
+  trouble: "bad" | "warn" | null;
   /** A compose project of this name exists: its merged logs page does too (LG-09). */
   project: boolean;
   ctrs: TreeCtr[];
 }
-
-const TROUBLE = new Set(["unhealthy", "restarting", "dead"]);
 
 export function treeOf(view: ContainersView | null): TreeStack[] {
   if (!view) return [];
@@ -47,7 +46,7 @@ export function treeOf(view: ContainersView | null): TreeStack[] {
         title: g.title,
         running: ctrs.filter((c) => c.running).length,
         total: ctrs.length,
-        trouble: g.containers.some((c) => TROUBLE.has(c.label)),
+        trouble: worstProblem(g.containers),
         project: g.containers.some((c) => c.stack === g.name),
         ctrs,
       };

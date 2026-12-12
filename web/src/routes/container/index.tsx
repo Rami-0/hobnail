@@ -1,5 +1,5 @@
 // Container detail routes share the time window and subscribe to live stats.
-import { BoxIcon, CircleAlertIcon, ExternalLinkIcon, PencilIcon, TerminalIcon, TriangleAlertIcon } from "lucide-react";
+import { BoxIcon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { NearCharts } from "./NearCharts.tsx";
@@ -8,19 +8,16 @@ import type { ContainerRow } from "../../api/gen/ContainerRow.ts";
 import type { Why } from "../../api/gen/Why.ts";
 import { api, useSession } from "../../api/session.ts";
 import { navigate, useRoute } from "../../app/router.ts";
-import { bindingLink, bytes, duration, localTime, pct, rowLink, viewerHost } from "../../format/index.ts";
+import { bindingLink, bytes, duration, localTime, pct, viewerHost } from "../../format/index.ts";
 import { onConfigChange, useBootstrap, useContainers, useNow, useStat } from "../../live/index.ts";
-import { copyAndTell } from "../../ui/clipboard.ts";
-import { Menu } from "../../ui/Menu.tsx";
 import { EmptyState } from "../../ui/Note.tsx";
 import { Sparkline } from "../../ui/Sparkline.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { TabNav } from "../../ui/TabNav.tsx";
 import { LayerChips } from "./LayerChips.tsx";
 import { play, type Entry } from "../../ui/motion.ts";
-import { ServiceIcon, StatusDot } from "../containers/parts.tsx";
 import { SPARK_POINTS } from "../containers/liveCells.ts";
-import { commandsFor } from "./commands.ts";
+import { ContainerHeader } from "./Header.tsx";
 import { EditDialog } from "./EditDialog.tsx";
 import { Fold, Pairs } from "./bits.tsx";
 import { eventLabel, historyHref } from "./events.ts";
@@ -173,7 +170,6 @@ export default function ContainerPage() {
   const tab = visibleTabs.find((item) => item.id !== "logs" && item.id === loc.search.get("tab"))?.id ?? "overview";
   const charts = tab === "overview" || tab === "metrics";
   const zoomed = win.kind === "zoom";
-  const open = rowLink(row, host);
   const loading = load.kind === "ok" && load.key !== key;
   // `?edit=override` first, the rest of the query (the range) kept.
   const editHref = `?${new URLSearchParams([["edit", "override"], ...[...loc.search].filter(([k]) => k !== "edit")]).toString()}`;
@@ -186,8 +182,6 @@ export default function ContainerPage() {
   const own = detail.labels.filter(([k]) => !isBookkeeping(k));
   const book = detail.labels.filter(([k]) => isBookkeeping(k));
   const up = row.state === "running" && row.started_at ? duration(now - row.started_at) : null;
-  // Copy-paste commands for a signed-in person; Hobnail itself never runs them.
-  const commands = session.session?.user ? commandsFor({ name: row.name, state: row.state, compose: detail.compose }) : [];
 
   const zoomLink = zoomed ? <a className="btn sm ghost" href={loc.pathname + resetSearch(loc.query, range)} data-testid="reset-zoom">Reset zoom</a> : null;
   // The range bar (the sketch's): presets as one segmented control, the
@@ -212,33 +206,7 @@ export default function ContainerPage() {
 
   return (
     <div className="page cd-page cd">
-      <header className="cd-head" data-testid="ctr-head">
-        <ServiceIcon name={row.icon} label={row.title} size="lg" />
-        <div className="cd-title">
-          <h1><StatusDot dot={row.dot} /> <span className="ctr-t">{row.title}</span></h1>
-          <p className="cd-sub">
-            {row.title !== row.name && <>{row.name} · </>}<span className="mono">{row.image}</span>
-            {row.stack !== row.name && <> · <a href={`/app/containers?stack=${encodeURIComponent(row.stack)}`}>{row.stack}</a> stack</>}
-            {" · "}<span className="mono" title={detail.id}>{detail.id.slice(0, 12)}</span>
-          </p>
-        </div>
-        {(open || canEdit || commands.length > 0) && <div className="cd-acts">
-          {commands.length > 0 && <Menu label="Commands to run on the host" testId="commands" triggerClassName="btn btn-ghost" wide
-            trigger={<><TerminalIcon aria-hidden="true" /> Commands</>}
-            header="Hobnail is read-only; run these on the host. Choose one to copy it."
-            items={commands.map((c) => ({
-              label: <span className="menu-cmd"><span>{c.label}</span><code>{c.text}</code></span>,
-              testId: c.testId,
-              onSelect: () => void copyAndTell(c.text),
-            }))} />}
-          {open && <a className="btn btn-outline" href={open} target="_blank" rel="noopener noreferrer" data-testid="open">
-            <ExternalLinkIcon aria-hidden="true" /> Open
-          </a>}
-          {canEdit && <a className="btn btn-default" href={editHref} data-testid="edit" title="Display name, group, icon, link">
-            <PencilIcon aria-hidden="true" /> Edit
-          </a>}
-        </div>}
-      </header>
+      <ContainerHeader row={row} id={detail.id} compose={detail.compose} canEdit={canEdit} editHref={editHref} testId="ctr-head" />
       <TabNav variant="segmented" layout="container" label="Container sections" items={visibleTabs} current={tab} testId="ctr-tabs" />
       {dockerError && (
         <output className="cd-note warn">

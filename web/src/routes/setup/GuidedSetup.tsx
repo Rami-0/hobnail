@@ -4,6 +4,7 @@ import type { BoardSuggestion } from "../../api/gen/BoardSuggestion.ts";
 import type { ApiResult } from "../../api/client.ts";
 import type { DetectedService } from "../../api/gen/DetectedService.ts";
 import { api } from "../../api/session.ts";
+import type { IntegrationView } from "../../api/gen/IntegrationView.ts";
 import type { IntegrationVerdict } from "../../api/gen/IntegrationVerdict.ts";
 import type { SetupCredentialChange } from "../../api/gen/SetupCredentialChange.ts";
 import type { SetupDiscovery } from "../../api/gen/SetupDiscovery.ts";
@@ -30,12 +31,15 @@ import { PageHeader } from "../../ui/PageHeader.tsx";
 import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { Steps } from "../../ui/Steps.tsx";
 import { SchemaForm, pinField } from "../../configuration/SchemaForm.tsx";
-import { connectionValues, hasEndpoint, initial as defaults } from "../../configuration/schema.ts";
+import { ConnectionFields } from "../../configuration/ConnectionFields.tsx";
+import { connectionValues, hasEndpoint, schemaValues, initial as defaults } from "../../configuration/schema.ts";
 import type { Provider } from "../../api/gen/Provider.ts";
 import { ThemeCards } from "../../app/ThemeCards.tsx";
 import { chooseFound, foundLine, foundNote, foundServices, groupSuggestions, hasConnection, incompleteField, kindLabel, matchFound, missingCredential, move, onlyPick,
   selectedGroups, shownStep, STEP_NAMES, stepsShown, STEPS, suggestedGroup, tickedSources, type Found } from "./model.ts";
 import "../../styles/sheet.css";
+import { STARTER_RULES, starterRules } from "./starter-rules.ts";
+import type { Save } from "../settings/shared.tsx";
 import "./setup.css";
 
 const PATH = "/api/v1/onboarding";
@@ -90,15 +94,17 @@ function foundItem({ provider, url, label, source }: Found): SetupItem {
 
 // `draft`: a failed draft save, holding the step it was saving, which
 // "Retry save" saves again (`signIn`: with the typed sign-in details).
-type Failure = { message: string; stale?: boolean; draft?: SetupDocument["step"]; signIn?: boolean; item?: string; field?: string };
+type Failure = { rules?: boolean; message: string; stale?: boolean; draft?: SetupDocument["step"]; signIn?: boolean; item?: string; field?: string };
 type Failed = Exclude<ApiResult<unknown>, { kind: "ok" }>;
 
 function setupFailure(result: Failed, draft?: SetupDocument["step"]): Failure {
-  const [, item, field] = result.kind === "invalid" ? result.field?.split(".") ?? [] : [];
+  const [, item, ...parts] = result.kind === "invalid" ? result.field?.split(".") ?? [] : [];
+  const field = parts.join(".") || undefined;
   return { message: result.message, stale: result.kind === "stale", draft, item, field };
 }
 
 function Wizard({ initial }: { initial: SetupDraft }) {
+  const [integrations, setIntegrations] = useState<IntegrationView[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
@@ -111,6 +117,11 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         setCatalogError("");
       } else setCatalogError(result.message);
     });
+    void api.get<IntegrationView[]>("/api/v1/integrations", { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.kind === "ok") setIntegrations(result.data);
+      else setCatalogError(result.message);
+    });
     return () => controller.abort();
   }, [catalogAttempt]);
   const [draft, setDraft] = useState(initial);
@@ -121,6 +132,9 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   const [detections, setDetections] = useState<DetectedService[]>([]);
   const [scan, setScan] = useState(0);
   const [checking, setChecking] = useState(false);
+  const [selectedRules, setSelectedRules] = useState<string[]>([]);
+  const [addedRules, setAddedRules] = useState<string[]>([]);
+  const [bulk, setBulk] = useState<{ suggestions: BoardSuggestion[]; apps: Found[] }>();
   const [query, setQuery] = useState("");
   const [connectOpen, setConnectOpen] = useState(false);
   const [providerQuery, setProviderQuery] = useState("");
@@ -136,7 +150,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   const step = shownStep(doc.step);
   const dirty = doc !== draft.document;
   const credentialPending = Object.keys(credentials).length > 0;
-  const shownSteps = stepsShown(doc.items);
+  const shownSteps = stepsShown();
   const stepIndex = shownSteps.indexOf(step);
   const chosenTheme = doc.theme ?? draft.theme_default;
 
@@ -164,6 +178,10 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     window.scrollTo({ top: 0, behavior: "instant" });
     heading.current?.focus({ preventScroll: true });
   }, [step]);
+
+  useEffect(() => {
+    if (failure?.item) document.querySelector<HTMLElement>('.setup-fields [aria-invalid="true"]')?.focus();
+  }, [failure, step]);
 
   useEffect(() => {
     if (!isTheme(chosenTheme)) return;
@@ -212,10 +230,12 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     const body: SetupUpdate = { revision: draft.revision, document: {
       ...next, items: next.items.map((item) => {
         const target = item.target;
-        if (target.kind === "board") return item;
-        const schema = providers.find((entry) => entry.id === target.provider)?.fields ?? [];
-        const { options } = connectionValues(schema, { ...target.options, ...target });
-        return { ...item, target: { ...target, options: { ...target.options, ...options } } };
+        const provider = providerFor(item);
+        const widget = provider?.widgets.find((entry) => entry.recommended);
+        const widget_options = widget ? schemaValues(widget.fields, { ...defaults(widget.fields), ...item.widget_options }).values : item.widget_options;
+        if (target.kind === "board") return { ...item, widget_options };
+        const { options } = connectionValues(provider?.fields ?? [], { ...target.options, ...target });
+        return { ...item, widget_options, target: { ...target, options: { ...target.options, ...options } } };
       }),
     }, credentials: changes };
     const response = await api.request<SetupDraft>("PUT", `${PATH}/draft`, { body });
@@ -336,6 +356,21 @@ function Wizard({ initial }: { initial: SetupDraft }) {
   }
 
   async function go(action: "back" | "continue" | "finish") {
+    if (action === "continue" && step === "alerts" && selectedRules.length) {
+      setBusy(true);
+      setFailure(undefined);
+      const current = await api.get<{ hash: string; rules: { id: string }[] }>("/api/settings/notifications");
+      if (current.kind !== "ok") { setFailure({ message: current.message, rules: true }); setBusy(false); return; }
+      let hash = current.data.hash;
+      for (const item of starterRules(selectedRules, current.data.rules.map(({ id }) => id))) {
+        const result = await api.post<Save>("/api/settings/alerts", { base_hash: hash, action: "add", item });
+        if (result.kind !== "ok") { setFailure({ message: result.message, rules: true }); setBusy(false); return; }
+        hash = result.data.hash;
+        setAddedRules((previous) => [...previous, String(item.name)]);
+      }
+      setSelectedRules([]);
+      setBusy(false);
+    }
     // Continue saves the sign-in details typed on the connections step with
     // it; Back and Skip leave them as typed.
     await goTo(move(doc, action), action === "continue" && step === "connections");
@@ -369,6 +404,19 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     const fields = providers.find((entry) => entry.id === provider)?.fields;
     if (incompleteField(item, !fields || hasEndpoint(fields))) return;
     return missingCredential(item, fields, draft.credential_bindings[item.id]);
+  }
+
+  function providerFor(item: SetupItem) {
+    const target = item.target;
+    const integration = target.kind === "board" && target.payload.kind === "integration" ? target.payload.integration_id : undefined;
+    const kind = target.kind === "provider" ? target.provider : integrations.find((entry) => entry.id === integration)?.kind;
+    return providers.find((provider) => provider.id === kind);
+  }
+
+  function widgetProblem(item: SetupItem) {
+    const widget = providerFor(item)?.widgets.find((entry) => entry.recommended);
+    if (!widget) return;
+    return Object.keys(schemaValues(widget.fields, { ...defaults(widget.fields), ...item.widget_options }).errors)[0];
   }
 
   async function create() {
@@ -430,7 +478,8 @@ function Wizard({ initial }: { initial: SetupDraft }) {
     let content: ReactNode;
     let canTest = true;
     if (target.kind === "provider") {
-      const schema = providers.find((entry) => entry.id === target.provider)?.fields;
+      const provider = providers.find((entry) => entry.id === target.provider);
+      const schema = provider?.fields;
       if (!schema) return null;
       const bound = draft.credential_bindings[id];
       const values = { ...target.options, ...target, ...Object.fromEntries(changes.map((entry) => [entry.field ?? "", entry.secret])) };
@@ -438,7 +487,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
       const fields = endpoint ? [...schema, pinField] : schema;
       canTest = (!endpoint || !!target.base_url) && target.enabled;
       content = <>
-        <SchemaForm id={id} schema={fields} values={values} bound={bound}
+        <ConnectionFields id={id} schema={schema} values={values} bound={bound}
           cleared={Object.fromEntries(changes.map((entry) => [entry.field ?? "", entry.secret === null]))}
           errors={Object.fromEntries(fields.map(({ id: key }) => [key, fieldError(id, key) ?? ""]))}
           onChange={(key, value) => {
@@ -480,6 +529,12 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         <span className="setup-kind">{serviceKind(item)}</span></header>
       {where && <p className="muted setup-help">{where}</p>}
       {content}
+        {providerFor(item)?.widgets.filter((widget) => widget.recommended && widget.fields.some((field) => field.id !== "refresh")).map((widget) => <div className="connection-fields" key={widget.id}>
+          <h4>{widget.name} widget</h4>
+          <SchemaForm id={`${id}-widget`} schema={widget.fields.filter((field) => field.id !== "refresh")} values={{ ...defaults(widget.fields), ...item.widget_options }}
+            errors={Object.fromEntries(widget.fields.map(({ id: key }) => [key, fieldError(id, `widget_options.${key}`) ?? ""]))}
+            onChange={(key, value) => update(id, { widget_options: { ...defaults(widget.fields), ...item.widget_options, [key]: value } })} />
+        </div>)}
       <div className="setup-item-acts"><Button data-testid="setup-test" disabled={controlsDisabled || !canTest} onClick={() => void test(item)}>{changes.length ? "Save and test connection" : "Test connection"}</Button></div>
       {result && <Note kind={typeof result !== "string" && result.ok ? "ok" : "warn"} testId="setup-verdict">
         {typeof result === "string" ? result : result.message}
@@ -520,9 +575,8 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         <h3 id="setup-found">Found on this server <span className="setup-count">{total}</span></h3>
         {total > 6 && <span className="setup-bulk">
           <Button size="sm" variant="ghost" disabled={itemLimit || ticked === matching.length + apps.length} onClick={() => {
-            chooseDetected(apps, true);
-            choose(matching, true);
-          }}>Select all</Button>
+            setBulk({ suggestions: matching.filter(({ payload }) => !onBoard.has(payloadIdentity(payload))), apps: apps.filter(({ source }) => !foundOn.has(source)) });
+          }}>Select all ({Math.min(ITEM_LIMIT - doc.items.length, matching.length + apps.length - ticked)})</Button>
           <Button size="sm" variant="ghost" disabled={ticked === 0} onClick={() => {
             chooseDetected(apps, false);
             choose(matching, false);
@@ -590,7 +644,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         <fieldset className="setup-fields" disabled={busy || failure?.stale}>
           {step === "appearance" && <>
             <p>Choose how Hobnail looks. You can change it any time in Settings.</p>
-            <ThemeCards label="Default theme" value={isTheme(doc.theme) ? doc.theme : null} onPick={(theme) => setDoc((previous) => ({ ...previous, theme }))} />
+            <ThemeCards label="Default theme" value={isTheme(chosenTheme) ? chosenTheme : "auto"} onPick={(theme) => setDoc((previous) => ({ ...previous, theme }))} />
             {doc.theme !== null && <Button size="sm" variant="ghost" data-testid="setup-theme-default" onClick={() => setDoc((previous) => ({ ...previous, theme: null }))}>
               Use the current default ({THEME_LABEL[isTheme(draft.theme_default) ? draft.theme_default : "auto"]})</Button>}
           </>}
@@ -622,8 +676,20 @@ function Wizard({ initial }: { initial: SetupDraft }) {
             {!connections.length && !catalogError && <p className="muted">{!providers.length && chosen.some((item) => item.target.kind === "provider")
               ? "Loading connection fields…" : "Nothing you chose needs an address."}</p>}
           </>}
+          {step === "alerts" && <>
+            <p>Choose starter rules to turn on now, or continue without them. Nothing is selected by default.</p>
+            <Note kind="info">These rules show alerts in Hobnail’s own alert log only. They notify nobody until you add a channel and assign it to a rule on <a href="/app/alerts?add=channel" target="_blank" rel="noreferrer">Alerts (opens in a new tab)</a>.</Note>
+            <p className="setup-help">Disk and memory rules need host metrics enabled in Settings › Data collection. A container rule watches all containers, including ones you leave off the board.</p>
+            <div className="setup-starter-rules">{STARTER_RULES.map(({ name, label, description }) => <div key={name}>
+              <Checkbox checked={selectedRules.includes(name)} disabled={addedRules.includes(name)} label={label}
+                onChange={(on) => setSelectedRules((previous) => on ? [...previous, name] : previous.filter((entry) => entry !== name))} />
+              <p className="muted setup-help">{addedRules.includes(name) ? "Added. Manage this rule on Alerts." : description}</p>
+            </div>)}</div>
+            <p className="muted setup-help">Adding rules saves them immediately, before creating your board. Existing rules are kept.</p>
+          </>}
           {step === "review" && <>
             <p>Hobnail will create a board named <strong>Home</strong>. It’s the first page you see after signing in.</p>
+            {addedRules.length > 0 && <Note kind="ok">Starter alert rules are on. Alerts appear in Hobnail; assign a channel on Alerts to receive notifications.</Note>}
             <p>It starts with Hobnail’s own widgets: containers at a glance, needs attention, host and recent activity.
               {groups.size === 0 ? " Your services can be added any time with Add widget on the board." : " Then what you chose:"}</p>
             {credentialPending && <Note kind="warn">Only saved credentials are included. Go back to save or clear any remaining credential entries.</Note>}
@@ -639,10 +705,12 @@ function Wizard({ initial }: { initial: SetupDraft }) {
                 const matches = matchId ? draft.matching_integrations[matchId] : undefined;
                 const matchError = error?.field === "integration_choice";
                 const needs = lacks(item);
-                const fix = matchError ? (!matches ? "base_url" : undefined) : error?.field ?? incomplete ?? needs?.id;
+                const widgetField = widgetProblem(item);
+                const fix = matchError ? (!matches ? "base_url" : undefined) : error?.field ?? incomplete ?? needs?.id ?? (widgetField ? `widget_options.${widgetField}` : undefined);
                 return <li key={item.id}><span className="setup-review-name">{item.name || "Unnamed service"}</span>
                   <span className="setup-kind">{kindLabel(item)}</span>
                   {incomplete && <span className="setup-review-note">{incomplete === "name" ? "Needs a name" : "Needs an address"}: it will not be added</span>}
+                  {widgetField && <span className="setup-review-note">Needs widget options before it can be added</span>}
                   {needs && <span className="setup-review-note">Needs its {needs.label}: it will not be added</span>}
                   {matches && <Field id={`${item.id}-match`} label={`Connection for ${item.name}`}
                     hint={`Matches existing ${matches.map(({ name }) => name).join(", ")}. Reuse keeps the saved connection and its credential.`}
@@ -653,7 +721,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
                   </Field>}
                   {error && (!matchError || !matches) && <p className="bad-fg" role="alert">{error.message}</p>}
                   {fix && <Button variant="link" disabled={controlsDisabled} onClick={() => void goTo({
-                    ...doc, step: connectionFields.includes(fix) ? "connections" : "select",
+                    ...doc, step: (connectionFields.includes(fix) || fix.startsWith("widget_options.")) ? "connections" : "select",
                   })}>Fix {item.name || "unnamed service"}</Button>}
                 </li>;
               })}</ul>
@@ -661,6 +729,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
           </>}
         </fieldset>
         {failure && (!failure.item || !shown) && <Note kind="bad" action={failure.stale ? <Button onClick={() => window.location.reload()}>Reload saved draft</Button>
+          : failure.rules ? <Button disabled={controlsDisabled} onClick={() => void go("continue")}>Retry adding rules</Button>
           : retryStep ? <Button disabled={controlsDisabled} onClick={() => void goTo({ ...doc, step: retryStep }, failure.signIn)}>Retry save</Button>
           // Otherwise board creation failed (the commit is safe to repeat).
           : <Button disabled={controlsDisabled || dirty} onClick={() => void create()}>Retry</Button>}>{failure.message}</Note>}
@@ -668,7 +737,7 @@ function Wizard({ initial }: { initial: SetupDraft }) {
           {stepIndex > 0 && <Button data-testid="setup-back" disabled={controlsDisabled} onClick={() => void go("back")}>Back</Button>}
           {step === "review"
             ? <Button data-testid="setup-create" variant="default" busy={busy} disabled={controlsDisabled || dirty} onClick={() => credentialPending ? setDeparture({}) : void create()}>Create board</Button>
-            : <Button data-testid="setup-continue" variant="default" busy={busy} disabled={controlsDisabled} onClick={() => void go("continue")}>Continue</Button>}
+            : <Button data-testid="setup-continue" variant="default" busy={busy} disabled={controlsDisabled} onClick={() => void go("continue")}>{step === "alerts" ? selectedRules.length ? "Add selected rules and continue" : "Continue without rules" : "Continue"}</Button>}
           {step !== "review" && <Button data-testid="setup-skip" variant="link" className="setup-skip" disabled={controlsDisabled} onClick={() => void go("finish")}>Skip setup</Button>}
           <span className="setup-status" role="status">
             {saving || (dirty && !failure?.draft) ? "Saving…" : failure?.draft ? "Not saved" : credentialPending ? "" : "Draft saved"}
@@ -677,6 +746,13 @@ function Wizard({ initial }: { initial: SetupDraft }) {
         </div>
       </CardContent>
     </Card>
+    <Dialog open={!!bulk} title="Add all matching services?" onClose={() => setBulk(undefined)}
+      cancelLabel="Keep choosing" footer={<Button variant="default" onClick={() => {
+        if (bulk) { chooseDetected(bulk.apps, true); choose(bulk.suggestions, true); }
+        setBulk(undefined);
+      }}>Add {Math.min(ITEM_LIMIT - doc.items.length, (bulk?.apps.length ?? 0) + (bulk?.suggestions.length ?? 0))} items</Button>}>
+      <p>This will add {Math.min(ITEM_LIMIT - doc.items.length, (bulk?.apps.length ?? 0) + (bulk?.suggestions.length ?? 0))} items to your board. You can rename or remove them before continuing.</p>
+    </Dialog>
     <Dialog open={connectOpen} testId="setup-providers" title="Connect a service" onClose={closeConnect}
       description="Pick the app. You’ll enter its address on the next step.">
       <form className="setup-pick" onSubmit={(e) => {

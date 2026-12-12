@@ -38,6 +38,7 @@ function harness(supported = true) {
   let id = 0;
   let now = 1000;
   const got: StreamMessage[] = [];
+  const reopened: number[] = [];
   const s = new LiveStream(
     {
       open: (url) => {
@@ -56,6 +57,7 @@ function harness(supported = true) {
       now: () => now,
     },
     (m) => got.push(m),
+    () => reopened.push(now),
   );
   /** Run timers due within `ms` (all zero-delay ones at least). */
   const run = (ms = 0) => {
@@ -71,6 +73,7 @@ function harness(supported = true) {
     sources,
     timers,
     got,
+    reopened,
     run,
     last: () => sources[sources.length - 1],
     advance: (ms: number) => {
@@ -213,4 +216,39 @@ test("events of a closed source are ignored", () => {
   h.run();
   first?.emit("stats", "{}");
   assert.equal(h.got.length, 0);
+});
+
+test("reopen: not on the first open, not for new topics; after a drop, a closed stream's retry and a pause", () => {
+  const h = harness();
+  const off = h.s.want("containers");
+  h.run();
+  h.last()?.open();
+  assert.equal(h.reopened.length, 0, "the first open is no reopen");
+  h.last()?.emit("hello", "{}");
+  // Other topics: a new source while live, nothing was missed.
+  h.s.want("system");
+  h.run();
+  h.last()?.open();
+  assert.equal(h.reopened.length, 0, "a topic change is no reopen");
+  // A drop the browser retries itself (a server restart behind a proxy).
+  h.last()?.fail(false);
+  h.last()?.open();
+  assert.equal(h.reopened.length, 1);
+  // A stream the browser closed, opened again by the retry.
+  h.last()?.fail(true);
+  h.run(5000);
+  assert.equal(h.reopened.length, 1, "not before it opens");
+  h.last()?.open();
+  assert.equal(h.reopened.length, 2);
+  // Hidden and back.
+  h.s.pause();
+  h.s.resume();
+  h.last()?.open();
+  assert.equal(h.reopened.length, 3);
+  // A closed source's late open counts for nothing.
+  const old = h.last();
+  off();
+  h.run();
+  old?.open();
+  assert.equal(h.reopened.length, 3);
 });

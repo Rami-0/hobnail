@@ -80,7 +80,7 @@ export function WidgetOptions({ board, placement, onSaved }: { board: string; pl
   const current = String(values.container ?? "");
   return <div className="inspector-group widget-options" role="group" aria-label="Widget options" data-testid="widget-options">
     <span className="inspector-label">Widget options <span className="muted" role="status" data-testid="widget-options-status">{status}</span></span>
-    <p className="inspector-hint">Saved as you change them; Cancel does not undo them.</p>
+    <p className="inspector-hint">{spec.fields.some((field) => field.id === "links") ? "Apply links to save; board Cancel does not undo applied links." : "Saved as you change them; Cancel does not undo them."}</p>
     {picksContainer && <Field id="widget-opt-container" label="Container" error={errors.container} hint="Leave on Busiest to follow whichever runs hardest.">
       <Select label="Container" value={current || BUSIEST} onChange={(value) => change("container", value === BUSIEST ? "" : value)}
         options={[{ value: BUSIEST, label: "Busiest running container" }, ...(current && !names.includes(current) ? [current] : []).concat(names).map((name) => ({ value: name, label: name }))]} />

@@ -20,7 +20,7 @@ import path from "node:path";
 import { launch, q, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "");
-assert.ok(/^339[5-9]$/.test(base.port) || base.port === "5173", "a throwaway instance on 3395-3399 or the dev server");
+assert.ok(base.hostname === "127.0.0.1" && !["3200", "3300"].includes(base.port) && Number(base.port) > 1024, "a throwaway local instance or dev server");
 const password = process.env.HB_PASSWORD, out = process.env.OUT;
 assert.ok(password && out, "set HB_PASSWORD and OUT");
 fs.mkdirSync(out, { recursive: true });

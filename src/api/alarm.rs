@@ -1,4 +1,6 @@
 //! A tiny hidden-tab poll: count only visible containers needing attention.
+//! A problem is a container with `CardView::attention` (red or amber), the
+//! same rule the client counts by (web/src/live/problems.ts).
 use hyper::{Response, StatusCode};
 use serde::Serialize;
 
@@ -26,7 +28,7 @@ pub(super) fn get(state: &AppState, principal: &Principal) -> Response<Body> {
         .filter(|card| {
             card.container
                 && principal.can_see_container(&visible, &card.name)
-                && matches!(card.label, "unhealthy" | "restarting" | "dead")
+                && card.attention().is_some()
         })
         .count();
     super::json(StatusCode::OK, &Alarm { problems })

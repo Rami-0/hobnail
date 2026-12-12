@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addActions, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, rankPalette, recentItems, RECENT_SHOWN, score, subsequence, wallActions, type PaletteItem } from "./palette.ts";
+import { addActions, boardItems, containerLogsItem, settingsItems, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, rankPalette, recentItems, RECENT_SHOWN, score, subsequence, wallActions, type PaletteItem } from "./palette.ts";
 import { CAP, KEY, readRecents, remember, resetRecents, type Store } from "./recents.ts";
 
 const items: PaletteItem[] = [
@@ -185,4 +185,35 @@ test("the empty palette shows recent picks first, only ones still offered, then 
   assert.equal(itemId({ kind: "Search", name: "secret words" }), null);
   const many: PaletteItem[] = Array.from({ length: 9 }, (_, i) => ({ kind: "Page", name: `P${i}`, href: `/p${i}` }));
   assert.equal(recentItems(many, many.map((i) => itemId(i) ?? "")).length, RECENT_SHOWN);
+});
+
+test("settings controls and synonyms open their permitted destination", () => {
+  const owner = settingsItems("owner", false);
+  for (const [query, href] of [
+    ["backup", "/app/settings/history"], ["snapshot", "/app/settings/history"],
+    ["password", "/app/account"], ["invite", "/app/settings/users"],
+    ["greeting", "/app/settings/general"], ["motion", "/app/settings/appearance"],
+    ["credential", "/app/settings/integrations"], ["raw", "/app/settings/config"],
+  ]) assert.ok(rankPalette(owner, query ?? "").some((row) => row.href === href), query);
+  assert.ok(!settingsItems("admin", false).some((row) => row.href?.endsWith("/users")));
+  assert.deepEqual(settingsItems("viewer", true).map((row) => row.href), ["/app/account"]);
+  assert.ok(!rankPalette(settingsItems("admin", true), "backup").length);
+});
+
+test("logs plus a container name finds its logs even with a different title", () => {
+  const log = containerLogsItem("svc001", "Web service");
+  const base: PaletteItem[] = [{ kind: "Container", name: "Web service", keywords: "svc001", children: [log] }];
+  for (const query of ["logs svc001", "log svc001", "logs web"]) {
+    assert.equal(rankPalette(base, query)[0]?.href, "/app/containers/svc001/logs");
+  }
+  assert.ok(rankPalette(base, "svc001").includes(log), "normal container searches keep their Logs child");
+  assert.equal(rankPalette(base, "logs missing").length, 0);
+});
+
+test("home board uses its name, matches home and occurs once", () => {
+  const base = boardItems([{ id: "a", name: "Home" }, { id: "b", name: "Workshop" }], "b");
+  assert.equal(base.filter((row) => row.name === "Home").length, 1);
+  assert.equal(rankPalette(base, "workshop")[0]?.href, "/app/boards/b");
+  assert.ok(rankPalette(base, "home").some((row) => row.href === "/app/boards/b"));
+  assert.equal(base.filter((row) => row.href === "/app/boards/b").length, 1);
 });

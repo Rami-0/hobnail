@@ -10,7 +10,12 @@ import type { MenuProps } from "./Menu.tsx";
 export default function MenuImpl({ label, trigger, items, header, testId, triggerClassName, align = "end", wide = false }: MenuProps) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+    const frame = requestAnimationFrame(() => {
+      const menu = root.current?.querySelector<HTMLElement>('[role="menu"]');
+      // The SDK may already have focused an item and handled a key before
+      // this frame. Do not undo that keyboard navigation.
+      if (menu && !menu.contains(document.activeElement)) menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, []);
   return (

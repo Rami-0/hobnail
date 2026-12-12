@@ -183,3 +183,9 @@ tail = 500              # lines loaded when a page opens (100..5000)
 browser owner setup on a fresh database; legacy-password upgrades need host
 recovery. Hidden/excluded containers and containers outside granted boards
 cannot be tailed. Requests recheck grants while streaming.
+
+The picker explains the two-container minimum for Side by side and distinguishes
+an empty inventory or unavailable Docker from a filter with no matches. Jump to
+latest shows a new-line count only when it is positive. Line copy/link actions
+sit below the viewport so they do not cover its last line. Split-pane level
+counts stay on one horizontally scrollable footer line.

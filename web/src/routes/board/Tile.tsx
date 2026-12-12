@@ -10,6 +10,8 @@ import { useRoute } from "../../app/router.ts";
 import { useFeedAccent } from "../../ui/accent.ts";
 import { Button } from "../../ui/Button.tsx";
 import { FeedAvatar } from "../../ui/FeedAvatar.tsx";
+import { LoadBoundary } from "../../ui/LoadBoundary.tsx";
+import { widgetFailed } from "../../ui/widget-state.ts";
 import { widgetLink } from "../../ui/widgetLink.ts";
 import type { BoardItem } from "../../api/gen/BoardItem.ts";
 import type { ContainerRow } from "../../api/gen/ContainerRow.ts";
@@ -93,17 +95,18 @@ function LivePill({ tone, label, title }: { tone: StatusTone; label: string; tit
 function useRefresh(placement: string | undefined, fetched: number | null | undefined) {
   const { route } = useRoute();
   const board = route.name === "board" ? route.id : "";
+  const [error, setError] = useState("");
   const [pending, setPending] = useState<number | null>(null);
   const busy = pending !== null && (fetched ?? 0) === pending;
   const refresh = async () => {
     if (!board || !placement || busy) return;
     const at = fetched ?? 0;
-    setPending(at);
+    setPending(at); setError("");
     const result = await api.post("/api/v1/providers/refresh", { board, placement });
-    if (result.kind !== "ok") setPending(null);
+    if (result.kind !== "ok") { setPending(null); setError(result.message); }
     else window.setTimeout(() => setPending((was) => was === at ? null : was), 10_000);
   };
-  return { refresh, busy, can: !!board && !!placement };
+  return { refresh, busy, error, can: !!board && !!placement };
 }
 
 export interface TileProps {
@@ -118,7 +121,24 @@ export interface TileProps {
   onExpand?: (from: DOMRect, title: string) => void;
 }
 
-export function Tile({ item, resolved, inert, expanded = false, onExpand }: TileProps) {
+/**
+ * One tile, contained: a tile that throws while drawing (a provider's
+ * unexpected shape, say) shows a quiet note in its own cell and the board
+ * stays. It is drawn again from Retry, when its widget has new data, and
+ * when the live stream comes back.
+ */
+export function Tile(props: TileProps) {
+  const [tries, setTries] = useState(0);
+  const failed = <article className="board-tile" data-testid="board-tile" data-failed="" inert={props.inert}>
+    <div className="wstate tile-failed" role="status">
+      <p>This tile could not be drawn.</p>
+      <Button size="sm" icon={<RotateCwIcon aria-hidden="true" />} onClick={() => setTries((n) => n + 1)}>Retry</Button>
+    </div>
+  </article>;
+  return <LoadBoundary key={tries} fallback={null} failed={failed} resetKey={props.resolved?.widget?.fetched_at}><TileView {...props} /></LoadBoundary>;
+}
+
+function TileView({ item, resolved, inert, expanded = false, onExpand }: TileProps) {
   const b = useBootstrap();
   const live = useContainers();
   const p = item.payload;
@@ -137,7 +157,8 @@ export function Tile({ item, resolved, inert, expanded = false, onExpand }: Tile
   const feedBody = p.kind === "widget" && widget?.structured?.kind === "feed" ? widget.structured : null;
   const feed = p.kind === "widget" && !native && (widget?.provider === "feed" || !!feedBody);
   const feedAccent = useFeedAccent(feed ? feedBody?.icon : null, feed ? title : "");
-  const { refresh, busy, can } = useRefresh(feed ? widget?.id : undefined, widget?.fetched_at);
+  const { refresh, busy, can, error: refreshError } = useRefresh(!native ? widget?.id : undefined, widget?.fetched_at);
+  const failed = !!widget && widgetFailed(widget.status);
   const site = feed ? widgetLink(feedBody?.site_link ?? null) : null;
   // `r` refreshes a feed while focus is in its tile.
   const tile = useRef<HTMLElement>(null);
@@ -204,7 +225,8 @@ export function Tile({ item, resolved, inert, expanded = false, onExpand }: Tile
     pill = <StatusPill tone="off">Waiting</StatusPill>;
     body = <div className="wstate"><span className="skel" aria-hidden="true"><i /><i /><i /></span><p>Waiting for the widget's first answer…</p></div>;
   }
-  if (look?.hide_status && !targetMissing) pill = null;
+  if (failed && widget) body = <>{body}<WidgetRecovery retry={!feed} placement={widget.id} onRetry={() => void refresh()} busy={busy} error={refreshError} /></>;
+  if (look?.hide_status && !targetMissing && !failed) pill = null;
 
   // An explicit accent wins; otherwise the service's brand colour.
   const brand = brandColor(useBrand(icon)?.color);
@@ -212,7 +234,7 @@ export function Tile({ item, resolved, inert, expanded = false, onExpand }: Tile
     : feed ? { "--tile-accent": feedAccent, "--feed-accent": feedAccent } as CSSProperties
     : brand ? { "--tile-accent": brand } as CSSProperties : undefined;
   const kind = p.kind;
-  const attrs = { "data-kind": kind, "data-feed": feed ? "" : undefined, "data-missing": targetMissing || undefined, "data-look": tileLook, style: accent };
+  const attrs = { "data-kind": kind, "data-error": failed || undefined, "data-feed": feed ? "" : undefined, "data-missing": targetMissing || undefined, "data-look": tileLook, style: accent };
   if (expanded) return <div className="board-tile" data-expanded="" {...attrs}>{lead}{body}</div>;
 
   const updated = widget?.fetched_at ? `Updated ${new Date(widget.fetched_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not fetched yet";
@@ -248,4 +270,26 @@ export function Tile({ item, resolved, inert, expanded = false, onExpand }: Tile
     {lead}
     {body}
   </article>;
+}
+
+function WidgetRecovery({ placement, onRetry, busy, error, retry }: { retry: boolean; placement: string; onRetry: () => void; busy: boolean; error: string }) {
+  const { route } = useRoute();
+  const boot = useBootstrap();
+  const board = route.name === "board" ? route.id : "";
+  const admin = boot?.role === "owner" || boot?.role === "admin";
+  const [connection, setConnection] = useState("");
+  useEffect(() => {
+    if (!admin || !board || !placement.startsWith("provider:")) return;
+    const controller = new AbortController();
+    void api.get<{ integration: string; provider: string }>(`/api/v1/providers/placement?board=${encodeURIComponent(board)}&placement=${encodeURIComponent(placement)}`, { signal: controller.signal }).then((result) => {
+      if (!controller.signal.aborted && result.kind === "ok") setConnection(result.data.integration);
+    });
+    return () => controller.abort();
+  }, [admin, board, placement]);
+  return <div className="widget-recovery" data-testid="widget-recovery">
+    <div className="page-actions">{retry && <Button size="sm" busy={busy} onClick={onRetry}>Retry</Button>}
+      {admin && <a href={placement.startsWith("provider:") ? `/app/settings/integrations${connection ? `#connection-${encodeURIComponent(connection)}` : ""}` : `/app/settings/integrations?edit=${encodeURIComponent(placement)}`}>{placement.startsWith("provider:") ? "Connection" : "Widget settings"}</a>}
+    </div>
+    {error && <p role="status">{error}</p>}
+  </div>;
 }
