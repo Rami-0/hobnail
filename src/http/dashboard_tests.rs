@@ -3571,7 +3571,7 @@ async fn guided_setup_adds_the_chosen_services_to_the_home_board() {
         [
             ("Now".to_owned(), 3),
             ("Apps".to_owned(), 1),
-            ("This host".to_owned(), 4),
+            ("This host".to_owned(), 2),
             ("Containers".to_owned(), 3)
         ]
     );
