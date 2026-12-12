@@ -4642,6 +4642,9 @@ async fn administration_events_identify_actor_and_target_and_survive_history_cle
         .events(&crate::db::EventFilter::default())
         .iter()
         .any(|e| e.kind == "auth.logout" && e.subject == "admin"));
+}
+
+#[tokio::test]
 async fn board_retry_refreshes_only_a_configured_widget_on_a_visible_board() {
     let st = crate::testutil::state_with(
         Vec::new(),

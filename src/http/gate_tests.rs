@@ -2260,7 +2260,10 @@ async fn own_container_environment_is_never_readable() {
         "own inspect",
     );
     assert_eq!(inspect["env_withheld"], true);
-    assert_eq!(inspect["env_keys"], serde_json::json!(["PASSWORD"]));
+    assert_eq!(
+        inspect["env_keys"],
+        serde_json::json!(["PASSWORD", "RH_SETUP_CODE"])
+    );
     assert!(inspect["command"].is_null());
     assert!(inspect["entrypoint"].is_null());
     assert!(inspect["health_test"].is_null());
@@ -2322,7 +2325,7 @@ async fn configured_secret_values_are_withheld_on_any_container() {
     assert!(!env.body.contains("hunter2"), "{}", env.body);
     assert_eq!(
         json_of(&env, "redacted env")["env"],
-        serde_json::json!([["PASSWORD", null]])
+        serde_json::json!([["PASSWORD", null], ["RH_SETUP_CODE", null]])
     );
     let inspect = json_of(
         &req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await,
@@ -2538,7 +2541,7 @@ async fn viewer_cannot_read_administrative_details() {
     assert!(!env.body.contains("fixture-setup-code"));
     assert_eq!(
         json_of(&env, "setup code hidden")["env"][1][1],
-        "[redacted]"
+        serde_json::Value::Null
     );
     let owner_overview = req(
         addr,

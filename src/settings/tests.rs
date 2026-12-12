@@ -3170,6 +3170,8 @@ async fn widget_edits_and_previews_keep_hidden_values_on_the_server() {
     assert!(cleared.body.is_none());
     let (_, export) = get(&st, "history/export").await;
     assert!(!export.to_string().contains("private-"));
+}
+
 #[tokio::test]
 async fn notification_rows_keep_the_last_test_failure_without_exposing_payloads() {
     let text = "[channels.fixture]\ntype = 'webhook'\nurl = 'http://127.0.0.1:9/fixture-secret'\nbody = '{\"message\":\"{{message}}\",\"token\":\"fixture-token\"}'\n";
