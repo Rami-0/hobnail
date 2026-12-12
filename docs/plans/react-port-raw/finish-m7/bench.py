@@ -36,7 +36,7 @@ root = Path(__file__).parent
 out = root / opts.out
 out.mkdir()
 pwd = secrets.token_urlsafe(24)
-credential = dict(username="bench-owner", password=pwd)
+credential = dict(username="bench-owner", password=pwd, setup_code=pwd)
 port = opts.port
 origin = f"http://127.0.0.1:{port}"
 network = "host"
@@ -591,7 +591,7 @@ def one(ordinal):
     common = ["-u", f"{os.getuid()}:{os.getgid()}", 
               "--network", network, "--read-only", "--tmpfs", "/tmp:size=8m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
               "--health-cmd", "/hobnail healthcheck", "--health-interval", "30s", "--health-timeout", "5s",
-              "-v", f"{data}:/data", "-v", "/proc:/host/proc:ro", "-e", f"RH_LISTEN=127.0.0.1:{port}", "-e", "RH_MAX_CONNECTIONS_PER_PEER=" + os.environ.get("BENCH_PER_PEER", "12"), *(["-e", "RH_MAX_CONNECTIONS=" + os.environ["BENCH_MAX_CONN"]] if os.environ.get("BENCH_MAX_CONN") else []), *fake_mounts]
+              "-e", f"RH_SETUP_CODE={pwd}", "-v", f"{data}:/data", "-v", "/proc:/host/proc:ro", "-e", f"RH_LISTEN=127.0.0.1:{port}", "-e", "RH_MAX_CONNECTIONS_PER_PEER=" + os.environ.get("BENCH_PER_PEER", "12"), *(["-e", "RH_MAX_CONNECTIONS=" + os.environ["BENCH_MAX_CONN"]] if os.environ.get("BENCH_MAX_CONN") else []), *fake_mounts]
     try:
         if opts.mode in ("full", "probe"):
             initial = container + "-seed-schema"

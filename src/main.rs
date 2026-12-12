@@ -106,6 +106,25 @@ async fn serve() -> i32 {
         data_dir = st.env.data_dir.display(),
     );
 
+    let preset = std::env::var("RH_SETUP_CODE");
+    let preset = match preset {
+        Ok(code) => Some(code),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(_) if st.db.owner_exists() => None,
+        Err(_) => {
+            error!("RH_SETUP_CODE must be valid ASCII");
+            return 2;
+        }
+    };
+    match auth::prepare_setup(&st, preset) {
+        Ok(Some(code)) => info!("owner setup required", setup_code = code),
+        Ok(None) => {}
+        Err(e) => {
+            error!("could not prepare owner setup", error = e);
+            return 2;
+        }
+    }
+
     if let Ok(users) = st.db.legacy_hash_users() {
         if !users.is_empty() {
             let message = if auth::legacy_verify_fits(auth::read_memory_limit()) {

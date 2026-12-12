@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Guided onboarding on a fresh fake instance started with --m2-fixtures.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -135,7 +136,7 @@ try {
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: CSP_LISTENER });
   await tab.send("Page.navigate", { url: new URL("/app", base).href });
   await require("fresh instance opens owner creation", `!!${el(attr("onboarding"))}`);
-  for (const [name, value] of [["username", "admin"], ["password", password], ["confirm", password]]) {
+  for (const [name, value] of [["setup_code", setupCode], ["username", "admin"], ["password", password], ["confirm", password]]) {
     await fill(`form[data-testid="onboarding"] input[name="${name}"]`, value);
   }
   await click('form[data-testid="onboarding"] button[type="submit"]');

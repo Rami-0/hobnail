@@ -74,6 +74,8 @@ if [ "${FEED_FIXTURES:-}" = 1 ] && [ "$m2" != 1 ]; then
 allow_hosts = ["127.0.0.1", "*.bbci.co.uk", "*.bbcimg.co.uk", "*.bbc.co.uk", "www.bbc.com", "api.open-meteo.com"]
 TOML
 fi
+# fixture_port is a fixed optional pair of Docker arguments.
+# shellcheck disable=SC2086
 docker run -d --name "$fd" --label "io.hobnail.e2e.dir=$tmp" -u "$uid" --init \
   -p "127.0.0.1:$port:8080" $fixture_port \
   -v "$dir":/repo:ro -v "$tmp/fake":/fake \
@@ -85,6 +87,7 @@ if [ "${FEED_FIXTURES:-}" = 1 ]; then
 fi
 docker run -d --name "$hb" -u "$uid" --network "container:$fd" \
   -v "$tmp/data":/data -v "$tmp/fake":/fake:ro \
+  -e RH_SETUP_CODE="${HB_SETUP_CODE:-hobnail-e2e-setup-code}" \
   -e RH_LISTEN=0.0.0.0:8080 -e RH_HOSTNAME=homelab -e RH_DATA_DIR=/data \
   -e RH_DOCKER_SOCKET="$socket" -e RH_HOST_SYS=/fake/sys -e RH_HOST_PROC=/proc \
   "$image" serve >/dev/null

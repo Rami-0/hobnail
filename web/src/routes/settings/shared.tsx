@@ -1,3 +1,4 @@
+import { validWidgetLink } from "../../ui/widgetLink.ts";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { ApiResult } from "../../api/client.ts";
 import { api } from "../../api/session.ts";
@@ -176,7 +177,7 @@ export function collectFields(fields: Control[], input: Values) {
       continue;
     }
     if (field.max && [...text].length > field.max) errors[key] = `Use at most ${field.max} characters.`;
-    if (format === "link" && (text.startsWith("//") || text.startsWith("/\\"))) {
+    if (format === "link" && !validWidgetLink(text)) {
       errors[key] = "Enter a local path or an HTTP or HTTPS URL.";
     }
     if (format === "url" || (format === "link" && !text.startsWith("/"))) {

@@ -96,7 +96,7 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/onboarding/discovery` | Owner | Read at most 256 service suggestions and source availability. |
 | POST | `/api/v1/onboarding/test` | Owner | Test an included item from the saved draft. |
 | POST | `/api/v1/onboarding/commit` | Owner | Create the first board and mark the draft complete atomically. |
-| POST | `/api/v1/onboarding/owner` | Public | Onboard. |
+| POST | `/api/v1/onboarding/owner` | Public | Create owner with `username`, `password`, and one-time `setup_code` from the startup log. |
 | POST | `/api/v1/invites/accept` | Public | Invite accept. |
 | GET | `/api/v1/invites/validate` | Public | Invite validate. |
 | GET | `/api/v1/invites` | Owner | Invites. |

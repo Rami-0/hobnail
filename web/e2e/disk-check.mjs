@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Docker disk when Docker refuses it: a fake Docker that answers /system/df
 // with 403, as tecnativa/docker-socket-proxy does without SYSTEM=1. Run
 // only against a throwaway fake-instance started with --df-forbidden on
@@ -13,7 +14,7 @@ import { launch, input, recorder, sleep, CSP_LISTENER } from "./cdp.mjs";
 
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 const target = new URL(base);
-const fixturePort = /^339[5-9]$/.test(target.port) || (target.hostname === "127.0.0.1" && target.port === "3300");
+const fixturePort = /^(339[5-9]|34[0-9]{2})$/.test(target.port) || (target.hostname === "127.0.0.1" && target.port === "3300");
 if (!["http:", "https:"].includes(target.protocol) || !fixturePort || !process.env.HB_PASSWORD || !process.env.OUT) {
   throw new Error("usage: HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/disk-check.mjs http://127.0.0.1:3396");
 }
@@ -40,7 +41,10 @@ try {
   await go("/app", '!!document.querySelector("form")', "the sign-in or onboarding form");
   const onboarding = await tab.ev(visible("onboarding")); const form = onboarding ? "onboarding" : "login";
   await fill(`form[data-testid="${form}"] input[name="username"]`, "admin"); await fill(`form[data-testid="${form}"] input[name="password"]`, PW);
-  if (onboarding) await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  if (onboarding) {
+    await fill('form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
+    await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  }
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "signed in through the browser");
   if (await tab.ev(visible("setup-step"))) {

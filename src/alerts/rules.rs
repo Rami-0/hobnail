@@ -505,9 +505,30 @@ impl HttpState {
     }
 }
 
+/// HTTP subjects retain the endpoint path without credential-bearing URL parts.
+/// Also used for events recovered from older persisted incident state.
+pub(super) fn http_subject(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return url.to_owned();
+    }
+    let endpoint = rest.split(['?', '#']).next().unwrap_or_default();
+    let (authority, path) = endpoint.split_once('/').unwrap_or((endpoint, ""));
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    if endpoint.contains('/') {
+        format!("{scheme}://{host}/{path}")
+    } else {
+        format!("{scheme}://{host}")
+    }
+}
+
 pub fn eval_http(r: &RuleConfig, st: &HttpState) -> Option<RuleObs> {
     let last = st.last.as_ref()?;
-    let subject = r.url.clone().unwrap_or_default();
+    let subject = http_subject(r.url.as_deref().unwrap_or_default());
     let threshold = r.failures.unwrap_or(1);
     let obs = if !last.ok && st.consecutive_failures >= threshold {
         let mut state = format!("down: {}", last.detail);
@@ -757,6 +778,32 @@ mod tests {
             .filter(|(_, o)| o.bad)
             .map(|(s, o)| (s.as_str(), o.state.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn http_observations_omit_url_credentials() {
+        for (url, expected) in [
+            (
+                "https://user:token@example.test/check?token=value#part",
+                "https://example.test/check",
+            ),
+            (
+                "http://user%40name:p%40ss@[fd00::1]:8080/?key=value",
+                "http://[fd00::1]:8080/",
+            ),
+            ("https://example.test?token=value", "https://example.test"),
+            ("https://example.test/check", "https://example.test/check"),
+        ] {
+            let mut r = rule("name='h'\ntype='http'\nurl='http://example.test/check'");
+            r.url = Some(url.into());
+            let mut st = HttpState::default();
+            st.record(CheckResult {
+                ok: false,
+                detail: "HTTP 503".into(),
+                value: "503".into(),
+            });
+            assert_eq!(eval_http(&r, &st).unwrap().subjects[0].0, expected);
+        }
     }
 
     #[test]

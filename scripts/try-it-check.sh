@@ -8,6 +8,7 @@
 # detached under a fixed name, and the host port is PORT (default 3390;
 # 3200 is refused, it is the live instance), the swap the README itself
 # suggests when 3200 is taken. Exit status 1 if any run fails.
+# Image arguments are opaque Docker references, including tag@sha256:digest.
 set -eu
 dir=$(cd "$(dirname "$0")/.." && pwd)
 port=${PORT:-3390}
@@ -49,7 +50,20 @@ for block in $blocks; do
         i=$((i + 1)); sleep 0.2
       done
     fi
-    if [ -n "$ok" ]; then echo "  ok: /healthz answers"
+    if [ -n "$ok" ]; then
+      echo "  ok: /healthz answers"
+      # Older documented images predate setup codes. When a code is logged,
+      # exercise the README's code-based owner creation too.
+      code=$(docker logs "$name" 2>&1 | sed -n 's/.*"setup_code":"\([A-Za-z0-9_-]*\)".*/\1/p' | tail -n 1)
+      if [ -n "$code" ]; then
+        body=$(printf '{"username":"tryout","password":"tryout-fixture-password","setup_code":"%s"}' "$code")
+        if curl -fsS -H "Origin: http://127.0.0.1:$port" -H 'Content-Type: application/json' \
+          --data "$body" "http://127.0.0.1:$port/api/v1/onboarding/owner" >/dev/null; then
+          echo "  ok: startup code creates the owner"
+        else
+          echo "  FAIL: startup code could not create owner"; failed=1
+        fi
+      fi
     else echo "  FAIL: no /healthz answer"; docker logs "$name" 2>&1 | tail -n 20 | sed 's/^/    /'; failed=1
     fi
     docker rm -f "$name" >/dev/null 2>&1 || true

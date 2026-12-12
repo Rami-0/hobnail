@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Screenshots of the Alerts page's rule and channel dialogs, one per kind,
 // dark and light, desktop and phone:
 //   HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/alert-forms-shots.mjs http://127.0.0.1:3397 [list]
@@ -22,7 +23,7 @@ async function call(route, method = "GET", body, session) {
   return { status: r.status, data, cookie: r.headers.get("set-cookie")?.split(";")[0] };
 }
 const boot = (await call("/api/v1/session")).data;
-const login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { username: "admin", password });
+const login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { setup_code: setupCode, username: "admin", password });
 assert.ok(login.status < 300, `sign in: ${login.status}`);
 const owner = { cookie: login.cookie, csrf: login.data.csrf };
 // One channel, so "Send to" has something to tick.

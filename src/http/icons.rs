@@ -282,7 +282,7 @@ fn svg_response(body: impl Into<bytes::Bytes>, cache: &str) -> Response<Body> {
     set(
         &mut r,
         hyper::header::CONTENT_SECURITY_POLICY,
-        "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; frame-ancestors 'none'",
     );
     set(&mut r, hyper::header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     r
@@ -317,8 +317,10 @@ pub fn icon_response(state: &AppState, name: &str) -> Response<Body> {
         return text(StatusCode::NOT_FOUND, "not found\n");
     };
     match std::fs::read(state.env.data_dir.join("icons").join(name)) {
+        Ok(b) if ctype == "image/svg+xml" => svg_response(b, "public, max-age=86400"),
         Ok(b) => {
             let mut r = full(StatusCode::OK, b);
+            set(&mut r, hyper::header::X_CONTENT_TYPE_OPTIONS, "nosniff");
             set(&mut r, hyper::header::CONTENT_TYPE, ctype);
             set(
                 &mut r,
@@ -344,6 +346,28 @@ mod tests {
         assert_eq!(misses.len(), MAX_MISSES);
         assert!(!misses.contains_key("expired"));
         assert!(misses.contains_key(&MAX_MISSES.to_string()));
+    }
+
+    #[test]
+    fn local_svg_uses_the_restricted_image_response() {
+        let st = crate::testutil::state_with(vec![], "");
+        let dir = st.env.data_dir.join("icons");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sample.svg"), avatar_svg("sample", 'S')).unwrap();
+        let r = icon_response(&st, "sample.svg");
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()[hyper::header::CONTENT_TYPE], "image/svg+xml");
+        assert_eq!(
+            r.headers()[hyper::header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert_eq!(r.headers()[hyper::header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; frame-ancestors 'none'");
+        assert_eq!(
+            r.headers()[hyper::header::CACHE_CONTROL],
+            "public, max-age=86400"
+        );
+        let _ = std::fs::remove_dir_all(&st.env.data_dir);
     }
 
     #[test]

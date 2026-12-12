@@ -1,3 +1,4 @@
+import { setupCode } from "../setup-code.mjs";
 // The matrix flows. Each takes the harness `h` (lib.mjs) and the run's
 // fixture `f` ({ base, password, fixture }), drives the real UI, and calls
 // h.state(label) on every page state it reaches (all checks run there).
@@ -72,6 +73,7 @@ export const onboarding = {
     assert.ok(f.fixture, "onboarding needs the fake provider fixture");
     await go(h, f, "/app", 'form[data-testid="onboarding"]');
     await h.state("owner form");
+    await fill(h, 'form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
     await fill(h, 'form[data-testid="onboarding"] input[name="username"]', "admin");
     await fill(h, 'form[data-testid="onboarding"] input[name="password"]', f.password);
     await fill(h, 'form[data-testid="onboarding"] input[name="confirm"]', f.password);
@@ -113,6 +115,7 @@ export const onboarding = {
   async skip(h, f) {
     const { page } = h;
     await go(h, f, "/app", 'form[data-testid="onboarding"]');
+    await fill(h, 'form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
     await fill(h, 'form[data-testid="onboarding"] input[name="username"]', "admin");
     await fill(h, 'form[data-testid="onboarding"] input[name="password"]', f.password);
     await fill(h, 'form[data-testid="onboarding"] input[name="confirm"]', f.password);

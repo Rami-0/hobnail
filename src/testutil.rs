@@ -35,6 +35,7 @@ pub fn state_with(containers: Vec<Container>, toml: &str) -> Arc<AppState> {
         .expect("a fresh state")
         .credential_queue
         .memory_limit = || None;
+    crate::auth::prepare_setup(&st, Some("fixture-setup-code".into())).unwrap();
     st.containers.send_replace(Arc::new(Snapshot {
         containers,
         fetched_at: 1,

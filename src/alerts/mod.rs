@@ -374,6 +374,12 @@ impl Core {
     }
 
     fn enqueue(&mut self, rule: Option<&RuleConfig>, ev: &Event, host: &str, now: u64) {
+        // Older persisted incidents can still contain the original HTTP URL.
+        let ev = Event {
+            subject: rules::http_subject(&ev.subject),
+            ..ev.clone()
+        };
+        let ev = &ev;
         crate::info!(
             if ev.kind == EventKind::Firing {
                 "alert firing"

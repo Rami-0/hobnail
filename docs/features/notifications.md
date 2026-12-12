@@ -305,3 +305,6 @@ Point channels at it with `url = "http://hobnail-mock:9999/webhook"`,
 `RH_SLACK_WEBHOOK_URL=http://hobnail-mock:9999/slack/x` and
 `api_base = "http://hobnail-mock:9999"` for Telegram. Any path containing
 `/fail` returns HTTP 500, to see a failing channel on the page.
+
+HTTP check subjects in new incidents, events and notifications omit URL
+userinfo, query strings and fragments. Previously recorded events are retained.

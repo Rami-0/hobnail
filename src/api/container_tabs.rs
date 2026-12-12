@@ -198,7 +198,17 @@ fn run(
                 .config
                 .env_pairs()
                 .into_iter()
-                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .map(|(k, v)| {
+                    (
+                        k.to_owned(),
+                        (if k == "RH_SETUP_CODE" {
+                            "[redacted]"
+                        } else {
+                            v
+                        })
+                        .to_owned(),
+                    )
+                })
                 .collect();
             super::json(ok, &ContainerEnvironment { env })
         }

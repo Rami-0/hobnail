@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // React client smoke check (docs/plans/react-port.md 4.10: "a CSP check that
 // fails on any violation report"): drives a running test instance's /app in
 // headless Chromium over the raw DevTools protocol (Node 26 globals fetch and
@@ -243,7 +244,7 @@ async function runPass(size, scheme) {
   if (before.body?.owner_exists === false) {
     const onboarding = 'form[data-testid="onboarding"]';
     if (!(await step("fresh instance opens owner onboarding", () => until(`!!document.querySelector('${onboarding}')`)))) return summarise();
-    for (const [field, value] of [["username", "admin"], ["password", PW], ["confirm", PW]]) {
+    for (const [field, value] of [["setup_code", setupCode], ["username", "admin"], ["password", PW], ["confirm", PW]]) {
       await click(`${onboarding} input[name="${field}"]`);
       await typeText(value);
     }

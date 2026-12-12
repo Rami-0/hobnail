@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Alert rules and channels end to end, through the Alerts page, against a
 // throwaway fake instance started with --m2-fixtures (its fixture server
 // takes webhook deliveries at /fixture/hook and serves a reading that fails
@@ -23,7 +24,7 @@ import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "");
 const fixture = new URL(process.argv[3] ?? "");
-assert.ok(/^339[5-9]$/.test(base.port), "a throwaway instance on 3395-3399");
+assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port), "a throwaway instance on 3395-3399");
 assert.equal(fixture.hostname, "127.0.0.1", "the fixture control URL fake-instance.sh printed");
 const password = process.env.HB_PASSWORD;
 const out = process.env.OUT;
@@ -40,7 +41,7 @@ const reading = async (state) => assert.equal((await fetch(new URL(`/fixture/m2/
 await fetch(new URL("/fixture/hook", fixture), { method: "DELETE" });
 
 const boot = (await call("/api/v1/session")).data;
-let login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { username: "admin", password });
+let login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { setup_code: setupCode, username: "admin", password });
 for (let i = 0; login.status === 429 && i < 3; i++) { await sleep(2000); login = await call("/api/login", "POST", { username: "admin", password }); }
 assert.ok(login.status < 300, `sign in: ${login.status}`);
 const owner = { cookie: login.cookie, csrf: login.data.csrf };

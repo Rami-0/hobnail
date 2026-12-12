@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // The board picker's "Connect a service" list, connect pages, a connected
 // service's widget gallery and a board of provider widgets, at 1440 dark
 // and light and 390 dark. Run against a throwaway fake
@@ -33,7 +34,7 @@ async function call(route, method = "GET", body, session) {
 }
 const ok = (r, what) => { assert.ok(r.status >= 200 && r.status < 300, `${what}: HTTP ${r.status} ${r.text.slice(0, 200)}`); return r.data; };
 const boot = ok(await call("/api/v1/session"), "session");
-const login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { username: "admin", password });
+const login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { setup_code: setupCode, username: "admin", password });
 const owner = { cookie: login.cookie, csrf: ok(login, "sign in").csrf };
 
 const board = ok(await call("/api/v1/boards", "POST", { name: "Homelab" }, owner), "create board");

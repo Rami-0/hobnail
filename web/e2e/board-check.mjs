@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // M2b board/integration browser acceptance. Run only against a throwaway
 // fake-instance on 3300 or 3395–3399, through scripts/e2e.sh. No npm dependencies.
 import fs from "node:fs";
@@ -5,7 +6,7 @@ import path from "node:path";
 import { launch, input, recorder, sleep, q, CSP_LISTENER } from "./cdp.mjs";
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 const target = new URL(base);
-const fixturePort = /^339[5-9]$/.test(target.port)
+const fixturePort = /^(339[5-9]|34[0-9]{2})$/.test(target.port)
   || (target.hostname === "127.0.0.1" && target.port === "3300");
 if (!["http:", "https:"].includes(target.protocol) || !fixturePort || !process.env.HB_PASSWORD || !process.env.OUT) {
   throw new Error("usage: HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/board-check.mjs http://127.0.0.1:3300");
@@ -56,7 +57,10 @@ try {
   await go("/app", '!!document.querySelector("form")');
   const onboarding = await tab.ev(visible("onboarding")); const form = onboarding ? "onboarding" : "login";
   await fill(`form[data-testid="${form}"] input[name="username"]`, "admin"); await fill(`form[data-testid="${form}"] input[name="password"]`, PW);
-  if (onboarding) await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  if (onboarding) {
+    await fill('form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
+    await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  }
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "onboard or sign in through the browser");
   if (await tab.ev(visible("setup-step"))) {
@@ -161,7 +165,9 @@ try {
     const firstCount = before.sections[0].items.length;
     await edit();
     await inp.click('[data-section="0"][data-item="0"] .tile-tools button[aria-label^="Remove"]');
+    const sectionButtons = await tab.ev(`document.querySelectorAll('[data-testid="board-add-item"]').length`);
     await inp.click('[data-testid="board-add-section"]');
+    await wait(`document.querySelectorAll('[data-testid="board-add-item"]').length === ${sectionButtons + 1}`, "the new section renders before its picker is opened");
     await tab.ev(`[...document.querySelectorAll('[data-testid="board-add-item"]')].at(-1).setAttribute("data-check-add", "")`);
     await inp.click('[data-testid="board-add-item"][data-check-add]'); await wait(`!!document.querySelector('[data-testid="widget-add"][data-widget="clock:clock"]')`, "the new section's picker lists the clock");
     await inp.click('[data-testid="widget-add"][data-widget="clock:clock"]');

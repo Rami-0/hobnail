@@ -303,7 +303,12 @@ fn install(
             false
         };
         let digest = integrations::draft_digest(&integration, input.integration_id.as_deref());
-        let saved = integrations::save(conn, input.integration_id.as_deref(), integration)?;
+        let saved = integrations::save_audited(
+            conn,
+            input.integration_id.as_deref(),
+            integration,
+            &user.name,
+        )?;
         if changed {
             state.integration_checks.lock().unwrap().remove(&saved.id);
         }

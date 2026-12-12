@@ -41,10 +41,12 @@ def authenticate_once():
         fd = os.open(password_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as saved:
             saved.write(password)
+    with open("/credentials/setup-code") as saved:
+        setup_code = saved.read().strip()
     path = "/api/login" if json.loads(session)["owner_exists"] else "/api/v1/onboarding/owner"
     conn = http.client.HTTPConnection(host, port, timeout=10)
     try:
-        conn.request("POST", path, json.dumps({"username": "bench", "password": password}),
+        conn.request("POST", path, json.dumps({"username": "bench", "password": password, "setup_code": setup_code}),
                      {"Origin": f"http://{host}:{port}", "Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status not in (200, 201):

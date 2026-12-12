@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Wall mode (?wall=1&cycle=<s> on a board) end to end. Run only against a
 // throwaway fake-instance on 3300 or 3395–3399, through scripts/e2e.sh:
 //   HB_PASSWORD=... scripts/e2e.sh web/e2e/wall-check.mjs http://127.0.0.1:3396
@@ -61,7 +62,10 @@ try {
   await go("/app", '!!document.querySelector("form")', "the sign-in or onboarding form");
   const onboarding = await tab.ev(visible("onboarding")); const form = onboarding ? "onboarding" : "login";
   await fill(`form[data-testid="${form}"] input[name="username"]`, "admin"); await fill(`form[data-testid="${form}"] input[name="password"]`, PW);
-  if (onboarding) await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  if (onboarding) {
+    await fill('form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
+    await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  }
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "signed in through the browser");
   if (await tab.ev(visible("setup-step"))) {

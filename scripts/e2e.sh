@@ -58,7 +58,7 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
 envs=""
-for v in HB_PASSWORD HB_COOKIE WIDTHS REPORT ${E2E_ENV:-}; do
+for v in HB_SETUP_CODE HB_PASSWORD HB_COOKIE WIDTHS REPORT ${E2E_ENV:-}; do
   # Only names that are set; the value itself never goes on the command line.
   if eval "[ -n \"\${$v+x}\" ]"; then envs="$envs -e $v"; fi
 done

@@ -787,3 +787,23 @@ async fn notify_test_cli() {
     std::env::remove_var("RH_CONFIG");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn http_event_history_and_delivery_redact_older_subjects() {
+    let dir = tmp_dir("http-subjects");
+    let cfg = parse("[channels.a]\ntype='webhook'\nurl='http://example.test/hook'\n[[alerts]]\nname='down'\ntype='http'\nurl='http://example.test/check'\nchannels=['a']").unwrap();
+    let mut core = core_in(&dir);
+    for kind in [EventKind::Firing, EventKind::Recovery] {
+        let mut event = ev(kind);
+        event.subject = "https://user:token@example.test/check?key=value#part".into();
+        core.enqueue(Some(&cfg.alerts[0]), &event, "fixture", 1300);
+        assert_eq!(core.history.last().unwrap().2, "https://example.test/check");
+        let delivery = core.outbox.back().unwrap();
+        assert_eq!(delivery.vars["subject"], "https://example.test/check");
+        let saved = serde_json::to_string(&delivery.vars).unwrap();
+        for secret in ["user", "token", "key=value", "#part"] {
+            assert!(!saved.contains(secret), "{saved}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

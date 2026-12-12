@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // The redesigned shell (docs/design/redesign/GOAL.md, stage 1), in real
 // time (no virtual time): it drives a throwaway instance in headless
 // Chromium and samples what moves, frame by frame.
@@ -36,7 +37,7 @@ async function call(route, method = "GET", body, s) {
   return { status: r.status, data, cookie: r.headers.get("set-cookie")?.split(";")[0] };
 }
 const boot = (await call("/api/v1/session")).data;
-let login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { username: "admin", password });
+let login = await call(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", "POST", { setup_code: setupCode, username: "admin", password });
 for (let i = 0; login.status === 429 && i < 3; i++) { await sleep(2000); login = await call("/api/login", "POST", { username: "admin", password }); }
 assert.ok(login.status < 300, `sign in: ${login.status}`);
 const owner = { cookie: login.cookie, csrf: login.data.csrf };

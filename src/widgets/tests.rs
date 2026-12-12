@@ -662,7 +662,22 @@ async fn example_command_runs() {
 
 #[test]
 fn widget_links_reject_network_path_references() {
-    assert!(safe_link("/local"));
+    for link in [
+        "/local",
+        "https://example.test/path?q=one%20two",
+        "HTTP://example.test",
+    ] {
+        assert!(safe_link(link), "{link:?}");
+    }
+    for c in ['\t', '\n', '\r', '\0', '\u{1f}', '\u{7f}', '\u{85}', ' '] {
+        for link in [
+            format!("/{c}/example.test"),
+            format!("https://example.test/{c}path"),
+            format!("{c}/local"),
+        ] {
+            assert!(!safe_link(&link), "{link:?}");
+        }
+    }
     assert!(!safe_link("//evil.example"));
     assert!(!safe_link(r"/\evil.example"));
 }

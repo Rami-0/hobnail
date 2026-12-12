@@ -284,11 +284,21 @@ fn negotiates_json(path: &str) -> bool {
 }
 
 async fn respond(state: Arc<AppState>, req: Request<Incoming>) -> Response<Body> {
-    if !negotiates_json(req.uri().path()) {
-        return route(state, req).await;
+    let json = negotiates_json(req.uri().path());
+    let accepts_gzip = json && super::assets::request_accepts_gzip(req.headers());
+    let mut response = route(state, req).await;
+    if json {
+        response = super::compression::negotiate(response, accepts_gzip).await;
     }
-    let accepts_gzip = super::assets::request_accepts_gzip(req.headers());
-    super::compression::negotiate(route(state, req).await, accepts_gzip).await
+    response.headers_mut().insert(
+        hyper::header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response.headers_mut().insert(
+        hyper::header::X_FRAME_OPTIONS,
+        HeaderValue::from_static("DENY"),
+    );
+    response
 }
 
 async fn route(state: Arc<AppState>, req: Request<Incoming>) -> Response<Body> {

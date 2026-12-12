@@ -12,10 +12,12 @@ NAME=hobnail-p0-m6-bench-$$; mkdir -p "$OUT"
 TMP=$(mktemp -d /var/tmp/hobnail-p0-m6b.XXXXXX); mkdir -p "$TMP/data" "$TMP/cred"
 cleanup() { docker ps -aq --filter "name=$NAME" | xargs -r docker rm -f >/dev/null; rm -rf "$TMP"; }
 trap cleanup EXIT
+head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24 > "$TMP/cred/setup-code"
+chmod 0600 "$TMP/cred/setup-code"
 SOCK=/var/run/docker.sock
 docker run -d --name "$NAME" -u "$(id -u):$(id -g)" --group-add "$(stat -c %g $SOCK)" \
   -v "$SOCK:$SOCK:ro" -v "$TMP/data:/data" -v /proc:/host/proc:ro -v /sys:/host/sys:ro \
-  -e RH_LISTEN=0.0.0.0:3200 -e RH_HOSTNAME=homelab ${APP_ENV:-} \
+  -e RH_SETUP_CODE="$(cat "$TMP/cred/setup-code")" -e RH_LISTEN=0.0.0.0:3200 -e RH_HOSTNAME=homelab ${APP_ENV:-} \
   --read-only --tmpfs /tmp:size=8m --cap-drop ALL --security-opt no-new-privileges:true \
   --no-healthcheck "$IMAGE" >/dev/null
 IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$NAME")

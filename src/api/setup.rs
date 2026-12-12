@@ -672,7 +672,11 @@ fn target(
     Ok((provider, target))
 }
 
-fn payload(conn: &Connection, owner: i64, item: &SetupItem) -> Result<BoardPayload, ApiError> {
+fn payload(
+    conn: &Connection,
+    user: &Principal,
+    item: &SetupItem,
+) -> Result<BoardPayload, ApiError> {
     let name = item.name.trim().to_owned();
     Ok(match &item.target {
         SetupTarget::Board { payload } => {
@@ -686,8 +690,12 @@ fn payload(conn: &Connection, owner: i64, item: &SetupItem) -> Result<BoardPaylo
             payload
         }
         SetupTarget::Provider { .. } => {
-            let integration =
-                integrations::save(conn, None, integration_input(conn, owner, item)?)?;
+            let integration = integrations::save_audited(
+                conn,
+                None,
+                integration_input(conn, user.id, item)?,
+                &user.name,
+            )?;
             BoardPayload::Integration {
                 integration_id: integration.id,
                 title: None,
@@ -786,7 +794,7 @@ fn commit(
                 integration_id: id.to_owned(),
                 title: Some(item.name.trim().to_owned()),
             },
-            None => payload(conn, user.id, item).map_err(local)?,
+            None => payload(conn, user, item).map_err(local)?,
         };
         validator.validate(&payload, None).map_err(local)?;
         sections[index].append(payload);

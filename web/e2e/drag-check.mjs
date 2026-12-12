@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Dragging and resizing in the board editor, on a board of 28 tiles (links,
 // containers, live widgets) with real mouse events. First how smooth it is:
 // for each gesture, made about 60 times a second, the frame times and the time
@@ -19,7 +20,7 @@ const surface = process.env.SURFACE || "solid", throttle = Number(process.env.TH
 
 const session = await fetch(base + "/api/v1/session").then((r) => r.json());
 const signed = await fetch(base + (session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner"), {
-  method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password }) });
+  method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password }) });
 assert.ok(signed.ok, `sign in ${signed.status}`);
 const cookie = signed.headers.get("set-cookie").split(";")[0], { csrf } = await signed.json();
 const api = async (method, route, body) => {
