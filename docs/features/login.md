@@ -48,7 +48,11 @@ disabled or deleted. Invitations are single-use, expire, and can be revoked.
   `HttpOnly; SameSite=Strict; Path=/; Max-Age=604800`. Database expiry and cookie
   slide on authenticated responses. Hobnail adds `Secure` when a
   [trusted proxy](../configuration.md#incoming-reverse-proxy) reports HTTPS.
-  Plain HTTP continues to work.
+  Plain HTTP continues to work. Successful session checks share a bounded
+  30-second in-process cache with live and log streams; logout, account changes,
+  password changes and revocation invalidate it immediately. Expiry is checked
+  on every use, including the 30-day absolute lifetime; a slide writes only
+  when an extension of at least one hour is due.
 - Failed logins use per-client-IP and global exponential back-off (1, 2, 4 …
   60 seconds; five global failures are free). The limiter uses the connection
   peer by default. A trusted proxy can supply the client IP via

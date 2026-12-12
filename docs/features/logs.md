@@ -184,7 +184,9 @@ tail = 500              # lines loaded when a page opens (100..5000)
 **Logs always require login.** Container logs can contain secrets. Complete
 browser owner setup on a fresh database; legacy-password upgrades need host
 recovery. Hidden/excluded containers and containers outside granted boards
-cannot be tailed. Requests recheck grants while streaming.
+cannot be tailed. Requests recheck grants while streaming. Session checks and granted container
+targets use the shared session cache, invalidated immediately by account and
+board access changes; log batches do not repeatedly query SQLite.
 
 Background log-rule matching reuses its working buffers across lines. Live log
 batches serialize borrowed line fields directly, preserving the same wire fields
