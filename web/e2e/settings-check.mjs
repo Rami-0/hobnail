@@ -133,7 +133,9 @@ try {
       await wait(`document.activeElement!==document.querySelector(${q(raw)})`, "Escape releases Tab for focus navigation");
       await fill(raw, original + `\n# Keyboard save ${label}\n`);
       await inp.key("s", { modifiers: width===1440 ? 2 : 4 });
-      await wait(text('[data-testid="toast"]', "Saved revision"), "Ctrl or Command S saves raw config");
+      await wait(text('[data-testid="toast"]', "Settings saved."), "Ctrl or Command S saves raw config");
+      const persisted = ok(await call("/api/settings/config", "GET", undefined, owner), "read saved config");
+      assert.ok(persisted.text.includes(`# Keyboard save ${label}`), "keyboard save persists the edited config");
       await fill(raw, original + '\n[[widgets]]\nid = "settings-command-refusal"\ntype = "command"\ncommand = ["true"]\n');
       await button(".settings-form", "Validate");
       await wait(text('[role="alert"]', "command widgets can only be added"), "command widget guard reason is visible");
@@ -247,7 +249,7 @@ try {
         await button(".settings-form", "Reload and keep my input");
         await wait(`document.querySelector('input[name="greeting"]').value === ${q(greeting)} && !(${text(".settings-form", "Reload and keep my input")})`, "rebase retains input");
         await button(".settings-form", "Save");
-        await wait(text('[data-testid="toast"]', "Saved revision"), "general save announces its revision");
+        await wait(text('[data-testid="toast"]', "Settings saved."), "general save announces success");
         const saved = ok(await call("/api/settings/general", "GET", undefined, owner), "read rebased settings");
         assert.equal(saved.page.greeting, greeting);
         assert.equal(saved.page.title, "Concurrent title");

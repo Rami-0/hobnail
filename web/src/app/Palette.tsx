@@ -124,7 +124,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   const group = (key: string, label: string, options: ReactNode[]) => options.length ? <div role="group" aria-labelledby={`${id}-${key}`} data-testid={`palette-${key}`}>
     <div className="palette-group" id={`${id}-${key}`} aria-hidden="true">{label}</div>{options}
   </div> : null;
-  return <Dialog open title="Search and commands" onClose={onClose} initialFocus={input} testId="palette" wide>
+  return <Dialog open title="Search and commands" guard={() => false} onClose={onClose} initialFocus={input} testId="palette" wide>
     <TextInput ref={input} className="palette-input" value={query} placeholder="Search pages, containers and actions" role="combobox"
       aria-label="Search and commands" aria-expanded="true" aria-controls={id}
       aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}

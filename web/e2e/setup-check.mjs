@@ -180,7 +180,7 @@ try {
     await click('.setup-bulk button:first-child');
     await require("Select all confirms its count before adding rows", `document.querySelector('[role=dialog][data-open]')?.textContent.includes('items to your board') && document.querySelectorAll('[data-testid=setup-selection]').length === 0`);
     await user.key("Escape");
-    await require("cancelling bulk selection leaves the board empty", `!document.querySelector('[role=dialog][data-open]') && !document.querySelector('[data-testid=setup-selection]')`);
+    await require("cancelling bulk selection leaves the board empty", `!document.querySelector('[role=dialog], .dlg-bd') && !document.querySelector('[data-testid=setup-selection]')`);
   }
   await require("an empty choice says so in one line", `!document.querySelector(${q(attr("setup-selection"))}) && document.body.textContent.includes("Nothing chosen yet")`);
 

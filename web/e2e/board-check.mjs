@@ -290,7 +290,10 @@ try {
   await openRow("M2 HTTP connection"); await wait(visible("integration-form")); check(await tab.ev('document.querySelector("input[name=secret]").value === ""'), "edit credential is never prefilled");
   await fill('#integration-form input[name="base_url"]', "http://127.0.0.1:2"); await inp.click('button[form="integration-form"][type="submit"]'); await wait('document.querySelector("#integration-secret-err")?.textContent.includes("again")', "origin change requires entering credential again");
   const denied = await api("PUT", `/integrations/${integrationId}`, { name: "M2 HTTP connection", kind: "http", base_url: "http://127.0.0.1:2", enabled: true }); check(denied.status === 400 && denied.data.error.field === "secret", "server enforces origin binding on secret field");
-  await inp.click('[data-testid="integration-form"] .dlg-ft button'); await markRow("M2 HTTP connection"); await inp.click('[data-check-row] [data-testid="integration-test"]'); await wait(`!!document.querySelector('[data-check-row] [data-testid="integration-verdict"]')`, "connection test displays the verdict message");
+  await inp.click('[data-testid="integration-form"] .dlg-ft button');
+  await wait(`document.querySelector('.dlg-guard button:last-child')?.textContent === "Discard"`, "cancel guards the unsaved destination");
+  await inp.click('.dlg-guard button:last-child'); await wait(`!${visible("integration-form")}`, "discard closes the connection editor");
+  await markRow("M2 HTTP connection"); await inp.click('[data-check-row] [data-testid="integration-test"]'); await wait(`!!document.querySelector('[data-check-row] [data-testid="integration-verdict"]')`, "connection test displays the verdict message");
   await openRow("M2 HTTP connection"); await wait(visible("integration-form"));
   await fill('#integration-form input[name="base_url"]', "http://127.0.0.1:1/updated");
   await inp.click('button[form="integration-form"][type="submit"]'); await wait(`!${visible("integration-form")}`, "same-origin integration update saves without reentering the credential");

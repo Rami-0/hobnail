@@ -27,6 +27,11 @@ try {
       assert.ok(await tab.until(`!!document.querySelector('[data-testid="row"]')`), "table renders");
 
       let missing;
+      // Keep the old asset unavailable for retries in this document.
+      // The fresh document uses the same hashed URL on our fixture server.
+      tab.on("Network.requestWillBeSent", ({ type }) => {
+        if (type === "Document" && missing) void tab.send("Fetch.disable");
+      });
       tab.on("Fetch.requestPaused", ({ requestId, request }) => {
         missing ??= request.url;
         void (request.url === missing

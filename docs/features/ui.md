@@ -21,12 +21,14 @@ OS, the ◐ button overrides it per browser.
   whole or not at all), the shortcuts button and the version, which is never
   shortened.
 - **Phones (under 700 px):** a bottom bar (Home, Containers, Logs,
-  Alerts, More). "More" opens the drawer. "More" is marked current on Host, History and
+  Alerts, More). "More" opens the drawer with the account menu, Sign out
+  and theme controls. "More" is marked current on Host, History and
   Settings. A closed drawer is out of the tab order; an open one makes the
   page behind inert, has a Close button, and Esc or Back closes it (Forward
   then opens it again).
 - **Top bar:** breadcrumb, search, CPU / MEM / DISK chips with sparklines
-  (they open the Host page), theme, account. Signed out the account control
+  (they open the Host page), theme, account. On phones the top bar keeps
+  the page name, page actions and search. Signed out the account control
   is a plain "Sign in" link back to the page; signed in a menu with who you
   are and Sign out.
 - **Command palette:** `Ctrl/⌘ K`. Pages, bookmarks, containers, settings
@@ -46,8 +48,8 @@ OS, the ◐ button overrides it per browser.
   that matches nothing selects nothing: Enter does not send it to the search
   engine; arrow down to the "search the web" row (`page.search_url`; a typed
   `http(s)://` address opens as it is). Home,
-  End, Page Up and Page Down move in the list; on touch it has a close
-  button.
+  End, Page Up and Page Down move in the list. Escape closes the palette
+  without asking to discard the query. On touch it has a close button.
 - **Home:** the sidebar's first entry (and the bottom bar's) is the Home
   board, an ordinary board drawn by the board renderer, so it is edited,
   restyled, rearranged or deleted like any other (Edit, Style, Add). Every
