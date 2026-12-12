@@ -853,7 +853,7 @@ mod tests {
         static STATEMENTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
-    fn count_statement(_: &str) {
+    fn count_statement(_: rusqlite::trace::TraceEvent<'_>) {
         STATEMENTS.with(|n| n.set(n.get() + 1));
     }
 
@@ -865,8 +865,10 @@ mod tests {
         db.create_owner("owner", "password", "session", now, now + ttl)
             .unwrap();
         db.with((), |i| {
-            i.conn.trace(Some(count_statement));
-            Ok(())
+            i.conn.trace_v2(
+                rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+                Some(count_statement),
+            )
         });
         STATEMENTS.with(|n| n.set(0));
         for _ in 0..100 {
@@ -981,14 +983,8 @@ mod tests {
             .unwrap();
         let owner = db.account_session("first", 2).unwrap().id;
         for n in 0..MAX_SESSIONS {
-            db.sign_in(
-                owner,
-                "password",
-                &format!("session-{n}"),
-                3 + n as i64,
-                100,
-            )
-            .unwrap();
+            db.sign_in(owner, "password", &format!("session-{n}"), 3 + n, 100)
+                .unwrap();
         }
         assert!(db.account_session("first", 20).is_none());
     }
