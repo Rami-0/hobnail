@@ -16,9 +16,9 @@ pub mod api;
 pub mod backup;
 pub mod ctrx;
 mod hostx;
-mod sessions;
 mod logcounts;
 pub mod sampler;
+mod sessions;
 pub mod strips;
 
 use std::path::Path;
@@ -361,7 +361,8 @@ impl Db {
     /// Watchers discard queued frames and re-authorize before continuing.
     pub(crate) fn invalidate_sessions(&self) {
         self.sessions.lock().unwrap().clear();
-        self.session_changes.send_modify(|generation| *generation = generation.wrapping_add(1));
+        self.session_changes
+            .send_modify(|generation| *generation = generation.wrapping_add(1));
     }
 
     pub(crate) fn session_changes(&self) -> tokio::sync::watch::Receiver<u64> {

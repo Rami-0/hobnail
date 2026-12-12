@@ -20,7 +20,13 @@ pub(super) struct CachedSession {
 
 impl CachedSession {
     pub fn new(account: Account, created: i64, expires: i64) -> Self {
-        Self { account, targets: None, created, expires, loaded: Instant::now() }
+        Self {
+            account,
+            targets: None,
+            created,
+            expires,
+            loaded: Instant::now(),
+        }
     }
 
     fn valid(&self, now: i64) -> bool {

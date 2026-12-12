@@ -499,14 +499,30 @@ mod cache_tests {
 
     #[test]
     fn cached_log_grants_follow_account_board_and_config_changes() {
-        let state = crate::testutil::state_with(vec![crate::testutil::ctr("web", None, "running")], "");
+        let state =
+            crate::testutil::state_with(vec![crate::testutil::ctr("web", None, "running")], "");
         let now = crate::auth::now_s();
         state.db.recover_owner(None, "hash", now).unwrap();
         state.db.dashboard(|conn| conn.execute_batch(
             "INSERT INTO boards(id,name,icon,position,version,created,updated) VALUES ('board','Board',NULL,0,1,0,0);"
         )).unwrap();
-        state.db.create_invite("invite", Role::Viewer, Some(&Scopes { boards: vec!["board".into()], integrations: vec![] }), now, now + 100).unwrap();
-        state.db.accept_invite("invite", "guest", "hash", "session", now, now + 100).unwrap();
+        state
+            .db
+            .create_invite(
+                "invite",
+                Role::Viewer,
+                Some(&Scopes {
+                    boards: vec!["board".into()],
+                    integrations: vec![],
+                }),
+                now,
+                now + 100,
+            )
+            .unwrap();
+        state
+            .db
+            .accept_invite("invite", "guest", "hash", "session", now, now + 100)
+            .unwrap();
         let names = vec!["web".to_owned()];
         assert!(!session_can_read_logs(&state, "session", &names));
         state.db.dashboard(|conn| {
@@ -518,13 +534,26 @@ mod cache_tests {
         assert!(session_can_read_logs(&state, "session", &names));
         // A warm batch needs neither session SQL nor a board query.
         thread_local! { static QUERIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
-        fn count(_: &str) { QUERIES.with(|n| n.set(n.get() + 1)); }
-        state.db.with((), |i| { i.conn.trace(Some(count)); Ok(()) });
-        for _ in 0..100 { assert!(session_can_read_logs(&state, "session", &names)); }
+        fn count(_: &str) {
+            QUERIES.with(|n| n.set(n.get() + 1));
+        }
+        state.db.with((), |i| {
+            i.conn.trace(Some(count));
+            Ok(())
+        });
+        for _ in 0..100 {
+            assert!(session_can_read_logs(&state, "session", &names));
+        }
         assert_eq!(QUERIES.with(|n| n.get()), 0);
-        state.db.with((), |i| { i.conn.trace(None); Ok(()) });
+        state.db.with((), |i| {
+            i.conn.trace(None);
+            Ok(())
+        });
         let id = state.db.account_session("session", now).unwrap().id;
-        state.db.change_account(id, AccountChange::Scopes(Some(Scopes::default())), now).unwrap();
+        state
+            .db
+            .change_account(id, AccountChange::Scopes(Some(Scopes::default())), now)
+            .unwrap();
         assert!(!session_can_read_logs(&state, "session", &names));
         state.db.delete_session("session");
         assert!(!session_can_read_logs(&state, "session", &names));

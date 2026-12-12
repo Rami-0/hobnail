@@ -462,9 +462,12 @@ impl Db {
     }
 
     pub(crate) fn log_session(
-        &self, hash: &str, now: i64,
+        &self,
+        hash: &str,
+        now: i64,
     ) -> Option<(Account, crate::api::access::ContainerTargets)> {
-        self.cached_session(hash, now).map(|s| (s.account, s.targets))
+        self.cached_session(hash, now)
+            .map(|s| (s.account, s.targets))
     }
 
     fn cached_session(&self, hash: &str, now: i64) -> Option<super::sessions::CachedSession> {
@@ -476,18 +479,27 @@ impl Db {
             if let Some(session) = self.sessions.lock().unwrap().get(hash, now) {
                 return Ok(Some(session));
             }
-            let mut session = i.conn.query_row(
-                "SELECT users.id, name, role, disabled, users.created, updated, scoped,
+            let mut session = i
+                .conn
+                .query_row(
+                    "SELECT users.id, name, role, disabled, users.created, updated, scoped,
                         sessions.created, expires
                  FROM users JOIN sessions ON users.id = sessions.user_id
                  WHERE token_hash = ?1 AND expires > ?2 AND sessions.created > ?3 AND disabled = 0",
-                params![hash, now, now - SESSION_MAX_AGE_SECS],
-                |row| Ok(super::sessions::CachedSession::new(
-                    Account::read(&i.conn, row)?, row.get(7)?, row.get(8)?,
-                )),
-            ).optional()?;
+                    params![hash, now, now - SESSION_MAX_AGE_SECS],
+                    |row| {
+                        Ok(super::sessions::CachedSession::new(
+                            Account::read(&i.conn, row)?,
+                            row.get(7)?,
+                            row.get(8)?,
+                        ))
+                    },
+                )
+                .optional()?;
             if let Some(session) = &mut session {
-                session.targets = session.account.container_targets(&i.conn)
+                session.targets = session
+                    .account
+                    .container_targets(&i.conn)
                     .unwrap_or_else(|_| Some(std::collections::HashSet::new()));
                 self.sessions.lock().unwrap().insert(hash, session.clone());
             }
@@ -498,19 +510,23 @@ impl Db {
     pub fn slide_session(&self, hash: &str, now: i64, expires: i64) -> Option<i64> {
         let session = self.cached_session(hash, now)?;
         if session.expires > expires - SLIDE_MIN_SECS
-            || session.expires >= session.created + SESSION_MAX_AGE_SECS {
+            || session.expires >= session.created + SESSION_MAX_AGE_SECS
+        {
             return None;
         }
         self.with(None, |i| {
-            let expires = i.conn.query_row(
-                "UPDATE sessions SET expires = min(?1, created + ?2)
+            let expires = i
+                .conn
+                .query_row(
+                    "UPDATE sessions SET expires = min(?1, created + ?2)
                  WHERE token_hash = ?3 AND expires > ?4
                    AND expires <= ?1 - ?5 AND expires < created + ?2
                    AND created > ?4 - ?2
                  RETURNING expires",
-                params![expires, SESSION_MAX_AGE_SECS, hash, now, SLIDE_MIN_SECS],
-                |row| row.get(0),
-            ).optional()?;
+                    params![expires, SESSION_MAX_AGE_SECS, hash, now, SLIDE_MIN_SECS],
+                    |row| row.get(0),
+                )
+                .optional()?;
             if let Some(expires) = expires {
                 self.sessions.lock().unwrap().slide(hash, expires);
             }
@@ -846,8 +862,12 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let now = 100;
         let ttl = crate::auth::SESSION_TTL_SECS;
-        db.create_owner("owner", "password", "session", now, now + ttl).unwrap();
-        db.with((), |i| { i.conn.trace(Some(count_statement)); Ok(()) });
+        db.create_owner("owner", "password", "session", now, now + ttl)
+            .unwrap();
+        db.with((), |i| {
+            i.conn.trace(Some(count_statement));
+            Ok(())
+        });
         STATEMENTS.with(|n| n.set(0));
         for _ in 0..100 {
             assert!(db.account_session("session", now).is_some());
@@ -857,7 +877,9 @@ mod tests {
         assert_eq!(STATEMENTS.with(|n| n.get()), 1,
             "one cold SELECT, zero further SELECTs or no-op UPDATEs (previously 200 for 100 requests alone)");
         // Missing and expired sessions must not become positive or negative entries.
-        for _ in 0..2 { assert!(db.account_session("missing", now).is_none()); }
+        for _ in 0..2 {
+            assert!(db.account_session("missing", now).is_none());
+        }
         assert_eq!(STATEMENTS.with(|n| n.get()), 3);
         assert!(db.account_session("session", now + ttl).is_none());
         assert!(db.account_session("session", now + ttl).is_none());
@@ -869,50 +891,78 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let start = 100;
         let ttl = crate::auth::SESSION_TTL_SECS;
-        db.create_owner("owner", "password", "session", start, start + ttl).unwrap();
+        db.create_owner("owner", "password", "session", start, start + ttl)
+            .unwrap();
         for day in 0..30 {
             let now = start + day * 86_400;
             assert!(db.account_session("session", now).is_some());
             if day == 0 {
-                assert_eq!(db.slide_session("session", now + 3599, now + 3599 + ttl), None);
-                assert_eq!(db.slide_session("session", now + 3600, now + 3600 + ttl), Some(now + 3600 + ttl));
+                assert_eq!(
+                    db.slide_session("session", now + 3599, now + 3599 + ttl),
+                    None
+                );
+                assert_eq!(
+                    db.slide_session("session", now + 3600, now + 3600 + ttl),
+                    Some(now + 3600 + ttl)
+                );
             } else {
                 let end = (now + ttl).min(start + SESSION_MAX_AGE_SECS);
                 let slide = db.slide_session("session", now, now + ttl);
                 assert!(slide.is_none_or(|expires| expires == end));
             }
         }
-        assert!(db.account_session("session", start + SESSION_MAX_AGE_SECS).is_none());
-        assert!(db.slide_session("session", start + SESSION_MAX_AGE_SECS, i64::MAX).is_none());
+        assert!(db
+            .account_session("session", start + SESSION_MAX_AGE_SECS)
+            .is_none());
+        assert!(db
+            .slide_session("session", start + SESSION_MAX_AGE_SECS, i64::MAX)
+            .is_none());
     }
 
     fn guest_session(db: &Db) -> i64 {
-        db.create_invite("invite", Role::Viewer, None, 1, 100).unwrap();
-        db.accept_invite("invite", "guest", "password", "guest", 2, 100).unwrap();
+        db.create_invite("invite", Role::Viewer, None, 1, 100)
+            .unwrap();
+        db.accept_invite("invite", "guest", "password", "guest", 2, 100)
+            .unwrap();
         db.account_session("guest", 3).unwrap().id
     }
 
     #[test]
     fn all_access_mutations_invalidate_warm_sessions_immediately() {
-        for change in [AccountChange::Disabled(true), AccountChange::SignOut, AccountChange::Delete] {
+        for change in [
+            AccountChange::Disabled(true),
+            AccountChange::SignOut,
+            AccountChange::Delete,
+        ] {
             let db = Db::open_in_memory().unwrap();
-            db.create_owner("owner", "password", "owner", 1, 100).unwrap();
+            db.create_owner("owner", "password", "owner", 1, 100)
+                .unwrap();
             let guest = guest_session(&db);
             db.change_account(guest, change, 4).unwrap();
             assert!(db.account_session("guest", 4).is_none());
         }
         let db = Db::open_in_memory().unwrap();
-        db.create_owner("owner", "password", "owner", 1, 100).unwrap();
+        db.create_owner("owner", "password", "owner", 1, 100)
+            .unwrap();
         let guest = guest_session(&db);
-        db.change_account(guest, AccountChange::Role(Role::Admin), 4).unwrap();
+        db.change_account(guest, AccountChange::Role(Role::Admin), 4)
+            .unwrap();
         assert_eq!(db.account_session("guest", 4).unwrap().role, Role::Admin);
-        db.change_account(guest, AccountChange::Scopes(Some(Scopes::default())), 4).unwrap();
-        assert_eq!(db.account_session("guest", 4).unwrap().scopes, Some(Scopes::default()));
+        db.change_account(guest, AccountChange::Scopes(Some(Scopes::default())), 4)
+            .unwrap();
+        assert_eq!(
+            db.account_session("guest", 4).unwrap().scopes,
+            Some(Scopes::default())
+        );
         db.sign_in(guest, "password", "other", 4, 100).unwrap();
         assert!(db.account_session("other", 4).is_some());
-        db.change_account_password(guest, "password", "new", "guest", 4).unwrap();
+        db.change_account_password(guest, "password", "new", "guest", 4)
+            .unwrap();
         assert!(db.account_session("other", 4).is_none());
-        assert!(db.account_session("guest", 4).is_some(), "password mutation retains its explicit keep session");
+        assert!(
+            db.account_session("guest", 4).is_some(),
+            "password mutation retains its explicit keep session"
+        );
         db.reset_account_password("guest", "reset", 4).unwrap();
         assert!(db.account_session("guest", 4).is_none());
         db.sign_in(guest, "reset", "revoke", 4, 100).unwrap();
@@ -927,12 +977,19 @@ mod tests {
     #[test]
     fn signing_in_past_the_session_limit_invalidates_evicted_entries() {
         let db = Db::open_in_memory().unwrap();
-        db.create_owner("owner", "password", "first", 1, 100).unwrap();
+        db.create_owner("owner", "password", "first", 1, 100)
+            .unwrap();
         let owner = db.account_session("first", 2).unwrap().id;
         for n in 0..MAX_SESSIONS {
-            db.sign_in(owner, "password", &format!("session-{n}"), 3 + n as i64, 100).unwrap();
+            db.sign_in(
+                owner,
+                "password",
+                &format!("session-{n}"),
+                3 + n as i64,
+                100,
+            )
+            .unwrap();
         }
         assert!(db.account_session("first", 20).is_none());
     }
-
 }

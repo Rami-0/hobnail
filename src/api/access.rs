@@ -10,8 +10,8 @@ use std::collections::HashSet;
 
 use hyper::{HeaderMap, Method};
 
-use super::error::ApiError;
 pub(crate) use super::boards::ContainerMatch;
+use super::error::ApiError;
 pub(crate) type ContainerTargets = Option<HashSet<ContainerMatch>>;
 use crate::auth::{self, Session, WriteDenied};
 use crate::db::accounts::Role;
@@ -81,8 +81,14 @@ impl Principal {
     }
 
     fn container_targets_for_state(&self, state: &AppState) -> Option<HashSet<ContainerMatch>> {
-        Some(state.db.dashboard(|conn| self.container_targets(conn))
-            .ok().flatten().unwrap_or_default())
+        Some(
+            state
+                .db
+                .dashboard(|conn| self.container_targets(conn))
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        )
     }
 
     pub(crate) fn container_visibility_with_targets(
@@ -92,11 +98,18 @@ impl Principal {
     ) -> ContainerVisibility {
         let config = state.config.current();
         let snapshot = state.snapshot();
-        let excluded = snapshot.containers.iter()
+        let excluded = snapshot
+            .containers
+            .iter()
             .filter(|container| crate::read_model::is_excluded(&config, container))
-            .map(|container| container.name.clone()).collect();
+            .map(|container| container.name.clone())
+            .collect();
         let Some(targets) = targets else {
-            return ContainerVisibility { scoped: None, excluded, config };
+            return ContainerVisibility {
+                scoped: None,
+                excluded,
+                config,
+            };
         };
         ContainerVisibility {
             excluded,
