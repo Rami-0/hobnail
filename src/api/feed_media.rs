@@ -13,8 +13,9 @@
 //! redirects each re-checked from scratch, and a 5 s deadline. The bytes are
 //! capped at 256 KiB while they stream and must sniff as PNG, JPEG, GIF,
 //! WebP or ICO (never SVG, whatever the response claims). A small LRU (64
-//! images, 8 MiB) keeps what was served; failures are remembered for ten
-//! minutes so a broken image is not refetched by every viewer.
+//! images, 1 MiB) keeps what was served until ten minutes without viewers;
+//! failures are remembered for ten minutes so a broken image is not
+//! refetched by every viewer.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -48,7 +49,8 @@ const FEEDS: usize = 64;
 /// Media ids per feed: its icon and one image per entry.
 const PER_FEED: usize = 32;
 const IMAGES: usize = 64;
-const IMAGE_BYTES: usize = 8 * 1024 * 1024;
+const IMAGE_BYTES: usize = 1024 * 1024;
+const IDLE_FOR: Duration = Duration::from_secs(600);
 /// Largest image served. A larger one is dropped and the tile falls back.
 pub(crate) const MAX_IMAGE: usize = 256 * 1024;
 const MISSES: usize = 256;
@@ -88,6 +90,7 @@ struct Inner {
     bytes: usize,
     misses: HashMap<String, Instant>,
     tick: u64,
+    idle_since: Option<Instant>,
 }
 
 pub(crate) struct Registry {
@@ -105,6 +108,22 @@ impl Default for Registry {
 }
 
 impl Registry {
+    /// Called by the live loop even while parked, so bytes are returned with
+    /// no subsequent image request. Active viewers never trigger expiry.
+    pub(crate) fn expire_idle(&self, viewed: bool, now: Instant) {
+        let mut inner = self.inner.lock().unwrap();
+        if viewed {
+            inner.idle_since = None;
+        } else {
+            let since = *inner.idle_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= IDLE_FOR {
+                inner.images.clear();
+                inner.bytes = 0;
+                inner.misses.clear();
+            }
+        }
+    }
+
     /// A good fetch of `integration`: its media ids replace the last map
     /// (the body keeps the ids; the URLs leave it here).
     pub(crate) fn record(&self, integration: &str, feed: &mut FeedBody) {

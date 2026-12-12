@@ -346,7 +346,7 @@ fn the_map_resolves_only_ids_from_the_last_good_fetch_and_stays_bounded() {
     };
     registry.store(&"a".repeat(32), "integration-1", &image);
     assert_eq!(registry.held().0, 0);
-    // At most 64 feeds are mapped; at most 64 images and 8 MiB are held.
+    // At most 64 feeds are mapped; at most 64 images and 1 MiB are held.
     for n in 0..100 {
         let id = format!("{n:032x}");
         let mut feed = FeedBody {
@@ -363,6 +363,7 @@ fn the_map_resolves_only_ids_from_the_last_good_fetch_and_stays_bounded() {
     }
     assert!(registry.inner.lock().unwrap().feeds.len() <= FEEDS);
     let (images, bytes) = registry.held();
+    assert_eq!((images, bytes), (5, 1000 * 1024));
     assert!(
         images <= IMAGES && bytes <= IMAGE_BYTES,
         "{images} images, {bytes} bytes"
@@ -388,4 +389,34 @@ fn ids_are_32_lowercase_hex_digits_and_nothing_else() {
     ] {
         assert!(!valid_id(bad), "{bad}");
     }
+}
+
+#[test]
+fn idle_expiry_releases_bytes_without_expiring_active_viewers() {
+    let registry = Registry::default();
+    let mut feed = FeedBody {
+        media: vec![("a".repeat(32), "https://img.example.test/a.png".into())],
+        ..Default::default()
+    };
+    registry.record("feed", &mut feed);
+    let image = Image {
+        kind: "image/png",
+        bytes: Bytes::from_static(PNG),
+        public: false,
+    };
+    registry.store(&"a".repeat(32), "feed", &image);
+    let now = Instant::now();
+    registry.expire_idle(false, now);
+    registry.expire_idle(false, now + IDLE_FOR - Duration::from_secs(1));
+    assert_eq!(registry.held(), (1, PNG.len()));
+    registry.expire_idle(true, now + IDLE_FOR);
+    registry.expire_idle(true, now + IDLE_FOR * 10);
+    assert!(registry.cached(&"a".repeat(32)).is_some());
+    registry.expire_idle(false, now + IDLE_FOR * 11);
+    registry.expire_idle(false, now + IDLE_FOR * 12);
+    assert_eq!(registry.held(), (0, 0));
+    assert!(
+        registry.lookup(&"a".repeat(32)).is_some(),
+        "expiry retains the URL map"
+    );
 }
