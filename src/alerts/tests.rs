@@ -29,6 +29,7 @@ fn app(dir: &std::path::Path, config: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container: Default::default(),
     });
     assert!(
         st.config.snapshot().error.is_none(),
@@ -451,6 +452,9 @@ async fn container_down_and_recovery_reach_every_channel_once() {
     std::env::set_var(&auth_var, "Bearer e2e");
     let config = format!(
         r#"
+[http]
+allow_hosts = ["127.0.0.1"]
+
 [channels.hook]
 type = "webhook"
 url = "http://{addr}/hook"
@@ -608,6 +612,9 @@ async fn failing_and_misconfigured_channels_are_visible_and_secret_free() {
     std::env::set_var(&tg_var, "999:TOPSECRET-TOKEN");
     let config = format!(
         r#"
+[http]
+allow_hosts = ["127.0.0.1"]
+
 [channels.tg]
 type = "telegram"
 token_env = "{tg_var}"
@@ -685,7 +692,9 @@ async fn telegram_error_never_contains_the_token() {
         .unwrap();
     let var = format!("RH_TEST_TG_DIRECT_{}", std::process::id());
     std::env::set_var(&var, "123456:VERY-SECRET-TOKEN");
-    let policy = crate::config::HttpPolicy::default();
+    let policy = crate::config::HttpPolicy {
+        allow_hosts: vec!["127.0.0.1".into()],
+    };
     let vars = test_vars("tg", "h", 0);
     // An HTTP error, a connection error, and a timeout.
     for base in [
@@ -726,6 +735,9 @@ async fn http_rule_fires_and_recovers() {
     let config = |path: &str| {
         format!(
             r#"
+[http]
+allow_hosts = ["127.0.0.1"]
+
 [channels.hook]
 type = "webhook"
 url = "http://{addr}/hook"
@@ -758,6 +770,39 @@ channels = ["hook"]
 }
 
 #[tokio::test]
+async fn http_check_refuses_restricted_addresses_unless_listed() {
+    let (addr, mock) = crate::mock::start("127.0.0.1:0".parse().unwrap(), false)
+        .await
+        .unwrap();
+    let rule: rules::RuleConfig = toml_edit::de::from_str(&format!(
+        "name='site'\ntype='http'\nurl='http://{addr}/health'"
+    ))
+    .unwrap();
+    for allow_hosts in [
+        vec![],
+        vec!["*".into()],
+        vec!["*".into(), "localhost".into()],
+    ] {
+        let res = rules::http_check(&rule, &crate::config::HttpPolicy { allow_hosts }).await;
+        assert!(!res.ok);
+        assert!(
+            res.detail
+                .starts_with("blocked 127.0.0.1: it resolves to a restricted address")
+                && res.detail.contains("http.allow_hosts"),
+            "{}",
+            res.detail
+        );
+    }
+    assert!(mock.received().is_empty());
+    let listed = crate::config::HttpPolicy {
+        allow_hosts: vec!["127.0.0.1".into()],
+    };
+    let res = rules::http_check(&rule, &listed).await;
+    assert!(res.ok, "{}", res.detail);
+    assert_eq!(mock.received().len(), 1);
+}
+
+#[tokio::test]
 async fn notify_test_cli() {
     let (addr, mock) = crate::mock::start("127.0.0.1:0".parse().unwrap(), false)
         .await
@@ -767,7 +812,7 @@ async fn notify_test_cli() {
     std::fs::write(
         &path,
         format!(
-            "[channels.hook]\ntype='webhook'\nurl='http://{addr}/hook'\n[channels.down]\ntype='webhook'\nurl='http://{addr}/fail'\n"
+            "[http]\nallow_hosts=['127.0.0.1']\n[channels.hook]\ntype='webhook'\nurl='http://{addr}/hook'\n[channels.down]\ntype='webhook'\nurl='http://{addr}/fail'\n"
         ),
     )
     .unwrap();
@@ -786,4 +831,24 @@ async fn notify_test_cli() {
     assert_eq!(cli_notify_test(&[]).await, 2);
     std::env::remove_var("RH_CONFIG");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn http_event_history_and_delivery_redact_older_subjects() {
+    let dir = tmp_dir("http-subjects");
+    let cfg = parse("[channels.a]\ntype='webhook'\nurl='http://example.test/hook'\n[[alerts]]\nname='down'\ntype='http'\nurl='http://example.test/check'\nchannels=['a']").unwrap();
+    let mut core = core_in(&dir);
+    for kind in [EventKind::Firing, EventKind::Recovery] {
+        let mut event = ev(kind);
+        event.subject = "https://user:token@example.test/check?key=value#part".into();
+        core.enqueue(Some(&cfg.alerts[0]), &event, "fixture", 1300);
+        assert_eq!(core.history.last().unwrap().2, "https://example.test/check");
+        let delivery = core.outbox.back().unwrap();
+        assert_eq!(delivery.vars["subject"], "https://example.test/check");
+        let saved = serde_json::to_string(&delivery.vars).unwrap();
+        for secret in ["user", "token", "key=value", "#part"] {
+            assert!(!saved.contains(secret), "{saved}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }

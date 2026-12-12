@@ -8,3 +8,14 @@
 .alert-hero .muted{font-size:var(--fs-sm);color:var(--text-2)}
 .incident .t a{color:var(--text)}
 .al-manage{display:grid;gap:var(--gap-page);min-width:0}
+
+/* Keep identity and detail together; status and actions get their own row. */
+.incident .t{min-width:0;flex:1}
+@media (max-width:699px){
+ .al .incident{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
+ .incident .t{grid-column:2/-1}
+ .incident .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .incident .t small{overflow-wrap:break-word}
+ .incident>.badge{grid-column:2;justify-self:start}
+ .incident>.btn{grid-column:3}
+}

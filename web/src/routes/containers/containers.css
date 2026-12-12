@@ -113,7 +113,6 @@ tbody.none td{padding:0}
 /* Ports go only when the name would get too narrow: at 1440 px with the
    sidebar open the page is ~1120 px and keeps them (the sketch's). */
 @container (width<1060px){.ctbl .c-ports{display:none}}
-@container (width<1160px){.ctbl:not(.grouped) .c-ports{display:none}}
 @container (width<980px){.ctbl .c-hist{display:none}.ctbl .c-num .cell-spark{display:none}.ctbl .c-num{width:84px}}
 
 /* ---- phones: each row a card-like block (name and state, the image, then CPU, memory and uptime) ---- */

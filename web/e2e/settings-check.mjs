@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Run against a throwaway fake instance through scripts/e2e.sh.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -5,7 +6,7 @@ import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:3396");
 assert.match(base.hostname, /^(127\.0\.0\.1|localhost)$/);
-assert.ok(/^339[5-9]$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
+assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
 const only = process.argv[3];
 assert.ok(!only || /^(390|1440)-(dark|light)$/.test(only), "Optional profile must be WIDTH-THEME");
 const password = process.env.HB_PASSWORD;
@@ -40,16 +41,19 @@ async function credentials(pathname, body) {
   return { cookie: result.cookie, csrf: ok(result, pathname).csrf };
 }
 const boot = ok(await call("/api/v1/session"), "read session");
-const owner = await credentials(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", { username: "admin", password });
+const owner = await credentials(boot.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", { setup_code: setupCode, username: "admin", password });
 const cssInitial = ok(await call("/api/settings/appearance", "GET", undefined, owner), "read CSS");
 const initial = ok(await call("/api/settings/config", "GET", undefined, owner), "read config");
+// The fixture server and the refused channel are on loopback, which only an
+// exact allow_hosts entry reaches. The end of the check restores the file.
+ok(await call("/api/settings/config", "POST", { base_hash: initial.hash, text: `${initial.text}\n[http]\nallow_hosts = ["*", "127.0.0.1"]\n` }, owner), "allow the loopback fixture");
 const run = Date.now().toString(36);
 const board = ok(await call("/api/v1/boards", "POST", { name: `Settings scope ${run}` }, owner), "create scope target");
 
 const browser = await launch();
 const pages = [
   ["general", "Page"], ["containers", "Hidden containers"], ["appearance", "Custom CSS"],
-  ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Recent sign-ins"],
+  ["history", "Host metrics"], ["config", "Raw editor"], ["security", "Authentication and administration"],
   ["boards", "Your boards"], ["integrations", "Provider internet access"], ["users", "Invitations"],
 ];
 const present = (selector) => `!!document.querySelector(${q(selector)})`;
@@ -129,7 +133,9 @@ try {
       await wait(`document.activeElement!==document.querySelector(${q(raw)})`, "Escape releases Tab for focus navigation");
       await fill(raw, original + `\n# Keyboard save ${label}\n`);
       await inp.key("s", { modifiers: width===1440 ? 2 : 4 });
-      await wait(text('[data-testid="toast"]', "Saved revision"), "Ctrl or Command S saves raw config");
+      await wait(text('[data-testid="toast"]', "Settings saved."), "Ctrl or Command S saves raw config");
+      const persisted = ok(await call("/api/settings/config", "GET", undefined, owner), "read saved config");
+      assert.ok(persisted.text.includes(`# Keyboard save ${label}`), "keyboard save persists the edited config");
       await fill(raw, original + '\n[[widgets]]\nid = "settings-command-refusal"\ntype = "command"\ncommand = ["true"]\n');
       await button(".settings-form", "Validate");
       await wait(text('[role="alert"]', "command widgets can only be added"), "command widget guard reason is visible");
@@ -243,7 +249,7 @@ try {
         await button(".settings-form", "Reload and keep my input");
         await wait(`document.querySelector('input[name="greeting"]').value === ${q(greeting)} && !(${text(".settings-form", "Reload and keep my input")})`, "rebase retains input");
         await button(".settings-form", "Save");
-        await wait(text('[data-testid="toast"]', "Saved revision"), "general save announces its revision");
+        await wait(text('[data-testid="toast"]', "Settings saved."), "general save announces success");
         const saved = ok(await call("/api/settings/general", "GET", undefined, owner), "read rebased settings");
         assert.equal(saved.page.greeting, greeting);
         assert.equal(saved.page.title, "Concurrent title");
@@ -260,7 +266,12 @@ try {
         await wait(text(".settings-form", "Sign in as the same account"), "retry explains missing session");
         await cookie(await credentials("/api/login", { username: "admin", password }));
         await button(".settings-form", "Retry");
-        await wait(`!document.querySelector('.settings-form a[target="_blank"][href^="/app/login"]')`, "same-account retry clears sign-in prompt");
+        // Retry clears the prompt before posting. Wait for the saved form
+        // to drop its draft and release the navigation guard as well.
+        await wait(`!document.querySelector('.settings-form a[target="_blank"][href^="/app/login"]')
+          && !(${text(".settings-form button", "Discard changes")})
+          && document.querySelector('input[name="greeting"]')?.value === ${q(retryGreeting)}
+          && ${text('[data-testid="toast"]', "Settings saved.")}`, "same-account retry saves the draft and clears the sign-in prompt");
         allowExpired();
         const retried = ok(await call("/api/settings/general", "GET", undefined, owner), "read retried settings");
         assert.equal(retried.page.greeting, retryGreeting);
@@ -338,7 +349,7 @@ try {
         await wait(`location.pathname === "/app/alerts" && ${text('[data-testid="alerts-manage"] .settings-row', channel)}`, "Notifications redirects to Alerts, which manages channels");
         await tab.ev(`Array.from(document.querySelectorAll('[data-testid="settings-channel-list"] .settings-row')).find(row=>row.querySelector('h3')?.textContent===${q(channel)}).setAttribute('data-channel-check','')`);
         await button('[data-channel-check]', "Send test");
-        await wait(text('[data-channel-check] [role="alert"]', "Connection refused"), "refused notification test is shown as an error");
+        await wait(text('[data-channel-check] [role="alert"]', "Could not connect to the destination."), "refused notification test is shown as an error");
         await inp.click(`button[aria-label=${q('Delete '+channel)}]`); await button(dialog,"Delete");
         await wait(text(dialog, "rule"), "a referenced channel cannot be deleted");
         await inp.key("Escape");
@@ -370,8 +381,11 @@ try {
         await fill('#clear-history-phrase', "clear history");
         await button(dialog, "Clear history");
         await wait(`!${present(dialog)} && ${text('[data-testid="toast"]', "History cleared")}`, "typed phrase actually clears history");
-        // Sessions are on Account only; Security keeps recent sign-ins.
-        await go("/app/settings/security", text("h2", "Recent sign-ins"));
+        // Sessions are on Account; Security keeps the administration audit too.
+        await go("/app/settings/security", text("h2", "Authentication and administration"));
+        await wait(text(".settings-row", "notification channel changed"), "administration events remain visible after clearing history");
+        await wait(text(".settings-row", "Target:"), "administration events show their affected resource");
+        await tab.shot(path.join(out, `${label}-security-after-clear.png`));
         assert.ok(!(await tab.ev(present('[data-testid="account-sessions"]'))), `${label}: no Sessions copy in Security`);
         await credentials("/api/login", { username: "admin", password });
         await go("/app/account", present('[data-testid="account-sessions"] .settings-row'));

@@ -169,6 +169,7 @@ p.tile-foot{justify-content:flex-start}
 /* widget states: waiting, an error, disabled, nothing to show, a missing target */
 .wstate{display:grid;gap:6px;align-content:center;flex:1;font-size:var(--fs-sm);color:var(--muted-foreground)}
 .wstate b{color:var(--foreground)}
+.tile-failed{justify-items:start}
 .skel{display:grid;gap:10px;padding:6px 0}
 .skel i{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--raise),color-mix(in srgb,var(--muted-foreground) 28%,var(--raise)),var(--raise));background-size:200% 100%;animation:shim 1.5s linear infinite}
 .skel i:nth-child(2){width:72%}.skel i:nth-child(3){width:48%}
@@ -201,7 +202,6 @@ p.tile-foot{justify-content:flex-start}
 .board-tile[data-look="dock"] .sw-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;align-content:center;flex:1}
 .board-tile[data-look="dock"] .sw-row{display:grid;justify-items:center;gap:6px;padding:8px 2px;border:0;border-radius:12px;text-align:center;font-size:var(--fs-xs);position:relative}
 .board-tile[data-look="dock"] .sw-row .widget-item-icon{width:46px;height:46px;margin:0;border-radius:14px;font-size:16px;transition:transform var(--m-2) var(--spring),border-radius var(--m-2) var(--ease),box-shadow var(--m-2) var(--ease)}
-.board-tile[data-look="dock"] .sw-row:hover .widget-item-icon{transform:translateY(-6px) scale(1.1);border-radius:50%;box-shadow:0 10px 18px rgb(0 0 0/.28)}
 .board-tile[data-look="dock"] .sw-label{max-width:100%;text-align:center;font-size:var(--fs-xs);color:var(--foreground)}
 .board-tile[data-look="dock"] .sw-label a{color:inherit;position:static}
 .board-tile[data-look="dock"] .sw-label a::after{content:"";position:absolute;inset:0;border-radius:12px}
@@ -281,34 +281,33 @@ p.tile-foot{justify-content:flex-start}
 /* the keyboard grip, top right (arrows move, Shift + arrows resize) */
 .drag-handle.btn{position:absolute;z-index:2;top:var(--s-2);right:var(--s-2);width:28px;height:28px;padding:0;border-radius:var(--r-sm);touch-action:none;cursor:grab;background:var(--card);border:0;box-shadow:var(--shadow-xs);opacity:0;transition:opacity var(--dur-slow) var(--ease)}
 .drag-handle svg{width:15px;height:15px}
-/* the tool pill (the sketch's .tools): springs up from the tile's foot */
-.tile-tools{position:absolute;z-index:2;left:50%;bottom:12px;display:flex;gap:2px;padding:4px;border-radius:13px;background:var(--card);box-shadow:var(--shadow-sm);translate:-50% 0;animation:pill-in calc(.45s * var(--k)) var(--spring) both}
-@keyframes pill-in{from{opacity:0;transform:translateY(14px) scale(.85)}}
+/* Reserve a tool row so editor controls never cover the tile content. */
+.canvas-item.editable{flex-direction:column;gap:4px}
+.tile-tools{position:relative;z-index:2;margin-inline-end:26px;display:flex;flex:none;align-self:flex-end;gap:2px;padding:2px;border-radius:10px;background:var(--card);box-shadow:var(--shadow-xs)}
 .tile-tools .btn{width:28px;height:28px;padding:0}
 .tile-tools svg{width:15px;height:15px}
 .tile-tools .btn[aria-pressed="true"]{background:var(--muted);color:var(--foreground)}
 .tile-tools .tool-remove{color:var(--danger)}
 .tile-tools .phone-only{display:none}
+.canvas-item.editable .board-tile{min-height:0}
 .canvas-item.editable .board-tile-head{padding-inline-end:36px}
 .canvas-item.editable:is(:hover,:focus-within,[data-selected]) .drag-handle{opacity:1}
 .resize-handle{position:absolute;z-index:2;right:2px;bottom:2px;width:22px;height:22px;cursor:nwse-resize;touch-action:none;border-radius:0 0 var(--r-lg) 0;opacity:0;transition:opacity var(--dur-slow) var(--ease)}
 .resize-handle::after{content:"";position:absolute;right:5px;bottom:5px;width:9px;height:9px;border-right:2px solid var(--board-accent);border-bottom:2px solid var(--board-accent);border-bottom-right-radius:3px}
 .canvas-item.editable:is(:hover,:focus-within,[data-selected],[data-resizing]) .resize-handle{opacity:1}
 @media (hover:none){.drag-handle.btn,.resize-handle{opacity:1}}
-/* a short tile has no room for a pill at its foot: it sits in the corner */
-@container tile (max-height:119px){.tile-tools{left:auto;right:40px;bottom:auto;top:6px;translate:none;padding:2px;border-radius:10px}}
 @container board (max-width:559px){
   .tile-tools .phone-only{display:inline-flex}
   /* Editing on a phone is a list (the owner's 2026-11-30 phone review): a
-     tile is one row, its grip at the left and its tools at the right, and
+     tile shows its title beside a grip, with a separate tool row below, and
      its content waits for the read view. Order is what a phone edits. */
   .canvas-item.editable{min-height:0;border-radius:var(--r-lg)}
-  .canvas-item.editable .board-tile{transform:none;flex-direction:row;align-items:center;height:auto;min-height:52px;padding:6px calc(4 * var(--ctl-icon) + 3 * var(--s-3) + 12px) 6px 48px}
+  .canvas-item.editable .board-tile{transform:none;flex-direction:row;align-items:center;height:auto;min-height:52px;padding:10px 12px 10px 48px}
   .canvas-item.editable .board-tile :not(:has(h3)):not(h3,h3 *,.tile-glyph,.tile-glyph *){display:none}
   .canvas-item.editable .board-tile :has(h3){display:flex;flex:1;align-items:center;gap:var(--s-2);min-width:0;padding:0;margin:0}
-  .canvas-item.editable .board-tile h3{font-size:var(--fs-body)}
-  .canvas-item.editable .drag-handle.btn{top:50%;left:8px;right:auto;translate:0 -50%}
-  .canvas-item.editable .tile-tools{top:50%;right:6px;left:auto;bottom:auto;translate:0 -50%;padding:0;border:0;box-shadow:none;background:transparent;animation:none}
+  .canvas-item.editable .board-tile h3{font-size:var(--fs-body);white-space:normal;overflow-wrap:break-word;overflow:visible;text-overflow:clip}
+  .canvas-item.editable .drag-handle.btn{top:10px;left:8px;right:auto;translate:none}
+  .canvas-item.editable .tile-tools{margin-inline-end:0;padding:0 4px 4px;border:0;box-shadow:none;background:transparent}
   .drag-handle.btn{opacity:1}
   .canvas.editing{background-image:none}
   .canvas-empty{position:relative}
@@ -322,9 +321,10 @@ p.tile-foot{justify-content:flex-start}
 .editor-section[data-collapsed]>.fold>div{padding-block:0;overflow:hidden;opacity:0}
 
 /* ---- the side panel (Customize, Board style): a sheet beside the canvas ---- */
-.inspector{position:sticky;top:calc(var(--top-h) + 84px);display:grid;grid-template-rows:auto minmax(0,1fr);max-height:calc(100dvh - var(--top-h) - 100px);border:0;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--shadow-sm)}
+.inspector{min-width:0;position:sticky;top:calc(var(--top-h) + 84px);display:grid;grid-template-rows:auto minmax(0,1fr);max-height:calc(100dvh - var(--top-h) - 100px);border:0;border-radius:var(--r-xl);background:var(--card);box-shadow:var(--shadow-sm)}
 .inspector-head{display:flex;align-items:center;gap:var(--s-2);padding:14px var(--s-2) 10px var(--s-4)}
-.inspector-head h2{flex:1;min-width:0;font:600 calc(17rem/14)/1.3 var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inspector-head h2{flex:1;min-width:0;font:600 calc(17rem/14)/1.3 var(--font);overflow-wrap:anywhere;white-space:normal}
+.inspector-close{flex:none;align-self:flex-start}
 .inspector-body{display:grid;gap:var(--s-4);padding:4px var(--s-4) var(--s-4);overflow:auto;align-content:start}
 .inspector-group{display:grid;gap:var(--s-2)}
 .inspector-label{font-size:var(--fs-sm);font-weight:600}
@@ -924,3 +924,36 @@ p.tile-foot{justify-content:flex-start}
    wall; without it the key stays on one line at the larger text. */
 :root[data-wall] .rb-key p{display:none}
 .section-toggle[data-static]{cursor:default}
+
+/* A new tile is marked briefly, without moving or animating its contents. */
+.canvas-item[data-added]>.board-tile{outline:2px solid var(--board-accent);outline-offset:3px}
+
+@container tile (max-height:119px){.editable .board-tile{padding-block:6px}.editable .bigl{display:block;padding:0;text-align:left}.editable .bigl>:not(h3){display:none}}
+
+.board-tile[data-error]>.widget-content{overflow:auto}
+.widget-recovery{flex:none;display:grid;gap:var(--s-2);margin-top:auto;font-size:var(--fs-sm)}
+.widget-recovery p{color:var(--muted-foreground)}
+.widget-loading{flex:1;min-height:0;overflow:hidden}
+.widget-skeleton{display:grid;gap:12px;min-height:100px;height:100%;align-content:start;padding:4px 0}
+.widget-skeleton>span{display:flex;align-items:center;gap:12px;min-height:24px}
+.widget-skeleton i,.widget-skeleton b{display:block;height:8px;border-radius:4px;background:var(--muted);animation:none}
+.widget-skeleton i{width:55%}.widget-skeleton b{width:24%;margin-left:auto}
+.widget-skeleton[data-shape="cells"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.widget-skeleton[data-shape="cells"]>span{display:grid;gap:8px;padding:8px;border:1px solid var(--border);border-radius:var(--r)}
+.widget-skeleton[data-shape="cells"] i{width:45%;height:6px}.widget-skeleton[data-shape="cells"] b{width:70%;height:18px;margin:0}
+.widget-skeleton[data-shape="chart"]{align-content:end;min-height:100px;border-left:1px solid var(--border);border-bottom:1px solid var(--border);padding:12px;gap:15px}
+.widget-skeleton[data-shape="chart"]>span{min-height:0;height:1px;background:var(--border)}
+.widget-skeleton[data-shape="chart"] i,.widget-skeleton[data-shape="chart"] b{display:none}
+.widget-skeleton[data-shape="map"]{grid-template-columns:3fr 2fr 1fr;grid-template-rows:2fr 1fr 1fr;gap:4px;min-height:140px}
+.widget-skeleton[data-shape="map"]>span{background:var(--muted);border-radius:var(--r-sm)}
+.widget-skeleton[data-shape="map"]>span:first-child{grid-row:span 2}.widget-skeleton[data-shape="map"] i,.widget-skeleton[data-shape="map"] b{display:none}
+.widget-skeleton[data-shape="ribbon"]{display:flex;align-items:start;gap:4px;min-height:40px}
+.widget-skeleton[data-shape="ribbon"]>span{flex:1;height:34px;background:var(--muted);border-radius:5px}
+.widget-skeleton[data-shape="ribbon"] i,.widget-skeleton[data-shape="ribbon"] b{display:none}
+.widget-skeleton[data-shape="log"]{padding:12px;background:var(--muted);border-radius:var(--r)}
+.widget-skeleton[data-shape="log"] i{width:85%;background:var(--border)}.widget-skeleton[data-shape="log"] b{display:none}
+@media (pointer:coarse),(max-width:699px){
+  .board-page .btn,.board-lite .btn{min-width:var(--hit);min-height:var(--hit)}
+  .board-page :is(.tile-tools .btn,.drag-handle.btn,.tile-expand.btn,.swatch.btn){width:var(--hit);height:var(--hit)}
+  .board-page .size-steppers{grid-template-columns:auto var(--hit) var(--hit)}
+}

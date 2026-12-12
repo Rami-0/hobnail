@@ -282,7 +282,7 @@ fn svg_response(body: impl Into<bytes::Bytes>, cache: &str) -> Response<Body> {
     set(
         &mut r,
         hyper::header::CONTENT_SECURITY_POLICY,
-        "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; frame-ancestors 'none'",
     );
     set(&mut r, hyper::header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     r
@@ -317,8 +317,10 @@ pub fn icon_response(state: &AppState, name: &str) -> Response<Body> {
         return text(StatusCode::NOT_FOUND, "not found\n");
     };
     match std::fs::read(state.env.data_dir.join("icons").join(name)) {
+        Ok(b) if ctype == "image/svg+xml" => svg_response(b, "public, max-age=86400"),
         Ok(b) => {
             let mut r = full(StatusCode::OK, b);
+            set(&mut r, hyper::header::X_CONTENT_TYPE_OPTIONS, "nosniff");
             set(&mut r, hyper::header::CONTENT_TYPE, ctype);
             set(
                 &mut r,
@@ -335,6 +337,74 @@ pub fn icon_response(state: &AppState, name: &str) -> Response<Body> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn remote_icons_refuse_restricted_addresses_unless_listed() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cdn = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::sync::Arc::new(AtomicUsize::new(0));
+        let count = served.clone();
+        tokio::spawn(async move {
+            const SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+            while let Ok((mut socket, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = socket.read(&mut [0; 1024]).await;
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{SVG}",
+                    SVG.len()
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+            }
+        });
+        for (http, name, cache) in [
+            ("", "rh-test-restricted", "no-cache"),
+            (
+                "[http]\nallow_hosts = [\"*\", \"localhost\"]\n",
+                "rh-test-wildcard",
+                "no-cache",
+            ),
+            (
+                "[http]\nallow_hosts = [\"127.0.0.1\"]\n",
+                "rh-test-listed",
+                "public, max-age=86400",
+            ),
+        ] {
+            let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let config_path = dir.join("config.toml");
+            std::fs::write(
+                &config_path,
+                format!("{http}[icons]\nremote = true\ncdn = \"{cdn}\"\n"),
+            )
+            .unwrap();
+            let state = AppState::new(crate::state::Env {
+                listen: vec![],
+                data_dir: dir.clone(),
+                config_path,
+                docker_socket: "/nonexistent.sock".into(),
+                host_proc: "/proc".into(),
+                host_sys: "/sys".into(),
+                hostname: "testhost".into(),
+                allowed_hosts: vec![],
+                trusted_proxies: vec![],
+                max_connections: 64,
+                max_connections_per_peer: 16,
+                own_container: Default::default(),
+            });
+            assert!(state.config.snapshot().error.is_none());
+            let r = dashboard_icon(&state, &format!("{name}.svg"), Some('a')).await;
+            assert_eq!(r.headers()[hyper::header::CACHE_CONTROL], cache, "{name}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        assert_eq!(
+            served.load(Ordering::SeqCst),
+            1,
+            "only the listed host was contacted"
+        );
+    }
+
     #[test]
     fn miss_cache_expires_entries_and_limits_size() {
         let mut misses = HashMap::from([("expired".into(), Instant::now() - MISS_TTL)]);
@@ -344,6 +414,28 @@ mod tests {
         assert_eq!(misses.len(), MAX_MISSES);
         assert!(!misses.contains_key("expired"));
         assert!(misses.contains_key(&MAX_MISSES.to_string()));
+    }
+
+    #[test]
+    fn local_svg_uses_the_restricted_image_response() {
+        let st = crate::testutil::state_with(vec![], "");
+        let dir = st.env.data_dir.join("icons");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sample.svg"), avatar_svg("sample", 'S')).unwrap();
+        let r = icon_response(&st, "sample.svg");
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()[hyper::header::CONTENT_TYPE], "image/svg+xml");
+        assert_eq!(
+            r.headers()[hyper::header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert_eq!(r.headers()[hyper::header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox; frame-ancestors 'none'");
+        assert_eq!(
+            r.headers()[hyper::header::CACHE_CONTROL],
+            "public, max-age=86400"
+        );
+        let _ = std::fs::remove_dir_all(&st.env.data_dir);
     }
 
     #[test]

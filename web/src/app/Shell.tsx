@@ -12,7 +12,7 @@ import { BoxIcon, BellIcon, EllipsisIcon, HouseIcon, Minimize2Icon, RefreshCwIco
 import { lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useSession } from "../api/session.ts";
-import { problemCount, useBootstrap, useContainers, useHiddenProblems, useNewBuild } from "../live/index.ts";
+import { problemCount, useBootstrap, useContainersSelect, useHiddenProblems, useNewBuild } from "../live/index.ts";
 import { Banner } from "../ui/Note.tsx";
 import { refocus } from "../ui/refocus.ts";
 import { Button } from "../ui/Button.tsx";
@@ -155,7 +155,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   const exitRef = useRef<HTMLButtonElement>(null);
   // A board's title is its name ("Home"), not "Board".
   const title = loc.route.name === "board" ? b?.boards.find((board) => loc.route.name === "board" && board.id === loc.route.id)?.name ?? routeTitle : routeTitle;
-  const ctrs = useContainers();
+  const containerProblems = useContainersSelect(problemCount);
+  const containerDockerError = useContainersSelect((view) => view?.docker_error);
+  const anyCtr = useContainersSelect((view) => !!view?.groups.some((group) => group.containers.length > 0));
   const hidden = useHiddenProblems();
   const newBuild = useNewBuild();
   const wide = useMedia(WIDE);
@@ -187,8 +189,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   }, [full, settled]);
 
   // ---- tab title and favicon ----
+  // Problems only (live/problems.ts); firing alerts have their own badge on Alerts.
   const firing = useAlertCount();
-  const problems = hidden ?? Math.max(problemCount(ctrs.data), firing);
+  const problems = hidden ?? containerProblems;
   useTabTitle(title, b?.title ?? null, problems);
 
   // ---- the owner's default theme, for a browser that has not chosen ----
@@ -461,9 +464,23 @@ export function Shell({ title: routeTitle, children }: { title: string; children
     };
   }, [b?.scoped, b?.role, current, palette, setOpen, boardId, inWall]);
 
+  const account = <Account inDrawer={phone} onAccount={() => {
+    // As with a sidebar link, replace the drawer's history entry.
+    const replace = drawer.current.pushed;
+    if (phone) setOpen(false, { viaBack: true });
+    navigate("/app/account", { replace });
+  }} />;
+  const preferences = (
+    <>
+      <ThemeButton />
+      <Button variant="ghost" type="button" className="icon-btn pwa-reload" aria-label="Reload this page" title="Reload" onClick={() => window.location.reload()}>
+        <RefreshCwIcon aria-hidden="true" />
+      </Button>
+    </>
+  );
+
   // ---- banners ----
-  const dockerError = b?.features.docker ? (ctrs.data?.docker_error ?? b.docker_error) : null;
-  const anyCtr = !!ctrs.data?.groups.some((g) => g.containers.length > 0);
+  const dockerError = b?.features.docker ? (containerDockerError ?? b.docker_error) : null;
   const overPage = open && !wide && !inWall;
   const r = loc.route.name;
 
@@ -481,12 +498,14 @@ export function Shell({ title: routeTitle, children }: { title: string; children
         </Button>
       )}
       <div className="app">
+        {/* A sidebar that throws leaves its empty column; the page stays. */}
         {inWall ? null : full ? (
-          <Sidebar
+          <LoadBoundary fallback={null} failed={<aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />}><Sidebar
             route={loc.route}
             site={b?.title ?? null}
             open={open}
             phone={phone}
+            drawerTools={phone && <div className="drawer-tools" key={open ? "open" : "closed"}>{account}{preferences}</div>}
             wide={wide}
             rail={rail}
             palette={palette}
@@ -499,7 +518,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
             onKeys={() => setKeys(true)}
             sideRef={sideRef}
             filterRef={filterRef}
-          />
+          /></LoadBoundary>
         ) : (
           <aside id="side" className="side" aria-label="Sidebar" ref={sideRef} />
         )}
@@ -535,11 +554,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
                 <SearchIcon aria-hidden="true" />
               </Button>
             )}
-            <ThemeButton />
-            <Button variant="ghost" type="button" className="icon-btn pwa-reload" aria-label="Reload this page" title="Reload" onClick={() => window.location.reload()}>
-              <RefreshCwIcon aria-hidden="true" />
-            </Button>
-            <Account />
+            {!phone && <>{preferences}{account}</>}
           </header>}
           <main id="main" tabIndex={-1} ref={mainRef}>
             {lost && <LoadError>Could not load part of Hobnail.</LoadError>}
@@ -582,11 +597,11 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <HouseIcon aria-hidden="true" />
           <span>Home</span>
         </a>
-        <a className="bb-i" href={appHref("/containers")} aria-current={r === "containers" || r === "container" ? "page" : undefined}>
+        <a className="bb-i" href={appHref("/containers")} aria-current={r === "containers" || r === "container" || r === "container_logs" ? "page" : undefined}>
           <BoxIcon aria-hidden="true" />
           <span>Containers</span>
         </a>
-        <a className="bb-i" href="/app/logs" aria-current={["logs", "container_logs", "stack_logs"].includes(r) ? "page" : undefined}>
+        <a className="bb-i" href="/app/logs" aria-current={["logs", "stack_logs"].includes(r) ? "page" : undefined}>
           <ScrollTextIcon aria-hidden="true" />
           <span>
             Logs
@@ -598,7 +613,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
           <span>
             Alerts
           </span>
-          {firing > 0 && <b className="bb-n">{firing}</b>}
+          {firing > 0 && <b className="bb-n" title="Alerts firing">{firing}<span className="sr"> firing</span></b>}
         </a>
         </>}
         <Button variant="ghost"

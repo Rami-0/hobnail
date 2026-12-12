@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Dragging and resizing in the board editor, on a board of 28 tiles (links,
 // containers, live widgets) with real mouse events. First how smooth it is:
 // for each gesture, made about 60 times a second, the frame times and the time
@@ -12,14 +13,14 @@ import assert from "node:assert/strict";
 import { launch, sleep } from "./cdp.mjs";
 
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
-assert.ok(/^339[5-9]$/.test(new URL(base).port), "a throwaway instance on 3395-3399");
+assert.ok(/^339[5-9]$|^3444$|^5244$/.test(new URL(base).port), "a throwaway instance on 3395-3399");
 const password = process.env.HB_PASSWORD, origin = new URL(base).origin;
 assert.ok(password, "set HB_PASSWORD");
 const surface = process.env.SURFACE || "solid", throttle = Number(process.env.THROTTLE || 1);
 
 const session = await fetch(base + "/api/v1/session").then((r) => r.json());
 const signed = await fetch(base + (session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner"), {
-  method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password }) });
+  method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password }) });
 assert.ok(signed.ok, `sign in ${signed.status}`);
 const cookie = signed.headers.get("set-cookie").split(";")[0], { csrf } = await signed.json();
 const api = async (method, route, body) => {

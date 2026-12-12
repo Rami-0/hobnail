@@ -8,6 +8,7 @@
     <!-- UI SDK uses constructed style sheets under the document CSP. -->
     <meta property="csp-nonce" />
     <title>Hobnail</title>
+    <link rel="stylesheet" href="/src/boot.css" />
     <link rel="icon" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -18,7 +19,7 @@
     <script type="module" src="/src/main.tsx"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p class="boot" role="status">Hobnail · Loading dashboard…</p></div>
     <noscript>
       <div class="nojs">
         <h1>Hobnail needs JavaScript here</h1>

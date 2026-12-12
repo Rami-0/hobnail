@@ -4,30 +4,7 @@ import { test } from "node:test";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
-import { badgedTitle, EMPTY_RING, mergeStats, newerView, problemCount, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
-
-const row = (name: string, over: Partial<ContainerRow> = {}): ContainerRow =>
-  ({
-    name,
-    title: name,
-    image: "img",
-    stack: "s",
-    icon: null,
-    link: null,
-    dot: "ok",
-    label: "running",
-    state: "running",
-    health: null,
-    exit_code: null,
-    restarts: 0,
-    started_at: 1,
-    created: 1,
-    ports: [],
-    cpu_pct: 1,
-    mem_bytes: 100,
-    attention: null,
-    ...over,
-  }) as ContainerRow;
+import { badgedTitle, EMPTY_RING, newerView, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
 
 const view = (fetched: number, rows: ContainerRow[][]): ContainersView =>
   ({
@@ -45,19 +22,6 @@ const view = (fetched: number, rows: ContainerRow[][]): ContainersView =>
     now: fetched,
   }) as ContainersView;
 
-test("stats merge in place; untouched rows and groups keep their identity", () => {
-  const v = view(1, [[row("a"), row("b")], [row("c")]]);
-  const out = mergeStats(v, { at: 2, containers: { a: { cpu_pct: 50, mem_bytes: 200 }, c: { cpu_pct: 1, mem_bytes: 100 } } });
-  assert.notEqual(out, v);
-  assert.equal(out.groups[0]?.containers[0]?.cpu_pct, 50);
-  assert.equal(out.groups[0]?.containers[0]?.mem_bytes, 200);
-  assert.equal(out.groups[0]?.containers[1], v.groups[0]?.containers[1]);
-  assert.equal(out.groups[1], v.groups[1], "c did not change");
-  const same = mergeStats(v, { at: 3, containers: { zz: { cpu_pct: 9, mem_bytes: 9 } } });
-  assert.equal(same, v);
-  const gone = mergeStats(v, { at: 3, containers: { b: { cpu_pct: null, mem_bytes: null } } });
-  assert.equal(gone.groups[0]?.containers[1]?.cpu_pct, null);
-});
 
 test("the newer Docker read wins the start-up race", () => {
   const old = view(10, []);
@@ -69,13 +33,7 @@ test("the newer Docker read wins the start-up race", () => {
   assert.equal(newerView(fresh, tie), tie);
 });
 
-test("problem count: unhealthy, restarting, dead", () => {
-  const v = view(1, [
-    [row("a", { label: "unhealthy" }), row("b", { label: "restarting" })],
-    [row("c", { label: "dead" }), row("d", { label: "stopped" }), row("e", { label: "starting" })],
-  ]);
-  assert.equal(problemCount(v), 3);
-  assert.equal(problemCount(null), 0);
+test("tab title: the problem count first, nothing when there are none", () => {
   assert.equal(badgedTitle("Containers · Hobnail", 3), "(3) Containers · Hobnail");
   assert.equal(badgedTitle("Containers · Hobnail", 0), "Containers · Hobnail");
 });

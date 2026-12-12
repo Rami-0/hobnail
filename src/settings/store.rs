@@ -169,9 +169,9 @@ pub fn check_base(cur: &Current, base_hash: &str) -> Result<(), ApiError> {
 /// The parsed, valid config on disk (form tabs need a valid file).
 pub fn current_config(cur: &Current) -> Result<crate::config::Config, ApiError> {
     crate::config::parse(&cur.text, LABEL).map_err(|e| {
-        let (msg, pos) = split_error(&e);
+        let (_, pos) = split_error(&e);
         let mut err = ApiError::invalid(
-            &format!("the config file is invalid ({msg}); fix it in the Config file tab"),
+            "the config file is invalid; repair it on the host",
             None,
             pos,
         );
@@ -225,7 +225,7 @@ fn commit_checked(
     let mut warnings = d.warnings;
     warnings.extend(guard::secret_warnings(&cur.text, &d.text));
 
-    doc::write_atomic(state.config.path(), d.text.as_bytes(), 0o644).map_err(|e| {
+    doc::write_atomic(state.config.path(), d.text.as_bytes(), 0o600).map_err(|e| {
         crate::warn!("config save failed", error = e);
         ApiError::internal(e)
     })?;
@@ -249,6 +249,27 @@ fn commit_checked(
     }
     let revision = db.add_revision(now, user, &d.note, &d.text);
     db.record_event(now, d.kind, "info", user, &d.note);
+    // Compare the whole channel table so raw edits, restores and Undo follow
+    // the same audit path as the forms. Never put configuration in the event.
+    let old_channels = toml_edit::de::from_str::<toml::Table>(&cur.text)
+        .ok()
+        .and_then(|t| t.get("channels").cloned());
+    let new_channels = toml_edit::de::from_str::<toml::Table>(&d.text)
+        .ok()
+        .and_then(|t| t.get("channels").cloned());
+    let old_channels = old_channels
+        .and_then(|v| v.as_table().cloned())
+        .unwrap_or_default();
+    let new_channels = new_channels
+        .and_then(|v| v.as_table().cloned())
+        .unwrap_or_default();
+    let names: std::collections::BTreeSet<_> =
+        old_channels.keys().chain(new_channels.keys()).collect();
+    for name in names {
+        if old_channels.get(name) != new_channels.get(name) {
+            db.record_administration("auth.channel_changed", user, name);
+        }
+    }
     crate::info!("config saved from the app", note = d.note, user = user);
     {
         let mut widgets = state.widgets.lock().unwrap();
@@ -277,8 +298,19 @@ pub fn edit(
     let _g = lock();
     let cur = read_current(state)?;
     check_base(&cur, base_hash)?;
-    let draft = f(&cur)?;
-    commit(state, &cur, user, draft)
+    let draft = f(&cur).map_err(|error| source_error(&cur, error))?;
+    commit(state, &cur, user, draft).map_err(|error| source_error(&cur, error))
+}
+
+/// A failed patch may quote retained values from an invalid host document.
+fn source_error(cur: &Current, error: ApiError) -> ApiError {
+    match current_config(cur) {
+        Ok(_) => error,
+        Err(mut safe) => {
+            safe.status = error.status;
+            safe
+        }
+    }
 }
 
 pub(crate) struct Undo {
@@ -303,10 +335,10 @@ pub fn edit_with_undo(
     let _g = lock();
     let cur = read_current(state)?;
     check_base(&cur, base_hash)?;
-    let draft = f(&cur)?;
+    let draft = f(&cur).map_err(|error| source_error(&cur, error))?;
     let token = crate::auth::random_token().map_err(ApiError::internal)?;
     let after = doc::sha256_hex(doc::keep_line_ends(&cur.text, draft.text.clone()).as_bytes());
-    let mut reply = commit(state, &cur, user, draft)?;
+    let mut reply = commit(state, &cur, user, draft).map_err(|error| source_error(&cur, error))?;
     *state.settings_undo.lock().unwrap() = Some(Undo {
         token: token.clone(),
         actor: user.into(),
@@ -334,6 +366,13 @@ pub fn undo(state: &AppState, user: &str, token: &str) -> Result<J, ApiError> {
             .ok_or_else(ApiError::stale)?;
         receipt.before.clone()
     };
+    validate(&before, &[]).map_err(|_| {
+        ApiError::invalid(
+            "the saved config is invalid; repair it on the host",
+            None,
+            None,
+        )
+    })?;
     // The receipt authenticates the exact pre-delete config and destination
     // bindings. The client supplies no config, path, or destination.
     commit_checked(

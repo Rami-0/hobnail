@@ -1,5 +1,7 @@
+import { setupCode } from "./setup-code.mjs";
 // Run with HB_PASSWORD and scripts/e2e.sh against the fake instance on 3395–3399.
-// The fake can use --churn 12 to produce lifecycle events for svc008.
+// Start the fake with --services (includes Hobnail's own container) and
+// --churn 12 to produce lifecycle events for svc008.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +9,7 @@ import { CSP_LISTENER, input, launch, q, recorder, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:3396");
 assert.match(base.hostname, /^(127\.0\.0\.1|localhost)$/);
-assert.ok(/^339[5-9]$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
+assert.ok(/^(339[5-9]|34[0-9]{2})$/.test(base.port) || (base.hostname === "127.0.0.1" && base.port === "3300"));
 const password = process.env.HB_PASSWORD;
 assert.ok(password, "set HB_PASSWORD");
 const out = process.env.OUT;
@@ -18,7 +20,7 @@ const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json
 const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
   method: "POST",
   headers: { Origin: base.origin, "Content-Type": "application/json" },
-  body: JSON.stringify({ username: "admin", password }),
+  body: JSON.stringify({ setup_code: setupCode, username: "admin", password }),
 });
 assert.ok(signed.ok, `sign-in HTTP ${signed.status}`);
 const rawCookie = signed.headers.get("set-cookie").split(";")[0];
@@ -56,6 +58,10 @@ url = "http://127.0.0.1:8081/fixture/health"
 output = "text"
 template = "Health check: {{_text}}"
 refresh = "3s"
+
+# The fixture listens on loopback, which only an exact entry reaches.
+[http]
+allow_hosts = ["*", "127.0.0.1"]
 `;
 let browser;
 const failures = [];
@@ -121,10 +127,13 @@ try {
         try {
           await sleep(11000);
           // Churn continues while the tab is hidden. Hide the problems
-          // in the snapshot we actually apply the override to.
+          // (every row with attention: web/src/live/problems.ts) in the
+          // snapshot we actually apply the override to, and the two churn
+          // containers (fake-docker.mjs --churn: svc006 health, svc008
+          // stop/start), which turn into problems between snapshots.
           const containers = await api("/api/v1/containers");
           const names = containers.groups.flatMap(g => g.containers)
-            .filter(c => ["unhealthy", "restarting", "dead"].includes(c.label)).map(c => c.name);
+            .filter(c => c.attention !== null || c.name === "svc006" || c.name === "svc008").map(c => c.name);
           assert.ok(names.length > 0, "fixture has problem containers to hide");
           await api("/api/settings/containers/override", { base_hash: alarmConfig.hash, names, set: { hide: true } });
           await wait('performance.getEntriesByType("resource").some(e => new URL(e.name).pathname === "/api/v1/alarm")', "hidden tab polls v1 alarm");
@@ -227,6 +236,7 @@ try {
       for (const key of ['ArrowRight','ArrowLeft','End','Home']) {
         await inp.key(key); await wait(`document.activeElement?.matches('[data-testid="ctr-tabs"] a')`, `detail tabs support ${key}`);
       }
+      if (inp.touch) await inp.click('[data-testid="drawer-open"]');
       await inp.click('[data-testid="user"]');
       await wait(`!!document.querySelector('[role="menu"]')`, "account menu opens");
       await wait(`!!document.activeElement?.closest('[role="menu"]')`, "opening the menu focuses an item");
@@ -234,6 +244,10 @@ try {
         await inp.key(key); await wait(`!!document.activeElement?.closest('[role="menu"]')`, `menu supports ${key}`);
       }
       await inp.key('Escape');
+      if (inp.touch) {
+        await wait(`document.activeElement?.dataset.testid === 'user'`, "Escape returns to the drawer account button");
+        await inp.click('.side-close');
+      }
       await load("/app/alerts", ".history-events li");
       await wait(`document.querySelector(${q('[aria-label="Firing now"]')})?.textContent.includes("svc004")`, "firing alert arrives through the live model", 15000);
       await tab.shot(path.join(out, `${label}-alerts.png`));
@@ -304,6 +318,26 @@ try {
         await load("/app/containers/svc008?tab=events", '[data-testid="container-events"] .history-events li');
         await tab.shot(path.join(out, `${label}-events.png`));
       }
+      const ownRoot = "/api/v1/containers/hobnail";
+      const inspect = await api(ownRoot + "/inspect");
+      assert.equal(inspect.env_withheld, true, "the fake identifies Hobnail's own container");
+      assert.equal(inspect.command, null);
+      assert.equal(inspect.entrypoint, null);
+      const env = await fetch(new URL(ownRoot + "/env", base), { headers });
+      assert.equal(env.status, 403);
+      assert.equal((await env.json()).error.code, "own_environment");
+      await load("/app/containers/hobnail?tab=inspect", '[data-testid="env-withheld"]');
+      assert.equal(await tab.ev(exists('[data-testid="reveal-env"]')), false);
+      assert.ok(await tab.ev('document.querySelector("[data-testid=env-withheld]").textContent.includes("secrets")'));
+      await tab.shot(path.join(out, `${label}-own-environment.png`));
+      await inp.click('[data-testid="ctr-tabs"] a[href*="tab=processes"]');
+      await wait(exists('[data-testid="container-processes"] tbody tr'), "own process rows render");
+      const top = await api(ownRoot + "/top");
+      assert.equal(top.args_withheld, true);
+      for (const row of top.processes) {
+        assert.ok(!row.at(-1).includes(" "), "own commands omit arguments");
+      }
+      assert.equal(await tab.ev('document.querySelector("[data-testid=container-processes]").textContent.includes("--threads")'), false);
       await wait("document.documentElement.scrollWidth <= innerWidth + 1", "container tabs fit the viewport");
       await sleep(150);
     } catch (error) {

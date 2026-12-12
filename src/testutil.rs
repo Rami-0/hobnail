@@ -28,6 +28,7 @@ pub fn state_with(containers: Vec<Container>, toml: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container: Default::default(),
     };
     let mut st = AppState::new(env);
     // Tests never depend on the cgroup they happen to run in.
@@ -35,6 +36,7 @@ pub fn state_with(containers: Vec<Container>, toml: &str) -> Arc<AppState> {
         .expect("a fresh state")
         .credential_queue
         .memory_limit = || None;
+    crate::auth::prepare_setup(&st, Some("fixture-setup-code".into())).unwrap();
     st.containers.send_replace(Arc::new(Snapshot {
         containers,
         fetched_at: 1,
@@ -88,6 +90,7 @@ struct MeasuringAllocator;
 static ALLOCATOR: MeasuringAllocator = MeasuringAllocator;
 
 thread_local! {
+    static CALLS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static HEAP: std::cell::Cell<Option<(isize, isize)>> = const { std::cell::Cell::new(None) };
 }
 
@@ -105,6 +108,11 @@ unsafe impl std::alloc::GlobalAlloc for MeasuringAllocator {
         let ptr = unsafe { std::alloc::System.alloc(layout) };
         if !ptr.is_null() {
             change_heap(layout.size() as isize);
+            let _ = CALLS.try_with(|calls| {
+                if let Some(n) = calls.get() {
+                    calls.set(Some(n + 1));
+                }
+            });
         }
         ptr
     }
@@ -127,4 +135,18 @@ pub fn measure_allocations<T>(f: impl FnOnce() -> T) -> (T, usize) {
     let _reset = Reset;
     let result = f();
     (result, HEAP.get().unwrap().1 as usize)
+}
+
+/// Allocation requests on the current thread, including reallocations.
+pub fn count_allocations<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            CALLS.set(None);
+        }
+    }
+    assert!(CALLS.replace(Some(0)).is_none());
+    let _reset = Reset;
+    let result = f();
+    (result, CALLS.get().unwrap())
 }

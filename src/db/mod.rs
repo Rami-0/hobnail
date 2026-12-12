@@ -18,6 +18,7 @@ pub mod ctrx;
 mod hostx;
 mod logcounts;
 pub mod sampler;
+mod sessions;
 pub mod strips;
 
 use std::path::Path;
@@ -339,6 +340,8 @@ fn clip(s: &str, max: usize) -> &str {
 /// The history database handle.
 pub struct Db {
     provider_scope: AtomicU64,
+    sessions: Mutex<sessions::SessionCache>,
+    session_changes: tokio::sync::watch::Sender<u64>,
     inner: Option<Mutex<Inner>>,
     path: Option<PathBuf>,
 }
@@ -351,6 +354,19 @@ impl Db {
     /// Rotate under the database lock before committing a visibility change.
     pub(crate) fn invalidate_provider_scope(&self) {
         self.provider_scope.fetch_add(1, Ordering::SeqCst);
+        self.invalidate_sessions();
+    }
+
+    /// Called under the database lock for every session/access mutation.
+    /// Watchers discard queued frames and re-authorize before continuing.
+    pub(crate) fn invalidate_sessions(&self) {
+        self.sessions.lock().unwrap().clear();
+        self.session_changes
+            .send_modify(|generation| *generation = generation.wrapping_add(1));
+    }
+
+    pub(crate) fn session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.session_changes.subscribe()
     }
 
     pub(crate) fn dashboard<T, E>(
@@ -478,6 +494,8 @@ impl Db {
     pub fn disabled() -> Self {
         Self {
             provider_scope: AtomicU64::new(0),
+            sessions: Mutex::new(sessions::SessionCache::default()),
+            session_changes: tokio::sync::watch::channel(0).0,
             inner: None,
             path: None,
         }
@@ -547,6 +565,8 @@ impl Db {
         let (w60, w600) = (get("hist.w60"), get("hist.w600"));
         Ok(Self {
             provider_scope: AtomicU64::new(0),
+            sessions: Mutex::new(sessions::SessionCache::default()),
+            session_changes: tokio::sync::watch::channel(0).0,
             inner: Some(Mutex::new(Inner {
                 conn,
                 names: HashMap::new(),
@@ -701,6 +721,17 @@ impl Db {
             }
             r
         });
+    }
+
+    /// Administration events contain an actor and a public target identifier only.
+    pub fn record_administration(&self, kind: &str, actor: &str, target: &str) {
+        self.record_event(
+            crate::auth::now_s(),
+            kind,
+            "info",
+            actor,
+            &serde_json::json!({"target": target}).to_string(),
+        );
     }
 
     pub fn record_event(&self, ts: i64, kind: &str, level: &str, subject: &str, detail: &str) {
@@ -1082,6 +1113,7 @@ impl Db {
             i.conn
                 .prepare("DELETE FROM sessions WHERE token_hash = ?1")?
                 .execute([token_hash])?;
+            self.invalidate_sessions();
             Ok(())
         });
     }
@@ -1186,7 +1218,7 @@ impl Db {
         })
     }
 
-    /// Delete all samples and events (not config revisions, sessions or kv).
+    /// Delete samples and operational events, keeping authentication and administration.
     pub fn clear_history(&self) {
         maintain::clear(self);
     }

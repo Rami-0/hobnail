@@ -10,7 +10,7 @@ use miniz_oxide::deflate::core::{
 
 use super::server::{set, Body};
 
-const THRESHOLD: u64 = 1024;
+const THRESHOLD: u64 = 4 * 1024;
 // Bound the raw body and compression work done on the sole async thread;
 // larger responses can still be delivered as identity.
 const MAX_INPUT: u64 = 256 * 1024;
@@ -101,7 +101,7 @@ mod tests {
 
     #[tokio::test]
     async fn large_json_varies_and_gzip_decodes_to_identity() {
-        let raw = format!(r#"{{"data":"{}"}}"#, "abcd".repeat(1024));
+        let raw = format!(r#"{{"data":"{}"}}"#, "abcd".repeat(2048));
         for accepts in [false, true] {
             let mut response = full(StatusCode::OK, raw.clone());
             set(
@@ -152,9 +152,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn two_kib_json_avoids_compressor_setup() {
+        let raw = format!(r#"{{"data":"{}"}}"#, "x".repeat(2048 - 11));
+        assert_eq!(raw.len(), 2048);
+        let (_, before) = crate::testutil::count_allocations(|| gzip(raw.as_bytes()));
+        let mut response = full(StatusCode::OK, raw.clone());
+        set(&mut response, CONTENT_TYPE, "application/json");
+        // This fast path is immediately ready: count just the negotiation,
+        // excluding response construction and the runtime's scheduling.
+        let (_, after) = crate::testutil::count_allocations(|| {
+            use std::future::Future;
+            let mut future = std::pin::pin!(negotiate(response, true));
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            let std::task::Poll::Ready(response) = future.as_mut().poll(&mut cx) else {
+                panic!("small body must not await");
+            };
+            assert!(!response.headers().contains_key(CONTENT_ENCODING));
+        });
+        eprintln!("2 KiB gzip allocation requests: {before} -> {after}");
+        assert!(before > 0);
+        assert_eq!(after, 0);
+    }
+
+    #[tokio::test]
     async fn small_and_already_encoded_json_keep_their_bodies() {
         let encoded = "already encoded".repeat(128);
-        for (body, encoding) in [("{}", None), (encoded.as_str(), Some("gzip"))] {
+        let boundary = "x".repeat(THRESHOLD as usize);
+        for (body, encoding) in [
+            ("{}", None),
+            (boundary.as_str(), None),
+            (encoded.as_str(), Some("gzip")),
+        ] {
             let mut response = full(StatusCode::OK, body.to_owned());
             set(&mut response, CONTENT_TYPE, "application/json");
             if let Some(encoding) = encoding {

@@ -1,13 +1,26 @@
 # Login and security
 
-Application data requires login. Open `/app` on first run and set the owner
-username and password in the browser (at least eight characters). The first
-visitor claims ownership; publish the instance only on trusted addresses during
-setup. No console step is required for a fresh database.
+Application data requires login. On first run, copy the setup code from the
+container log (`docker logs hobnail`) or binary service journal
+(`sudo journalctl -u hobnail`). Open `/app`, enter that code and set the owner
+username and password (at least eight characters). Wrong codes use the login
+back-off. The installer prints the code after first startup, and its Docker
+LAN/VPN bind choices survive upgrades in `compose.override.yaml`. For a host
+name, set `RH_ALLOWED_HOSTS`. The code works only until an owner exists;
+restarting before setup generates a new code. Existing owner accounts are unaffected.
+
+For automation, set `RH_SETUP_CODE` to 16–128 ASCII letters, digits, hyphens or
+underscores before starting Hobnail. Use a randomly generated secret. The code
+is printed only in the startup log and is never returned by an API or written
+to the database/events. In-app container logs and environment views redact it. An empty or malformed preset prevents a fresh instance
+from starting. Host recovery with `hobnail set-password` still works.
 
 Sign in with username and password. The client returns to the requested `/app`
 path; foreign origins, protocol-relative paths, backslashes and control
 characters are refused. The application needs JavaScript.
+The owner, sign-in and invitation forms focus Username first. Account creation
+shows the eight-character password minimum and focuses Confirm password when
+the passwords differ, marking that field invalid.
 
 The Owner invites Admin and Viewer accounts, assigns roles and grants board
 and integration scopes in Settings → Users. An unrestricted Admin edits normal
@@ -18,10 +31,10 @@ Overview, Host, History, Widgets, Bookmarks and Alerts reads are refused.
 An empty scope grants nothing; an unrestricted account has no scope restriction.
 
 The Account page changes a password using the current password, lists sessions,
-and revokes one or all other sessions. Password changes revoke sessions,
-including the current one. The Owner can disable users, change scopes/roles,
-sign them out and delete invited users; the sole Owner cannot be demoted,
-disabled or deleted. Invitations are single-use, expire, and can be revoked.
+and revokes one or all other sessions. Password changes keep the current
+session signed in and revoke all other sessions. The Owner can disable users,
+change scopes/roles, sign them out and delete invited users; the sole Owner
+cannot be demoted, disabled or deleted. Invitations are single-use, expire, and can be revoked.
 
 **How it is enforced**
 
@@ -48,10 +61,20 @@ disabled or deleted. Invitations are single-use, expire, and can be revoked.
   `HttpOnly; SameSite=Strict; Path=/; Max-Age=604800`. Database expiry and cookie
   slide on authenticated responses. Hobnail adds `Secure` when a
   [trusted proxy](../configuration.md#incoming-reverse-proxy) reports HTTPS.
-  Plain HTTP continues to work.
-- Failed logins use per-client-IP and global exponential back-off (1, 2, 4 …
-  60 seconds; five global failures are free). The limiter uses the connection
-  peer by default. A trusted proxy can supply the client IP via
+  Plain HTTP continues to work. Successful session checks share a bounded
+  30-second in-process cache with live and log streams; logout, account changes,
+  password changes and revocation invalidate it immediately. Expiry is checked
+  on every use, including the 30-day absolute lifetime; a slide writes only
+  when an extension of at least one hour is due.
+- Failed logins use per-client-address exponential back-off (1, 2, 4 …
+  60 seconds; IPv6 addresses share a /64 slot). Global back-off starts after
+  five failures and applies only while at least three distinct address slots
+  have failed within the last minute. It is capped at three seconds. An
+  address with a successful sign-in in the last fifteen minutes skips the
+  global delay, while its own failed-login delay still applies. One noisy
+  address cannot delay everyone else's sign-in. Argon2 and the single hashing
+  permit continue to bound distributed guessing work. The limiter uses the
+  connection peer by default. A trusted proxy can supply the client IP via
   [`X-Forwarded-For`](../configuration.md#incoming-reverse-proxy). Password
   changes have separate per-account back-off. The client displays the retry
   countdown.
@@ -110,13 +133,17 @@ place, stop the server and run the command in a one-off container on the same
 data volume, without a memory limit, then start the server again:
 
 ```sh
+image=$(docker inspect --format '{{.Config.Image}}' hobnail)
 docker stop hobnail
-docker run --rm -it --user 1000:1000 -v /opt/stacks/hobnail/data:/data \
-  hobnail:latest reset-password <username>
+docker run --rm -it --user 1000:1000 -v /opt/hobnail/data:/data \
+  "$image" reset-password USERNAME
 docker start hobnail
 ```
 
-Use your stack folder's `data` directory for the volume. Do not use
+Replace `USERNAME` with the account to reset. This uses the installed
+container's image and the Docker installer's default data directory. If you
+installed elsewhere, mount that installation's `data` directory instead, and
+match its file owner's UID/GID if different from `1000:1000`. Do not use
 `docker compose run`: it applies the service's own memory limit.
 
 Run `hobnail list-legacy-hashes` against the same data directory or volume.
@@ -172,9 +199,9 @@ at 20 MiB with no OOM kills. See the
 
 ## Guided setup
 
-After browser owner creation, setup opens four named steps: Look (the theme),
-Services, Connections and Finish. Connections is skipped when nothing chosen
-has an address to set. Use Back and Continue to move through them, or Skip
+After browser owner creation, setup opens five stable named steps: Look (the
+theme), Services, Connections, Alerts and Finish. Auto starts selected when it
+is the current default. Connections explains when nothing needs an address. Use Back and Continue to move through them, or Skip
 setup to go straight to Finish. The draft lives
 in SQLite, so signing in as the same owner in another browser resumes the
 saved step and choices. The selected theme previews during setup and applies
@@ -183,13 +210,46 @@ as the dashboard default on creation.
 The Services step lists what discovery found (Docker services grouped by
 compose stack, bookmarks, widgets and saved integrations) as checkboxes, and
 everything chosen in one "On your board" list where each item can be renamed,
-given a section or removed. When Docker is unavailable it says so once, links
+given a section or removed. Back and Continue stay visible while scrolling;
+Select all confirms how many matching items will be added before adding them. When Docker is unavailable it says so once, links
 to the install guide, and you can add links and services (Connect a service)
 by hand. Connection tests run from Hobnail. You can continue after a
 failed test. Save a credential explicitly to include it with the connection.
-Draft responses show the origin of each saved credential.
+Draft responses show the origin of each saved credential. Setup and the
+integration dialog share conditional connection fields and a folded Advanced
+section, including the selected Pi-hole API version's credential. Required
+options for the recommended data widget (such as repositories) are shown below
+the connection fields.
+
+Alerts offers three unchecked starter rules: a container stopped for one
+minute, any disk above 90% for five minutes, and memory above 90% for five
+minutes. “Add selected rules and continue” enables just those selected,
+using the existing alert-rule API and preserving existing names. These
+rules initially appear only in Hobnail's alert log: they notify nobody until
+a channel is added and assigned on Alerts. The step links to Add channel in
+a new tab. Disk and memory rules require host metrics. Rules save immediately
+when accepted, independently of subsequent board creation.
 
 Creating the board saves the reviewed selection once, even if the request is
 retried: it joins the Home board under its host section (or makes a Home
 board when there is none), which opens immediately. Its Add and Discover
 actions are described in [Boards](boards.md#the-home-board).
+
+All routed responses, including API errors, disable MIME sniffing and framing.
+
+Settings › Security shows authentication and administration events: account role,
+access and status changes, account deletion, sign-out and session revocation,
+invitations, password changes, channel changes and integration credential changes.
+Events identify the actor and affected account or resource, with a timestamp;
+passwords, invitation tokens and credential values are never included. Clear
+history preserves these events. The usual event retention still applies
+(180 days, capped at 100,000 rows).
+
+actions are described in [Boards](boards.md#the-home-board). Connected and
+reused services get their recommended data widgets at their default size,
+rather than bare integration tiles. Credentialed Generic HTTP connections
+start with the safe HTTP status widget unless explicit JSON paths are entered
+in setup. These paths can also be configured later from Add widget. Matching connection tests carry over to the
+saved integration for up to ten minutes, only when the current connection
+inputs are identical to those tested. Like ordinary integration tests, this evidence is held in memory,
+not across server restarts.

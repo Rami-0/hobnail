@@ -1,12 +1,11 @@
 import { local as localStoragePrefs, settingsHref } from "./prefs.ts";
-import { settingsTabs } from "./settings-tabs.ts";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "./Account.tsx";
-import { containerHref, logsHref } from "./paths.ts";
+import { containerHref } from "./paths.ts";
 import { navigate, useRoute } from "./router.ts";
 import { diskAvailable } from "../routes/host/disk.ts";
 import { enterWall, exitWall } from "./wall.ts";
-import { addActions, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, wallActions, type PaletteItem, type PaletteKind } from "./palette.ts";
+import { addActions, boardItems, containerLogsItem, settingsItems, copyRestartItem, dockerDiskItem, itemId, paletteIndex, paletteRows, wallActions, type PaletteItem, type PaletteKind } from "./palette.ts";
 import { readRecents, remember } from "./recents.ts";
 import { homeHref } from "./home.ts";
 import { chooseTheme } from "./ThemeButton.tsx";
@@ -64,15 +63,13 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
     return () => c.abort();
   }, [scoped]);
   const base: PaletteItem[] = [
-    ...(home ? [{ kind: "Page" as const, name: "Home", href: home }] : []),
+    ...boardItems(boot?.boards ?? [], boot?.home_board ?? null),
     page("Containers", "containers"),
     ...(!scoped ? PAGES.map(([name, path]) => page(name ?? "", path ?? "")) : []),
     ...dockerDiskItem(diskAvailable(boot)),
     ...(boot && boot.role !== "viewer" ? [{ kind: "Page" as const, name: "Settings", href: `/app${settingsHref(localStoragePrefs(), boot.role === "owner", scoped)}` }] : []),
-    ...(edit ? Object.entries(settingsTabs).filter(([path]) => path !== "users" || boot.role === "owner").map(([path, name]) => page(name, `settings/${path}`, "Settings")) : []),
+    ...settingsItems(boot?.role, scoped),
     ...bookmarks,
-    // Home is listed once, as the page above.
-    ...boot?.boards.filter((b) => b.id !== boot.home_board).map((b) => page(b.name, `boards/${b.id}`, "Board")) ?? [],
     ...(edit ? addActions(target).map(({ name, href }) => ({ kind: "Action" as const, name, href, keywords: "new create" })) : []),
     ...THEMES.map((theme): PaletteItem => ({ kind: "Action", name: `Theme: ${THEME_LABEL[theme]}`, keywords: `colour color ${theme}`, run: () => chooseTheme(theme) })),
     ...MOTIONS.map((m): PaletteItem => ({ kind: "Action", name: `Motion: ${MOTION_LABEL[m]}`, keywords: "animation movement reduce", run: () => setMotion(m) })),
@@ -83,7 +80,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
       const href = containerHref(row.name);
       const url = rowLink(row, viewerHost(window.location.hostname));
       const children: PaletteItem[] = [];
-      children.push({ kind: "Logs", name: `Logs: ${row.title}`, href: logsHref(row.name) });
+      children.push(containerLogsItem(row.name, row.title));
       if (url) children.push({ kind: "Open", name: "Open service ↗", href: url, detail: row.title });
       if (edit) children.push({ kind: "Action", name: `Edit ${row.title}`, href: `${href}?edit=override` });
       const restart = copyRestartItem(row.name, row.title, (text) => void copyAndTell(text));
@@ -127,7 +124,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   const group = (key: string, label: string, options: ReactNode[]) => options.length ? <div role="group" aria-labelledby={`${id}-${key}`} data-testid={`palette-${key}`}>
     <div className="palette-group" id={`${id}-${key}`} aria-hidden="true">{label}</div>{options}
   </div> : null;
-  return <Dialog open title="Search and commands" onClose={onClose} initialFocus={input} testId="palette" wide>
+  return <Dialog open title="Search and commands" guard={() => false} onClose={onClose} initialFocus={input} testId="palette" wide>
     <TextInput ref={input} className="palette-input" value={query} placeholder="Search pages, containers and actions" role="combobox"
       aria-label="Search and commands" aria-expanded="true" aria-controls={id}
       aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}

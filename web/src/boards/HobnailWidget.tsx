@@ -24,11 +24,12 @@ import { HealthStrip, Meter } from "../ui/Sparkline.tsx";
 import { Pips, Trend } from "../ui/trend.ts";
 import { CardButton } from "../ui/CardButton.tsx";
 import { MemoryMap } from "./MemoryMap.tsx";
+import { WidgetSkeleton } from "./WidgetSkeleton.tsx";
 import { PulseWidget } from "./Pulse.tsx";
 import { openPeek } from "./peek.ts";
 import { useLook } from "./visit.ts";
 import {
-  activityWindow, allAttention, attentionCounts, axisTime, busiest, diskCaption, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
+  activityWindow, allAttention, attentionCounts, hiddenAttention, axisTime, busiest, diskCaption, eventItems, historyFrame, hostTiles, hostValue, logLines, METRIC_LABEL, overviewPath,
   stackRows, stripRows, topContainers, withLive, type HostTile, type Live,
 } from "./hobnail.ts";
 
@@ -112,7 +113,7 @@ function Host() {
   const system = useSystem();
   const rings = useVitalsRings();
   const [pick, setPick] = useState("cpu");
-  if (!system) return waiting("Waiting for the first host sample…");
+  if (!system) return <WidgetSkeleton view="host" />;
   const tiles = hostTiles(system, { cpu: rings.cpu.v, mem: rings.mem.v, net: rings.net.v, swap: rings.swap.v, load: rings.load.v, temp: rings.temp.v });
   const charted = tiles.filter((tile) => tile.series && tile.series.length > 1);
   const chosen = charted.find((tile) => tile.key === pick) ?? charted[0];
@@ -142,7 +143,7 @@ function Containers({ options, expanded }: { options: HobnailOptions; expanded: 
   // Expanded: every running container the list already has, up to fifty.
   const list = rows ? topContainers(rows, live, sort, expanded ? 50 : options.count ?? 6, stats.trail) : [];
   const [box, shown] = useFit<HTMLDivElement>(list.length);
-  if (!rows) return waiting(error ?? "Loading containers…");
+  if (!rows) return error ? waiting(error) : <WidgetSkeleton view="containers" />;
   if (!list.length) return waiting("No container is running.");
   // CPU rows share one scale, so a busier line is a taller one.
   const top = sort === "cpu" ? Math.max(1, ...list.flatMap((row) => row.trail.filter((n): n is number => n !== null))) : undefined;
@@ -161,7 +162,7 @@ function Stacks() {
   const { groups, error } = useRows();
   const list = groups ? stackRows(groups) : [];
   const [box, shown] = useFit<HTMLDivElement>(list.length);
-  if (!groups) return waiting(error ?? "Loading stacks…");
+  if (!groups) return error ? waiting(error) : <WidgetSkeleton view="stacks" />;
   if (!list.length) return waiting("No stacks yet.");
   return <div className="hw-fit fit" ref={box}>
     <ul className="hw-rows">{list.slice(0, shown).map((row) => <li key={row.href} className="rl" data-row="">
@@ -180,7 +181,7 @@ function Strips() {
   const strips = useStrips();
   const rows = groups && strips ? stripRows(groups, strips) : null;
   const [box, shown] = useFit<HTMLDivElement>(rows?.length ?? 0);
-  if (!groups) return waiting(error ?? "Loading stacks…");
+  if (!groups) return error ? waiting(error) : <WidgetSkeleton view="stacks" />;
   return <div className="hw-strips" data-testid="hobnail-strips">
     <p className="hw-strips-key" aria-hidden="true"><i className="o" />running<i className="w" />restarted<i className="b" />problem<i className="f" />stopped</p>
     {rows && strips ? <div className="hw-fit fit" ref={box}><ul className="hw-strip-list">{rows.slice(0, shown).map((row) => <li key={row.name} data-row="">
@@ -188,14 +189,14 @@ function Strips() {
       <span className="hw-strip-count num">{row.count}</span>
       <HealthStrip codes={row.codes} step={strips.step} label={row.title} />
     </li>)}</ul><More n={rows.length - shown} href="/app/containers" /></div>
-      : waiting(strips ? "Health strips fill in as history records (one cell per 15 minutes)." : "Loading the last 24 hours…")}
+      : strips ? waiting("Health strips fill in as history records (one cell per 15 minutes).") : <WidgetSkeleton view="strips" />}
   </div>;
 }
 
 function Memory() {
   const { rows, error } = useRows();
   const live = useLive();
-  if (!rows) return waiting(error ?? "Loading containers…");
+  if (!rows) return error ? waiting(error) : <WidgetSkeleton view="memory" />;
   const memory = rows.flatMap((row) => {
     const mem = live(row).mem;
     return row.state === "running" && mem ? [{ name: row.name, title: row.title, stack: row.stack, mem }] : [];
@@ -210,7 +211,7 @@ function Charts() {
   const [since] = useState(() => Math.floor(Date.now() / 1000) - 3600);
   const { data, error, scoped } = useOverview(since);
   if (scoped) return waiting("Host charts are not available with board-scoped access.");
-  if (!data) return waiting(error || "Loading the last hour…");
+  if (!data) return error ? waiting(error) : <WidgetSkeleton view="charts" />;
   if (!data.hour.length) return waiting("Host metrics are off in this Hobnail's configuration.");
   return <div className="hw-charts" data-testid="hobnail-charts">
     <NearCharts series={{ from: data.now - 3600, to: data.now, range: "1h", step: 0, cpu: [], mem: [], cpu_max: null, mem_max: null, markers: data.markers }}
@@ -248,7 +249,7 @@ function Activity({ preview }: { preview: boolean }) {
       <li key={label}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
         <Tick value={String(n)} /><span>{label}</span>
       </a></li>)}
-    </ul> : waiting(error || "Counting…")}
+    </ul> : error ? waiting(error) : <WidgetSkeleton view="activity" />}
   </div>;
 }
 
@@ -264,7 +265,7 @@ function Events({ options, expanded }: { options: HobnailOptions; expanded: bool
   // Events that arrive while the tile is open fade in, marked new.
   const [first, setFirst] = useState<ReadonlySet<number> | null>(null);
   if (data && !first) setFirst(new Set(items.map((item) => item.id)));
-  if (!data) return waiting(error || "Loading events…");
+  if (!data) return error ? waiting(error) : <WidgetSkeleton view="events" />;
   if (!items.length) return waiting(clean ? "No container events in the last 24 hours." : "No crashes, kills or health changes in the last 24 hours.");
   return <div className="hw-fit fit" ref={box}>
     <ul className="hw-events" data-testid="hobnail-events">{items.slice(0, shown).map((item) => <li key={item.id} data-row="" data-tone={item.tone} data-new={first && !first.has(item.id) ? "" : undefined}>
@@ -308,11 +309,11 @@ function Logs({ options, expanded }: { options: HobnailOptions; expanded: boolea
   // A tail reads from the bottom: the newest line in view after each read.
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => { if (log.current && lines?.length) log.current.scrollTop = log.current.scrollHeight; }, [lines]);
-  if (!name) return waiting(rows ? "No container is running." : "Loading containers…");
+  if (!name) return rows ? waiting("No container is running.") : <WidgetSkeleton view="logs" />;
   return <div className="hw-logs" data-testid="hobnail-logs">
     <p className="hw-caption"><a href={logsHref(name)}>{name}</a>{!options.container && " · busiest now"}</p>
     {lines ? (lines.length ? <pre className="hw-log" ref={log}>{lines.join("\n")}</pre> : waiting("No log lines yet."))
-      : waiting(state.error || "Reading the log…")}
+      : state.error ? waiting(state.error) : <WidgetSkeleton view="logs" />}
   </div>;
 }
 
@@ -321,7 +322,7 @@ function History({ options }: { options: HobnailOptions }) {
   const range = options.range ?? "6h";
   const system = useSystem();
   const { data, error } = useRead<HistoryView>(`/api/v1/history?range=${encodeURIComponent(range)}&metric=${encodeURIComponent(metric)}`, undefined, HISTORY_POLL);
-  if (!data) return waiting(error || "Loading history…");
+  if (!data) return error ? waiting(error) : <WidgetSkeleton view="history" />;
   // The read every minute, then the live sample as "now" between reads.
   const frame = historyFrame(withLive(data.metrics[0]?.points ?? [], metric, system), metric);
   if (!frame) return waiting(data.recording ? "No samples in this range yet." : "History recording is off.");
@@ -356,7 +357,7 @@ function Attention({ expanded }: { expanded: boolean }) {
   const [unfolded, setUnfolded] = useState<string | null>(null);
   const uid = useId();
   if (scoped) return waiting("Needs attention is not available with board-scoped access.");
-  if (!data) return waiting(error || "Checking containers and alerts…");
+  if (!data) return error ? waiting(error) : <WidgetSkeleton view="attention" />;
   const counts = attentionCounts(groups, data);
   const total = counts.running + counts.stopped;
   const cells = [
@@ -366,7 +367,7 @@ function Attention({ expanded }: { expanded: boolean }) {
     { n: counts.firing, label: counts.firing === 1 ? "alert" : "alerts", href: "/app/alerts", hot: counts.firing > 0 },
   ];
   // Problems the list leaves out: those it has no row for, and rows with no room.
-  const extra = Math.max(0, counts.problems - items.filter((item) => item.container).length) + items.length - shown;
+  const extra = hiddenAttention(items, shown, groups, counts.problems);
   return <div className="hw-attn" data-testid="hobnail-attention">
     <ul className="hw-counts" aria-label="Containers and alerts">{cells.map(({ n, label, href, hot }) =>
       <li key={href}><a href={href} className="hw-count" data-hot={hot ? "" : undefined} data-zero={n === 0 ? "" : undefined}>
@@ -396,7 +397,8 @@ function Attention({ expanded }: { expanded: boolean }) {
     </ul></div> : !data.known ? waiting("Nothing to check yet: Docker isn’t connected.")
       : <p className="hw-ok"><CheckIcon aria-hidden="true" />{total ? <>All clear <span>· {plural(total, "container")}, nothing needs you</span></> : "No containers yet"}</p>}
     <p className="hw-attn-foot">
-      {extra > 0 && <a href="/app/containers?state=problem">{plural(extra, "more problem")}</a>}
+      {extra.problems > 0 && <a href="/app/containers?state=problem">{plural(extra.problems, "more problem")}</a>}
+      {extra.other > 0 && <span>{plural(extra.other, "more item")} in expanded view</span>}
       {counts.cleanStops > 0 && <a href="/app/containers?state=stopped">{counts.cleanStops} stopped cleanly</a>}
       <a href="/app/alerts">{data.alerts_since ? `${plural(data.alerts_since, "alert")} in 24 h` : "No alerts in 24 h"}</a>
     </p>
@@ -420,7 +422,7 @@ function DockerDiskTile({ preview }: { preview: boolean }) {
   if (boot?.scoped) return waiting("Docker disk is not available with board-scoped access.");
   if (boot && !boot.features.docker) return waiting("Docker discovery is off in the config, so its disk use is not measured.");
   if (preview) return waiting("What Docker’s images, containers, volumes and build cache take, and how much could be reclaimed. Measured once the tile is on a board.");
-  if (!data) return waiting(error ? `${error} The tile asks again every minute.` : "Measuring Docker’s disk use…");
+  if (!data) return error ? waiting(`${error} The tile asks again every minute.`) : <WidgetSkeleton view="docker_disk" />;
   const s = data.summary;
   return <div className="hw-disk" data-testid="hobnail-docker-disk">
     <p className="hw-disk-head">

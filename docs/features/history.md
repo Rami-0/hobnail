@@ -25,7 +25,9 @@ happened last night?".
   password changes, history cleared, app start.
 - **Retention:** raw 15 s samples for 6 h, 1-minute rollups (avg + max) for
   7 days, 10-minute rollups for 90 days; events 180 days (max 100k rows);
-  config revisions: newest 200. Hourly maintenance rolls up and prunes.
+  config revisions: newest 200. Hourly maintenance rolls up and prunes. Extra-metric retention finds container
+  IDs through the name catalog and indexed key seeks, including orphaned data,
+  rather than scanning the sample tables.
 - **Schema:** migrations are applied when the file is opened; the current
   version is 8: v7 adds accounts, grants, invites, sessions, boards, integrations,
   settings and drafts; v8 adds board icons, ordering and sections. Migration

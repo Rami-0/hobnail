@@ -53,6 +53,8 @@ pub struct Env {
     /// Open connections one peer address (IPv6: /64) may hold; 0 is no
     /// per-peer limit (RH_MAX_CONNECTIONS_PER_PEER).
     pub max_connections_per_peer: usize,
+    /// How to recognise Hobnail's own container among the listed ones.
+    pub own_container: crate::docker::OwnContainer,
 }
 
 /// Highest `RH_MAX_CONNECTIONS`. Every open connection can pin about
@@ -155,6 +157,7 @@ impl Env {
                 .collect::<Result<Vec<_>, _>>()?,
             max_connections,
             max_connections_per_peer,
+            own_container: crate::docker::OwnContainer::detect(),
         })
     }
 }
@@ -167,8 +170,8 @@ pub struct AppState {
     /// Latest container list. The docker task publishes, everyone else reads
     /// (`borrow()`) or waits for changes (`subscribe()`).
     pub containers: watch::Sender<Arc<Snapshot>>,
-    pub container_stats: Mutex<(crate::docker::StatsSampler, StatsMap)>,
-    pub system: Mutex<(crate::system::Sampler, Option<SystemStats>)>,
+    pub container_stats: Mutex<(Option<crate::docker::StatsSampler>, StatsMap)>,
+    pub system: Mutex<(Option<crate::system::Sampler>, Option<SystemStats>)>,
     pub(crate) widgets: Mutex<WidgetCache>,
     /// Local history database (docs/DESIGN.md section 4). May be disabled.
     pub db: Arc<crate::db::Db>,
@@ -181,11 +184,13 @@ pub struct AppState {
     pub password_limiter: Mutex<crate::auth::PasswordLimiter>,
     pub(crate) integration_checks: Mutex<HashMap<String, crate::api::integrations::CheckSlot>>,
     pub integration_tests: Mutex<HashMap<i64, VecDeque<std::time::Instant>>>,
-    /// Each account's last connection-dialog test: a digest of what was
+    /// Bounded connection-dialog/setup tests: a digest of what was
     /// tested and its verdict, adopted as the saved integration's check when
     /// the same connection is saved.
-    pub(crate) draft_checks: Mutex<HashMap<i64, crate::api::integrations::DraftCheck>>,
+    pub(crate) draft_checks: Mutex<HashMap<(i64, String), crate::api::integrations::DraftCheck>>,
     pub login_limiter: Mutex<crate::auth::RateLimiter>,
+    /// Only the digest is retained; never serialized or stored in SQLite.
+    pub(crate) setup_code: Mutex<Option<String>>,
     /// Serializes password hashing and verification to bound peak memory.
     pub(crate) credential_queue: crate::auth::CredentialQueue,
     /// Internal notifications for JSON stream topics and config changes.
@@ -217,11 +222,11 @@ impl AppState {
             settings_undo: Mutex::new(None),
             containers,
             container_stats: Mutex::new((
-                crate::docker::StatsSampler::new(&env.host_sys),
+                Some(crate::docker::StatsSampler::new(&env.host_sys)),
                 StatsMap::new(),
             )),
             system: Mutex::new((
-                crate::system::Sampler::new(&env.host_proc, &env.host_sys),
+                Some(crate::system::Sampler::new(&env.host_proc, &env.host_sys)),
                 None,
             )),
             widgets: Mutex::default(),
@@ -234,6 +239,7 @@ impl AppState {
             integration_tests: Mutex::new(HashMap::new()),
             draft_checks: Mutex::new(HashMap::new()),
             login_limiter: Mutex::new(Default::default()),
+            setup_code: Mutex::new(None),
             credential_queue: Default::default(),
             events,
             wake: Notify::new(),

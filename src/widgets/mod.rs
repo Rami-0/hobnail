@@ -1139,6 +1139,11 @@ fn validate_one(w: &WidgetConfig) -> Result<(), String> {
             {
                 hyper::header::HeaderName::from_bytes(k.as_bytes())
                     .map_err(|_| format!("invalid header name {k:?}"))?;
+                // Host comes from the URL; a second one would reach the
+                // destination alongside it.
+                if k.eq_ignore_ascii_case("host") {
+                    return Err("header Host is set from the url and cannot be configured".into());
+                }
             }
             for (k, v) in &w.headers {
                 hyper::header::HeaderValue::from_str(v)
@@ -1171,7 +1176,10 @@ fn validate_one(w: &WidgetConfig) -> Result<(), String> {
 }
 
 pub fn safe_link(l: &str) -> bool {
-    let lower = l.trim().to_ascii_lowercase();
+    if l.chars().any(|c| c.is_control() || c == ' ') {
+        return false;
+    }
+    let lower = l.to_ascii_lowercase();
     lower.starts_with("http://")
         || lower.starts_with("https://")
         || (lower.starts_with('/') && !matches!(lower.as_bytes().get(1), Some(b'/' | b'\\')))
@@ -1362,7 +1370,7 @@ async fn fetch_api(w: &WidgetConfig, policy: &HttpPolicy) -> Result<Fetched, Fai
     // Secret values: never put them in an error message or a log line, and
     // never let them come back in what the destination answers (one that
     // reflects request headers: TRACE, a debug or error page).
-    let mut secrets = Vec::new();
+    let mut secrets: Vec<String> = w.headers.values().chain(w.body.iter()).cloned().collect();
     for (k, var) in &w.headers_env {
         let v = std::env::var(var).map_err(|_| {
             Failure::new(format!("header {k}: environment variable {var} is not set"))

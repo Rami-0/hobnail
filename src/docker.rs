@@ -4,7 +4,10 @@
 //! `GET /events` connection that sits idle until a container changes state.
 //! A change triggers a debounced re-list. A safety re-list runs every 60s.
 //! Nothing here polls faster than that, so it is cheap to keep running with no
-//! viewers (alerting depends on fresh container state).
+//! viewers (alerting depends on fresh container state). While someone has a
+//! page open, a `GET /_ping` every 15 s (a few bytes) checks that a quiet
+//! events connection still has a Docker behind it: a daemon that stops
+//! answering is reported within about 20 s instead of at the next re-list.
 
 use bytes::Bytes;
 use http_body_util::BodyExt;
@@ -28,6 +31,9 @@ const MAX_EVENT_LINE: usize = 256 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const SAFETY_RELIST: Duration = Duration::from_secs(60);
+/// With viewers, how often a quiet events connection checks that Docker answers.
+const PING_EVERY: Duration = Duration::from_secs(15);
+const PING_TIMEOUT: Duration = Duration::from_secs(5);
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
 /// How long `die` timestamps are remembered.
@@ -59,6 +65,16 @@ pub async fn list_containers(socket: &str) -> Result<Vec<Container>, String> {
     .await
     .map_err(|_| "docker: listing containers timed out".to_string())??;
     parse_containers(&body)
+}
+
+/// `GET /_ping`: Docker answers within `limit` (PING_TIMEOUT).
+async fn ping(socket: &str, limit: Duration) -> Result<(), String> {
+    tokio::time::timeout(limit, async {
+        let resp = get(socket, "/_ping").await?;
+        read_body(resp.into_body(), 64).await.map(drop)
+    })
+    .await
+    .map_err(|_| "docker: not answering".to_string())?
 }
 
 /// Open a GET request on the socket and check the status.
@@ -436,11 +452,13 @@ impl Watcher {
         let mut lines = LineBuffer::default();
         let mut dirty_since: Option<Instant> = None;
         let mut next_safety = Instant::now() + SAFETY_RELIST;
+        let mut next_ping = Instant::now() + PING_EVERY;
         loop {
-            let deadline = match dirty_since {
+            let relist_at = match dirty_since {
                 Some(t) => (t + DEBOUNCE).min(next_safety),
                 None => next_safety,
             };
+            let deadline = relist_at.min(next_ping);
             tokio::select! {
                 frame = body.frame() => {
                     let data: Bytes = match frame {
@@ -472,8 +490,19 @@ impl Watcher {
                     if !self.state.config.current().docker.enabled {
                         return "docker: disabled in config".into();
                     }
+                    let now = Instant::now();
+                    // A re-list is an answer too.
+                    next_ping = now + PING_EVERY;
+                    if now < relist_at {
+                        if self.state.viewers() > 0 {
+                            if let Err(e) = ping(&self.socket(), PING_TIMEOUT).await {
+                                return e;
+                            }
+                        }
+                        continue;
+                    }
                     dirty_since = None;
-                    next_safety = Instant::now() + SAFETY_RELIST;
+                    next_safety = now + SAFETY_RELIST;
                     if let Err(e) = self.relist().await {
                         return e;
                     }
@@ -1425,6 +1454,109 @@ pub fn container_cgroup_dir(host_sys: &str, id: &str) -> Option<PathBuf> {
     cgroup_dir_in(&Path::new(host_sys).join("fs/cgroup"), id)
 }
 
+/// What tells Hobnail's own container apart from the others, read once at
+/// start: the container ids its mounts name (the engine bind-mounts
+/// `/etc/hostname`, `/etc/hosts` and `/etc/resolv.conf` from its directory
+/// for this container) or its cgroup names, then the host name (Docker's
+/// default host name is the short id; a container can also be named like
+/// it). Empty outside a container, where it matches nothing.
+#[derive(Debug, Clone, Default)]
+pub struct OwnContainer {
+    ids: Vec<String>,
+    hostname: String,
+}
+
+/// Docker's short container id, and how much of an id two must share.
+const SHORT_ID: usize = 12;
+
+impl OwnContainer {
+    pub fn detect() -> Self {
+        let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+        let hostname = std::fs::read_to_string("/etc/hostname")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| std::env::var("HOSTNAME").ok())
+            .unwrap_or_default();
+        Self::from_sources(
+            &read("/proc/self/mountinfo"),
+            &read("/proc/self/cgroup"),
+            &hostname,
+        )
+    }
+
+    pub fn from_sources(mountinfo: &str, cgroup: &str, hostname: &str) -> Self {
+        let full_id = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+        let mut ids: Vec<String> = Vec::new();
+        let mut add = |id: &str| {
+            if full_id(id) && !ids.iter().any(|known| known == id) {
+                ids.push(id.to_ascii_lowercase());
+            }
+        };
+        // `.../docker/containers/<id>/hostname`, `.../overlay-containers/<id>/...`.
+        for line in mountinfo.lines() {
+            let mut fields = line.split_ascii_whitespace();
+            let Some(path) = fields.nth(3) else {
+                continue;
+            };
+            // Only Docker's per-container identity mounts identify us;
+            // arbitrary bind mounts may name a different container.
+            if !matches!(
+                fields.next(),
+                Some("/etc/hostname" | "/etc/hosts" | "/etc/resolv.conf")
+            ) {
+                continue;
+            }
+            let parts: Vec<&str> = path.split('/').collect();
+            for pair in parts.windows(2) {
+                if matches!(pair[0], "containers" | "overlay-containers") {
+                    add(pair[1]);
+                }
+            }
+        }
+        // cgroup v1 or a host cgroup namespace: `/docker/<id>`,
+        // `/system.slice/docker-<id>.scope`, `libpod-<id>.scope`.
+        for line in cgroup.lines() {
+            for part in line.rsplit(':').next().unwrap_or("").split('/') {
+                let part = part.strip_suffix(".scope").unwrap_or(part);
+                add(part
+                    .strip_prefix("docker-")
+                    .or_else(|| part.strip_prefix("libpod-"))
+                    .unwrap_or(part));
+            }
+        }
+        Self {
+            ids,
+            hostname: hostname.trim().to_string(),
+        }
+    }
+
+    /// Hobnail's own container in `containers`, if it is there.
+    pub fn find<'a>(&self, containers: &'a [Container]) -> Option<&'a Container> {
+        self.ids
+            .iter()
+            .find_map(|id| {
+                containers.iter().find(|c| {
+                    c.id.eq_ignore_ascii_case(id)
+                        || (c.id.len() == SHORT_ID && id.starts_with(&c.id.to_ascii_lowercase()))
+                })
+            })
+            .or_else(|| {
+                let name = self.hostname.as_str();
+                containers.iter().find(|c| {
+                    !name.is_empty()
+                        && ((name.len() >= SHORT_ID && c.id.starts_with(name)) || c.name == name)
+                })
+            })
+    }
+
+    /// Whether `container` is Hobnail's own, among `containers`.
+    pub fn is(&self, containers: &[Container], container: &Container) -> bool {
+        self.find(containers)
+            .is_some_and(|own| own.id == container.id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1820,6 +1952,85 @@ mod tests {
     }
 
     #[test]
+    fn own_container_by_mounts_cgroup_then_host_name() {
+        let id = |c: char| c.to_string().repeat(64);
+        let ctr = |name: &str, id: String| Container {
+            id,
+            name: name.into(),
+            ..Default::default()
+        };
+        let all = vec![
+            ctr("web", id('a')),
+            ctr("hobnail", id('b')),
+            ctr("db", id('c')),
+        ];
+        let found = |own: OwnContainer| own.find(&all).map(|c| c.name.clone());
+        // Docker: hostname, hosts and resolv.conf come from the engine's
+        // per-container directory. Overlay layer ids are not container ids.
+        let mountinfo = format!(
+            "100 90 0:50 / / ro - overlay overlay rw,upperdir=/var/lib/docker/overlay2/{a}/diff\n\
+             630 620 8:1 /var/lib/docker/containers/{a} /other-container ro - ext4 /dev/sda1 ro\n\
+             640 620 8:1 /var/lib/docker/containers/{b}/hostname /etc/hostname rw - ext4 /dev/sda1 rw\n",
+            a = id('a'),
+            b = id('b'),
+        );
+        let own = OwnContainer::from_sources(&mountinfo, "0::/\n", "custom-name");
+        assert_eq!(found(own), Some("hobnail".into()));
+        // Podman's layout.
+        let podman = format!(
+            "1 0 0:1 /containers/storage/overlay-containers/{}/userdata/hostname /etc/hostname rw\n",
+            id('b')
+        );
+        assert_eq!(
+            found(OwnContainer::from_sources(&podman, "", "")),
+            Some("hobnail".into())
+        );
+        // Full ids must agree in full, even when their first 12 digits agree.
+        let other = format!("{}{}", &id('b')[..12], "0".repeat(52));
+        assert_eq!(
+            found(OwnContainer::from_sources(
+                &format!("640 620 8:1 /docker/containers/{other}/hosts /etc/hosts rw"),
+                "",
+                ""
+            )),
+            None
+        );
+        let short = ctr("short", id('b')[..12].to_string());
+        assert!(
+            OwnContainer::from_sources(&podman, "", "").is(std::slice::from_ref(&short), &short)
+        );
+        // cgroup v1 and the systemd driver.
+        let v1 = format!("12:memory:/docker/{}\n", id('c'));
+        assert_eq!(
+            found(OwnContainer::from_sources("", &v1, "")),
+            Some("db".into())
+        );
+        let scope = format!("0::/system.slice/docker-{}.scope\n", id('a'));
+        assert_eq!(
+            found(OwnContainer::from_sources("", &scope, "")),
+            Some("web".into())
+        );
+        // Fallbacks: the short id as host name, then a name.
+        let host = &id('c')[..12];
+        assert_eq!(
+            found(OwnContainer::from_sources("", "", host)),
+            Some("db".into())
+        );
+        assert_eq!(
+            found(OwnContainer::from_sources("", "", "web")),
+            Some("web".into())
+        );
+        // Not in a container, or a container not listed: none.
+        assert_eq!(found(OwnContainer::default()), None);
+        assert_eq!(
+            found(OwnContainer::from_sources("", "0::/\n", "laptop")),
+            None
+        );
+        assert!(OwnContainer::from_sources("", "", "web").is(&all, &all[0]));
+        assert!(!OwnContainer::from_sources("", "", "web").is(&all, &all[1]));
+    }
+
+    #[test]
     fn cgroupfs_layout_fallback() {
         let tmp = TempDir::new("cgfs");
         let d = tmp.0.join("fs/cgroup/docker/ee55");
@@ -2085,6 +2296,28 @@ mod tests {
             let _ = s.write_all(&reply);
         });
         (path.to_string_lossy().into_owned(), serve)
+    }
+
+    /// The liveness check: an answer is fine, a socket that accepts and
+    /// stays silent (a hung or paused daemon) is "not answering" at the limit.
+    #[tokio::test]
+    async fn ping_tells_a_silent_docker_from_one_that_answers() {
+        let (path, serve) = answering("ping", b"HTTP/1.0 200 OK\r\n\r\nOK".to_vec());
+        assert_eq!(ping(&path, Duration::from_secs(2)).await, Ok(()));
+        serve.join().unwrap();
+
+        let path = std::env::temp_dir().join(format!("rh-ping-silent-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let hold = std::thread::spawn(move || listener.accept().map(|(s, _)| s));
+        let started = Instant::now();
+        let err = ping(path.to_str().unwrap(), Duration::from_millis(200))
+            .await
+            .unwrap_err();
+        assert_eq!(err, "docker: not answering");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        drop(hold.join());
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

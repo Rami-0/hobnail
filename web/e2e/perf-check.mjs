@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Browser performance against the budgets of docs/plans/react-port.md 4.9.
 // Uses the DevTools protocol in headless Chromium.
 // For every target x profile, in a fresh tab with the cache disabled:
@@ -58,7 +59,7 @@ if (!sessionCookie && process.env.HB_PASSWORD) {
   const session = await fetch(`${base}/api/v1/session`).then((r) => r.json());
   const response = await fetch(base + (session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner"), {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: process.env.HB_PASSWORD }),
+    body: JSON.stringify({ setup_code: setupCode, username: "admin", password: process.env.HB_PASSWORD }),
   });
   if (!response.ok) throw new Error(`Performance sign-in failed: ${response.status}`);
   csrf = (await response.json()).csrf;

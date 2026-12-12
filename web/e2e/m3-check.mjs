@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Start fake-instance.sh with --m2-fixtures. Pass its app and fixture URLs.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -17,7 +18,7 @@ assert.ok((cookie || password?.length >= 8) && out, "Supply HB_PASSWORD or a fix
 if (!cookie) {
   const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
   const signIn = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
-    method: "POST", headers: jsonHeaders, body: JSON.stringify({ username: "m3-owner", password }),
+    method: "POST", headers: jsonHeaders, body: JSON.stringify({ setup_code: setupCode, username: "m3-owner", password }),
   });
   assert.ok(signIn.ok, "Fixture owner can sign in");
   cookie = signIn.headers.get("set-cookie").split(";")[0];

@@ -809,7 +809,7 @@ async fn scoped_viewers_only_read_containers_on_their_boards() {
 async fn stolen_admin_session_cannot_read_or_retarget_a_secret() {
     let st = crate::testutil::state_with(Vec::new(), "[http]\nallow_hosts=['127.0.0.1']\n");
     crate::auth::set_password_for_tests(&st.db, PW);
-    let owner = Client::owner(start(st).await).await;
+    let owner = Client::owner(start(st.clone()).await).await;
     let admin = owner.guest("stolen-admin", "admin", Value::Null).await;
     let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let redirect = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -920,6 +920,24 @@ async fn stolen_admin_session_cannot_read_or_retarget_a_secret() {
     assert_eq!(set["has_secret"], true);
     assert_eq!(set["admin"]["secret_origin"], other);
     assert!(!set.to_string().contains("write-only"));
+    let count = || {
+        st.db.events(&crate::db::EventFilter {
+            kind_prefix: Some("auth.integration_credentials_changed".into()),
+            ..Default::default()
+        })
+    };
+    let before_delete = count();
+    assert_eq!(before_delete.len(), 4);
+    assert_eq!(before_delete[0].subject, "stolen-admin");
+    assert!(before_delete
+        .iter()
+        .all(|e| !e.detail.contains(secret) && !e.detail.contains("write-only")));
+    assert_eq!(admin.call("DELETE", &path, Value::Null).await.status, 204);
+    assert_eq!(
+        count().len(),
+        5,
+        "deleting saved credentials is recorded too"
+    );
 }
 
 #[tokio::test]
@@ -1383,7 +1401,7 @@ async fn browser_owner(addr: std::net::SocketAddr) -> Client {
             ("Origin", &format!("http://{addr}")),
             ("Content-Type", "application/json"),
         ],
-        &json!({"username":"admin","password":PW}).to_string(),
+        &json!({"username":"admin","password":PW,"setup_code":"fixture-setup-code"}).to_string(),
     )
     .await;
     assert_eq!(response.status, 201);
@@ -1869,9 +1887,28 @@ async fn setup_reviews_matches_to_saved_integrations_before_reuse_or_creation() 
     let payloads = board["document"]["sections"][0]["items"]
         .as_array()
         .unwrap();
-    assert_eq!(payloads[0]["payload"]["integration_id"], id);
+    assert_eq!(payloads[0]["payload"]["kind"], "widget");
+    let placements = owner
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/providers/widgets?integration={id}&board={}",
+                result["board_id"].as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(
+        placements["json"][0]["id"],
+        payloads[0]["payload"]["widget_id"]
+    );
     assert_eq!(payloads[0]["payload"]["title"], "Reused");
-    assert_ne!(payloads[1]["payload"]["integration_id"], id);
+    assert_eq!(payloads[1]["payload"]["kind"], "widget");
+    assert_ne!(
+        payloads[0]["payload"]["widget_id"],
+        payloads[1]["payload"]["widget_id"]
+    );
     let connections = owner
         .json("GET", "/api/v1/integrations", Value::Null, 200)
         .await;
@@ -2721,7 +2758,7 @@ async fn provider_placements_keep_options_and_share_only_identical_fetch_inputs(
 async fn provider_credentials_keep_replace_and_clear_independently() {
     let st = state();
     crate::auth::set_password_for_tests(&st.db, PW);
-    let owner = Client::owner(start(st).await).await;
+    let owner = Client::owner(start(st.clone()).await).await;
     let url = "http://pihole.invalid";
     let input = |url: &str, credentials: Value| {
         json!({
@@ -2786,6 +2823,21 @@ async fn provider_credentials_keep_replace_and_clear_independently() {
         .json("PUT", &path, input(other, json!({"password":null})), 200)
         .await;
     assert_eq!(saved["admin"]["credentials"], json!({}));
+    let events = st.db.events(&crate::db::EventFilter {
+        kind_prefix: Some("auth.integration_credentials_changed".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        events.len(),
+        4,
+        "only successful credential changes are recorded"
+    );
+    assert!(events
+        .iter()
+        .all(|e| e.subject == "admin" && !e.detail.contains("fixture")));
+    assert!(events
+        .iter()
+        .all(|e| serde_json::from_str::<Value>(&e.detail).unwrap()["target"] == saved["id"]));
 }
 
 #[tokio::test]
@@ -2827,6 +2879,15 @@ async fn guided_setup_saves_the_registry_provider_and_all_staged_fields() {
         json!({"password":url,"api_token":url})
     );
     assert!(!integrations.to_string().contains("test-fixture"));
+    let audit = owner
+        .json("GET", "/api/settings/security", Value::Null, 200)
+        .await;
+    assert!(audit["recent_logins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["kind"] == "auth.integration_credentials_changed" && e["subject"] == "admin"));
+    assert!(!audit.to_string().contains("test-fixture"));
 }
 
 #[tokio::test]
@@ -3425,12 +3486,19 @@ async fn the_home_board_is_seeded_once_and_respects_existing_boards() {
             "Needs attention",
             "Host",
             "Memory by container",
-            "Stack health, last 24 h",
-            "Host charts, last hour",
             "Top containers",
             "Stacks",
             "Recent events"
         ]
+    );
+    let seeded_document = view["document"].clone();
+    crate::api::home::seed(&seeded);
+    let same = owner
+        .json("GET", &format!("/api/v1/boards/{home}"), Value::Null, 200)
+        .await;
+    assert_eq!(
+        same["document"], seeded_document,
+        "existing layouts stay intact"
     );
     // Idempotent: a second start adds nothing; a deleted Home board stays deleted.
     crate::api::home::seed(&seeded);
@@ -3545,7 +3613,7 @@ async fn guided_setup_adds_the_chosen_services_to_the_home_board() {
         [
             ("Now".to_owned(), 3),
             ("Apps".to_owned(), 1),
-            ("This host".to_owned(), 4),
+            ("This host".to_owned(), 2),
             ("Containers".to_owned(), 3)
         ]
     );
@@ -4439,5 +4507,325 @@ async fn board_navigation_carries_tile_widths_in_reading_order() {
     assert_eq!(
         scoped["boards"],
         json!([{"id":empty,"name":"Empty","icon":null,"tiles":[]}])
+    );
+}
+
+#[tokio::test]
+async fn administration_events_identify_actor_and_target_and_survive_history_clear() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let admin = owner.guest("editor", "admin", Value::Null).await;
+    let guest = owner.guest("guest", "viewer", Value::Null).await;
+    let id = st
+        .db
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == "guest")
+        .unwrap()
+        .id;
+    let base = format!("/api/v1/users/{id}");
+    for (method, suffix, body) in [
+        ("PATCH", "/role", json!({"role":"admin"})),
+        ("PATCH", "/disabled", json!({"disabled":true})),
+        ("PATCH", "/disabled", json!({"disabled":false})),
+        ("PUT", "/scopes", json!({"scopes":null})),
+        ("POST", "/sign-out", Value::Null),
+        ("DELETE", "", Value::Null),
+    ] {
+        owner
+            .json(method, &format!("{base}{suffix}"), body, 200)
+            .await;
+    }
+    let invite = owner
+        .json("POST", "/api/v1/invites", json!({"role":"viewer"}), 201)
+        .await;
+    owner
+        .json(
+            "DELETE",
+            &format!(
+                "/api/v1/invites/{}",
+                invite["invite"]["id"].as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    // Public revocation IDs identify sessions without exposing their tokens.
+    let _second = Client::owner(owner.addr).await;
+    let sessions = owner
+        .json("GET", "/api/v1/account/sessions", Value::Null, 200)
+        .await;
+    owner
+        .json(
+            "DELETE",
+            &format!(
+                "/api/v1/account/sessions/{}",
+                sessions[0]["id"].as_str().unwrap()
+            ),
+            Value::Null,
+            200,
+        )
+        .await;
+    owner
+        .json("DELETE", "/api/v1/account/sessions", Value::Null, 200)
+        .await;
+    owner
+        .json(
+            "POST",
+            "/api/v1/account/password",
+            json!({"current":PW,"new":"new fixture password"}),
+            200,
+        )
+        .await;
+    // An unscoped Admin can still clear operational history, but keeps the audit.
+    admin
+        .json("POST", "/api/settings/history/clear", json!({}), 200)
+        .await;
+    let response = owner
+        .json("GET", "/api/settings/security", Value::Null, 200)
+        .await;
+    let events = st.db.events(&crate::db::EventFilter {
+        limit: 100,
+        ..Default::default()
+    });
+    for kind in [
+        "auth.invite_created",
+        "auth.invite_accepted",
+        "auth.invite_revoked",
+        "auth.role_changed",
+        "auth.account_disabled",
+        "auth.account_enabled",
+        "auth.scopes_changed",
+        "auth.account_signed_out",
+        "auth.account_deleted",
+        "auth.session_revoked",
+        "auth.sessions_revoked",
+        "auth.password_changed",
+    ] {
+        let event = events
+            .iter()
+            .find(|e| e.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind}"));
+        assert!(!event.subject.is_empty());
+        assert!(event.ts > 0);
+        assert!(
+            response["recent_logins"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["kind"] == kind),
+            "not shown: {kind}"
+        );
+    }
+    for kind in ["auth.role_changed", "auth.account_deleted"] {
+        let event = events.iter().find(|e| e.kind == kind).unwrap();
+        assert_eq!(event.subject, "admin");
+        assert_eq!(
+            serde_json::from_str::<Value>(&event.detail).unwrap()["target"],
+            format!("account {id} (guest)")
+        );
+    }
+    let encoded = response.to_string();
+    for secret in [
+        PW,
+        "new fixture password",
+        invite["token"].as_str().unwrap(),
+        &guest.cookie,
+    ] {
+        assert!(!encoded.contains(secret));
+    }
+    owner.json("POST", "/api/logout", Value::Null, 200).await;
+    assert!(st
+        .db
+        .events(&crate::db::EventFilter::default())
+        .iter()
+        .any(|e| e.kind == "auth.logout" && e.subject == "admin"));
+}
+
+#[tokio::test]
+async fn board_retry_refreshes_only_a_configured_widget_on_a_visible_board() {
+    let st = crate::testutil::state_with(
+        Vec::new(),
+        "[[widgets]]\nid='reading'\ntype='custom-api'\nurl='http://service.example.lan/reading'\n",
+    );
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let owner = Client::owner(start(st.clone()).await).await;
+    let board = owner.board("Retry board").await;
+    let elsewhere = owner.board("Elsewhere").await;
+    let path = format!("/api/v1/boards/{board}");
+    let mut doc = owner.json("GET", &path, Value::Null, 200).await["document"].clone();
+    doc["sections"] = json!([{"title":"Widgets","position":0,"collapsed":false,"items":[
+        {"x":0,"y":0,"w":4,"h":3,"payload":{"kind":"widget","widget_id":"reading"}}
+    ]}]);
+    owner.json("PUT", &path, doc, 200).await;
+    let viewer = owner
+        .guest(
+            "board-reader",
+            "viewer",
+            json!({"boards":[board],"integrations":[]}),
+        )
+        .await;
+    for (who, target, placement, status) in [
+        (&viewer, &board, "reading", 202),
+        (&viewer, &elsewhere, "reading", 404),
+        (&owner, &elsewhere, "reading", 404),
+        (&owner, &board, "absent", 404),
+    ] {
+        who.json(
+            "POST",
+            "/api/v1/providers/refresh",
+            json!({"board":target,"placement":placement}),
+            status,
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn setup_places_data_widgets_and_keeps_each_matching_connection_test() {
+    let owner = browser_owner(start(state()).await).await;
+    let items: Vec<_> = (1..=3).map(|index| json!({
+        "id":format!("{index:032x}"),"included":true,"name":format!("Service {index}"),"group":"Tools",
+        "target":{"kind":"provider","provider":"http","base_url":format!("http://127.0.0.1:{index}/"),"enabled":true}
+    })).collect();
+    let credentials = json!([{"item_id":format!("{:032x}", 1),"field":"secret","base_url":"http://127.0.0.1:1/","secret":"fixture-key"}]);
+    owner.json("PUT", SETUP_DRAFT, json!({"revision":0,"document":{"step":"connections","items":items},"credentials":credentials}), 200).await;
+    for index in 1..=3 {
+        let result = owner
+            .json(
+                "POST",
+                SETUP_TEST,
+                json!({"revision":1,"item_id":format!("{index:032x}")}),
+                200,
+            )
+            .await;
+        assert_eq!(result["ok"], false);
+    }
+    // Changing a tested endpoint must not carry its old verdict forward.
+    let mut changed = items;
+    changed[2]["target"]["base_url"] = json!("http://127.0.0.1:4/");
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":1,"document":{"step":"alerts","items":changed},"credentials":[]}),
+            200,
+        )
+        .await;
+    assert_eq!(
+        owner.json("GET", SETUP_DRAFT, Value::Null, 200).await["document"]["step"],
+        "alerts"
+    );
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":2,"document":{"step":"review","items":changed},"credentials":[]}),
+            200,
+        )
+        .await;
+    let created = owner
+        .json("POST", SETUP_COMMIT, json!({"revision":3}), 200)
+        .await;
+    let board = created["board_id"].as_str().unwrap();
+    let doc = owner
+        .json("GET", &format!("/api/v1/boards/{board}"), Value::Null, 200)
+        .await;
+    let tiles = doc["document"]["sections"][0]["items"].as_array().unwrap();
+    assert_eq!(tiles.len(), 3);
+    assert!(tiles.iter().all(|item| item["payload"]["kind"] == "widget"
+        && item["payload"]["widget_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("provider:")));
+    let integrations = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    for integration in integrations.as_array().unwrap() {
+        let name = integration["name"].as_str().unwrap();
+        assert_eq!(integration["check"].is_null(), name == "Service 3");
+        let id = integration["id"].as_str().unwrap();
+        let placements = owner
+            .json(
+                "GET",
+                &format!("/api/v1/providers/widgets?integration={id}&board={board}"),
+                Value::Null,
+                200,
+            )
+            .await;
+        let widget = if name == "Service 1" {
+            "status"
+        } else {
+            "json"
+        };
+        assert_eq!(placements[widget].as_array().unwrap().len(), 1);
+    }
+    // A repeated commit cannot duplicate widget placements.
+    owner
+        .json("POST", SETUP_COMMIT, json!({"revision":3}), 200)
+        .await;
+    let again = owner
+        .json("GET", &format!("/api/v1/boards/{board}"), Value::Null, 200)
+        .await;
+    assert_eq!(again["document"], doc["document"]);
+}
+
+#[tokio::test]
+async fn setup_validates_and_saves_recommended_widget_options() {
+    let owner = browser_owner(start(state()).await).await;
+    let mut item = json!({"id":format!("{:032x}", 1),"included":true,"name":"Repository activity","group":"Tools",
+        "target":{"kind":"provider","provider":"github","base_url":"https://api.github.com","enabled":true}});
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":0,"document":{"step":"review","items":[item]},"credentials":[]}),
+            200,
+        )
+        .await;
+    let invalid = owner
+        .json("POST", SETUP_COMMIT, json!({"revision":1}), 400)
+        .await;
+    assert_eq!(
+        invalid["error"]["field"],
+        format!("items.{:032x}.widget_options.repositories", 1)
+    );
+    assert_eq!(
+        owner
+            .json("GET", "/api/v1/integrations", Value::Null, 200)
+            .await,
+        json!([]),
+        "failed widget validation rolls back the connection"
+    );
+    item["widget_options"] = json!({"repositories":["example/project"]});
+    owner
+        .json(
+            "PUT",
+            SETUP_DRAFT,
+            json!({"revision":1,"document":{"step":"review","items":[item]},"credentials":[]}),
+            200,
+        )
+        .await;
+    let created = owner
+        .json("POST", SETUP_COMMIT, json!({"revision":2}), 200)
+        .await;
+    let integrations = owner
+        .json("GET", "/api/v1/integrations", Value::Null, 200)
+        .await;
+    let id = integrations[0]["id"].as_str().unwrap();
+    let board = created["board_id"].as_str().unwrap();
+    let widgets = owner
+        .json(
+            "GET",
+            &format!("/api/v1/providers/widgets?integration={id}&board={board}"),
+            Value::Null,
+            200,
+        )
+        .await;
+    assert_eq!(
+        widgets["repositories"][0]["options"]["repositories"],
+        json!(["example/project"])
     );
 }

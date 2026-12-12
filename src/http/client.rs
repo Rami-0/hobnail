@@ -104,19 +104,31 @@ impl Response {
     }
 }
 
-/// Send a request. Errors are human-readable and never include the URL's
-/// path or query (which may carry a secret such as a webhook token).
+/// Send a request to a URL that came from configuration (a widget, an alert
+/// check, a notification channel, the icon CDN). Its host must pass
+/// `[http] allow_hosts`, and restricted addresses (loopback, link-local,
+/// metadata) are refused unless the host is listed there by name.
+/// Errors are human-readable and never include the URL's path or query
+/// (which may carry a secret such as a webhook token).
 pub async fn send(req: Request, policy: &HttpPolicy) -> Result<Response, String> {
-    send_with_policy(req, policy, None).await
+    send_with_policy(req, policy, false, None).await
+}
+
+/// Send a request to a URL built into Hobnail (the update check, the
+/// container health check). Only `[http] allow_hosts` applies: there is no
+/// restricted-address check, since nothing configurable picks the address.
+pub async fn send_fixed(req: Request, policy: &HttpPolicy) -> Result<Response, String> {
+    send_with_policy(req, policy, true, None).await
 }
 
 async fn send_with_policy(
     req: Request,
     policy: &HttpPolicy,
+    fixed: bool,
     integration: Option<IntegrationPolicy<'_>>,
 ) -> Result<Response, String> {
     let timeout = req.timeout;
-    match tokio::time::timeout(timeout, send_inner(req, policy, integration)).await {
+    match tokio::time::timeout(timeout, send_inner(req, policy, fixed, integration)).await {
         Ok(r) => r,
         Err(_) => Err(format!("timed out after {}ms", timeout.as_millis())),
     }
@@ -302,7 +314,7 @@ pub(crate) async fn send_step(
         body: options.body,
         reached_public: options.reached_public,
     };
-    send_with_policy(req, policy, Some(integration))
+    send_with_policy(req, policy, false, Some(integration))
         .await
         .map_err(|message| {
             let fingerprint = message
@@ -391,6 +403,29 @@ fn restricted_integration_ip(ip: IpAddr) -> bool {
 
 const MAX_BOUND_ADDRESSES: usize = 64;
 
+/// The address checks a destination must pass once its name is resolved.
+#[derive(Clone, Copy)]
+pub(crate) enum Check<'a> {
+    /// A URL built into Hobnail: no address check.
+    Fixed,
+    /// A URL from configuration: restricted addresses are refused unless the
+    /// host is listed by name in `[http] allow_hosts`.
+    Configured,
+    /// An integration request: as `Configured`, plus a cap on the number of
+    /// addresses, the provider internet switch (`true` = LAN only) and the
+    /// revision check.
+    Bound(&'a crate::providers::Revision, bool),
+}
+
+/// The error for a destination that resolved to a restricted address. It
+/// names the setting that allows it.
+fn restricted_error(host: &str) -> String {
+    format!(
+        "blocked {host}: it resolves to a restricted address (loopback, link-local \
+         or metadata); list it in http.allow_hosts to allow it"
+    )
+}
+
 pub(crate) struct Destination<'a> {
     pub host: &'a str,
     pub port: u16,
@@ -418,7 +453,7 @@ impl<'a> Destination<'a> {
     pub async fn resolve(
         &self,
         policy: &HttpPolicy,
-        bound: Option<(&crate::providers::Revision, bool)>,
+        check: Check<'_>,
     ) -> Result<Vec<SocketAddr>, String> {
         let Self { host, port, .. } = *self;
         if !policy.allows(host) {
@@ -427,24 +462,27 @@ impl<'a> Destination<'a> {
         let resolved = tokio::net::lookup_host((host, port))
             .await
             .map_err(|e| format!("resolve {host}: {e}"))?;
-        let addresses: Vec<_> = match bound {
-            Some(_) => resolved.take(MAX_BOUND_ADDRESSES + 1).collect(),
-            None => resolved.collect(),
+        let addresses: Vec<_> = match check {
+            Check::Bound(..) => resolved.take(MAX_BOUND_ADDRESSES + 1).collect(),
+            Check::Fixed | Check::Configured => resolved.collect(),
         };
         if addresses.is_empty() {
             return Err(format!("resolve {host}: no addresses"));
         }
-        if let Some((revision, local_only)) = bound {
+        if let Check::Bound(..) = check {
             if addresses.len() > MAX_BOUND_ADDRESSES {
                 return Err("response too large: too many resolved addresses".into());
             }
-            if policy.allow_hosts.is_empty()
-                && addresses
-                    .iter()
-                    .any(|addr| restricted_integration_ip(addr.ip()))
-            {
-                return Err("blocked integration address".into());
-            }
+        }
+        if !matches!(check, Check::Fixed)
+            && !policy.exempts(host)
+            && addresses
+                .iter()
+                .any(|addr| restricted_integration_ip(addr.ip()))
+        {
+            return Err(restricted_error(host));
+        }
+        if let Check::Bound(revision, local_only) = check {
             if local_only && addresses.iter().any(|addr| !local_ip(addr.ip())) {
                 return Err("blocked by public internet setting".into());
             }
@@ -457,6 +495,7 @@ impl<'a> Destination<'a> {
 async fn send_inner(
     req: Request,
     policy: &HttpPolicy,
+    fixed: bool,
     integration: Option<IntegrationPolicy<'_>>,
 ) -> Result<Response, String> {
     let uri: hyper::Uri = req.url.parse().map_err(|_| "invalid URL".to_string())?;
@@ -472,14 +511,12 @@ async fn send_inner(
         None => host.to_owned(),
     };
     let path = uri.path_and_query().map_or("/", |p| p.as_str());
-    let addresses = destination
-        .resolve(
-            policy,
-            integration
-                .as_ref()
-                .map(|policy| (&policy.revision, policy.local_only)),
-        )
-        .await?;
+    let check = match &integration {
+        Some(policy) => Check::Bound(&policy.revision, policy.local_only),
+        None if fixed => Check::Fixed,
+        None => Check::Configured,
+    };
+    let addresses = destination.resolve(policy, check).await?;
     if let Some(flag) = integration
         .as_ref()
         .and_then(|policy| policy.reached_public)
@@ -752,5 +789,147 @@ mod integration_policy_tests {
         ] {
             assert!(!restricted_integration_ip(ip.parse().unwrap()), "{ip}");
         }
+    }
+}
+
+#[cfg(test)]
+mod configured_url_tests {
+    use super::{send, send_fixed, Request};
+    use crate::config::HttpPolicy;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// A loopback server that answers 200 and counts the connections it got.
+    async fn server() -> (String, Arc<AtomicUsize>) {
+        server_response(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+            .await
+    }
+
+    async fn server_response(response: &'static [u8]) -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = count.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                seen.fetch_add(1, Ordering::SeqCst);
+                let _ = socket.read(&mut [0; 1024]).await;
+                let _ = socket.write_all(response).await;
+            }
+        });
+        (url, count)
+    }
+
+    fn hosts(list: &[&str]) -> HttpPolicy {
+        HttpPolicy {
+            allow_hosts: list.iter().map(|h| h.to_string()).collect(),
+        }
+    }
+
+    #[tokio::test]
+    async fn configured_urls_refuse_restricted_addresses_unless_listed_by_name() {
+        let (url, count) = server().await;
+        for policy in [
+            hosts(&[]),
+            hosts(&["*"]),
+            hosts(&["127.0.0.*"]),
+            hosts(&["*", "localhost"]),
+        ] {
+            let e = send(Request::get(&url), &policy).await.unwrap_err();
+            assert_eq!(
+                e,
+                "blocked 127.0.0.1: it resolves to a restricted address (loopback, \
+                 link-local or metadata); list it in http.allow_hosts to allow it",
+                "{:?}",
+                policy.allow_hosts
+            );
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 0, "nothing was contacted");
+        for policy in [
+            hosts(&["127.0.0.1"]),
+            hosts(&["*.example.com", "127.0.0.1"]),
+            hosts(&["*", "127.0.0.1"]),
+        ] {
+            let r = send(Request::get(&url), &policy).await.unwrap();
+            assert_eq!(r.text(), "ok");
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn bound_requests_check_each_host_with_a_nonempty_allow_list() {
+        use super::{send_bound, BoundPolicy};
+        let (url, count) = server().await;
+        for policy in [hosts(&[]), hosts(&["*"]), hosts(&["*", "localhost"])] {
+            let e = send_bound(url.clone(), None, &policy, BoundPolicy::default())
+                .await
+                .unwrap_err();
+            assert!(e.message.contains("http.allow_hosts"), "{e:?}");
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        let r = send_bound(
+            url,
+            None,
+            &hosts(&["*", "127.0.0.1"]),
+            BoundPolicy::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.text(), "ok");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn configured_urls_check_dns_and_ipv6_forms_before_connecting() {
+        for url in [
+            "http://localhost:9/",
+            "http://[::1]:9/",
+            "http://[::ffff:127.0.0.1]:9/",
+            "http://169.254.169.254:9/",
+            "http://127.1:9/",
+            "http://2130706433:9/",
+            "http://0x7f000001:9/",
+            "http://0177.0.0.1:9/",
+        ] {
+            let e = send(Request::get(url), &hosts(&["*"])).await.unwrap_err();
+            assert!(
+                e.contains("restricted address") && e.contains("http.allow_hosts"),
+                "{url}: {e}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn built_in_urls_skip_the_address_check_but_keep_allow_hosts() {
+        let (url, count) = server().await;
+        let r = send_fixed(Request::get(&url), &hosts(&[])).await.unwrap();
+        assert_eq!(r.text(), "ok");
+        let e = send_fixed(Request::get(&url), &hosts(&["api.example.com"]))
+            .await
+            .unwrap_err();
+        assert_eq!(e, "host 127.0.0.1 is not in http.allow_hosts");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn only_exact_entries_exempt_a_host() {
+        let policy = hosts(&["*", "*.example.com", "nas?", "Router.LAN", "::1"]);
+        assert!(policy.exempts("router.lan") && policy.exempts("::1"));
+        for host in ["127.0.0.1", "a.example.com", "nas1", "localhost"] {
+            assert!(policy.allows(host) && !policy.exempts(host), "{host}");
+        }
+        assert!(!hosts(&[]).exempts("127.0.0.1"));
+    }
+
+    #[tokio::test]
+    async fn configured_requests_do_not_follow_redirects() {
+        let (url, count) = server_response(b"HTTP/1.1 302 Found\r\nlocation: http://169.254.169.254/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
+        let response = send(Request::get(url), &hosts(&["127.0.0.1"]))
+            .await
+            .unwrap();
+        assert_eq!(response.status, 302);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 }

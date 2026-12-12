@@ -515,14 +515,14 @@ pub(crate) fn change_password_for(
     Ok(())
 }
 
-/// Recent `auth.login` / `auth.login_failed` events, newest first.
+/// Recent authentication and administration events, newest first.
 pub fn recent_logins(state: &AppState, limit: usize) -> Vec<crate::db::Event> {
     login_events(&state.db, limit)
 }
 
 fn login_events(db: &Db, limit: usize) -> Vec<crate::db::Event> {
     db.events(&EventFilter {
-        kind_prefix: Some("auth.login".into()),
+        kind_prefix: Some("auth.".into()),
         limit,
         ..Default::default()
     })
@@ -568,6 +568,35 @@ fn hex(bytes: &[u8]) -> String {
 
 pub(crate) fn random_token() -> Result<String, String> {
     random_bytes::<32>().map(|bytes| hex(&bytes))
+}
+
+/// Prepare browser owner creation before listeners open. Existing owners and
+/// databases requiring console recovery do not need a setup code.
+pub(crate) fn prepare_setup(
+    state: &AppState,
+    preset: Option<String>,
+) -> Result<Option<String>, String> {
+    if state.db.owner_exists() || state.db.onboarding_locked() {
+        return Ok(None);
+    }
+    let code = match preset {
+        Some(code)
+            if (16..=128).contains(&code.len())
+                && code
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') =>
+        {
+            code
+        }
+        Some(_) => {
+            return Err(
+                "RH_SETUP_CODE must be 16–128 ASCII letters, digits, hyphens or underscores".into(),
+            )
+        }
+        None => random_token()?,
+    };
+    *state.setup_code.lock().unwrap_or_else(|e| e.into_inner()) = Some(sha256_hex(code.as_bytes()));
+    Ok(Some(code))
 }
 
 fn argon2(memory: u32, passes: u32) -> Argon2<'static> {
@@ -770,11 +799,12 @@ struct Slot {
     last_ms: u64,
 }
 
-/// Back-off after failed logins per client IP and across all clients.
+/// Back-off per client address (IPv6: /64), with a short distributed limit.
 #[derive(Debug, Default)]
 pub struct RateLimiter {
     ips: HashMap<IpAddr, Slot>,
     global: Slot,
+    successful: HashMap<IpAddr, u64>,
 }
 
 /// Password changes have independent back-off per account.
@@ -813,12 +843,15 @@ fn check_backoff(until: u64, now_ms: u64) -> Result<(), u64> {
 impl Slot {
     fn fail(&mut self, now_ms: u64, free: u32) {
         self.fails = self.fails.saturating_add(1);
-        self.until_ms = now_ms + delay_ms(self.fails, free);
+        self.until_ms = now_ms.saturating_add(delay_ms(self.fails, free));
         self.last_ms = now_ms;
     }
 }
 
 const GLOBAL_FREE: u32 = 5;
+const GLOBAL_MIN_SOURCES: usize = 3;
+const GLOBAL_WINDOW_MS: u64 = 60_000;
+const GLOBAL_MAX_DELAY_MS: u64 = 3_000;
 const FORGET_AFTER_MS: u64 = 15 * 60 * 1000;
 const MAX_TRACKED_IPS: usize = 256;
 const MAX_DELAY_MS: u64 = 60_000;
@@ -835,16 +868,19 @@ impl RateLimiter {
     /// `Err(seconds to wait)` while this client must wait.
     pub fn check(&mut self, ip: IpAddr, now_ms: u64) -> Result<(), u64> {
         self.forget_old(now_ms);
-        let until = self
-            .ips
-            .get(&ip)
-            .map_or(0, |s| s.until_ms)
-            .max(self.global.until_ms);
+        let ip = crate::http::conn::peer_key(ip);
+        let global = if !self.successful.contains_key(&ip) && self.distributed(now_ms) {
+            self.global.until_ms
+        } else {
+            0
+        };
+        let until = self.ips.get(&ip).map_or(0, |s| s.until_ms).max(global);
         check_backoff(until, now_ms)
     }
 
     pub fn failure(&mut self, ip: IpAddr, now_ms: u64) {
         self.forget_old(now_ms);
+        let ip = crate::http::conn::peer_key(ip);
         if !self.ips.contains_key(&ip) && self.ips.len() >= MAX_TRACKED_IPS {
             // Drop the client that failed longest ago rather than grow.
             if let Some(old) = self
@@ -858,10 +894,40 @@ impl RateLimiter {
         }
         self.ips.entry(ip).or_default().fail(now_ms, 0);
         self.global.fail(now_ms, GLOBAL_FREE);
+        self.global.until_ms = self
+            .global
+            .until_ms
+            .min(now_ms.saturating_add(GLOBAL_MAX_DELAY_MS));
     }
 
-    pub fn success(&mut self, ip: IpAddr) {
+    pub fn success(&mut self, ip: IpAddr, now_ms: u64) {
+        self.forget_old(now_ms);
+        let ip = crate::http::conn::peer_key(ip);
         self.ips.remove(&ip);
+        // Failures cannot evict a known successful address from this cache.
+        if !self.successful.contains_key(&ip) && self.successful.len() >= MAX_TRACKED_IPS {
+            if let Some(old) = self
+                .successful
+                .iter()
+                .min_by_key(|(_, at)| **at)
+                .map(|(ip, _)| *ip)
+            {
+                self.successful.remove(&old);
+            }
+        }
+        self.successful.insert(ip, now_ms);
+    }
+
+    fn distributed(&self, now_ms: u64) -> bool {
+        // Argon2 and the single hashing permit already bound guessing work.
+        // Add at most three seconds only for several recent failing sources;
+        // one noisy peer must not lock out new or recently successful clients.
+        self.ips
+            .values()
+            .filter(|slot| now_ms.saturating_sub(slot.last_ms) < GLOBAL_WINDOW_MS)
+            .take(GLOBAL_MIN_SOURCES)
+            .count()
+            == GLOBAL_MIN_SOURCES
     }
 
     #[cfg(test)]
@@ -872,7 +938,9 @@ impl RateLimiter {
     fn forget_old(&mut self, now_ms: u64) {
         self.ips
             .retain(|_, s| now_ms.saturating_sub(s.last_ms) < FORGET_AFTER_MS);
-        if now_ms.saturating_sub(self.global.last_ms) >= FORGET_AFTER_MS {
+        self.successful
+            .retain(|_, at| now_ms.saturating_sub(*at) < FORGET_AFTER_MS);
+        if now_ms.saturating_sub(self.global.last_ms) >= GLOBAL_WINDOW_MS {
             self.global = Slot::default();
         }
     }
@@ -897,6 +965,7 @@ struct Credentials {
     username: String,
     password: String,
     token: Option<String>,
+    setup_code: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -913,6 +982,7 @@ enum Attempt {
     Wrong,
     Conflict,
     InvalidInvite,
+    InvalidSetupCode,
     InvalidCredentials(String),
     Failed,
 }
@@ -1027,6 +1097,13 @@ pub(crate) async fn credential_route(
                 "username already in use"
             };
             return error(StatusCode::CONFLICT, "conflict", message);
+        }
+        Err(Attempt::InvalidSetupCode) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "invalid_setup_code",
+                "Incorrect setup code. Find it in the container log or service journal.",
+            );
         }
         Err(Attempt::InvalidInvite) => {
             return error(
@@ -1149,7 +1226,21 @@ fn authenticate(
         username,
         password,
         token: invite,
+        setup_code,
     } = credentials;
+    if action == CredentialAction::Onboard {
+        let supplied = sha256_hex(setup_code.as_deref().unwrap_or("").as_bytes());
+        let valid = state
+            .setup_code
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|expected| ct_eq(expected.as_bytes(), supplied.as_bytes()));
+        if !valid {
+            lock().failure(ip, now_ms());
+            return Err(Attempt::InvalidSetupCode);
+        }
+    }
     let token = random_token().map_err(|_| Attempt::Failed)?;
     let hash = sha256_hex(token.as_bytes());
     let expires = now + SESSION_TTL_SECS;
@@ -1206,21 +1297,35 @@ fn authenticate(
         match invite_hash.filter(|_| action == CredentialAction::Accept) {
             Some(invite) => {
                 let now = now_s();
-                db.accept_invite(
+                let public_id = db.validate_invite(&invite, now).map(|i| i.id);
+                let accepted = db.accept_invite(
                     &invite,
                     &username,
                     &stored,
                     &hash,
                     now,
                     now + SESSION_TTL_SECS,
-                )
+                );
+                if accepted.is_ok() {
+                    if let Some(id) = public_id {
+                        db.record_administration("auth.invite_accepted", &username, &id);
+                    }
+                }
+                accepted
             }
             None => db.create_owner(&username, &stored, &hash, now, expires),
         }
     };
     match result {
         Ok(()) => {
-            lock().success(ip);
+            if action == CredentialAction::Onboard {
+                state
+                    .setup_code
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take();
+            }
+            lock().success(ip, now_ms());
             db.record_event(now_s(), "auth.login", "info", &username, "");
             Ok(token)
         }
@@ -1247,6 +1352,11 @@ fn authenticate(
 
 fn logout(state: &AppState, session: &Session, secure: bool) -> Response<Body> {
     state.db.delete_session(&session.hash);
+    state.db.record_administration(
+        "auth.logout",
+        &session.account.name,
+        &session.account.id.to_string(),
+    );
     let mut r = json_response(StatusCode::OK, &serde_json::json!({ "ok": true }));
     set(&mut r, SET_COOKIE, &session_cookie("", 0, secure));
     r
@@ -1326,6 +1436,27 @@ pub(crate) fn set_password_for_tests(db: &Db, password: &str) {
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
+
+    #[test]
+    fn setup_codes_are_generated_or_validated_and_do_not_affect_existing_owners() {
+        let state = crate::testutil::state_with(vec![], "");
+        for value in ["", "short", "sixteen chars!!! ", &"x".repeat(129)] {
+            assert!(prepare_setup(&state, Some(value.into())).is_err());
+        }
+        let first = prepare_setup(&state, None).unwrap().unwrap();
+        assert_eq!(first.len(), 64);
+        assert_eq!(
+            *state.setup_code.lock().unwrap(),
+            Some(sha256_hex(first.as_bytes()))
+        );
+        assert_ne!(prepare_setup(&state, None).unwrap().unwrap(), first);
+        // Any owner will do here; the test never signs in with it.
+        set_password_for_tests(&state.db, &random_token().unwrap());
+        assert!(prepare_setup(&state, Some("".into())).unwrap().is_none());
+        let locked = crate::testutil::state_with(vec![], "");
+        assert!(locked.db.kv_set("auth.onboarding_locked", "1"));
+        assert!(prepare_setup(&locked, None).unwrap().is_none());
+    }
 
     #[test]
     fn the_floor_is_the_scaled_legacy_estimate_of_recent_verifies() {
@@ -1432,6 +1563,7 @@ mod tests {
                 username: "admin".into(),
                 password: "wrong horse".into(),
                 token: None,
+                setup_code: None,
             },
         );
         // The client goes away while the (fast, test-profile) hash runs.
@@ -1486,6 +1618,7 @@ mod tests {
                 username: username.into(),
                 password: password.into(),
                 token: None,
+                setup_code: None,
             },
         )
     }
@@ -1611,6 +1744,7 @@ mod tests {
                     username: "admin".into(),
                     password: password.into(),
                     token: None,
+                    setup_code: None,
                 },
             )
         };
@@ -1655,6 +1789,7 @@ mod tests {
             username: username.into(),
             password: "correct horse".into(),
             token: None,
+            setup_code: None,
         };
         assert!(matches!(
             authenticate(
@@ -1697,7 +1832,7 @@ mod tests {
         }
         assert_eq!(waits, vec![1, 2, 4, 8, 16, 32, 60, 60, 60]);
         // A success clears it.
-        l.success(ip);
+        l.success(ip, t);
         assert!(l.check(ip, t).is_ok());
         // 15 minutes without failures forget the counter.
         t += FORGET_AFTER_MS;
@@ -1710,7 +1845,24 @@ mod tests {
     }
 
     #[test]
-    fn rate_limit_global() {
+    fn rate_limit_one_noisy_address_does_not_delay_another() {
+        let mut l = RateLimiter::default();
+        let noisy = "10.1.0.1".parse().unwrap();
+        let fresh = "10.2.0.1".parse().unwrap();
+        let mut t = 5_000_000;
+        for _ in 0..20 {
+            l.failure(noisy, t);
+            assert_eq!(l.check(fresh, t), Ok(()));
+            let wait = l.check(noisy, t).unwrap_err();
+            t += wait * 1000;
+        }
+        // Even a second failing source is not a distributed incident.
+        l.failure("10.1.0.2".parse().unwrap(), t);
+        assert_eq!(l.check(fresh, t), Ok(()));
+    }
+
+    #[test]
+    fn rate_limit_distributed_failures_engage_a_capped_global_delay() {
         let mut l = RateLimiter::default();
         let t = 5_000_000u64;
         // Five different clients fail once each: no global back-off yet.
@@ -1725,16 +1877,82 @@ mod tests {
         for _ in 0..20 {
             l.failure(IpAddr::V4(Ipv4Addr::new(10, 1, 0, 99)), t);
         }
-        assert_eq!(l.check(fresh, t), Err(60), "capped at 60 s");
-        let owner = IpAddr::V4(Ipv4Addr::new(10, 3, 0, 1));
-        l.success(owner);
-        assert_eq!(l.check(fresh, t), Err(60));
-        assert_eq!(l.check(owner, t), Err(60));
+        assert_eq!(l.check(fresh, t), Err(3), "global delay capped at 3 s");
+        assert_eq!(l.check(fresh, t + GLOBAL_MAX_DELAY_MS - 1), Err(1));
+        assert_eq!(l.check(fresh, t + GLOBAL_MAX_DELAY_MS), Ok(()));
+        // Old sources cease to count even if one source keeps failing.
+        l.failure("10.1.0.99".parse().unwrap(), t + GLOBAL_WINDOW_MS);
+        assert_eq!(l.check(fresh, t + GLOBAL_WINDOW_MS), Ok(()));
         // Bounded memory under many clients.
         for n in 0..1000u32 {
-            l.failure(IpAddr::V4(Ipv4Addr::from(0x0b00_0000 + n)), t);
+            l.failure(
+                IpAddr::V4(Ipv4Addr::from(0x0b00_0000 + n)),
+                t + GLOBAL_WINDOW_MS,
+            );
         }
         assert!(l.ips.len() <= MAX_TRACKED_IPS);
+    }
+
+    #[test]
+    fn rate_limit_recent_success_skips_global_but_keeps_its_own_backoff() {
+        let mut l = RateLimiter::default();
+        let t = 5_000_000;
+        let owner = "10.3.0.1".parse().unwrap();
+        l.success(owner, t);
+        for n in 0..1000u32 {
+            l.failure(IpAddr::V4(Ipv4Addr::from(0x0b00_0000 + n)), t + 1);
+        }
+        assert_eq!(
+            l.check(owner, t + 1),
+            Ok(()),
+            "failures cannot evict success"
+        );
+        assert_eq!(l.check("10.4.0.1".parse().unwrap(), t + 1), Err(3));
+        l.failure(owner, t + 1);
+        assert_eq!(
+            l.check(owner, t + 1),
+            Err(1),
+            "per-address delay still applies"
+        );
+        assert_eq!(l.check(owner, t + 1001), Ok(()));
+        // The success exemption expires after fifteen minutes.
+        let later = t + FORGET_AFTER_MS;
+        for n in 0..10u32 {
+            l.failure(IpAddr::V4(Ipv4Addr::from(0x0c00_0000 + n)), later);
+        }
+        assert_eq!(l.check(owner, later), Err(3));
+        for n in 0..1000u32 {
+            l.success(IpAddr::V4(Ipv4Addr::from(0x0d00_0000 + n)), later);
+        }
+        assert!(l.successful.len() <= MAX_TRACKED_IPS);
+    }
+
+    #[test]
+    fn rate_limit_ipv6_uses_one_slot_per_64_and_folds_mapped_ipv4() {
+        let mut l = RateLimiter::default();
+        let t = 5_000_000;
+        let a = "2001:db8:1:2::1".parse().unwrap();
+        let b = "2001:db8:1:2:ffff:ffff:ffff:ffff".parse().unwrap();
+        let other = "2001:db8:1:3::1".parse().unwrap();
+        l.failure(a, t);
+        assert_eq!(l.check(b, t), Err(1));
+        l.failure(b, t + 1000);
+        assert_eq!(l.check(a, t + 1000), Err(2));
+        assert_eq!(l.check(other, t + 1000), Ok(()));
+        assert_eq!(l.ips.len(), 1);
+        for n in 3..20 {
+            l.failure(format!("2001:db8:1:2::{n:x}").parse().unwrap(), t + 1000);
+        }
+        assert_eq!(
+            l.check(other, t + 1000),
+            Ok(()),
+            "one /64 is not many sources"
+        );
+        l.success(b, t + 3000);
+        assert_eq!(l.check(a, t + 3000), Ok(()));
+        assert_eq!(l.successful.len(), 1);
+        l.failure("::ffff:10.1.0.1".parse().unwrap(), t + 3000);
+        assert_eq!(l.check("10.1.0.1".parse().unwrap(), t + 3000), Err(1));
     }
 
     #[test]

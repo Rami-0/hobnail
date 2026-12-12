@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Visual-system audit (docs/qa/ui-normalize-visual.md): screenshots of every
 // page at 1440 and 390 px in dark and light, plus measured computed styles
 // (spacing, control heights, type, radii, border colours, sidebar metrics,
@@ -134,7 +135,7 @@ const FOCUS = String.raw`(() => { const e = document.activeElement; if (!e || e 
 async function signIn() {
   const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
   const res = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
-    method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password }),
+    method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password }),
   });
   assert.ok(res.ok, `sign-in HTTP ${res.status}`);
   return { cookie: res.headers.get("set-cookie").split(";")[0], csrf: (await res.json()).csrf };

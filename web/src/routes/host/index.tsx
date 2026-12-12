@@ -1,3 +1,4 @@
+import { logsHref } from "../../app/paths.ts";
 import { LockIcon, ServerOffIcon } from "lucide-react";
 import { PageHeader } from "../../ui/PageHeader.tsx";
 import { lazy, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -5,7 +6,7 @@ import { NearCharts } from "../container/NearCharts.tsx";
 import type { HostValue } from "../../api/gen/HostValue.ts";
 import type { HostView } from "../../api/gen/HostView.ts";
 import type { HostHistory } from "../../api/gen/HostHistory.ts";
-import { containerHref, navigate, useRoute } from "../../app/router.ts";
+import { navigate, useRoute } from "../../app/router.ts";
 import { bytes, duration, pct } from "../../format/index.ts";
 import { useBootstrap, useNow, watchReadTopic } from "../../live/index.ts";
 import { useRead } from "../../live/read.ts";
@@ -151,14 +152,14 @@ export default function Host() {
           <th scope="col">PID</th><th scope="col">Command</th><th scope="col">Container</th>
           <th scope="col" className="num">UID</th><th scope="col" className="num">CPU</th><th scope="col" className="num">RSS</th><th scope="col" className="num">Threads</th>
         </tr></thead><tbody>{host.processes.map((p) => <tr key={p.pid}>
-          <td className="num-l">{p.pid}</td><td><code>{p.command}</code></td><td>{p.container === null ? "Host" : <a href={containerHref(p.container)}>{p.container}</a>}</td>
+          <td className="num-l">{p.pid}</td><td><code>{p.command}</code></td><td>{p.container === null ? "Host" : <a href={logsHref(p.container)}>{p.container}</a>}</td>
           <td className="num">{p.uid ?? "—"}</td><td className="num">{pct(p.cpu_pct)}</td><td className="num">{bytes(p.rss_bytes)}</td><td className="num">{p.threads}</td>
         </tr>)}</tbody></table></div> : <div className="card-list"><p className="line muted">No processes visible.</p></div>}
       </section>}
       {!!host.process_groups?.length && !viewer && <section className="sec">
         <div className="sec-h"><h2>Process usage by container</h2>{host.process_lifetime && <span className="muted small">CPU averages since the processes started.</span>}</div>
         <ul className="card-list">{host.process_groups.map((group) => <li className="line" key={group.container ?? "host"}>
-          <span className="t">{group.container ? <a href={containerHref(group.container)}>{group.container}</a> : "Host"}
+          <span className="t">{group.container ? <a href={logsHref(group.container)}>{group.container}</a> : "Host"}
             <small>{group.count} processes, {bytes(group.rss_bytes)}</small></span>
           <Meter value={group.cpu_pct ?? 0} max={groupsMax} label={`${group.container ?? "Host"} CPU`} className="m-cpu" />
           <b>{pct(group.cpu_pct)}</b>

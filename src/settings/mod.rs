@@ -29,7 +29,7 @@
 mod api;
 mod diff;
 pub(crate) mod doc;
-mod guard;
+pub(crate) mod guard;
 mod notify;
 mod ops;
 pub(crate) mod store;

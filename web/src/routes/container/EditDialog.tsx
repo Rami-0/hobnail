@@ -9,7 +9,6 @@ import { copyText } from "../../ui/clipboard.ts";
 import { Dialog } from "../../ui/Dialog.tsx";
 import { Field, TextInput, type TextInputProps } from "../../ui/Field.tsx";
 import { Note, type MessageKind } from "../../ui/Note.tsx";
-import { Select } from "../../ui/Select.tsx";
 import { SignInPrompt } from "../../ui/SignInPrompt.tsx";
 import { Switch } from "../../ui/Switch.tsx";
 import { toast } from "../../ui/toast.ts";
@@ -51,13 +50,6 @@ interface NoteState {
 }
 
 type Phase = "loading" | "ready" | "failed";
-
-const SIZES = [
-  { value: "", label: "Default" },
-  { value: "small", label: "Small" },
-  { value: "normal", label: "Normal" },
-  { value: "wide", label: "Wide" },
-];
 
 async function readFile(name: string): Promise<{ r: ApiResult<unknown>; parsed: ReturnType<typeof readOverride> }> {
   const r = await api.get<unknown>("/api/settings/containers");
@@ -339,9 +331,6 @@ export function EditDialog({ open, name, title, onClosed, onSaved }: EditDialogP
           </Field>
           <Field id={`${uid}-order`} label="Order" hint="Lower first within the group." error={errors.order}>
             <TextInput name="order" inputMode="numeric" value={values.order} onChange={(e) => set("order", e.target.value)} disabled={phase !== "ready"} />
-          </Field>
-          <Field id={`${uid}-size`} label="Card size" hint="Accepted for older configs; no effect on these pages." error={errors.size}>
-            <Select label="Card size" name="size" value={values.size} onChange={(v) => set("size", v)} options={SIZES} disabled={phase !== "ready"} />
           </Field>
         </div>
         <datalist id={`${uid}-groups`}>

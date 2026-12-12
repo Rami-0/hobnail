@@ -173,3 +173,47 @@ test("board conflicts retain the current version", async () => {
   assert.equal(result.kind, "stale");
   if (result.kind === "stale") assert.equal(result.currentVersion, 7);
 });
+
+
+test("JSON request timeout settles a stuck fetch without losing caller cancellation", async (t) => {
+  const timer = new AbortController();
+  t.mock.method(AbortSignal, "timeout", (ms: number) => { assert.equal(ms, 30_000); return timer.signal; });
+  const c = createClient({ csrf: () => null, refreshCsrf: async () => null,
+    fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
+      const signal = init.signal;
+      assert.ok(signal);
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }),
+  });
+  const timed = c.get("/api/v1/test");
+  timer.abort(new DOMException("Deadline", "TimeoutError"));
+  assert.deepEqual(await timed, { kind: "network", message: "The request timed out. Try again." });
+});
+
+test("caller abort still cancels a request before its deadline", async (t) => {
+  const timer = new AbortController(), caller = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => timer.signal);
+  const c = createClient({ csrf: () => null, refreshCsrf: async () => null,
+    fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    }),
+  });
+  const pending = c.get("/api/v1/test", { signal: caller.signal });
+  caller.abort();
+  assert.deepEqual(await pending, { kind: "network", message: "Cancelled." });
+  assert.equal(timer.signal.aborted, false);
+});
+
+test("deadline covers response body reading as well as headers", async (t) => {
+  const timer = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => timer.signal);
+  const c = createClient({ csrf: () => null, refreshCsrf: async () => null,
+    fetch: async (_url, init) => new Response(new ReadableStream({
+      start(controller) { init.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), { once: true }); },
+    })),
+  });
+  const pending = c.get("/api/v1/test");
+  timer.abort(new DOMException("Deadline", "TimeoutError"));
+  assert.deepEqual(await pending, { kind: "network", message: "The request timed out. Try again." });
+});

@@ -9,15 +9,22 @@
 [signed build provenance](docs/install.md#install-run-and-redeploy) for the
 image and every release file
 
-Hobnail is a self-hosted dashboard for your home server. Build a board with your
-services and links, see what your Docker containers are doing, and check live
-logs, host metrics, history, and alerts from the same app.
+Hobnail brings a home-server dashboard, a container log viewer and a host
+metrics hub into **one container with read-only Docker access**. Build boards
+with your services and links, follow live logs, and investigate metrics,
+history and alerts from the same app. It runs on Linux.
 
-**It idles at about 4 MiB of memory** (container memory, measured
-2026-11-23). The Homepage container it replaced idled at about 112 MiB on the
-same host. Your own instance shows its resident memory at the foot of the
-sidebar and in Settings › General; that figure also counts the program file
-mapped into memory, so it reads a few MiB above `docker stats`.
+**About 190 MiB across three containers → about 4 MiB idle.** On the same
+host, the dashboard, log viewer and metrics hub in the table below used
+112 + 41 + 37 = 190 MiB. This is a consolidation comparison for those jobs,
+not a claim of feature parity. Hobnail's idle figure is container memory,
+measured 2026-11-23; your workload will differ.
+
+Hobnail only sends GET requests to Docker: it cannot start, stop, remove or
+deploy containers. It shows host commands to copy when you need to act.
+Your instance shows its resident memory at the foot of the sidebar and in
+Settings › General; that includes the program file mapped into memory, so
+it reads a few MiB above `docker stats`.
 
 | Container memory, same host | MiB | Source |
 | --- | ---: | --- |
@@ -33,6 +40,46 @@ and [docs/measurements.md](docs/measurements.md).
 
 [Try it](#try-it-in-one-minute) · [Install](#install) · [First sign-in](#first-sign-in) · [Screenshots](#screenshots) · [Docs](#documentation)
 
+## Integrations and alerts
+
+**37 catalog providers: 28 service connections, 6 widget-only providers,
+Generic HTTP, Reachability and SSL certificate expiry.** Recognised Docker
+services are suggested automatically; you choose which to connect and which
+widgets to add to a board.
+
+<p>
+  <img src="src/http/brand/jellyfin.svg" alt="Jellyfin" width="32" height="32">
+  <img src="src/http/brand/home-assistant.svg" alt="Home Assistant" width="32" height="32">
+  <img src="src/http/brand/nextcloud.svg" alt="Nextcloud" width="32" height="32">
+  <img src="src/http/brand/immich.svg" alt="Immich" width="32" height="32">
+  <img src="src/http/brand/sonarr.svg" alt="Sonarr" width="32" height="32">
+  <img src="src/http/brand/radarr.svg" alt="Radarr" width="32" height="32">
+  <img src="src/http/brand/uptime-kuma.svg" alt="Uptime Kuma" width="32" height="32">
+  <img src="src/http/brand/syncthing.svg" alt="Syncthing" width="32" height="32">
+</p>
+
+Pi-hole · AdGuard Home · Technitium DNS · Uptime Kuma · Jellyfin · Plex ·
+Immich · Sonarr · Radarr · Prowlarr · Jellyseerr / Overseerr · qBittorrent ·
+Transmission · SABnzbd · Home Assistant · Nextcloud · Syncthing · Duplicati ·
+Nginx Proxy Manager · Glances · Beszel · Gitea / Forgejo · Paperless-ngx ·
+Tailscale · WireGuard (wg-easy) · Proxmox VE · TrueNAS SCALE · GitHub
+
+Of those 28 service providers, 23 were checked against live instances on
+2026-12-09, with Plex checked only on an unclaimed server. Tailscale, GitHub,
+WireGuard (wg-easy), Proxmox VE and TrueNAS were tested with fake servers
+only. See [integration verification and limits](docs/features/integrations.md#accepted-limitations)
+for versions, checks and remaining gaps. The catalog also includes host
+widgets, feeds, weather, a clock, notes, links, reachability and certificate
+expiry checks.
+
+**Alerts keep watching when nobody has the dashboard open.** Configure rules
+for container problems, host thresholds, HTTP checks, log matches or custom
+widget values. Send incident and recovery messages through webhooks, Slack,
+Telegram or email (Resend or SMTP), with deduplication and cooldowns. Start
+by adding a channel on **Alerts**, send a test, then add a rule; notification
+secrets use host-managed environment variables or files.
+[Set up notifications](docs/features/notifications.md).
+
 ## Try it in one minute
 
 On any Linux machine with Docker, start a throwaway instance:
@@ -44,9 +91,10 @@ docker run --rm -p 127.0.0.1:3200:3200 -e RH_LISTEN=0.0.0.0:3200 \
   ghcr.io/rami-0/hobnail:0.1.5
 ```
 
-Open <http://127.0.0.1:3200/app>, create the Owner account and follow the
-guided setup. It listens on this machine only. Its data lives inside the
-container, so Ctrl+C removes everything. If port 3200 is taken, use
+Open <http://127.0.0.1:3200/app> and create the Owner account. If the form asks
+for a setup code, copy it from the startup log (the pinned 0.1.5 image
+predates setup codes). Then follow the guided setup. It listens on this machine only. Its data lives
+inside the container, so Ctrl+C removes everything. If port 3200 is taken, use
 `-p 127.0.0.1:3201:3200` and open port 3201 instead.
 
 Without access to Docker, leave out the socket line. Boards, links, widgets
@@ -65,7 +113,11 @@ use an [install](#install) below. Details: [Try it first](docs/install.md#try-it
 ## Install
 
 Run the commands on the **Linux server** that will host Hobnail. Releases
-support x86_64 and 64-bit ARM. Use an account with sudo access or run as root.
+include x86_64 and aarch64 (64-bit ARM). The release workflow builds, tests
+and smoke-checks both architectures; the recorded ARM browser smoke test used
+QEMU, with no home-server hardware run or ARM memory measurement recorded.
+See [ARM testing](docs/install.md#arm64-64-bit-arm). Use an account with sudo
+access or run as root.
 Choose one installation method.
 
 ### Docker Compose
@@ -78,7 +130,11 @@ curl -fsSL https://github.com/Rami-0/hobnail/releases/latest/download/install.sh
   sh install.sh docker
 ```
 
-The installer starts Hobnail and stores its data in `/opt/hobnail/data`.
+The installer offers detected LAN/VPN addresses, saves your choice in
+`compose.override.yaml` (kept on upgrade), and prints the setup code after
+startup. Non-interactive installs keep loopback only; use `--bind <LAN-IP>`
+to choose an address. Docker Compose 2.24.0 or newer is required. Hobnail stores
+its data in `/opt/hobnail/data`.
 Container discovery and logs use the host Docker socket. Access to that socket
 is equivalent to root on the host, even with a read-only mount. See the
 [Docker guide](docs/install.md#docker) for manual Compose setup and socket
@@ -99,8 +155,10 @@ The installer starts `hobnail.service` and stores its data in
 
 ### First sign-in
 
-1. If your browser runs on the server, open [http://127.0.0.1:3200/app](http://127.0.0.1:3200/app).
-   If you’re on another device, run this on **that device**, replacing
+1. If you selected a LAN/VPN address in the Docker installer, open
+   `http://<chosen-IP>:3200/app` from your workstation. For a host name, set
+   `RH_ALLOWED_HOSTS` in the override first. If your browser runs on the server, open [http://127.0.0.1:3200/app](http://127.0.0.1:3200/app).
+   With loopback only and a browser on another device, run this on **that device**, replacing
    `user@your-server` with your SSH login. Keep the session open and visit the
    same URL in your browser.
 
@@ -108,8 +166,8 @@ The installer starts `hobnail.service` and stores its data in
    ssh -N -L 127.0.0.1:3200:127.0.0.1:3200 user@your-server
    ```
 
-2. Create the **Owner** account. The first visitor can claim the instance, so
-   complete this step before [opening access on your LAN or VPN](docs/install.md#open-it-to-your-network).
+2. Copy the setup code printed by the installer (also in `docker logs hobnail`
+   or `sudo journalctl -u hobnail`), then enter it to create the **Owner** account.
 3. Guided setup opens next: pick a look, tick the services and links Hobnail
    found (Docker services are grouped by Compose stack), set any addresses,
    then **Create board**. Your **Home** board opens with your picks under its
@@ -152,6 +210,7 @@ The installer starts `hobnail.service` and stores its data in
 
 ## Documentation
 
+- [How do I…? Common tasks](docs/how-to.md)
 - [Installation, manual Compose setup, networking, and upgrades](docs/install.md)
 - [Boards](docs/features/boards.md) (including [wall mode](docs/features/boards.md#wall-mode)), [integrations](docs/features/integrations.md), and [widgets](docs/features/widgets.md)
 - [Containers](docs/features/containers.md) (including copy-paste host commands), [logs](docs/features/logs.md), [host metrics](docs/features/host.md) (including [Docker disk](docs/features/host.md#docker-disk-what-can-i-reclaim)), [history](docs/features/history.md), and [alerts](docs/features/notifications.md)

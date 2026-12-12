@@ -820,7 +820,7 @@ async fn req_bounded(
 }
 
 /// What no visitor response may contain.
-const CONFIG_SECRET: &str = "unknown field";
+const CONFIG_SECRET: &str = "invalid configuration";
 /// Every owner-hidden container's name starts with this.
 const HIDDEN_PREFIX: &str = "secret-";
 
@@ -885,10 +885,16 @@ async fn fake_docker_inspect(tag: &str) -> String {
                         "200 OK",
                         include_str!("../fixtures/system-df.json").to_string(),
                     )
+                } else if path.starts_with(&format!("/containers/{web_id}/top")) {
+                    let body = serde_json::json!({
+                        "Titles": ["PID", "USER", "COMMAND"],
+                        "Processes": [["1", "root", "/app/server --token SECRET-ARG"]]
+                    });
+                    ("200 OK", body.to_string())
                 } else if path == format!("/containers/{web_id}/json") {
                     let body = serde_json::json!({
                         "Id": web_id, "Name": "/web",
-                        "Config": {"Cmd": ["--token=SECRET-CMD"], "Env": ["PASSWORD=hunter2"], "Healthcheck": {"Test": ["CMD", "SECRET-HEALTH-TEST"]}},
+                        "Config": {"Cmd": ["--token=SECRET-CMD"], "Env": ["PASSWORD=hunter2", "RH_SETUP_CODE=fixture-setup-code"], "Healthcheck": {"Test": ["CMD", "SECRET-HEALTH-TEST"]}},
                         "Mounts": [{"Type": "bind", "Source": "/private/SECRET-MOUNT", "Destination": "/app/data", "RW": false}],
                         "State": {
                             "Status": "running", "Running": true,
@@ -923,6 +929,14 @@ async fn fake_docker_inspect(tag: &str) -> String {
 /// `a.b-c_d` (a name that needs encoding care) and three hidden ones, with
 /// history and events for all of them (so a filter that fails shows).
 async fn privacy_state(tag: &str) -> Arc<AppState> {
+    privacy_state_with(tag, PRIVACY_TOML, Default::default()).await
+}
+
+async fn privacy_state_with(
+    tag: &str,
+    toml: &str,
+    own_container: crate::docker::OwnContainer,
+) -> Arc<AppState> {
     use crate::testutil::ctr;
     let socket = fake_docker_inspect(tag).await;
     let mut web = ctr("web", Some("shop"), "running");
@@ -954,7 +968,7 @@ async fn privacy_state(tag: &str) -> Arc<AppState> {
         N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("config.toml"), PRIVACY_TOML).unwrap();
+    std::fs::write(dir.join("config.toml"), toml).unwrap();
     let st = AppState::new(crate::state::Env {
         listen: vec![],
         data_dir: dir.clone(),
@@ -967,6 +981,7 @@ async fn privacy_state(tag: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container,
     });
     assert!(
         st.config.snapshot().error.is_none(),
@@ -1031,12 +1046,28 @@ async fn alarm_requires_a_viewer_and_counts_only_visible_problems() {
         c.health = None;
     }
     st.containers.send_replace(Arc::new(snapshot));
-    let addr = start(st).await;
+    let addr = start(st.clone()).await;
     let r = req(addr, "GET", "/api/v1/alarm", &[], "").await;
     assert_api_error(&r, 401, "sign_in_required", "alarm visitor");
     let (cookie, _) = login(addr).await;
     let r = req(addr, "GET", "/api/v1/alarm", &[("Cookie", &cookie)], "").await;
     assert_eq!(json_of(&r, "alarm"), serde_json::json!({"problems": 3}));
+    // One definition of a problem (web/src/live/problems.ts): a container
+    // stopped with an error needs its owner too; a clean stop does not.
+    for (code, problems) in [(1, 3), (0, 0)] {
+        let mut snapshot = (*st.snapshot()).clone();
+        for c in &mut snapshot.containers {
+            c.state = "exited".into();
+            c.exit_code = Some(code);
+        }
+        st.containers.send_replace(Arc::new(snapshot));
+        let r = req(addr, "GET", "/api/v1/alarm", &[("Cookie", &cookie)], "").await;
+        assert_eq!(
+            json_of(&r, "alarm"),
+            serde_json::json!({ "problems": problems }),
+            "exit {code}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1739,8 +1770,72 @@ fn credentials_of(response: &Resp) -> (String, String) {
 }
 
 #[tokio::test]
+async fn owner_setup_requires_the_code_and_limits_failures_without_disclosing_it() {
+    let st = state();
+    let code = crate::auth::prepare_setup(&st, Some("fixture-setup-code".into()))
+        .unwrap()
+        .unwrap();
+    let addr = start(st.clone()).await;
+    let origin = format!("http://{addr}");
+    let headers = [
+        ("Origin", origin.as_str()),
+        ("Content-Type", "application/json"),
+    ];
+    let path = "/api/v1/onboarding/owner";
+    for supplied in [
+        None,
+        Some(""),
+        Some("fixture-setup-codE"),
+        Some(" fixture-setup-code"),
+        Some("fixture%2Dsetup%2Dcode"),
+    ] {
+        *st.login_limiter.lock().unwrap() = Default::default();
+        let body = serde_json::json!({"username":"admin", "password":PW, "setup_code":supplied})
+            .to_string();
+        let response = req(addr, "POST", path, &headers, &body).await;
+        assert_api_error(&response, 400, "invalid_setup_code", "setup code required");
+        assert!(!response.body.contains(&code));
+        assert!(!st.db.owner_exists());
+        let limited = req(addr, "POST", path, &headers, &body).await;
+        assert_api_error(
+            &limited,
+            429,
+            "rate_limited",
+            "setup failures use login limiter",
+        );
+    }
+    for path in ["/api/login", "/api/v1/invites/accept"] {
+        *st.login_limiter.lock().unwrap() = Default::default();
+        let body =
+            serde_json::json!({"username":"admin", "password":PW, "setup_code":code}).to_string();
+        let response = req(addr, "POST", path, &headers, &body).await;
+        assert!(response.status >= 400, "{}", response.body);
+        assert!(!st.db.owner_exists());
+    }
+    *st.login_limiter.lock().unwrap() = Default::default();
+    let body =
+        serde_json::json!({"username":"admin", "password":PW, "setup_code":code}).to_string();
+    let response = req(addr, "POST", path, &headers, &body).await;
+    assert_eq!(response.status, 201, "{}", response.body);
+    assert!(!response.body.contains(&code));
+    assert!(st.setup_code.lock().unwrap().is_none());
+    let replay = req(addr, "POST", path, &headers, &body).await;
+    assert_api_error(&replay, 409, "conflict", "setup only once");
+    let (cookie, _) = credentials_of(&response);
+    for path in ["/api/v1/session", "/api/events"] {
+        let response = req(addr, "GET", path, &[("Cookie", &cookie)], "").await;
+        assert_eq!(response.status, 200, "{}", response.body);
+        assert!(
+            !response.body.contains(&code),
+            "setup code disclosed by {path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn concurrent_owner_onboarding_issues_one_session() {
     let st = state();
+    crate::auth::prepare_setup(&st, Some("fixture-setup-code".into())).unwrap();
     let addr = start(st.clone()).await;
     let origin = format!("http://{addr}");
     let headers = [
@@ -1753,14 +1848,14 @@ async fn concurrent_owner_onboarding_issues_one_session() {
         "POST",
         path,
         &headers,
-        r#"{"username":"admin","password":"short"}"#,
+        r#"{"username":"admin","password":"short","setup_code":"fixture-setup-code"}"#,
     )
     .await;
     assert_api_error(&short, 400, "bad_request", "password policy");
     let oversized = req(addr, "POST", path, &headers, &"x".repeat(4097)).await;
     assert_api_error(&oversized, 413, "body_too_large", "body limit");
-    let a = r#"{"username":"alice","password":"correct horse battery"}"#;
-    let b = r#"{"username":"bob","password":"correct horse battery"}"#;
+    let a = r#"{"username":"alice","password":"correct horse battery","setup_code":"fixture-setup-code"}"#;
+    let b = r#"{"username":"bob","password":"correct horse battery","setup_code":"fixture-setup-code"}"#;
     let (a, b) = tokio::join!(
         req(addr, "POST", path, &headers, a),
         req(addr, "POST", path, &headers, b)
@@ -1780,7 +1875,7 @@ async fn concurrent_owner_onboarding_issues_one_session() {
         "POST",
         path,
         &headers,
-        r#"{"username":"third","password":"correct horse battery"}"#,
+        r#"{"username":"third","password":"correct horse battery","setup_code":"fixture-setup-code"}"#,
     )
     .await;
     assert_api_error(&r, 409, "conflict", "owner already exists");
@@ -2146,6 +2241,106 @@ async fn locked_onboarding_requires_console_recovery() {
 }
 
 #[tokio::test]
+async fn own_container_environment_is_never_readable() {
+    let web_id = crate::testutil::ctr("web", None, "running").id;
+    // `web` plays Hobnail's own container, recognised by the engine's
+    // per-container directory in this process's mounts.
+    let mountinfo =
+        format!("640 620 8:1 /var/lib/docker/containers/{web_id}/hostname /etc/hostname rw - ext4 /dev/sda1 rw\n");
+    let own = crate::docker::OwnContainer::from_sources(&mountinfo, "0::/\n", "elsewhere");
+    let st = privacy_state_with("own-env", PRIVACY_TOML, own).await;
+    let addr = start(st.clone()).await;
+    let (owner, _) = login(addr).await;
+    let h = [("Cookie", owner.as_str())];
+    let env = req(addr, "GET", "/api/v1/containers/web/env", &h, "").await;
+    assert_api_error(&env, 403, "own_environment", "own env");
+    assert!(!env.body.contains("hunter2"));
+    let inspect = json_of(
+        &req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await,
+        "own inspect",
+    );
+    assert_eq!(inspect["env_withheld"], true);
+    assert_eq!(
+        inspect["env_keys"],
+        serde_json::json!(["PASSWORD", "RH_SETUP_CODE"])
+    );
+    assert!(inspect["command"].is_null());
+    assert!(inspect["entrypoint"].is_null());
+    assert!(inspect["health_test"].is_null());
+    assert!(!inspect.to_string().contains("SECRET-CMD"));
+    let top = req(addr, "GET", "/api/v1/containers/web/top", &h, "").await;
+    assert!(!top.body.contains("SECRET-ARG"), "{}", top.body);
+    let top = json_of(&top, "own top");
+    assert_eq!(top["args_withheld"], true);
+    assert_eq!(top["processes"][0][2], "/app/server");
+    for (role, token, code) in [
+        (
+            crate::db::accounts::Role::Admin,
+            "cd".repeat(32),
+            "own_environment",
+        ),
+        (
+            crate::db::accounts::Role::Viewer,
+            "ef".repeat(32),
+            "forbidden",
+        ),
+    ] {
+        let now = crate::auth::now_s();
+        st.db
+            .create_invite(&token, role, None, now, now + 60)
+            .unwrap();
+        st.db
+            .accept_invite(
+                &token,
+                &format!("guest-{role:?}"),
+                "unused",
+                &crate::auth::sha256_hex(token.as_bytes()),
+                now,
+                now + 60,
+            )
+            .unwrap();
+        let cookie = format!("rh_session={token}");
+        let env = req(
+            addr,
+            "GET",
+            "/api/v1/containers/w%65b/env",
+            &[("Cookie", &cookie)],
+            "",
+        )
+        .await;
+        assert_api_error(&env, 403, code, "own env by role");
+        assert!(!env.body.contains("hunter2"));
+    }
+}
+
+#[tokio::test]
+async fn configured_secret_values_are_withheld_on_any_container() {
+    let toml =
+        format!("{PRIVACY_TOML}\n[channels.vault]\ntype = \"webhook\"\nurl_env = \"PASSWORD\"\n");
+    let st = privacy_state_with("secret-env", &toml, Default::default()).await;
+    let addr = start(st).await;
+    let (owner, _) = login(addr).await;
+    let h = [("Cookie", owner.as_str())];
+    let env = req(addr, "GET", "/api/v1/containers/web/env", &h, "").await;
+    assert!(!env.body.contains("hunter2"), "{}", env.body);
+    assert_eq!(
+        json_of(&env, "redacted env")["env"],
+        serde_json::json!([["PASSWORD", null], ["RH_SETUP_CODE", null]])
+    );
+    let inspect = json_of(
+        &req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await,
+        "inspect",
+    );
+    assert_eq!(inspect["env_withheld"], false);
+    let top = json_of(
+        &req(addr, "GET", "/api/v1/containers/web/top", &h, "").await,
+        "top",
+    );
+    assert_eq!(top["args_withheld"], false);
+    assert_eq!(top["processes"][0][2], "/app/server --token SECRET-ARG");
+}
+
+#[tokio::test]
 async fn viewer_cannot_read_administrative_details() {
     use crate::db::accounts::Role;
     let st = privacy_state("viewer").await;
@@ -2187,7 +2382,7 @@ async fn viewer_cannot_read_administrative_details() {
     let inspect = req(addr, "GET", "/api/v1/containers/web/inspect", &h, "").await;
     assert_eq!(
         json_of(&inspect, "viewer inspect")["env_keys"],
-        serde_json::json!(["PASSWORD"])
+        serde_json::json!(["PASSWORD", "RH_SETUP_CODE"])
     );
     let view = json_of(&inspect, "viewer inspect");
     assert!(view["health_test"].is_null());
@@ -2343,6 +2538,11 @@ async fn viewer_cannot_read_administrative_details() {
     )
     .await;
     assert_eq!(json_of(&env, "revealed env")["env"][0][1], "hunter2");
+    assert!(!env.body.contains("fixture-setup-code"));
+    assert_eq!(
+        json_of(&env, "setup code hidden")["env"][1][1],
+        serde_json::Value::Null
+    );
     let owner_overview = req(
         addr,
         "GET",
@@ -2913,4 +3113,32 @@ async fn docker_disk_asks_nothing_when_docker_is_off() {
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0, "the socket was asked");
     let _ = std::fs::remove_file(&path);
+}
+
+#[tokio::test]
+async fn security_headers_cover_success_errors_and_redirects() {
+    let st = state();
+    crate::auth::set_password_for_tests(&st.db, PW);
+    let addr = start(st).await;
+    for (path, status) in [
+        ("/healthz", 200),
+        ("/", 302),
+        ("/api/v1/session", 200),
+        ("/api/v1/nope", 404),
+        ("/api/v1/containers", 401),
+        ("/missing", 404),
+    ] {
+        let r = req(addr, "GET", path, &[], "").await;
+        assert_eq!(r.status, status, "{path}");
+        assert_eq!(
+            header(&r.head, "x-content-type-options").as_deref(),
+            Some("nosniff"),
+            "{path}"
+        );
+        assert_eq!(
+            header(&r.head, "x-frame-options").as_deref(),
+            Some("DENY"),
+            "{path}"
+        );
+    }
 }

@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Wall mode (?wall=1&cycle=<s> on a board) end to end. Run only against a
 // throwaway fake-instance on 3300 or 3395–3399, through scripts/e2e.sh:
 //   HB_PASSWORD=... scripts/e2e.sh web/e2e/wall-check.mjs http://127.0.0.1:3396
@@ -61,7 +62,10 @@ try {
   await go("/app", '!!document.querySelector("form")', "the sign-in or onboarding form");
   const onboarding = await tab.ev(visible("onboarding")); const form = onboarding ? "onboarding" : "login";
   await fill(`form[data-testid="${form}"] input[name="username"]`, "admin"); await fill(`form[data-testid="${form}"] input[name="password"]`, PW);
-  if (onboarding) await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  if (onboarding) {
+    await fill('form[data-testid="onboarding"] input[name="setup_code"]', setupCode);
+    await fill('form[data-testid="onboarding"] input[name="confirm"]', PW);
+  }
   await inp.click(`form[data-testid="${form}"] button[type="submit"]`);
   await wait(`${visible("user")} || ${visible("setup-step")}`, "signed in through the browser");
   if (await tab.ev(visible("setup-step"))) {
@@ -78,11 +82,11 @@ try {
   secondId = (await api("POST", "/api/v1/boards", { name: "Wall check second" })).data?.id;
   check(!!secondId, "a second board for the cycle");
 
-  // ---- on: by w on the board ----
+  // ---- on: visible entry on the board ----
   await go(`/app/boards/${home}`, `${visible("board")} && ${shell}`, "Home board with the shell");
-  await inp.key("w");
-  await wait(walled, "w: wall mode, no sidebar, top bar or bottom bar");
-  check(await tab.ev(`location.search === "?wall=1"`), "w writes ?wall=1");
+  await inp.click('[data-testid="board-wall"]');
+  await wait(walled, "board button: wall mode, no sidebar, top bar or bottom bar");
+  check(await tab.ev(`location.search === "?wall=1"`), "board button writes ?wall=1");
   check(await tab.ev(`!${visible("board-edit")} && !${visible("board-add-widget")} && !${visible("board-draft")}`), "no Edit board, Add widget or draft prompt on the wall");
   await inp.key("w");
   await wait(shell, "w again: the shell is back");

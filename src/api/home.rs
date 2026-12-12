@@ -53,10 +53,8 @@ const LAYOUT: &[(&str, &[Spec])] = &[
     (
         "This host",
         &[
-            ("host", "Host", none, [0, 0, 7, 3]),
-            ("memory", "Memory by container", none, [7, 0, 5, 7]),
-            ("strips", "Stack health, last 24 h", none, [0, 3, 7, 4]),
-            ("charts", "Host charts, last hour", none, [0, 7, 12, 4]),
+            ("host", "Host", none, [0, 0, 7, 4]),
+            ("memory", "Memory by container", none, [7, 0, 5, 4]),
         ],
     ),
     (

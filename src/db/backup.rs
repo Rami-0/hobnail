@@ -645,6 +645,9 @@ pub fn stage_restore(
     let src = Sources::for_state(state).ok_or("the database is unavailable")?;
     let dir = state.config.current().backup.dir_in(&state.env.data_dir);
     let (from, _) = verify(&dir, name)?;
+    if config {
+        check_restore_config(&from, &state.env.config_path, &state.env.data_dir)?;
+    }
     let why = format!("before restoring {name}");
     let result = snapshot(&src, &dir, fresh_time(&dir, now));
     let safety = match &result {
@@ -677,6 +680,24 @@ pub fn stage_restore(
         user = user
     );
     Ok(safety)
+}
+
+/// Check before staging and again before replacing any files at startup.
+fn check_restore_config(from: &Path, current: &Path, data_dir: &Path) -> Result<(), String> {
+    let source = from.join("config.toml");
+    if !source.exists() {
+        return Ok(());
+    }
+    let read = |path: &Path| match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(format!("cannot read config: {}", error.kind())),
+    };
+    let old = read(current)?;
+    let new = read(&source)?;
+    crate::config::parse(&new, "config.toml")
+        .map_err(|error| crate::config::public_file_error("config.toml", &error))?;
+    crate::settings::guard::check(&old, &new, &data_dir.join("secrets")).map_err(|error| error.0)
 }
 
 /// What `apply_pending` did, for the log and the events once the database
@@ -753,6 +774,9 @@ fn restore_files(p: &Pending, data_dir: &Path, db: &Path, config: &Path) -> Resu
         .ok_or("the marker names no snapshot")?;
     let dir = p.from.parent().ok_or("the marker names no snapshot")?;
     let (from, version) = verify(dir, name)?;
+    if p.config {
+        check_restore_config(&from, config, data_dir)?;
+    }
     // The copy goes next to the database, so the rename stays on one file
     // system and replaces the file in one step.
     let tmp = sibling(db, ".restoring");
@@ -800,7 +824,7 @@ fn restore_files(p: &Pending, data_dir: &Path, db: &Path, config: &Path) -> Resu
             // not be, rather than call the whole restore failed.
             match std::fs::read(&src)
                 .map_err(|e| e.to_string())
-                .and_then(|b| crate::settings::doc::write_atomic(&target, &b, 0o644))
+                .and_then(|b| crate::settings::doc::write_atomic(&target, &b, 0o600))
             {
                 Ok(()) => files.push(file.to_owned()),
                 Err(e) => crate::error!("restore could not write a file", file = file, error = e),
@@ -1343,6 +1367,59 @@ mod tests {
         let _ = std::fs::remove_dir_all(&st.env.data_dir);
     }
 
+    #[test]
+    fn restored_config_obeys_the_command_guard_before_any_replacement() {
+        let config = "[[widgets]]\nid = 'local'\ntype = 'command'\ncommand = ['echo', '{}']\nenabled = false\n";
+        let st = crate::testutil::state_with(vec![], config);
+        let snap = snapshot_now(&st, "owner", T).unwrap();
+        let name = snap.path.file_name().unwrap().to_str().unwrap();
+        std::fs::write(&st.env.config_path, "").unwrap();
+        let error = stage_restore(&st, name, true, "owner", T + 60).unwrap_err();
+        assert!(
+            error.contains(crate::settings::guard::COMMAND_RULE),
+            "{error}"
+        );
+        assert!(!st.env.data_dir.join(PENDING).exists());
+        // An unchanged command is allowed, but a later host edit is rechecked at startup.
+        std::fs::write(&st.env.config_path, config).unwrap();
+        stage_restore(&st, name, true, "owner", T + 60).unwrap();
+        std::fs::write(&st.env.config_path, "").unwrap();
+        st.db
+            .record_event(2, "test.retained", "info", "", "after staging");
+        st.db.checkpoint().unwrap();
+        let db = st.env.data_dir.join(DB_FILE);
+        let before = std::fs::read(&db).unwrap();
+        let restored = apply_pending(&st.env.data_dir, &db, &st.env.config_path).unwrap();
+        assert!(restored
+            .result
+            .unwrap_err()
+            .contains(crate::settings::guard::COMMAND_RULE));
+        assert_eq!(std::fs::read(&db).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(&st.env.config_path).unwrap(), "");
+        assert!(!st.env.data_dir.join(PENDING).exists());
+        let _ = std::fs::remove_dir_all(&st.env.data_dir);
+    }
+
+    #[test]
+    fn database_only_restore_does_not_apply_the_saved_config() {
+        let config = "[[widgets]]\nid = 'local'\ntype = 'command'\ncommand = ['echo', '{}']\nenabled = false\n";
+        let st = crate::testutil::state_with(vec![], config);
+        let snap = snapshot_now(&st, "owner", T).unwrap();
+        let name = snap.path.file_name().unwrap().to_str().unwrap();
+        std::fs::write(&st.env.config_path, "").unwrap();
+        assert!(stage_restore(&st, name, false, "owner", T + 60).is_ok());
+        st.db.checkpoint().unwrap();
+        let restored = apply_pending(
+            &st.env.data_dir,
+            &st.env.data_dir.join(DB_FILE),
+            &st.env.config_path,
+        )
+        .unwrap();
+        assert!(restored.result.is_ok());
+        assert_eq!(std::fs::read_to_string(&st.env.config_path).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&st.env.data_dir);
+    }
+
     /// Stage in a running server, then apply at the next start: the
     /// database (and, when asked, the config) is the snapshot's again, the
     /// state it replaced is a snapshot of its own, and the marker is gone.
@@ -1398,6 +1475,32 @@ mod tests {
         assert_eq!(kinds(&undo_db, "test."), vec!["test.later", "test.kept"]);
         drop((restored, undo_db));
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn restore_creates_missing_config_and_css_with_private_modes() {
+        use std::os::unix::fs::PermissionsExt;
+        let st = crate::testutil::state_with(vec![], "[page]\ntitle = \"saved\"\n");
+        let data = st.env.data_dir.clone();
+        std::fs::write(data.join("custom.css"), "/* saved */").unwrap();
+        let snap = snapshot_now(&st, "operator", T).unwrap();
+        let name = snap.path.file_name().unwrap().to_str().unwrap();
+        stage_restore(&st, name, true, "operator", T + 60).unwrap();
+        st.db.checkpoint().unwrap();
+        for file in ["config.toml", "custom.css"] {
+            std::fs::remove_file(data.join(file)).unwrap();
+        }
+        let restored = apply_pending(&data, &data.join(DB_FILE), &st.env.config_path).unwrap();
+        restored.result.unwrap();
+        for file in ["config.toml", "custom.css"] {
+            let mode = std::fs::metadata(data.join(file))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600, "{file}");
+        }
+        let _ = std::fs::remove_dir_all(data);
     }
 
     #[test]

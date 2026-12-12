@@ -13,7 +13,7 @@ host-wide pages or administrative configuration. Viewer responses omit
 credentials, integration paths, environment values and administrative diagnostics.
 See [login](features/login.md), [boards](features/boards.md) and
 [integrations](features/integrations.md). JSON responses are `no-store`.
-Buffered API `application/json` bodies from 1,025 to 262,144 bytes carry
+Buffered API `application/json` bodies from 4,097 to 262,144 bytes carry
 `Vary: Accept-Encoding` and use gzip when the request accepts it. An
 explicit `gzip;q=0` selects identity. Larger JSON responses use identity.
 Event streams, log downloads, and static assets bypass runtime gzip.
@@ -96,7 +96,7 @@ or expired wait returns `429 Too Many Requests` with `Retry-After: 1`.
 | GET | `/api/v1/onboarding/discovery` | Owner | Read at most 256 service suggestions and source availability. |
 | POST | `/api/v1/onboarding/test` | Owner | Test an included item from the saved draft. |
 | POST | `/api/v1/onboarding/commit` | Owner | Create the first board and mark the draft complete atomically. |
-| POST | `/api/v1/onboarding/owner` | Public | Onboard. |
+| POST | `/api/v1/onboarding/owner` | Public | Create owner with `username`, `password`, and one-time `setup_code` from the startup log. |
 | POST | `/api/v1/invites/accept` | Public | Invite accept. |
 | GET | `/api/v1/invites/validate` | Public | Invite validate. |
 | GET | `/api/v1/invites` | Owner | Invites. |
@@ -293,7 +293,8 @@ Provider catalog and installation:
   `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private,
   max-age=86400`. Every failure is a plain 404 (`no-store`), remembered for
   ten minutes; the tile then shows its lettered fallback. At most 64 images
-  and 8 MiB stay in memory; a miss fetches again.
+  and 1 MiB stay in memory; a miss fetches again. Cached images are released
+  after ten minutes without connected viewers, checked once a minute while idle.
 - `GET /api/v1/providers/widgets?integration=<id>&board=<id>` returns a map
   of widget descriptor IDs to arrays of placements `{id, options}`. Scoped
   admins can test or update a granted integration by supplying its ID. Reading

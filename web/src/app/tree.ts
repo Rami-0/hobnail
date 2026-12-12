@@ -1,5 +1,8 @@
 // Data and filtering for the sidebar stack tree.
+import type { ContainerRow } from "../api/gen/ContainerRow.ts";
+import type { GroupRow } from "../api/gen/GroupRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
+import { worstProblem } from "../live/problems.ts";
 
 export interface TreeCtr {
   name: string;
@@ -16,24 +19,29 @@ export interface TreeStack {
   title: string;
   running: number;
   total: number;
-  /** A container in it is unhealthy, restarting or dead. */
-  trouble: boolean;
+  /** Its worst problem (live/problems.ts): red, amber, or none. */
+  trouble: "bad" | "warn" | null;
   /** A compose project of this name exists: its merged logs page does too (LG-09). */
   project: boolean;
   ctrs: TreeCtr[];
 }
 
-const TROUBLE = new Set(["unhealthy", "restarting", "dead"]);
+const containerCache = new WeakMap<ContainerRow, TreeCtr>();
+const stackCache = new WeakMap<GroupRow, TreeStack>();
 
 export function treeOf(view: ContainersView | null): TreeStack[] {
   if (!view) return [];
   return view.groups
     .filter((g) => g.containers.length > 0)
     .map((g) => {
+      const cached = stackCache.get(g);
+      if (cached) return cached;
       const ctrs = g.containers.map((c) => {
+        const cachedRow = containerCache.get(c);
+        if (cachedRow) return cachedRow;
         const terms: string[] = [];
         for (const t of [c.title, c.name, c.stack ?? "", c.image]) if (t && !terms.includes(t)) terms.push(t);
-        return {
+        const row = {
           name: c.name,
           title: c.title,
           dot: c.dot,
@@ -41,16 +49,20 @@ export function treeOf(view: ContainersView | null): TreeStack[] {
           running: c.state === "running",
           search: terms.join(" ").toLowerCase(),
         };
+        containerCache.set(c, row);
+        return row;
       });
-      return {
+      const stack = {
         name: g.name,
         title: g.title,
         running: ctrs.filter((c) => c.running).length,
         total: ctrs.length,
-        trouble: g.containers.some((c) => TROUBLE.has(c.label)),
+        trouble: worstProblem(g.containers),
         project: g.containers.some((c) => c.stack === g.name),
         ctrs,
       };
+      stackCache.set(g, stack);
+      return stack;
     });
 }
 

@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // Functional browser check of the Phase 1 slice (docs/plans/react-port.md
 // section 5, Phase 1; selectors from the Phase 1 brief, "Test selectors"),
 // raw DevTools protocol in headless Chromium (no npm packages), at each width
@@ -73,7 +74,7 @@ const enc = encodeURIComponent(CTR);
 async function login() {
   const session = await fetch(base + "/api/v1/session").then((r) => r.json());
   const path = session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner";
-  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ username: "admin", password: PW }) });
+  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ setup_code: setupCode, username: "admin", password: PW }) });
   if (!r.ok) throw new Error(`sign-in failed: HTTP ${r.status}`);
   const c = r.headers.get("set-cookie").split(";")[0];
   const i = c.indexOf("=");
@@ -375,10 +376,13 @@ async function containerPage(size) {
   check(links.length >= 3 && links.every((l) => /[?&](range|from)=/.test(l.h || "")), `range picker: ${links.map((l) => l.t).join(" ")}`, links);
   const l24 = links.find((l) => /range=24h/.test(l.h));
   if (l24) await step("range 24h: URL ?range=24h, the link is current, charts still there", async () => {
-    await inp.click(`[data-testid="range"] a[href*="range=24h"]`);
-    const ok = await until(`new URLSearchParams(location.search).get("range") === "24h" && ${chartsReady}`, 8000);
-    const cur = await ev(`document.querySelector('[data-testid="range"] a[href*="range=24h"]')?.getAttribute("aria-current")`);
-    return { ok: ok && !!cur, got: { url: await loc(), cur } };
+    const link = '[data-testid="range"] a[href*="range=24h"]';
+    await inp.click(link);
+    // The URL changes before the new series arrives. The previous charts
+    // stay mounted until the selected range and its data update together.
+    const current = `document.querySelector(${q(link)})?.getAttribute("aria-current")`;
+    const ok = await until(`new URLSearchParams(location.search).get("range") === "24h" && ${current} === "page" && ${chartsReady}`, 8000);
+    return { ok, got: { url: await loc(), cur: await ev(current) } };
   });
   else check(false, "range picker has a 24h link", links);
   await shot("range-24h");

@@ -1,3 +1,4 @@
+import { bytes } from "../../format/index.ts";
 import { useState } from "react";
 import { api } from "../../api/session.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -60,8 +61,8 @@ export default function HistorySettings() {
           if (result.kind === "ok") return { hash: result.data.hash, values: result.data.history ?? {} };
         }} />
       <section className="settings-section"><h2>Database</h2>
-        {data.db.enabled ? <dl>
-          <dt>Size</dt><dd>{data.db.size_bytes.toLocaleString()} bytes</dd>
+        {data.db.enabled ? <dl className="settings-facts">
+          <dt>Size</dt><dd>{bytes(data.db.size_bytes)}</dd>
           <dt>Host samples</dt><dd>{data.db.sys_rows.toLocaleString()}</dd>
           <dt>Container samples</dt><dd>{data.db.ctr_rows.toLocaleString()}</dd>
           <dt>Events</dt><dd>{data.db.event_rows.toLocaleString()}</dd>
@@ -87,7 +88,7 @@ export default function HistorySettings() {
         else setProblem(result);
         setBusy(false);
       }}>Clear history</Button>}>
-      <p>This permanently deletes recorded samples and events. Config revisions and accounts are kept.</p>
+      <p>This permanently deletes recorded samples and operational events. Authentication and administration events, config revisions and accounts are kept.</p>
       <Field id="clear-history-phrase" label='Type “clear history” to continue'><TextInput autoComplete="off" value={phrase} onChange={(event) => setPhrase(event.target.value)} /></Field>
       <FailureNote failure={problem} />
     </Dialog>

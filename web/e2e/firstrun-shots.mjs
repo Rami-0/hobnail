@@ -1,3 +1,4 @@
+import { setupCode } from "./setup-code.mjs";
 // The first run as a new owner sees it, screenshot by screenshot: every
 // guided-setup step, the board it creates and the Host and Containers
 // pages. Made for an instance without Docker or host stats, which is what a
@@ -19,7 +20,7 @@ import path from "node:path";
 import { launch, q, sleep } from "./cdp.mjs";
 
 const base = new URL(process.argv[2] ?? "");
-assert.ok(/^339[5-9]$/.test(base.port) || base.port === "5173", "a throwaway instance on 3395-3399 or the dev server");
+assert.ok(base.hostname === "127.0.0.1" && !["3200", "3300"].includes(base.port) && Number(base.port) > 1024, "a throwaway local instance or dev server");
 const password = process.env.HB_PASSWORD, out = process.env.OUT;
 assert.ok(password && out, "set HB_PASSWORD and OUT");
 fs.mkdirSync(out, { recursive: true });
@@ -27,7 +28,7 @@ const tick = Number(process.env.TICK ?? 0);
 
 const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
 const signed = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
-  method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "rami", password }) });
+  method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ setup_code: setupCode, username: "owner", password }) });
 assert.ok(signed.ok, `sign in ${signed.status}`);
 const cookie = signed.headers.get("set-cookie").split(";")[0], split = cookie.indexOf("=");
 

@@ -127,6 +127,8 @@ Container names are checked against Docker's name syntax before they go into a U
   ping every 2 s catches half-open sockets). Tested: closed 53 ms after the client left.
 - No unbounded buffer on the server: lines ≤ 16 KiB, a queue of 8 batches
   (each at most 256 lines or 64 KiB) and a 4-event body queue; a slow browser means backpressure on Docker, not memory.
+- Search results are retained across scroll, hover and resize repaints; new
+  lines extend the results while preserving matching context and level counts.
 - The browser keeps at most `[logs] ring` lines (default 5,000) per pane.
 
 Measured (release, see docs/measurements.md): one viewer on a 550 MB/h log keeps the
@@ -182,4 +184,16 @@ tail = 500              # lines loaded when a page opens (100..5000)
 **Logs always require login.** Container logs can contain secrets. Complete
 browser owner setup on a fresh database; legacy-password upgrades need host
 recovery. Hidden/excluded containers and containers outside granted boards
-cannot be tailed. Requests recheck grants while streaming.
+cannot be tailed. Requests recheck grants while streaming. Session checks and granted container
+targets use the shared session cache, invalidated immediately by account and
+board access changes; log batches do not repeatedly query SQLite.
+
+Background log-rule matching reuses its working buffers across lines. Live log
+batches serialize borrowed line fields directly, preserving the same wire fields
+without allocating a JSON object and copying the message for every line.
+
+The picker explains the two-container minimum for Side by side and distinguishes
+an empty inventory or unavailable Docker from a filter with no matches. Jump to
+latest shows a new-line count only when it is positive. Line copy/link actions
+sit below the viewport so they do not cover its last line. Split-pane level
+counts stay on one horizontally scrollable footer line.

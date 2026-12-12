@@ -10,6 +10,11 @@
 // doubling to MAX_RETRY_MS), "stopped" while paused (tab hidden for 10 s,
 // page hidden or in the back/forward cache), with no topic wanted, or with
 // no EventSource at all.
+//
+// The server sends `containers` only when the list changes while a stream
+// is open, so what changed while it was not open never arrives: `onReopen`
+// runs when a stream opens again after a drop or a pause (not on the first
+// open, and not when only the topics changed), for the owner to refetch.
 import { FIRST_RETRY_MS, nextRetryMs } from "./backoff.ts";
 
 export type LiveStatus = "connecting" | "live" | "reconnecting" | "stopped";
@@ -74,10 +79,13 @@ export class LiveStream {
   private unsupported = false;
   private info: StreamInfo = { status: "connecting", lastAt: 0, troubleSince: 0 };
   private listeners = new Set<() => void>();
+  private onReopen: () => void;
+  private opened = false;
 
-  constructor(deps: StreamDeps, sink: (m: StreamMessage) => void) {
+  constructor(deps: StreamDeps, sink: (m: StreamMessage) => void, onReopen: () => void = () => {}) {
     this.deps = deps;
     this.sink = sink;
+    this.onReopen = onReopen;
   }
 
   getInfo(): StreamInfo {
@@ -203,7 +211,11 @@ export class LiveStream {
       if (this.es !== s) return;
       this.retryMs = FIRST_RETRY_MS;
       mark();
+      // A reconnect for other topics keeps "live": nothing was missed.
+      const back = this.opened && this.info.status !== "live";
+      this.opened = true;
       this.setLive();
+      if (back) this.onReopen();
     });
     s.addEventListener("error", () => {
       if (this.es !== s) return;

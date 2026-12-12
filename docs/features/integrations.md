@@ -143,7 +143,11 @@ out. Nothing is contacted.
 
 ## Accepted limitations
 
-These are accepted pending owner sign-off at merge.
+The catalog registers 37 providers: 28 service providers, Generic HTTP,
+Reachability, SSL certificate expiry and 6 widget-only providers (Hobnail,
+RSS / Atom, Weather, Clock, Link list and Markdown note).
+The verification below is dated 2026-12-09; it is not a guarantee for every
+service version or deployment.
 
 - **Five providers have not been checked against a real instance.** On
   2026-12-09, every other service provider (23, counting Jellyseerr /
@@ -1291,6 +1295,9 @@ worst case).
 and the browser never contacts a feed host. The body carries opaque media
 ids, not URLs; `GET /api/v1/feed-media/<id>` serves each one from the map of
 the feed's last good fetch, so the route never fetches a URL it was given.
+The server image cache holds at most 1 MiB and is released after ten minutes
+without connected viewers (checked once a minute while idle). Connected viewers
+do not expire it; browsers still cache served images privately for a day.
 The fetch follows the feed connection's own rules (`[http] allow_hosts`, the
 restricted-address check, the internet switch, at most three redirects each
 checked again, 5 s), keeps at most 256 KiB while it streams, and serves only
@@ -1385,15 +1392,23 @@ UNVERIFIED: Zone availability in browser builds outside the Chromium fixture.
 
 ## Link list
 
-(Formerly Bookmarks.) A widget only: enter up to 16 lines in the form
-`Name | https://example.com | optional-icon` when adding the tile, and edit
-them in **Customize**; give the tile a title for a group label.
+The widget options use one row per link: Name, URL and optional Icon. Add or
+remove rows and use Move up / Move down with a pointer or keyboard; **Apply
+links** validates every row and focuses the first invalid field. Bare host
+addresses use HTTP, following the guided setup address field. Old pipe-separated
+lines remain the stored format and are preserved until their row is edited;
+the raw editor continues to accept them. Links without icons get a local letter
+plate, with no remote request or hover motion.
+
+(Formerly Bookmarks.) A widget only: add up to 16 links when adding the tile,
+and edit them in **Customize**; give the tile a title for a group label. Raw
+options retain the line format `Name | https://example.com | optional-icon`.
 Config-file `[[bookmarks]]` were moved once onto the Home board as Link list
 tiles, one per bookmark group in a "Bookmarks" section (bookmarks whose name
 or URL contains `|` are left out). The config entries are kept and still
 appear in the palette's search; Settings has no Bookmarks tab. Only
-absolute HTTP(S) URLs without credentials are accepted. An optional
-dashboard-icons slug uses the existing opt-in icon system. The widget never
+HTTP(S) navigation addresses without credentials are accepted; bare addresses
+are expanded to HTTP. An optional dashboard-icons slug uses the existing opt-in icon system. The widget never
 fetches or checks the saved URLs.
 
 Verified from: [URL Standard](https://url.spec.whatwg.org/) and Hobnail's
@@ -1443,6 +1458,11 @@ UNVERIFIED: Live repositories, private repository permissions and GitHub quota b
 
 ## Credentials and transport
 
+Connection forms focus the first empty required field, then the name when
+everything is filled. Enter in a connection input runs Test, then Next when
+adding widgets. Untested settings and failed tests show a warning before Save;
+an unavailable service can still be saved for later repair.
+
 Hobnail stores credentials in SQLite by integration and schema field, each
 with its exact origin (scheme, hostname and port). Same-origin path changes
 keep the bindings. On an origin change, replace or clear each saved field.
@@ -1467,10 +1487,11 @@ can verify independently.
 Provider requests stop at redirects. Hobnail resolves the hostname once,
 checks the resulting addresses and connects using those same addresses.
 Private LAN destinations pass the default address policy. Loopback, link-local,
-metadata and other reserved addresses are blocked unless explicitly permitted
-by the server operator. With a nonempty `[http] allow_hosts`, only matching
-hosts can be used. The operator is trusting those hosts' DNS answers for the
-address-policy exemption. See [Outgoing HTTP](../configuration.md#outgoing-http).
+metadata and other reserved addresses are blocked unless the server operator
+lists the host by exact name in `[http] allow_hosts` (a glob such as `*` never
+exempts them). With a nonempty `[http] allow_hosts`, only matching
+hosts can be used. The operator is trusting exactly listed hosts' DNS answers
+for the address-policy exemption. See [Outgoing HTTP](../configuration.md#outgoing-http).
 
 ## Internet access and polling
 

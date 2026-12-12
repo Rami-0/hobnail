@@ -209,14 +209,14 @@ table and scope gate in `src/api/access.rs` are enforced before dispatch.
 | Rule | Detail |
 |---|---|
 | Accounts | One Owner plus invited Admin and Viewer accounts. Only the Owner manages users, roles, invitations and scopes. |
-| First-run | The first visitor to `/app` sets the owner username and password in the browser. `hobnail set-password [username]` is optional host recovery. A migrated legacy-password database locks browser claims until host recovery. |
+| First-run | Owner creation at `/app` requires the one-time setup code from the startup log (`RH_SETUP_CODE` can preset it), then a username and password. `hobnail set-password [username]` is optional host recovery. A migrated legacy-password database locks browser claims until host recovery. |
 | Password storage | Salted Argon2id in SQLite, 7,168 KiB, five passes, one lane. Legacy hashes upgrade on successful login. One server-wide hashing permit, with eight asynchronous waiters and a five-second queue timeout. Queue overflow and timeout return 429. |
 | Sessions | 32 random bytes, only SHA-256 stored. HttpOnly, SameSite=Strict, Path=/, seven-day sliding expiry and cookie renewal; revocable. Adds Secure for HTTPS reported by a configured trusted proxy. Plain HTTP keeps working. |
 | Roles | Viewer reads and manages their account. Admin edits settings. Owner also manages accounts; the sole Owner cannot be deleted, disabled or demoted. |
 | Scopes | Owner grants boards/integrations. Scoped accounts see containers via granted boards only; host-wide pages are refused. Scoped Admin edits are restricted to granted boards/integrations; no global Settings or entity creation/deletion. |
 | Writes | Matching Origin (or Referer) and Host on every write; authenticated writes require X-RH-CSRF, obtained through GET /api/v1/session. Credential entry checks origin without an existing session. |
 | Host guard | Unknown hostnames return 421; IP literals, localhost, RH_HOSTNAME and RH_ALLOWED_HOSTS globs are accepted. Health is exempt. |
-| Brute force | Per-client-IP and global failed-login back-off, exponential to 60 s; five free global failures. Separate per-account password-change limiter. Configured proxies supply the rightmost untrusted IP in X-Forwarded-For. |
+| Brute force | Per-client-address failed-login back-off, exponential to 60 s (IPv6 by /64). After five failures, global delay applies only with three distinct failing addresses in the last minute, is capped at 3 s, and exempts addresses successful in the last 15 minutes. Separate per-account password-change limiter. Configured proxies supply the rightmost untrusted IP in X-Forwarded-For. |
 | Command widgets | File-only: cannot be added, edited, enabled or converted from browser forms or raw config. Deletion is allowed. |
 | Config secrets | New file references must resolve inside data/secrets. Secret-bearing destination/reference pairs must already exist in the host file. Preview uses the same guards. Inline channel fields are redacted from Settings, raw config, revisions and diffs; an invalid config must be repaired on the host before the raw editor can show it. |
 | Integration secrets | Write-only SQLite credentials bound to the normalized origin; sent only there. Changing origin requires a new credential or clearing it. Paths are not part of the binding. |
@@ -338,7 +338,8 @@ owner signs off the look; these are the builder's decisions until then.
   High contrast (≥ 7:1 body). All are CSS variable sets, AA-checked by a test.
 - **Keyboard.** `g o/c/h/l/a/s` pages, `j/k` rows, `/` filter, `?` cheat sheet,
   `l` on a container opens its logs, `Ctrl/⌘ K` palette.
-- **Alarm tab.** Problem count in the document title and as a favicon badge.
+- **Alarm tab.** Problem count in the document title and as a favicon badge
+  (one definition of a problem: [containers.md](features/containers.md#problems)).
 - **Installable.** Web manifest, SVG/PNG icons, standalone display, a phone
   bottom bar (Overview, Containers, Logs, Alerts, More), an offline page; no
   service worker that caches data.

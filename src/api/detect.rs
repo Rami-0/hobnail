@@ -227,18 +227,6 @@ pub fn candidates(c: &Container, port: u16, at: &Origin<'_>) -> Vec<Candidate> {
     out
 }
 
-/// Hobnail's own container: the one whose id starts with this host name
-/// (Docker's default container host name) or is named like it.
-pub fn own_container<'a>(containers: &'a [Container], hostname: &str) -> Option<&'a Container> {
-    let hostname = hostname.trim();
-    if hostname.is_empty() {
-        return None;
-    }
-    containers
-        .iter()
-        .find(|c| (hostname.len() >= 12 && c.id.starts_with(hostname)) || c.name == hostname)
-}
-
 /// The host and port of an origin such as `http://sonarr:8989`.
 fn host_port(origin: &str) -> Option<(String, u16)> {
     let uri: hyper::Uri = origin.parse().ok()?;
@@ -317,16 +305,6 @@ pub fn existing(conn: &Connection) -> Result<Vec<(String, String)>, ApiError> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// This process's host name: inside a container, Docker's short id.
-pub fn hostname() -> String {
-    std::fs::read_to_string("/etc/hostname")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok())
-        .unwrap_or_default()
-}
-
 /// `GET /api/v1/providers/detected`: unscoped admins only, since only they
 /// can connect a new integration.
 pub(super) fn route(
@@ -348,7 +326,7 @@ pub(super) fn route(
         Ok((super::dashboard_settings::internet(c)?, existing(c)?))
     })?;
     let snap = state.snapshot();
-    let own = own_container(&snap.containers, &hostname());
+    let own = state.env.own_container.find(&snap.containers);
     let networks: Vec<String> = own
         .map(|c| c.networks.iter().map(|n| n.name.clone()).collect())
         .unwrap_or_default();
@@ -866,7 +844,7 @@ mod tests {
                 .map(|d| format!("{}:{}", d.provider, d.container))
                 .collect::<Vec<_>>()
         };
-        let mine = own_container(&all, "abcdef123456");
+        let mine = crate::docker::OwnContainer::from_sources("", "", "abcdef123456").find(&all);
         assert_eq!(mine.map(|c| c.name.as_str()), Some("hobnail"));
         assert_eq!(
             names(detect(&all, mine, &LAN, &[], |_| false)),
