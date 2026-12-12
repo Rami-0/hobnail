@@ -238,14 +238,9 @@ impl Db {
                 let r600_cut = now - ROLL600_KEEP_SECS;
                 let tx = i.conn.transaction()?;
                 let cids: Vec<i64> = {
-                    let mut st = tx.prepare("SELECT DISTINCT cid FROM ctrx_roll")?;
-                    let mut v: Vec<i64> =
-                        st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-                    let mut st = tx.prepare("SELECT DISTINCT cid FROM ctrx_samples")?;
-                    v.extend(st.query_map([], |r| r.get::<_, i64>(0))?.flatten());
-                    v.sort_unstable();
-                    v.dedup();
-                    v
+                    let mut st = tx.prepare(PRUNE_IDS)?;
+                    let rows = st.query_map([], |r| r.get(0))?;
+                    rows.collect::<rusqlite::Result<_>>()?
                 };
                 {
                     let mut raw =
@@ -265,6 +260,28 @@ impl Db {
         });
     }
 }
+
+// Older databases can contain extras after core maintenance removed their name.
+// Jump to each next primary-key prefix instead of visiting every sample to
+// discover those orphaned ids. The catalog remains the normal source of ids.
+const PRUNE_IDS: &str = "
+WITH RECURSIVE
+raw(cid) AS (
+  SELECT MIN(cid) FROM ctrx_samples
+  UNION ALL
+  SELECT (SELECT MIN(cid) FROM ctrx_samples WHERE cid > raw.cid)
+  FROM raw WHERE cid IS NOT NULL
+),
+roll(cid) AS (
+  SELECT MIN(cid) FROM ctrx_roll
+  UNION ALL
+  SELECT (SELECT MIN(cid) FROM ctrx_roll WHERE cid > roll.cid)
+  FROM roll WHERE cid IS NOT NULL
+)
+SELECT id FROM ctr_names
+UNION SELECT cid FROM raw WHERE cid IS NOT NULL
+UNION SELECT cid FROM roll WHERE cid IS NOT NULL
+";
 
 fn cols(f: impl Fn(&str) -> String) -> String {
     COLS.iter().map(|c| f(c)).collect::<Vec<_>>().join(", ")
@@ -838,6 +855,100 @@ mod tests {
             &cg,
         );
         assert_eq!(y.blk_read, None);
+    }
+
+    #[test]
+    fn prune_id_discovery_seeks_sample_primary_keys() {
+        let db = Db::open_in_memory().unwrap();
+        db.with((), |i| {
+            let details: Vec<String> = i
+                .conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {PRUNE_IDS}"))?
+                .query_map([], |r| r.get(3))?
+                .collect::<Result<_, _>>()?;
+            for table in ["ctrx_samples", "ctrx_roll"] {
+                assert!(!details
+                    .iter()
+                    .any(|d| d.starts_with(&format!("SCAN {table}"))));
+                assert!(details
+                    .iter()
+                    .any(|d| d.contains(&format!("SEARCH {table} USING PRIMARY KEY (cid>?)"))));
+            }
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn prune_covers_live_and_orphaned_ids_at_each_retention_boundary() {
+        let db = Db::open_in_memory().unwrap();
+        let now = 1_800_000_000;
+        let cuts = [
+            now - RAW_KEEP_SECS,
+            now - ROLL60_KEEP_SECS,
+            now - ROLL600_KEEP_SECS,
+        ];
+        db.with((), |i| {
+            i.w60 = now;
+            i.w600 = now;
+            Inner::kv_set(&i.conn, "ctrx.w60", &now.to_string())?;
+            Inner::kv_set(&i.conn, "ctrx.w600", &now.to_string())?;
+            i.conn.execute(
+                "INSERT INTO ctr_names (id, name) VALUES (1, 'live'), (4, 'empty')",
+                [],
+            )?;
+            for cid in [1, 2, 3] {
+                // id 2 is orphaned raw-only; id 3 orphaned roll-only.
+                for delta in [-1, 0, 1] {
+                    if cid != 3 {
+                        i.conn.execute(
+                            "INSERT INTO ctrx_samples (cid, ts) VALUES (?1, ?2)",
+                            params![cid, cuts[0] + delta],
+                        )?;
+                    }
+                    if cid != 2 {
+                        for (res, cut) in [(60, cuts[1]), (600, cuts[2])] {
+                            i.conn.execute(
+                                "INSERT INTO ctrx_roll (cid, res, ts) VALUES (?1, ?2, ?3)",
+                                params![cid, res, cut + delta],
+                            )?;
+                        }
+                    }
+                }
+            }
+            let ids: Vec<i64> = i
+                .conn
+                .prepare(PRUNE_IDS)?
+                .query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            assert_eq!(ids, [1, 2, 3, 4]);
+            Ok(())
+        });
+        db.ctrx_maintain(now);
+        db.with((), |i| {
+            let raw: Vec<(i64, i64)> = i
+                .conn
+                .prepare("SELECT cid, ts FROM ctrx_samples ORDER BY cid, ts")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            assert_eq!(
+                raw,
+                [
+                    (1, cuts[0]),
+                    (1, cuts[0] + 1),
+                    (2, cuts[0]),
+                    (2, cuts[0] + 1)
+                ]
+            );
+            for (res, cut) in [(60, cuts[1]), (600, cuts[2])] {
+                let rows: Vec<(i64, i64)> = i
+                    .conn
+                    .prepare("SELECT cid, ts FROM ctrx_roll WHERE res=?1 ORDER BY cid, ts")?
+                    .query_map([res], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<_, _>>()?;
+                assert_eq!(rows, [(1, cut), (1, cut + 1), (3, cut), (3, cut + 1)]);
+            }
+            Ok(())
+        });
     }
 
     #[test]
