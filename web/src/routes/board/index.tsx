@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useMemo, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, LayoutGridIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { itemCount as countItems, rectOf, reduceDocument } from "../../boards/document.ts";
 import { readingOrder, rows as rowCount } from "../../boards/grid.ts";
@@ -10,7 +10,7 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { refocus } from "../../ui/refocus.ts";
 import type { BoardView } from "../../api/gen/BoardView.ts";
 import type { WidgetView } from "../../api/gen/WidgetView.ts";
-import { useBootstrap, useContainers, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
+import { useBootstrap, useContainersSelect, onConfigChange, watchBoards, watchReadTopic } from "../../live/index.ts";
 import { navigate, useRoute } from "../../app/router.ts";
 import { boardHref } from "../../app/paths.ts";
 import { holdView, nextBoard, takeView } from "../../boards/wall.ts";
@@ -29,6 +29,8 @@ import { boardLook, canvasVars, cellVars } from "./look.ts";
 import "./board.css";
 import { CardButton } from "../../ui/CardButton.tsx";
 
+import { containerNames as selectNames } from "../../live/selectors.ts";
+
 const Editor = lazy(() => import("./Editor.tsx"));
 
 /** "6 running · 1 stopped" for a section's containers. */
@@ -40,6 +42,13 @@ function sectionSummary(view: BoardView, ids: (string | null | undefined)[]): st
 }
 
 type Focus = { item: BoardItem; resolved?: ResolvedItem; from: DOMRect; title: string };
+
+// Each memo boundary receives only this item's update and stable source props.
+const BoardTile = memo(function BoardTile({ item, resolved, update, onExpand }: { item: BoardItem; resolved?: ResolvedItem; update?: WidgetView; onExpand: (focus: Focus) => void }) {
+  const shown = useMemo(() => resolved && update ? { ...resolved, widget: update } : resolved, [resolved, update]);
+  const expand = useCallback((from: DOMRect, title: string) => onExpand({ item, resolved: shown, from, title }), [item, shown, onExpand]);
+  return <Tile item={item} resolved={shown} onExpand={expand} />;
+});
 
 /** A section on the read page: a heading that folds it smoothly and its
  * canvas, tiles in reading order (the phone layout is that order, one
@@ -68,10 +77,9 @@ function BoardGroup({ section, view, updates, onExpand, wall }: { section: Board
       const item = section.items[index];
       if (!item) return null;
       const resolved = view.resolved.find((r) => r.id === item.id);
-      const update = resolved?.widget ? updates[resolved.widget.id] : null;
-      const shown = resolved && update ? { ...resolved, widget: update } : resolved;
+      const update = resolved?.widget ? updates[resolved.widget.id] : undefined;
       return <div key={item.id} className="canvas-item" style={cellVars(rectOf(item))}>
-        <Tile item={item} resolved={shown} onExpand={(from, title) => onExpand({ item, resolved: shown, from, title })} />
+        <BoardTile item={item} resolved={resolved} update={update} onExpand={onExpand} />
       </div>;
     })}</div>}</div></div>
   </section>;
@@ -95,8 +103,7 @@ export default function BoardPage() {
   const wall = route.name === "board" ? route.wall : undefined;
   const cycle = wall?.cycle ?? null;
   const b = useBootstrap();
-  const live = useContainers();
-  const containerNames = live.data?.groups.flatMap((group) => group.containers.map((container) => container.name)).join("\0");
+  const containerNames = useContainersSelect(selectNames);
   const admin = !wall && (b?.role === "admin" || b?.role === "owner");
   // Asked alongside the board, so the greeting usually knows before it is first drawn.
   const back = useReturn(!!b && b.home_board === id);

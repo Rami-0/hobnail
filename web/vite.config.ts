@@ -157,6 +157,9 @@ export default defineConfig(({ command }) => {
         // the helper's constants while loading finds them undefined.
         // ProviderDialog and its helper are also loaded by the board editor.
         { name: "settings-pages", test: /\/src\/routes\/settings\/(?!ProviderDialog\.tsx$|connection-test\.ts$)[^/]+\.tsx?$/, includeDependenciesRecursively: false },
+        // Icons on the static entry graph stay together for gzip; route-only
+        // icons remain in a lazy group instead of being preloaded by the shell.
+        { name: "icons-shell", priority: 20, test: /node_modules\/lucide-react\/dist\/[^/]+\/icons\/(?:bell|box|chevron-left|chevron-right|circle-exclamation-point|circle-arrow-up|circle-check|contrast|ellipsis|flame|funnel|rotate-ccw-clock|house|info|keyboard|log-out|minimize-2|monitor|moon|panel-left|plus|refresh-cw|scroll-text|search|server|sliders-horizontal|sun|triangle-exclamation-point|user|x)\.m?js$/, includeDependenciesRecursively: false },
         { name: "icons", test: /node_modules\/lucide-react\/dist\/[^/]+\/icons\//, includeDependenciesRecursively: false },
       ] } } },
       // Inline nothing as data: URLs; every asset is a hashed file the

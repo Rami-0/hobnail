@@ -1291,6 +1291,9 @@ worst case).
 and the browser never contacts a feed host. The body carries opaque media
 ids, not URLs; `GET /api/v1/feed-media/<id>` serves each one from the map of
 the feed's last good fetch, so the route never fetches a URL it was given.
+The server image cache holds at most 1 MiB and is released after ten minutes
+without connected viewers (checked once a minute while idle). Connected viewers
+do not expire it; browsers still cache served images privately for a day.
 The fetch follows the feed connection's own rules (`[http] allow_hosts`, the
 restricted-address check, the internet switch, at most three redirects each
 checked again, 5 s), keeps at most 256 KiB while it streams, and serves only

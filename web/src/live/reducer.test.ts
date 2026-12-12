@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
-import { badgedTitle, EMPTY_RING, mergeStats, newerView, problemCount, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
+import { badgedTitle, EMPTY_RING, newerView, problemCount, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
 
 const row = (name: string, over: Partial<ContainerRow> = {}): ContainerRow =>
   ({
@@ -45,19 +45,6 @@ const view = (fetched: number, rows: ContainerRow[][]): ContainersView =>
     now: fetched,
   }) as ContainersView;
 
-test("stats merge in place; untouched rows and groups keep their identity", () => {
-  const v = view(1, [[row("a"), row("b")], [row("c")]]);
-  const out = mergeStats(v, { at: 2, containers: { a: { cpu_pct: 50, mem_bytes: 200 }, c: { cpu_pct: 1, mem_bytes: 100 } } });
-  assert.notEqual(out, v);
-  assert.equal(out.groups[0]?.containers[0]?.cpu_pct, 50);
-  assert.equal(out.groups[0]?.containers[0]?.mem_bytes, 200);
-  assert.equal(out.groups[0]?.containers[1], v.groups[0]?.containers[1]);
-  assert.equal(out.groups[1], v.groups[1], "c did not change");
-  const same = mergeStats(v, { at: 3, containers: { zz: { cpu_pct: 9, mem_bytes: 9 } } });
-  assert.equal(same, v);
-  const gone = mergeStats(v, { at: 3, containers: { b: { cpu_pct: null, mem_bytes: null } } });
-  assert.equal(gone.groups[0]?.containers[1]?.cpu_pct, null);
-});
 
 test("the newer Docker read wins the start-up race", () => {
   const old = view(10, []);

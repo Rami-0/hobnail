@@ -141,6 +141,37 @@ export function filterRows(rows: Row[], test: ((s: string, id: number) => boolea
   });
   return { rows: only ? rows.filter((r, i) => indexes.has(i) && levels.includes(r.l || "o")) : shown, hits, counts };
 }
+/** Retain search results across repaints; ordinary appends revisit only the
+ * context boundary. Reordering, eviction and older history take the full path. */
+export class FilterCache {
+  private source: Row[] = [];
+  private key = "";
+  private result: ReturnType<typeof filterRows> | null = null;
+  private run: typeof filterRows;
+  constructor(run = filterRows) { this.run = run; }
+  get(rows: Row[], searchKey: string, test: ((s: string, id: number) => boolean) | null, only: boolean, context: number, levels: string): ReturnType<typeof filterRows> {
+    const key = JSON.stringify([searchKey, only, context, levels]);
+    if (this.result && this.key === key && this.source === rows) return this.result;
+    const previous = this.result;
+    if (previous && this.key === key && rows.length > this.source.length && this.source.every((row, i) => rows[i] === row)) {
+      const length = this.source.length;
+      const boundary = Math.max(0, length - (only ? context : 0));
+      const start = Math.max(0, boundary - (only ? context : 0));
+      const tail = this.run(rows.slice(start), test, only, context, levels);
+      const retained = new Set(rows.slice(0, boundary).map((row) => row.id));
+      const added = new Set(rows.slice(length).map((row) => row.id));
+      const counts = { ...previous.counts };
+      for (const row of rows.slice(length)) { const level = row.l || "o"; counts[level] = (counts[level] || 0) + 1; }
+      this.result = {
+        rows: previous.rows.filter((row) => retained.has(row.id)).concat(tail.rows.filter((row) => !retained.has(row.id))),
+        hits: previous.hits.concat(tail.hits.filter((row) => added.has(row.id))),
+        counts,
+      };
+    } else this.result = this.run(rows, test, only, context, levels);
+    this.source = rows; this.key = key;
+    return this.result;
+  }
+}
 export function names(q: URLSearchParams, key: string): string[] { return [...new Set(q.getAll(key).flatMap((v) => v.split(",")).map((v) => v.trim()).filter(Boolean))]; }
 export function permalink(hash: string): number | null { const m = /^#t=(\d+(?:\.\d+)?)$/.exec(hash); const t = m ? Number(m[1]) : NaN; return Number.isFinite(t) && t >= 0 ? t : null; }
 export function searchState(q: URLSearchParams) { return { search: q.get("search") || "", sensitive: q.get("case") === "1", regexFromLink: q.get("re") === "1" }; }

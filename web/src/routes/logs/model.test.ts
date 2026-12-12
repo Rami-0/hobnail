@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Ring, ansi, fgProperty, jsonFold, matcher, filterRows, names, permalink, searchState, nextMatch, chipName, matchRanges, streamParams, paneHref } from "./model.ts";
+import { Ring, FilterCache, ansi, fgProperty, jsonFold, matcher, filterRows, names, permalink, searchState, nextMatch, chipName, matchRanges, streamParams, paneHref } from "./model.ts";
 test("ring caps newest lines and older history cannot evict current text", () => {
   const r = new Ring(3);
   r.append([1, 2, 3, 4].map((t) => ({ c: "a", t, m: String(t) })));
@@ -105,4 +105,38 @@ test("guards log regular expressions before matching or highlighting", () => {
     assert.equal(search.test("a".repeat(1024) + "!"), false);
   }
   assert.equal(matcher("(?:warn|error): [0-9]+", true, false).test("Error: 42"), true);
+});
+
+
+test("filter cache skips repaint passes and searches only appended rows", () => {
+  const ring = new Ring(50000);
+  ring.append(Array.from({ length: 5000 }, (_, t) => ({ c: "app", t, m: "hit" })));
+  let passes = 0, searched = 0;
+  const cache = new FilterCache((...args) => { passes++; return filterRows(...args); });
+  const match = (text: string) => { searched++; return text.includes("hit"); };
+  const get = () => cache.get(ring.rows, "hit", match, false, 0, "ewido");
+  const first = get();
+  for (let frame = 0; frame < 100; frame++) assert.equal(get(), first);
+  assert.equal(passes, 1); // Previously 101 complete passes (505,000 rows).
+  assert.equal(searched, 5000);
+  ring.append([{ c: "app", t: 5001, m: "hit" }]);
+  assert.equal(get().hits.length, 5001);
+  assert.equal(searched, 5001);
+  assert.equal(passes, 2);
+});
+
+test("cached context matches a fresh pass across appends, eviction, history and search revisions", () => {
+  for (const only of [false, true]) for (const context of [0, 1, 3, 10]) {
+    const ring = new Ring(20), cache = new FilterCache();
+    let revision = 0;
+    const match = (text: string) => text.includes(revision ? "other" : "hit");
+    const check = () => assert.deepEqual(cache.get(ring.rows, String(revision), match, only, context, "iw"), filterRows(ring.rows, match, only, context, "iw"));
+    for (let t = 5; t < 35; t++) {
+      ring.append([{ c: "app", t, m: t % 4 ? "other" : "hit", l: t % 3 ? "i" : "e" }]); check();
+      if (t === 8) { ring.append([{ c: "app", t: 1, m: "hit" }], true); check(); }
+      if (t === 12) { ring.append([{ c: "app", t: 9.5, m: "hit" }]); check(); }
+    }
+    revision++; check();
+    assert.deepEqual(cache.get(ring.rows, String(revision), match, !only, context, "e"), filterRows(ring.rows, match, !only, context, "e"));
+  }
 });

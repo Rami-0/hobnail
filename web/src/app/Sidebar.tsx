@@ -169,7 +169,7 @@ interface StackItemProps {
   onFold: (stack: string, folded: boolean) => void;
 }
 
-/** A new list rebuilds the tree's objects: a stack re-renders only when what it shows changed. */
+/** Tree objects retain their source identities; filtering keeps row identities too. */
 function sameStack(a: StackItemProps, b: StackItemProps): boolean {
   return (
     a.active === b.active &&
@@ -178,8 +178,8 @@ function sameStack(a: StackItemProps, b: StackItemProps): boolean {
     a.scoped === b.scoped &&
     a.strip === b.strip &&
     a.onFold === b.onFold &&
-    JSON.stringify(a.stack) === JSON.stringify(b.stack) &&
-    JSON.stringify(a.ctrs) === JSON.stringify(b.ctrs)
+    a.stack === b.stack &&
+    a.ctrs.length === b.ctrs.length && a.ctrs.every((row, i) => row === b.ctrs[i])
   );
 }
 

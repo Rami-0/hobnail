@@ -1,34 +1,10 @@
-// Pure data rules of the live layer (reducer.test.ts): merging `stats`
-// events into the containers view, choosing between a fetched view and a
+// Pure data rules of the live layer (reducer.test.ts): choosing between a fetched view and a
 // streamed one, the problem count of the tab title, and the short ring
 // buffers behind the vitals sparklines.
 import type { ContainerRow } from "../api/gen/ContainerRow.ts";
 import type { ContainersView } from "../api/gen/ContainersView.ts";
-import type { StatsEvent } from "../api/gen/StatsEvent.ts";
 import type { Strips } from "../api/gen/Strips.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
-
-/**
- * The view with each container's cpu/mem replaced by the event's numbers.
- * Rows (and groups) the event does not change keep their identity, so a
- * memoised row does not re-render.
- */
-export function mergeStats(view: ContainersView, ev: StatsEvent): ContainersView {
-  let changed = false;
-  const groups = view.groups.map((g) => {
-    let gChanged = false;
-    const containers = g.containers.map((c) => {
-      const s = ev.containers[c.name];
-      if (!s || (s.cpu_pct === c.cpu_pct && s.mem_bytes === c.mem_bytes)) return c;
-      gChanged = true;
-      return { ...c, cpu_pct: s.cpu_pct, mem_bytes: s.mem_bytes };
-    });
-    if (!gChanged) return g;
-    changed = true;
-    return { ...g, containers };
-  });
-  return changed ? { ...view, groups } : view;
-}
 
 /**
  * `started_at` of the list is read from Docker's "Up 3 hours", so it moves
