@@ -6,29 +6,6 @@ import type { ContainersView } from "../api/gen/ContainersView.ts";
 import type { SystemView } from "../api/gen/SystemView.ts";
 import { badgedTitle, EMPTY_RING, newerView, pushRing, RING_MAX, seedRing, sumSeries, vitalsOf } from "./reducer.ts";
 
-const row = (name: string, over: Partial<ContainerRow> = {}): ContainerRow =>
-  ({
-    name,
-    title: name,
-    image: "img",
-    stack: "s",
-    icon: null,
-    link: null,
-    dot: "ok",
-    label: "running",
-    state: "running",
-    health: null,
-    exit_code: null,
-    restarts: 0,
-    started_at: 1,
-    created: 1,
-    ports: [],
-    cpu_pct: 1,
-    mem_bytes: 100,
-    attention: null,
-    ...over,
-  }) as ContainerRow;
-
 const view = (fetched: number, rows: ContainerRow[][]): ContainersView =>
   ({
     groups: rows.map((cs, i) => ({

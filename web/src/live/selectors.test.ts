@@ -32,5 +32,5 @@ test("shell primitives ignore an unrelated title change but retain problems and 
   assert.deepEqual(snapshot(view), snapshot({ ...view, groups: [{ ...view.groups[0], containers: [{ ...row, title: "Renamed" }] }] } as ContainersView));
   assert.notDeepEqual(snapshot(view), snapshot({ ...view, docker_error: "Unavailable" }));
   assert.notDeepEqual(snapshot(view), snapshot({ ...view, groups: [] }));
-  assert.equal(problemCount({ ...view, groups: [{ ...view.groups[0], containers: [{ ...row, label: "unhealthy" }] }] } as ContainersView), 1);
+  assert.equal(problemCount({ ...view, groups: [{ ...view.groups[0], containers: [{ ...row, attention: { severity: "bad" } }] }] } as ContainersView), 1);
 });
