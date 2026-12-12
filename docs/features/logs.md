@@ -185,3 +185,7 @@ tail = 500              # lines loaded when a page opens (100..5000)
 browser owner setup on a fresh database; legacy-password upgrades need host
 recovery. Hidden/excluded containers and containers outside granted boards
 cannot be tailed. Requests recheck grants while streaming.
+
+Background log-rule matching reuses its working buffers across lines. Live log
+batches serialize borrowed line fields directly, preserving the same wire fields
+without allocating a JSON object and copying the message for every line.

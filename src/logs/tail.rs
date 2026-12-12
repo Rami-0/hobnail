@@ -169,25 +169,30 @@ fn take_capped<T>(buf: &mut Vec<T>, left: usize) -> bool {
     cut
 }
 
-fn line_json(idx: usize, l: &Line) -> serde_json::Value {
+#[derive(serde::Serialize)]
+struct WireLine<'a> {
+    c: usize,
+    t: f64,
+    m: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    s: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    l: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    x: Option<u8>,
+}
+
+fn line_json(idx: usize, l: &Line) -> WireLine<'_> {
     let plain = strip_ansi(&l.text);
     let lv = level::detect(&plain);
-    let mut v = json!({
-        "c": idx,
-        "t": l.ts as f64 / 1e6,
-        "m": l.text,
-    });
-    let o = v.as_object_mut().unwrap();
-    if l.stream == 2 {
-        o.insert("s".into(), json!(2));
+    WireLine {
+        c: idx,
+        t: l.ts as f64 / 1e6,
+        m: &l.text,
+        s: (l.stream == 2).then_some(2),
+        l: (lv != level::Level::Other).then(|| lv.code()),
+        x: l.truncated.then_some(1),
     }
-    if lv != level::Level::Other {
-        o.insert("l".into(), json!(lv.code()));
-    }
-    if l.truncated {
-        o.insert("x".into(), json!(1));
-    }
-    v
 }
 
 fn meta_json(idx: usize, i: &Info) -> String {
@@ -229,7 +234,7 @@ pub fn sse(
         }
         let mut ping = tokio::time::interval(PING);
         ping.tick().await;
-        let mut batch = String::new();
+        let mut batch = Vec::new();
         loop {
             let first = tokio::select! {
                 m = lrx.recv() => m,
@@ -258,8 +263,8 @@ pub fn sse(
                 let ev = match m {
                     Msg::Lines(i, ls) => {
                         for l in &ls {
-                            batch.push(if n == 0 { '[' } else { ',' });
-                            batch.push_str(&line_json(i, l).to_string());
+                            batch.push(if n == 0 { b'[' } else { b',' });
+                            serde_json::to_writer(&mut batch, &line_json(i, l)).unwrap();
                             n += 1;
                         }
                         None
@@ -282,8 +287,8 @@ pub fn sse(
                 if let Some(ev) = ev {
                     // Keep order: flush the lines gathered so far first.
                     if n > 0 {
-                        batch.push(']');
-                        if !send(&tx, sse_event("l", &batch)).await {
+                        batch.push(b']');
+                        if !send(&tx, sse_event("l", std::str::from_utf8(&batch).unwrap())).await {
                             return;
                         }
                         batch.clear();
@@ -306,13 +311,13 @@ pub fn sse(
                 }
             }
             if n > 0 {
-                batch.push(']');
-                if !send(&tx, sse_event("l", &batch)).await {
+                batch.push(b']');
+                if !send(&tx, sse_event("l", std::str::from_utf8(&batch).unwrap())).await {
                     return;
                 }
             }
             if batch.capacity() > 4 * BATCH_BYTES {
-                batch = String::new();
+                batch = Vec::new();
             }
         }
     });
@@ -421,5 +426,60 @@ mod cap_tests {
         assert_eq!(b, [1, 2]);
         let mut e: Vec<u8> = vec![];
         assert!(!super::take_capped(&mut e, 0));
+    }
+}
+
+#[cfg(test)]
+mod serialization_tests {
+    use super::*;
+
+    #[test]
+    fn borrowed_lines_keep_wire_fields_and_avoid_the_value_tree() {
+        let line = Line {
+            ts: 1_234_567,
+            stream: 2,
+            text: "ERROR \"message\"\n".into(),
+            truncated: true,
+        };
+        let old = || {
+            let plain = strip_ansi(&line.text);
+            let lv = level::detect(&plain);
+            let mut value = json!({"c": 3, "t": line.ts as f64 / 1e6, "m": line.text});
+            let object = value.as_object_mut().unwrap();
+            object.insert("s".into(), json!(2));
+            object.insert("l".into(), json!(lv.code()));
+            object.insert("x".into(), json!(1));
+            value
+        };
+        let expected = old();
+        let mut out = Vec::with_capacity(1024);
+        serde_json::to_writer(&mut out, &line_json(3, &line)).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&out).unwrap(),
+            expected
+        );
+        let (_, before) = crate::testutil::count_allocations(|| {
+            for _ in 0..100 {
+                let _ = old().to_string();
+            }
+        });
+        let (_, after) = crate::testutil::count_allocations(|| {
+            for _ in 0..100 {
+                out.clear();
+                serde_json::to_writer(&mut out, &line_json(3, &line)).unwrap();
+            }
+        });
+        eprintln!("log JSON allocations / 100 lines: {before} -> {after}");
+        assert!(after < before);
+        let plain = Line {
+            ts: 0,
+            stream: 1,
+            text: "plain".into(),
+            truncated: false,
+        };
+        assert_eq!(
+            serde_json::to_value(line_json(0, &plain)).unwrap(),
+            json!({"c": 0, "t": 0.0, "m": "plain"})
+        );
     }
 }
