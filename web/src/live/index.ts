@@ -3,6 +3,8 @@ export {
   useBootstrap,
   useBootstrapState,
   useContainers,
+  useContainersSelect,
+  useContainerRow,
   useHiddenProblems,
   useLiveInfo,
   useLiveStatus,

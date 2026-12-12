@@ -85,3 +85,9 @@ off, and the route refuses (`docker_disabled`) without asking the socket.
 
 Container names in Top processes and Process usage by container open that
 container's Logs tab directly.
+
+Live host and container sampling uses one dedicated worker (256 KiB stack).
+A sample taking longer than two seconds leaves the last completed readings
+visible; later ticks skip the busy worker until it returns. Filesystem reads,
+including disk usage on a stalled mount, do not hold response-cache locks or
+block the request event loop.

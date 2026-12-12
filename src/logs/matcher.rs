@@ -443,17 +443,28 @@ impl Regex {
         })
     }
 
+    #[cfg(test)]
     pub fn is_match(&self, text: &str) -> bool {
+        self.is_match_with(text, &mut Scratch::default())
+    }
+
+    pub fn is_match_with(&self, text: &str, scratch: &mut Scratch) -> bool {
         let n = self.prog.len();
-        let mut clist = Threads::new(n);
-        let mut nlist = Threads::new(n);
+        let Scratch {
+            clist,
+            nlist,
+            stack,
+        } = scratch;
+        clist.reset(n);
+        nlist.reset(n);
+        stack.clear();
         let mut prev: Option<char> = None;
         let mut it = text.chars().peekable();
         let mut at_start = true;
         loop {
             let cur = it.peek().copied();
             if at_start || !self.anchored {
-                self.add(&mut clist, 0, prev, cur);
+                self.add(clist, stack, 0, prev, cur);
                 at_start = false;
             }
             if clist.list.is_empty() && (self.anchored || cur.is_none()) {
@@ -466,15 +477,15 @@ impl Regex {
                         if let Some(c) = cur {
                             let c = if self.icase { fold(c) } else { c };
                             if c == *ch {
-                                self.add(&mut nlist, pc + 1, cur, peek2(&it));
+                                self.add(nlist, stack, pc + 1, cur, peek2(&it));
                             }
                         }
                     }
                     Inst::Any if cur.is_some_and(|c| c != '\n') => {
-                        self.add(&mut nlist, pc + 1, cur, peek2(&it));
+                        self.add(nlist, stack, pc + 1, cur, peek2(&it));
                     }
                     Inst::Class(cl) if cur.is_some_and(|c| cl.matches(c, self.icase)) => {
-                        self.add(&mut nlist, pc + 1, cur, peek2(&it));
+                        self.add(nlist, stack, pc + 1, cur, peek2(&it));
                     }
                     _ => {}
                 }
@@ -484,14 +495,22 @@ impl Regex {
             }
             it.next();
             prev = cur;
-            std::mem::swap(&mut clist, &mut nlist);
+            std::mem::swap(clist, nlist);
             nlist.clear();
         }
     }
 
     /// Follow empty transitions from `pc` at a position between `prev` and `next`.
-    fn add(&self, t: &mut Threads, pc: usize, prev: Option<char>, next: Option<char>) {
-        let mut stack = vec![pc];
+    fn add(
+        &self,
+        t: &mut Threads,
+        stack: &mut Vec<usize>,
+        pc: usize,
+        prev: Option<char>,
+        next: Option<char>,
+    ) {
+        stack.clear();
+        stack.push(pc);
         while let Some(pc) = stack.pop() {
             if !t.insert(pc) {
                 continue;
@@ -538,18 +557,26 @@ fn fold(c: char) -> char {
     }
 }
 
+/// Reused across rules and lines by each tail; no matcher allocations once
+/// sized for the largest compiled rule on that tail.
+#[derive(Default)]
+pub struct Scratch {
+    clist: Threads,
+    nlist: Threads,
+    stack: Vec<usize>,
+}
+
 /// Sparse set of program counters (insertion order kept: leftmost-first).
+#[derive(Default)]
 struct Threads {
     list: Vec<usize>,
     seen: Vec<bool>,
 }
 
 impl Threads {
-    fn new(n: usize) -> Self {
-        Self {
-            list: Vec::with_capacity(16),
-            seen: vec![false; n],
-        }
+    fn reset(&mut self, n: usize) {
+        self.clear();
+        self.seen.resize(n, false);
     }
 
     fn insert(&mut self, pc: usize) -> bool {
@@ -575,6 +602,43 @@ mod tests {
 
     fn m(p: &str, t: &str) -> bool {
         Regex::new(p).unwrap().is_match(t)
+    }
+
+    #[test]
+    fn warmed_matcher_allocates_nothing_across_lines() {
+        let rules = [
+            Regex::new("z").unwrap(),
+            Regex::new(r"(?i)^(error|warn).*\b(code|failed)\b$").unwrap(),
+        ];
+        let mut scratch = Scratch::default();
+        let lines = [
+            "x".repeat(1000),
+            "ERROR failed".into(),
+            "WARN code".into(),
+            "plain".into(),
+        ];
+        let expected: Vec<_> = rules
+            .iter()
+            .flat_map(|r| lines.iter().map(|l| r.is_match(l)))
+            .collect();
+        for r in &rules {
+            for line in &lines {
+                r.is_match_with(line, &mut scratch);
+            }
+        }
+        let (_, calls) = crate::testutil::count_allocations(|| {
+            for _ in 0..100 {
+                for (ri, r) in rules.iter().enumerate() {
+                    for (li, line) in lines.iter().enumerate() {
+                        assert_eq!(
+                            r.is_match_with(line, &mut scratch),
+                            expected[ri * lines.len() + li]
+                        );
+                    }
+                }
+            }
+        });
+        assert_eq!(calls, 0);
     }
 
     #[test]

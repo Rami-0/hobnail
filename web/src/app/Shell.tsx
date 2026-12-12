@@ -12,7 +12,7 @@ import { BoxIcon, BellIcon, EllipsisIcon, HouseIcon, Minimize2Icon, RefreshCwIco
 import { lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useSession } from "../api/session.ts";
-import { problemCount, useBootstrap, useContainers, useHiddenProblems, useNewBuild } from "../live/index.ts";
+import { problemCount, useBootstrap, useContainersSelect, useHiddenProblems, useNewBuild } from "../live/index.ts";
 import { Banner } from "../ui/Note.tsx";
 import { refocus } from "../ui/refocus.ts";
 import { Button } from "../ui/Button.tsx";
@@ -155,7 +155,9 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   const exitRef = useRef<HTMLButtonElement>(null);
   // A board's title is its name ("Home"), not "Board".
   const title = loc.route.name === "board" ? b?.boards.find((board) => loc.route.name === "board" && board.id === loc.route.id)?.name ?? routeTitle : routeTitle;
-  const ctrs = useContainers();
+  const containerProblems = useContainersSelect(problemCount);
+  const containerDockerError = useContainersSelect((view) => view?.docker_error);
+  const anyCtr = useContainersSelect((view) => !!view?.groups.some((group) => group.containers.length > 0));
   const hidden = useHiddenProblems();
   const newBuild = useNewBuild();
   const wide = useMedia(WIDE);
@@ -189,7 +191,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   // ---- tab title and favicon ----
   // Problems only (live/problems.ts); firing alerts have their own badge on Alerts.
   const firing = useAlertCount();
-  const problems = hidden ?? problemCount(ctrs.data);
+  const problems = hidden ?? containerProblems;
   useTabTitle(title, b?.title ?? null, problems);
 
   // ---- the owner's default theme, for a browser that has not chosen ----
@@ -463,8 +465,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
   }, [b?.scoped, b?.role, current, palette, setOpen, boardId, inWall]);
 
   // ---- banners ----
-  const dockerError = b?.features.docker ? (ctrs.data?.docker_error ?? b.docker_error) : null;
-  const anyCtr = !!ctrs.data?.groups.some((g) => g.containers.length > 0);
+  const dockerError = b?.features.docker ? (containerDockerError ?? b.docker_error) : null;
   const overPage = open && !wide && !inWall;
   const r = loc.route.name;
 

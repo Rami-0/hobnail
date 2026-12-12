@@ -10,7 +10,9 @@ use std::collections::HashSet;
 
 use hyper::{HeaderMap, Method};
 
-use super::{boards::ContainerMatch, error::ApiError};
+pub(crate) use super::boards::ContainerMatch;
+use super::error::ApiError;
+pub(crate) type ContainerTargets = Option<HashSet<ContainerMatch>>;
 use crate::auth::{self, Session, WriteDenied};
 use crate::db::accounts::Role;
 use crate::state::AppState;
@@ -49,7 +51,7 @@ impl Principal {
         Ok(Some(targets))
     }
 
-    pub(super) fn container_targets(
+    pub(crate) fn container_targets(
         &self,
         conn: &rusqlite::Connection,
     ) -> Result<Option<HashSet<ContainerMatch>>, ApiError> {
@@ -70,6 +72,30 @@ impl Principal {
     }
 
     pub fn container_visibility(&self, state: &AppState) -> ContainerVisibility {
+        let targets = if self.is_scoped() {
+            self.container_targets_for_state(state)
+        } else {
+            None
+        };
+        self.container_visibility_with_targets(state, targets)
+    }
+
+    fn container_targets_for_state(&self, state: &AppState) -> Option<HashSet<ContainerMatch>> {
+        Some(
+            state
+                .db
+                .dashboard(|conn| self.container_targets(conn))
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        )
+    }
+
+    pub(crate) fn container_visibility_with_targets(
+        &self,
+        state: &AppState,
+        targets: Option<HashSet<ContainerMatch>>,
+    ) -> ContainerVisibility {
         let config = state.config.current();
         let snapshot = state.snapshot();
         let excluded = snapshot
@@ -78,19 +104,13 @@ impl Principal {
             .filter(|container| crate::read_model::is_excluded(&config, container))
             .map(|container| container.name.clone())
             .collect();
-        if !self.is_scoped() {
+        let Some(targets) = targets else {
             return ContainerVisibility {
                 scoped: None,
                 excluded,
                 config,
             };
-        }
-        let targets = state
-            .db
-            .dashboard(|conn| self.container_targets(conn))
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        };
         ContainerVisibility {
             excluded,
             config,

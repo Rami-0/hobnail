@@ -3,7 +3,7 @@
 // integration tiles draw their own bodies; widgets draw the structured read
 // model, Hobnail's own views or a feed. `expanded` draws the body alone, with
 // room, inside the expanded view (BoardFocus in index.tsx).
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ArrowUpRightIcon, InfoIcon, Maximize2Icon, PanelRightIcon, PlugIcon, RotateCwIcon } from "lucide-react";
 import { api } from "../../api/session.ts";
 import { useRoute } from "../../app/router.ts";
@@ -21,7 +21,7 @@ import { containerHref } from "../../app/router.ts";
 import { ACCENTS } from "./look.ts";
 import { brandColor, useBrand } from "../../ui/brand.ts";
 import { bytes, duration, imageLabel, pct, rowLink, viewerHost } from "../../format/index.ts";
-import { stats, useBootstrap, useContainers, useLiveStatus, useNow, useStat, useStrips } from "../../live/index.ts";
+import { stats, useBootstrap, useContainerRow, useLiveStatus, useNow, useStat, useStrips } from "../../live/index.ts";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { ServiceIcon } from "../../ui/ServiceIcon.tsx";
 import { HealthStrip } from "../../ui/Sparkline.tsx";
@@ -127,7 +127,7 @@ export interface TileProps {
  * stays. It is drawn again from Retry, when its widget has new data, and
  * when the live stream comes back.
  */
-export function Tile(props: TileProps) {
+export const Tile = memo(function Tile(props: TileProps) {
   const [tries, setTries] = useState(0);
   const failed = <article className="board-tile" data-testid="board-tile" data-failed="" inert={props.inert}>
     <div className="wstate tile-failed" role="status">
@@ -136,16 +136,16 @@ export function Tile(props: TileProps) {
     </div>
   </article>;
   return <LoadBoundary key={tries} fallback={null} failed={failed} resetKey={props.resolved?.widget?.fetched_at}><TileView {...props} /></LoadBoundary>;
-}
+});
 
 function TileView({ item, resolved, inert, expanded = false, onExpand }: TileProps) {
   const b = useBootstrap();
-  const live = useContainers();
   const p = item.payload;
   const look = item.look;
   const matched = resolved?.container;
-  const container = matched ? live.data ? live.data.groups.flatMap((g) => g.containers).find((c) => c.name === matched.name) ?? null : matched : null;
-  const targetMissing = resolved?.missing || (p.kind === "container" && !!matched && !!live.data && !container);
+  const liveRow = useContainerRow(matched?.name ?? null);
+  const container = liveRow === undefined ? matched : liveRow;
+  const targetMissing = resolved?.missing || (p.kind === "container" && !!matched && liveRow !== undefined && !container);
   const integration = resolved?.integration;
   const widget = resolved?.widget;
   // Hobnail's own views: drawn from the live stores, with a page behind the title.

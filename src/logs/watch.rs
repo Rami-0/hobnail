@@ -17,7 +17,7 @@ use std::time::Duration;
 use super::client::{self, Line, Query};
 use super::frame::strip_ansi;
 use super::level::{self, Level};
-use super::matcher::Regex;
+use super::matcher::{Regex, Scratch};
 use crate::alerts::{RuleConfig, RuleKind};
 use crate::config::Config;
 use crate::model::{Container, Snapshot};
@@ -385,6 +385,7 @@ async fn tail_one(state: Arc<AppState>, name: String, rules: Arc<Vec<Rule>>) {
         return;
     };
     let mut buf = Vec::new();
+    let mut scratch = Scratch::default();
     loop {
         let more = stream.next(&mut buf).await;
         if buf.is_empty() && !more {
@@ -401,7 +402,7 @@ async fn tail_one(state: Arc<AppState>, name: String, rules: Arc<Vec<Rule>>) {
                     flushed.push(f);
                 }
                 for r in &mine {
-                    if r.re.is_match(&plain) {
+                    if r.re.is_match_with(&plain, &mut scratch) {
                         s.record_match(r, &name, now);
                     }
                 }

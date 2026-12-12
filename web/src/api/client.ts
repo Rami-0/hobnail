@@ -198,17 +198,18 @@ export function createClient(deps: ClientDeps): Client {
       init.body = JSON.stringify(opts.body);
     }
     if (method !== "GET" && csrf) headers[CSRF_HEADER] = csrf;
-    if (opts.signal) init.signal = opts.signal;
-    let r: Response;
+    const timeout = AbortSignal.timeout(30_000);
+    const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+    init.signal = signal;
+    const aborted = (): ApiResult<T> => ({ kind: "network", message: signal.reason?.name === "TimeoutError" ? "The request timed out. Try again." : "Cancelled." });
     try {
-      r = await doFetch(path, init);
+      const r = await doFetch(path, init);
+      const result = await toResult<T>(r);
+      return signal.aborted ? aborted() : result;
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        return { kind: "network", message: "Cancelled." };
-      }
+      if (signal.aborted || (e instanceof DOMException && e.name === "AbortError")) return aborted();
       return { kind: "network", message: "Could not reach the server." };
     }
-    return toResult<T>(r);
   }
 
   async function request<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<ApiResult<T>> {
