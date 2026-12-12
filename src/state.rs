@@ -167,8 +167,8 @@ pub struct AppState {
     /// Latest container list. The docker task publishes, everyone else reads
     /// (`borrow()`) or waits for changes (`subscribe()`).
     pub containers: watch::Sender<Arc<Snapshot>>,
-    pub container_stats: Mutex<(crate::docker::StatsSampler, StatsMap)>,
-    pub system: Mutex<(crate::system::Sampler, Option<SystemStats>)>,
+    pub container_stats: Mutex<(Option<crate::docker::StatsSampler>, StatsMap)>,
+    pub system: Mutex<(Option<crate::system::Sampler>, Option<SystemStats>)>,
     pub(crate) widgets: Mutex<WidgetCache>,
     /// Local history database (docs/DESIGN.md section 4). May be disabled.
     pub db: Arc<crate::db::Db>,
@@ -217,11 +217,11 @@ impl AppState {
             settings_undo: Mutex::new(None),
             containers,
             container_stats: Mutex::new((
-                crate::docker::StatsSampler::new(&env.host_sys),
+                Some(crate::docker::StatsSampler::new(&env.host_sys)),
                 StatsMap::new(),
             )),
             system: Mutex::new((
-                crate::system::Sampler::new(&env.host_proc, &env.host_sys),
+                Some(crate::system::Sampler::new(&env.host_proc, &env.host_sys)),
                 None,
             )),
             widgets: Mutex::default(),

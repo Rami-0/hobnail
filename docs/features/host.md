@@ -82,3 +82,9 @@ says so and names the setting, with no retry: asking again does not help. The pa
 and the tile open `/app/host#docker-disk`. With `[docker] enabled = false`
 the section and the palette item are not shown, the tile says discovery is
 off, and the route refuses (`docker_disabled`) without asking the socket.
+
+Live host and container sampling uses one dedicated worker (256 KiB stack).
+A sample taking longer than two seconds leaves the last completed readings
+visible; later ticks skip the busy worker until it returns. Filesystem reads,
+including disk usage on a stalled mount, do not hold response-cache locks or
+block the request event loop.
