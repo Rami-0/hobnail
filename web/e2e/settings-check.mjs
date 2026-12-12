@@ -266,7 +266,12 @@ try {
         await wait(text(".settings-form", "Sign in as the same account"), "retry explains missing session");
         await cookie(await credentials("/api/login", { username: "admin", password }));
         await button(".settings-form", "Retry");
-        await wait(`!document.querySelector('.settings-form a[target="_blank"][href^="/app/login"]')`, "same-account retry clears sign-in prompt");
+        // Retry clears the prompt before posting. Wait for the saved form
+        // to drop its draft and release the navigation guard as well.
+        await wait(`!document.querySelector('.settings-form a[target="_blank"][href^="/app/login"]')
+          && !(${text(".settings-form button", "Discard changes")})
+          && document.querySelector('input[name="greeting"]')?.value === ${q(retryGreeting)}
+          && ${text('[data-testid="toast"]', "Settings saved.")}`, "same-account retry saves the draft and clears the sign-in prompt");
         allowExpired();
         const retried = ok(await call("/api/settings/general", "GET", undefined, owner), "read retried settings");
         assert.equal(retried.page.greeting, retryGreeting);

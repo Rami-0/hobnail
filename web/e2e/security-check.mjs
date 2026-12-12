@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { input, launch, q } from "./cdp.mjs";
+import { setupCode } from "./setup-code.mjs";
 
 const base = new URL(process.argv[2]);
 assert.match(base.hostname, /^(127\.0\.0\.1|localhost)$/);
@@ -14,7 +15,7 @@ fs.mkdirSync(out, { recursive: true });
 const session = await fetch(new URL("/api/v1/session", base)).then((r) => r.json());
 const login = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), {
   method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" },
-  body: JSON.stringify({ username: "admin", password: process.env.HB_PASSWORD }),
+  body: JSON.stringify({ setup_code: session.owner_exists ? undefined : setupCode, username: "admin", password: process.env.HB_PASSWORD }),
 });
 assert.ok(login.ok, `sign in: ${login.status}`);
 const cookie = login.headers.get("set-cookie").split(";")[0];
