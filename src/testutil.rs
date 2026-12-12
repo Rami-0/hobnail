@@ -28,6 +28,7 @@ pub fn state_with(containers: Vec<Container>, toml: &str) -> Arc<AppState> {
         trusted_proxies: vec![],
         max_connections: 64,
         max_connections_per_peer: 16,
+        own_container: Default::default(),
     };
     let mut st = AppState::new(env);
     // Tests never depend on the cgroup they happen to run in.

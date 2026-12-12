@@ -553,6 +553,7 @@ mod tests {
             trusted_proxies: vec![],
             max_connections: 64,
             max_connections_per_peer: 16,
+            own_container: Default::default(),
         }
     }
 

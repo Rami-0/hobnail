@@ -713,6 +713,22 @@ async fn credential_free_probes_share_destination_policy_and_skip_http_body() {
         Class::Blocked
     ));
     drop(conn);
+    // A wildcard entry lets any host through but never a restricted address.
+    let wildcard = HttpPolicy {
+        allow_hosts: vec!["*".into()],
+    };
+    let conn = Conn::new(
+        &target,
+        &wildcard,
+        &connections,
+        semaphore.clone().try_acquire_owned().unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(
+        conn.run(conn.dns_lookup()).await.unwrap_err().class,
+        Class::Blocked
+    ));
+    drop(conn);
     let target = Target::new("https://203.0.113.1".into(), Credentials::new(), false);
     let conn = Conn::new(
         &target,

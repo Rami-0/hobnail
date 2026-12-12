@@ -154,7 +154,7 @@ async fn check(state: &AppState) -> Result<Latest, String> {
     let req = crate::http::client::Request::get(LATEST_URL)
         .header("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(20));
-    let resp = crate::http::client::send(req, &policy).await?;
+    let resp = crate::http::client::send_fixed(req, &policy).await?;
     if !resp.is_success() {
         return Err(format!("GitHub answered HTTP {}", resp.status));
     }

@@ -68,7 +68,7 @@ const channelFields: Control[] = [
     show: (input) => activeSource(input) === key, required: key !== "url", locked: bound,
     format: key === "url" ? "url" : undefined, validate: key.endsWith("_env") ? envName : undefined,
     placeholder: (input) => key.endsWith("_env") ? secretOf(input).env : key.endsWith("_file") ? "/data/secrets/…" : undefined,
-    hint: (input) => key === "url" ? "Stored as plain text. Use a variable or file for credentials. Leave blank to keep an existing URL."
+    hint: (input) => bound(input) ? "The destination is fixed here. Change secret references on the host. For inline headers or body, change the URL and replace or remove those values together in the Config file tab." : key === "url" ? "Stored as plain text. Use a variable or file for credentials. Leave blank to keep an existing URL."
       : key.endsWith("_env") ? `Set ${String(input[key] || secretOf(input).env)}=… in secrets.env on the host, then restart the container.`
       : `A one-line file with the ${secretOf(input).what}.`,
   })),
@@ -195,7 +195,7 @@ function channels(data: Data): Entry[] {
     // Bound: the secret goes to a destination chosen apart from it, so both
     // are fixed in the config file on the host (settings/guard.rs).
     const boundDestination = item.type === "telegram" && plain("api_base")
-      || item.type === "webhook" && entry.secrets.some(({ field }) => field.startsWith("headers_") || field === "headers")
+      || item.type === "webhook" && entry.secrets.some(({ field }) => field.startsWith("headers_") || field === "headers" || field === "body")
       || item.type === "smtp" && !!(item.password_env || item.password_file);
     const security = item.type === "smtp" ? { security: item.security ?? (item.port === 465 ? "tls" : "starttls") } : {};
     return { ...entry, item: { ...item, ...security, name: entry.id, source, bound: boundDestination } };
@@ -214,7 +214,7 @@ function ChannelDetails({ channel }: { channel: Channel }) {
   const where = item.type === "smtp" && item.host ? ` · ${String(item.host)}${item.port ? `:${String(item.port)}` : ""}` : "";
   return <>
     <p>{typeLabel(item.type)}{where}{to}</p>
-    {bound(item) && <p>Secret references and their destination are set on the host.</p>}
+    {bound(item) && <p>Destination fields are fixed here. Change secret references on the host. For inline headers or body, change the URL and replace or remove those values together in the Config file tab.</p>}
     {channel.secrets.map((secret) => <p key={secret.field}><code>{secret.name ?? secret.path ?? secret.field}</code> · {secret.set || secret.exists ? "Available" : "Missing"}</p>)}
     {channel.warnings.map((warning) => <p key={warning}>{warning}</p>)}
   </>;

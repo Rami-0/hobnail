@@ -99,7 +99,8 @@ state already says ("47.4% > 1%", not "47.4% > 1% (47.4)").
 Secrets never go in `config.toml`. Put them in **`secrets.env`** next to the
 compose file (mode 600, read by compose via `env_file`), then apply with
 `docker compose up -d` (a restart is needed for env changes; config changes are
-hot-reloaded):
+hot-reloaded). Hobnail never shows these values: the Inspect tab of its own
+container lists the variable names only.
 
 ```sh
 # secrets.env
@@ -238,7 +239,7 @@ channels = ["ops-webhook", "slack", "telegram"]   # empty: shown on the page onl
 [[alerts]]
 name = "shop-up"
 type = "http"
-url = "http://192.168.1.10:8070/health"
+url = "http://192.168.1.10:8070/health"   # loopback or link-local: list the host in [http] allow_hosts
 interval = "60s"                  # default 60s, at least 5s
 timeout = "5s"                    # default 5s; at least 1s, not longer than interval
 expect_status = 200               # default: any 2xx/3xx (redirects are not followed)
@@ -286,9 +287,17 @@ Template variables: `{{rule}}`, `{{subject}}` (container name, URL,
 (firing / recovery / test), `{{title}}` and, in webhook bodies,
 `{{message}}`.
 
-Secret values are never logged or returned in ordinary client payloads. Channels obey `[http] allow_hosts`. State lives in
+Secret values are never logged or returned in ordinary client payloads. Channels obey `[http] allow_hosts` and, like
+widgets, refuse loopback, link-local and metadata addresses unless the host is
+listed there by exact name (see
+[Outgoing HTTP](../configuration.md#outgoing-http)). State lives in
 `{data_dir}/alerts-state.json`. Test a channel with
 `hobnail notify-test <channel>`.
+
+A webhook with hidden headers or a body keeps its destination fixed in the
+form. To change it, use the Config file tab and re-enter or remove those
+values together with the URL, or edit the file on the host. Other channel
+fields remain editable.
 
 ## Testing without real services
 

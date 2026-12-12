@@ -1352,7 +1352,7 @@ pub(super) fn suggestions(
     let apps = browser_host
         .filter(|_| !scoped && cfg.docker.enabled)
         .map(|host| {
-            let own = super::detect::own_container(&snap.containers, &super::detect::hostname());
+            let own = state.env.own_container.find(&snap.containers);
             super::detect::apps(&cfg, &snap.containers, own, host)
         })
         .unwrap_or_default()
