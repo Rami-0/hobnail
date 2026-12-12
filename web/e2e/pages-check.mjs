@@ -236,6 +236,7 @@ try {
       for (const key of ['ArrowRight','ArrowLeft','End','Home']) {
         await inp.key(key); await wait(`document.activeElement?.matches('[data-testid="ctr-tabs"] a')`, `detail tabs support ${key}`);
       }
+      if (inp.touch) await inp.click('[data-testid="drawer-open"]');
       await inp.click('[data-testid="user"]');
       await wait(`!!document.querySelector('[role="menu"]')`, "account menu opens");
       await wait(`!!document.activeElement?.closest('[role="menu"]')`, "opening the menu focuses an item");
@@ -243,6 +244,10 @@ try {
         await inp.key(key); await wait(`!!document.activeElement?.closest('[role="menu"]')`, `menu supports ${key}`);
       }
       await inp.key('Escape');
+      if (inp.touch) {
+        await wait(`document.activeElement?.dataset.testid === 'user'`, "Escape returns to the drawer account button");
+        await inp.click('.side-close');
+      }
       await load("/app/alerts", ".history-events li");
       await wait(`document.querySelector(${q('[aria-label="Firing now"]')})?.textContent.includes("svc004")`, "firing alert arrives through the live model", 15000);
       await tab.shot(path.join(out, `${label}-alerts.png`));

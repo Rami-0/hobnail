@@ -464,6 +464,21 @@ export function Shell({ title: routeTitle, children }: { title: string; children
     };
   }, [b?.scoped, b?.role, current, palette, setOpen, boardId, inWall]);
 
+  const account = <Account inDrawer={phone} onAccount={() => {
+    // As with a sidebar link, replace the drawer's history entry.
+    const replace = drawer.current.pushed;
+    if (phone) setOpen(false, { viaBack: true });
+    navigate("/app/account", { replace });
+  }} />;
+  const preferences = (
+    <>
+      <ThemeButton />
+      <Button variant="ghost" type="button" className="icon-btn pwa-reload" aria-label="Reload this page" title="Reload" onClick={() => window.location.reload()}>
+        <RefreshCwIcon aria-hidden="true" />
+      </Button>
+    </>
+  );
+
   // ---- banners ----
   const dockerError = b?.features.docker ? (containerDockerError ?? b.docker_error) : null;
   const overPage = open && !wide && !inWall;
@@ -490,6 +505,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
             site={b?.title ?? null}
             open={open}
             phone={phone}
+            drawerTools={phone && <div className="drawer-tools" key={open ? "open" : "closed"}>{account}{preferences}</div>}
             wide={wide}
             rail={rail}
             palette={palette}
@@ -538,11 +554,7 @@ export function Shell({ title: routeTitle, children }: { title: string; children
                 <SearchIcon aria-hidden="true" />
               </Button>
             )}
-            <ThemeButton />
-            <Button variant="ghost" type="button" className="icon-btn pwa-reload" aria-label="Reload this page" title="Reload" onClick={() => window.location.reload()}>
-              <RefreshCwIcon aria-hidden="true" />
-            </Button>
-            <Account />
+            {!phone && <>{preferences}{account}</>}
           </header>}
           <main id="main" tabIndex={-1} ref={mainRef}>
             {lost && <LoadError>Could not load part of Hobnail.</LoadError>}

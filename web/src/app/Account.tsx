@@ -1,7 +1,6 @@
-import { LogOutIcon, UserIcon } from "lucide-react";
+import { ChevronsUpDownIcon, LogOutIcon, UserIcon } from "lucide-react";
 
 import { api, useSession } from "../api/session.ts";
-import { navigate } from "./router.ts";
 import { Menu } from "../ui/Menu.tsx";
 import { toast } from "../ui/toast.ts";
 
@@ -15,7 +14,7 @@ export async function signOut(): Promise<void> {
   window.location.replace(`/app/login?next=${next}`);
 }
 
-export function Account() {
+export function Account({ inDrawer, onAccount }: { inDrawer: boolean; onAccount: () => void }) {
   const s = useSession();
   const user = s.session?.user;
   if (!user) return null;
@@ -28,13 +27,13 @@ export function Account() {
       <Menu
         label={`Account: ${user.name}, ${initials}`}
         testId="user"
-        triggerClassName="icon-btn"
+        triggerClassName={inDrawer ? "drawer-user" : "icon-btn"}
+        align={inDrawer ? "start" : "end"}
         trigger={
           <>
-            {/* The name first, so the button's text reads "admin AD" in the
-                order its label names them. */}
-            <span className="sr">{user.name}</span>
+            <span className={inDrawer ? "drawer-name" : "sr"}>{user.name}</span>
             <span className="account-avatar">{initials}</span>
+            {inDrawer && <ChevronsUpDownIcon aria-hidden="true" />}
           </>
         }
         header={
@@ -42,7 +41,7 @@ export function Account() {
             Signed in as <strong>{user.name}</strong>
           </>
         }
-        items={[{ label: "Account", icon: <UserIcon aria-hidden="true" />, onSelect: () => navigate("/app/account") }, { label: "Sign out", danger: true, separator: true, icon: <LogOutIcon aria-hidden="true" />, testId: "signout", onSelect: () => void signOut() }]}
+        items={[{ label: "Account", icon: <UserIcon aria-hidden="true" />, onSelect: onAccount }, { label: "Sign out", danger: true, separator: true, icon: <LogOutIcon aria-hidden="true" />, testId: "signout", onSelect: () => void signOut() }]}
       />
     </div>
   );

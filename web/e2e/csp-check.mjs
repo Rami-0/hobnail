@@ -130,7 +130,9 @@ try {
       assert.ok(await tab.until(`!!document.querySelector('[data-testid="board-editor"]')`));
       assert.ok(await open('[data-testid="board-add-item"]', `!!document.querySelector('[data-testid="board-picker"]')`));
       await inp.click('[data-testid="board-cancel"]');
-      await open('[data-testid="user"]', `!!document.querySelector('[role="menu"]')`);
+      if (inp.touch) await inp.click('[data-testid="drawer-open"]');
+      assert.ok(await open('[data-testid="user"]', `!!document.querySelector('[role="menu"]')`));
+      if (inp.touch) await inp.click('.side-close');
       await inp.key('k',{modifiers:2}); assert.ok(await tab.until(`!!document.querySelector('[data-testid="palette"]')`)); await inp.key('Escape');
       await inp.key('?'); assert.ok(await tab.until(`!!document.querySelector('[data-testid="shortcuts"]')`)); await inp.key('Escape');
       await tab.send('Network.clearBrowserCookies'); await visit('/app/login','form[data-testid="login"]');

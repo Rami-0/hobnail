@@ -220,6 +220,13 @@ async function runPass(size, scheme) {
   await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 0 });
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
   const name = `${size.w}-${scheme}`;
+  const openAccount = async () => {
+    if (size.w < 700) {
+      await click('[data-testid="drawer-open"]');
+      await until(`document.documentElement.classList.contains('side-open') && !document.querySelector('#side').getAnimations().length`);
+    }
+    await click('[data-testid="user"]');
+  };
   const step = async (what, fn) => {
     try { return check(await fn(), what); } catch (e) { return check(false, what, String(e.message || e)); }
   };
@@ -254,7 +261,7 @@ async function runPass(size, scheme) {
     if (!(await step("Skip setup reaches the last step", () => until(`document.querySelector('[data-testid="setup-step"]')?.textContent === "Create your board"`)))) return summarise();
     await click('[data-testid="setup-create"]');
     if (!(await step("onboarding signs in the owner", () => until(`!!document.querySelector('[data-testid="user"]')`, 10000)))) return summarise();
-    await click('[data-testid="user"]');
+    await openAccount();
     await until(`!!document.querySelector('button[data-testid="signout"]')`, 3000);
     await until(`!document.querySelector('.menu-body')?.getAnimations().length`, 2000);
     await click('button[data-testid="signout"]');
@@ -347,7 +354,7 @@ async function runPass(size, scheme) {
   // 5. sign out
   await step('signing out returns to the login form', async () => {
     // Phase 1: sign out sits in the account menu that [data-testid="user"] opens.
-    if (!(await until(`!!document.querySelector('button[data-testid="signout"]') && document.querySelector('button[data-testid="signout"]').offsetParent !== null`, 300))) await click('[data-testid="user"]');
+    if (!(await until(`!!document.querySelector('button[data-testid="signout"]') && document.querySelector('button[data-testid="signout"]').offsetParent !== null`, 300))) await openAccount();
     if (!(await until(`!!document.querySelector('button[data-testid="signout"]')`, 3000))) return false;
     // The menu grows from its button: aim once it has settled.
     await until(`!document.querySelector('.menu-body')?.getAnimations().length`, 2000);

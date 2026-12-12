@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { input, launch, q, sleep } from "./cdp.mjs";
+import { setupCode } from "./setup-code.mjs";
 
 const base = new URL(process.argv[2]);
 assert.ok(["127.0.0.1", "localhost"].includes(base.hostname) && !["3200", "3300", ""].includes(base.port), "throwaway loopback instance required");
@@ -17,7 +18,7 @@ async function api(route, method = "GET", body) {
   return text ? JSON.parse(text) : null;
 }
 const session = await api("session");
-const login = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), { method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: process.env.HB_PASSWORD }) });
+const login = await fetch(new URL(session.owner_exists ? "/api/login" : "/api/v1/onboarding/owner", base), { method: "POST", headers: { Origin: base.origin, "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: process.env.HB_PASSWORD, setup_code: session.owner_exists ? undefined : setupCode }) });
 assert.ok(login.ok, `login: ${login.status}`);
 owner = { cookie: login.headers.get("set-cookie").split(";")[0], csrf: (await login.json()).csrf };
 const original = (await api("bootstrap")).home_board;
@@ -41,6 +42,18 @@ try {
   assert.ok(await tab.ev(`!!document.querySelector('#root .boot[role=status]')`), "static loading mark before app execution");
   await go(`/app/boards/${board.id}`);
   await ready(`!!document.querySelector('[data-testid=board-set-home]')`);
+  for (const width of [320, 360, 390, 430, 700, 1440]) {
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 700 });
+    await ready(`!!document.querySelector('#side [data-testid=user]') === ${width < 700}`, "account follows the breakpoint");
+    assert.ok(await tab.ev(`(() => {
+      const header = document.querySelector('header.top');
+      const title = header.querySelector('.crumb .title');
+      const tools = [...header.querySelectorAll('.top-tools button')];
+      return title.clientWidth >= 60 && header.scrollWidth <= header.clientWidth &&
+        tools.length === 4 && tools.every(b => b.scrollWidth <= b.clientWidth + 1 &&
+          (innerWidth >= 700 || (b.offsetWidth >= 44 && b.offsetHeight >= 44)));
+    })()`), `${width}: room for the board name and all actions`);
+  }
   await inp.click('[data-testid="board-set-home"]');
   await ready(`!document.querySelector('[data-testid=board-set-home]')`);
   await ready(`document.querySelector('.toast')?.textContent.includes(${q(`${board.name} is now your home board`)})`);

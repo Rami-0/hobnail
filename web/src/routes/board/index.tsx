@@ -1,5 +1,5 @@
 import { memo, useMemo, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, LayoutGridIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, HouseIcon, LayoutGridIcon, Maximize2Icon, PencilIcon, PlusIcon } from "lucide-react";
 import { itemCount as countItems, rectOf, reduceDocument } from "../../boards/document.ts";
 import { BoardVersions } from "../../boards/versions.ts";
 import { readingOrder, rows as rowCount } from "../../boards/grid.ts";
@@ -240,17 +240,17 @@ export default function BoardPage() {
   const sub = itemCount > 0 ? `${itemCount} ${itemCount === 1 ? "tile" : "tiles"} in ${shown.length} ${shown.length === 1 ? "section" : "sections"}` : "";
   return <><div className="page board-page" data-testid="board" {...boardLook(view.document.appearance)}>
     {!wall && <TopTools>
-      <Button variant="ghost" data-testid="board-wall" onClick={() => enterWall(id, null)}>Wall mode</Button>
-      {admin && !b?.scoped && !home && <Button variant="ghost" data-testid="board-set-home" disabled={savingHome} onClick={async () => {
+      <Button variant="ghost" data-testid="board-wall" icon={<Maximize2Icon aria-hidden="true" />} title="Wall mode" onClick={() => enterWall(id, null)}><span className="bar-label">Wall mode</span></Button>
+      {admin && !b?.scoped && !home && <Button variant="ghost" data-testid="board-set-home" icon={<HouseIcon aria-hidden="true" />} title="Set as home" disabled={savingHome} onClick={async () => {
         setSavingHome(true);
         const result = await api.request("PATCH", "/api/v1/settings", { body: { home_board: id } });
         if (result.kind === "ok") { await fetchBootstrap(); toast(`${view.board.name} is now your home board`, { kind: "ok" }); }
         else setError(result.message);
         setSavingHome(false);
-      }}>Set as home</Button>}
+      }}><span className="bar-label">Set as home</span></Button>}
       {admin && <>
-      <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
-      <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>
+      <Button variant="ghost" data-testid="board-add-widget" icon={<PlusIcon aria-hidden="true" />} aria-label="Add widget" title="Add widget" onClick={() => void openEditor("widgets", true)}><span className="bar-label">Add widget</span></Button>
+      <Button variant="ghost" data-testid="board-edit" icon={<PencilIcon aria-hidden="true" />} aria-label="Edit board" title="Edit board" onClick={() => void openEditor()}><span className="bar-label">Edit board</span></Button>
       </>}
     </TopTools>}
     {home ? <HomeHead name={session?.user?.name} board={view.board.name} sub={sub} look={back.look} crashes={back.crashes} />

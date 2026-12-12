@@ -51,6 +51,10 @@ try {
 
       // Shell chunks fail soft: the account menu keeps its trigger, the
       // palette does not open, and the page stays.
+      if (inp.touch) {
+        await inp.click('[data-testid="drawer-open"]');
+        await sleep(1000); // Let the focused sidebar link finish prefetching.
+      }
       await block("*.js");
       await inp.click('button[data-testid="user"]');
       assert.ok(await blocked(), "menu asset returned 404");
@@ -58,6 +62,8 @@ try {
       assert.ok(await inp.box('button[data-testid="user"]', false), "menu trigger stays");
       assert.equal(await tab.ev(`document.querySelector('[role="menu"]')`), null, "no menu opened");
       console.log(`${label}: missing menu chunk keeps the trigger and the page`);
+
+      if (inp.touch) await inp.click('.side-close');
 
       // A missing palette chunk closes the palette again (shortcuts work)
       // and offers a reload.

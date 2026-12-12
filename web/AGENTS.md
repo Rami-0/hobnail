@@ -142,9 +142,8 @@ CSP; check CSP against the built client served by Rust.
 | `[data-testid="docker-banner"]`, `[data-testid="config-banner"]` | Docker unreachable; config error (signed in only) |
 
 Also present: `[data-testid="theme"]` (theme button), `[data-testid="no-password"]`
-(owner onboarding). The `[data-testid="user"]` element became the
-account menu's button in Phase 1, so the sign-out check opens it before
-clicking `signout`.
+(owner onboarding). Under 700 px, open More (`drawer-open`) to reach the account and theme buttons.
+Open the account menu (`user`) before clicking `signout`.
 
 ## UI SDK reading instructions (decision §1, rules 1–8)
 

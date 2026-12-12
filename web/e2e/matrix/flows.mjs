@@ -41,6 +41,15 @@ async function navigate(h, href) {
   } else await link.click();
   await h.page.waitForURL((u) => u.pathname === href);
 }
+async function accountButton(page) {
+  const user = page.locator(tid("user"));
+  await user.waitFor({ state: "attached" });
+  if (await page.locator(`#side[inert] ${tid("user")}`).count()) {
+    await page.locator(tid("drawer-open")).click();
+  }
+  await user.waitFor();
+  return user;
+}
 /** Submit the filled login form, waiting out a rate-limit pause. */
 async function signIn(h) {
   const { page } = h;
@@ -147,7 +156,7 @@ export const flows = {
     // speech user can say what they see ("click AD").
     const [label, initials] = await page.locator(`button${tid("user")}`).evaluate((b) => [b.getAttribute("aria-label"), b.querySelector(".account-avatar")?.textContent ?? ""]);
     assert.ok(initials.length === 2 && label.endsWith(`, ${initials}`), `account button "${label}" names its initials "${initials}"`);
-    await page.locator(tid("user")).click();
+    await (await accountButton(page)).click();
     await page.locator(tid("signout")).waitFor();
     await h.state("account menu");
     await page.locator(tid("signout")).click();
@@ -430,7 +439,7 @@ export const flows = {
       await p2.locator('form[data-testid="invite"] input[name="password"]').fill(f.password);
       await p2.locator('form[data-testid="invite"] input[name="confirm"]').fill(f.password);
       await p2.locator('form[data-testid="invite"] button[type="submit"]').click();
-      await p2.locator(tid("user")).waitFor();
+      await p2.locator(tid("user")).waitFor({ state: "attached" });
       assert.ok((await p2.locator(tid("user")).getAttribute("aria-label")).includes(name), "invited user signs in");
       await h2.state("invited user signed in");
       const left = await h2.flush();
@@ -495,7 +504,7 @@ export const flows = {
     await page.keyboard.press("Tab");
     await h.state("filter by keyboard");
     // The account menu opens and closes from the keyboard.
-    await page.locator(tid("user")).focus();
+    await (await accountButton(page)).focus();
     await page.keyboard.press("Enter");
     await page.locator(tid("signout")).waitFor();
     await h.state("account menu by keyboard");

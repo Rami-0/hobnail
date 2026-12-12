@@ -593,6 +593,7 @@ export interface SidebarProps {
   open: boolean;
   /** Under 700 px: a drawer, out of the tab order while closed. */
   phone: boolean;
+  drawerTools: ReactNode;
   wide: boolean;
   rail: boolean;
   /** The palette is open (the Jump to… button says so). */
@@ -614,6 +615,7 @@ export function Sidebar({
   site,
   open,
   phone,
+  drawerTools,
   wide,
   rail,
   palette,
@@ -748,6 +750,7 @@ export function Sidebar({
         </div>
       </div>
       {b && !b.scoped && b.features.system && (!phone || open) && <LoadBoundary fallback={null} failed={null}><Usage /></LoadBoundary>}
+      {drawerTools}
       <div className="side-foot">
         <LiveIndicator />
         {/* The footer wraps so the footprint and release link remain readable. */}
