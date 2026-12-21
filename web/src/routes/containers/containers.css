@@ -156,3 +156,83 @@ tbody.none td{padding:0}
 .ctbl .nm{min-height:var(--hit);min-width:var(--hit);max-width:100%;overflow:hidden}
 /* touch: the two row actions sit 12 px apart so their 44 px tap areas do not overlap */
 @media (pointer:coarse),(max-width:699px){:is(.ct,.cd) .ra{gap:var(--s-3)}}
+
+/* Personal order. Pins stay in one column, separate from the fold target. */
+.ct .order-bar,.ctbl .grp-name,.ctbl .order-tools{display:flex;align-items:center}
+.ct .order-bar{justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
+.ct .order-bar .btn-ghost{color:var(--text-2)}
+.ctbl .grp-t{min-width:0}
+.ctbl .nm .sub{overflow:hidden;text-overflow:ellipsis;max-width:50%}
+.ctbl .nm-t{flex-shrink:0;max-width:100%}
+@container (width<800px){
+ .ctbl tr.row .c-name a.nm{flex-direction:column;align-items:flex-start;justify-content:center}
+ .ctbl .nm .sub{margin:0;max-width:100%;min-width:0}
+}
+.ctbl .order-tools{flex:none;margin-left:auto}
+.ctbl .order-tools .btn{flex:none}
+.ctbl .order-tools .pin-item svg{width:14px;height:14px;transform:rotate(35deg)}
+.ctbl .order-tools .pin-item[aria-pressed=true]{background:transparent;color:var(--accent-fg)}
+.ctbl .pin-item[aria-pressed=true] svg{fill:currentColor}
+.ctbl .order-tools .pin-item:hover{background:var(--accent)}
+@media (hover:hover) and (pointer:fine){
+ .ctbl tr:not(:hover,:focus-within) .pin-item[aria-pressed=false]{opacity:.55}
+}
+
+/* While arranging, leave the whole width for the name and move controls. */
+[data-reordering] .ctbl thead,[data-reordering] .ctbl tr:is(.row,.grp-h)>:not(.c-name){display:none}
+[data-reordering] .ctbl{display:flex;flex-direction:column;position:relative;overflow-anchor:none;background:none;box-shadow:none}
+[data-reordering] .ctbl caption{order:1}
+[data-reordering] .ctbl tbody{background:var(--card)}
+[data-reordering] .ctbl tbody:first-of-type{border-radius:var(--r-lg) var(--r-lg) 0 0}
+[data-reordering] .ctbl tbody:last-of-type{border-radius:0 0 var(--r-lg) var(--r-lg)}
+.ctbl .nc{flex:1}
+[data-reordering] .ctbl :is(caption,tbody,tr.row,.c-name){display:block}
+[data-reordering] .ctbl tr.row{content-visibility:visible}
+[data-reordering] .ctbl .grp-h{display:flex}
+[data-reordering] .ctbl .grp-h th.c-name{height:auto;padding-block:3px}
+[data-reordering] .ctbl td.c-name{display:flex;align-items:center;padding-left:10px}
+[data-reordering] .ctbl .namecell{width:100%;gap:var(--s-2)}
+[data-reordering] .ctbl.grouped .namecell{padding-left:var(--s-6)}
+[data-reordering] .ctbl .order-tools{gap:var(--s-1)}
+.ctbl .order-grip{order:-1;flex:none;display:grid;place-items:center;width:var(--ctl-icon);height:var(--ctl-icon);border-radius:var(--r-sm);color:var(--text-2)}
+.ctbl .order-grip:not(:empty){cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.ctbl .order-grip svg{width:18px;height:18px}
+.ctbl .order-grip:not(:empty):hover,.ctbl [data-lifted] .order-grip:not(:empty){color:var(--accent-fg);background:var(--accent)}
+.ctbl[data-dragging]{user-select:none}
+.ctbl[data-dragging] *{cursor:grabbing!important}
+.ctbl[data-dragging]::before{content:"";position:absolute;z-index:1;inset:0 0 auto;height:var(--slot-height);transform:translateY(var(--slot-y));border-radius:var(--r-sm);border:1px dashed var(--accent-fg);background:color-mix(in srgb,var(--accent-fg) 8%,transparent);pointer-events:none}
+.ctbl[data-dragging=stack] tbody.grp,.ctbl[data-dragging=row] tr.row{position:relative;background:var(--card)}
+.ctbl[data-dragging=stack] tbody.grp:not([data-lifted]),.ctbl[data-dragging=row] tr.row:not([data-lifted]){transition:transform calc(180ms * var(--k)) var(--out)}
+.ctbl[data-dragging] [data-lifted]{z-index:2;border-radius:var(--r-sm);box-shadow:0 0 0 1px var(--accent-fg),var(--shadow-sm);overflow:hidden}
+.ctbl[data-dragging] [data-lifted] .c-name{background:color-mix(in srgb,var(--accent-fg) 8%,var(--card))}
+.ctbl [data-lifted] .order-tools{visibility:hidden}
+.ctbl [data-lifted]::after{content:attr(data-position);position:absolute;right:var(--s-4);top:var(--s-2);padding:var(--s-1) var(--s-2);border-radius:var(--r-pill);background:var(--card);color:var(--accent-fg);font-size:var(--fs-xs);font-weight:600;font-variant-numeric:tabular-nums}
+@media (pointer:coarse),(max-width:699px){
+ .ctbl .grp-name{min-height:var(--hit)}
+ .ctbl .order-tools .btn,.ctbl .order-grip{width:var(--hit);height:var(--hit)}
+}
+.ctbl .stack-logs svg{display:none}
+[data-reordering] .ctbl tbody:first-of-type tr:first-child .c-name{border-radius:var(--r-lg) var(--r-lg) 0 0}
+@media (min-width:641px){
+ @container (width<830px){.ctbl .c-stack{display:none}}
+ @container (width<725px){.ctbl .c-up{display:none}}
+}
+@media (max-width:640px){
+ .ct .order-bar .chips{display:contents}
+ .ct .order-bar{justify-content:flex-start;gap:14px 6px}
+ .ct .order-bar>[data-testid=reorder]{margin-left:auto}
+ .ctbl .stack-logs span{display:none}
+ .ctbl .stack-logs svg{display:block}
+ .ctbl .grp-h .stack-logs{padding:0;width:var(--hit);height:var(--hit)}
+ .ctbl tr.grp-h>td.c-act{padding:2px 10px 2px 0;width:auto}
+ [data-reordering] .ctbl tr.row{display:block;padding:4px 10px}
+ [data-reordering] .ctbl tr.row .badge,[data-reordering] .ctbl tr.row .icon{display:none}
+ [data-reordering] .ctbl .order-tools{gap:0}
+ [data-reordering] .ctbl .namecell{gap:var(--s-1)}
+ [data-reordering] .ctbl.grouped .namecell{padding-left:var(--s-2)}
+ .ctbl .namecell{min-height:var(--hit)}
+ .ctbl tr.row .nm{margin-block:-5px}
+ [data-reordering] .ctbl .grp-t .cnt{display:none}
+ [data-reordering] .ctbl .grp-n{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+ [data-reordering] .ctbl .grp-t{padding:0;height:auto;min-height:var(--hit)}
+}

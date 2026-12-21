@@ -35,9 +35,11 @@
 
 /* two panes that slide: the pages, and Settings' own pages */
 .deck{flex:1;min-height:0;overflow:hidden;margin:0 -2px}
-.track{display:flex;width:200%;height:100%;transition:transform var(--m-3) var(--out)}
+/* The empty half of the track extends over the page in rail mode. Only
+   the visible pane should intercept clicks and drags. */
+.track{pointer-events:none;display:flex;width:200%;height:100%;transition:transform var(--m-3) var(--out)}
 .track.deep{transform:translateX(-50%)}
-.pane{position:relative;width:50%;height:100%;overflow:hidden auto;overscroll-behavior:contain;padding:0 2px 8px;scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent;transition:opacity calc(var(--m-3) * .7) var(--out),visibility 0s linear var(--m-3)}
+.pane{pointer-events:auto;position:relative;width:50%;height:100%;overflow:hidden auto;overscroll-behavior:contain;padding:0 2px 8px;scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent;transition:opacity calc(var(--m-3) * .7) var(--out),visibility 0s linear var(--m-3)}
 /* short windows (200 % zoom, a phone on its side): the whole sidebar scrolls
    as one list, so every link and its foot stay reachable (after .deck and
    .pane, which it overrides) */

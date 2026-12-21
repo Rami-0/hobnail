@@ -6,7 +6,7 @@ import type { GroupRow } from "../../api/gen/GroupRow.ts";
 import { isProblem } from "../../live/problems.ts";
 
 export type StateFilter = "" | "running" | "stopped" | "problem";
-export type SortKey = "name" | "state" | "cpu" | "mem" | "uptime" | "stack";
+export type SortKey = "name" | "state" | "cpu" | "mem" | "uptime" | "stack" | "custom";
 export type Dir = "asc" | "desc";
 export type Grouping = "stack" | "flat";
 
@@ -29,6 +29,7 @@ export const SORTS: readonly { key: SortKey; label: string }[] = [
   { key: "uptime", label: "Uptime" },
   { key: "cpu", label: "CPU" },
   { key: "mem", label: "Memory" },
+  { key: "custom", label: "Custom" },
 ];
 
 const SORT_KEYS = new Set<string>(SORTS.map((s) => s.key));
@@ -80,7 +81,7 @@ export function parseView(search: string, remembered: Remembered | null = null):
     state: STATES.has(state) ? (state as StateFilter) : "",
     stack: p.get("stack") ?? "",
     sort: SORT_KEYS.has(sort) ? (sort as SortKey) : "name",
-    dir: dir === "asc" || dir === "desc" ? dir : null,
+    dir: sort !== "custom" && (dir === "asc" || dir === "desc") ? dir : null,
     group: group === "stack" || group === "flat" ? group : null,
   };
 }
