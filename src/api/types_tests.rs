@@ -146,6 +146,8 @@ fn files() -> Vec<(String, String)> {
         render::<GroupRow>(),
         render::<Hello>(),
         render::<super::host::HostView>(),
+        render::<super::host::HostPower>(),
+        render::<super::host::HostBattery>(),
         render::<super::docker_disk::DockerDisk>(),
         render::<crate::docker::DiskSummary>(),
         render::<crate::docker::DiskCategory>(),

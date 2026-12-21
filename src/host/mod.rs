@@ -75,6 +75,8 @@ pub(crate) fn live_sample(state: &AppState, scan: bool) -> (Arc<Host>, Option<Ar
                 t.load = h.load;
                 t.uptime = h.uptime;
                 t.sensors = std::mem::take(&mut h.sensors);
+                t.batteries = std::mem::take(&mut h.batteries);
+                t.ac_online = h.ac_online;
                 t.mounts = std::mem::take(&mut h.mounts);
                 h = t;
             }
@@ -157,6 +159,10 @@ pub fn series_rows(h: &Host) -> Vec<(String, Option<f64>)> {
         if s.kind == parse::SensorKind::Temp {
             push(format!("temp.{}", s.key), Some(s.value));
         }
+    }
+    for b in &h.batteries {
+        push(format!("battery.{}.charge", b.name), b.charge_pct);
+        push(format!("battery.{}.power", b.name), b.power_w);
     }
     r
 }

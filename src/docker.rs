@@ -1084,8 +1084,10 @@ pub fn top_blocking(socket: &str, id: &str) -> Result<Top, String> {
 
 /// `/system/df` sizes every layer, container and volume: 5 s on a quiet
 /// dev host with ~60 images and 1,000 build-cache records, 26 s on the same
-/// host under heavy load. The whole answer must arrive within this.
-pub const DF_TIMEOUT: Duration = Duration::from_secs(60);
+/// host under heavy load, ~100 s for 140 GB of images with the containerd
+/// store. It runs in the background (nobody waits on it), so the limit only
+/// bounds a Docker that never answers.
+pub const DF_TIMEOUT: Duration = Duration::from_secs(300);
 /// Largest `/system/df` body accepted (a build cache can list thousands of records).
 const MAX_DF_BODY: usize = 16 * 1024 * 1024;
 /// How many unused images the summary names.

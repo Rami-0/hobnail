@@ -564,3 +564,105 @@ pub fn read_hwmon(sys: &Path) -> Vec<Sensor> {
     }
     out
 }
+
+/// One battery under `<sys>/class/power_supply` (`type` = Battery).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Battery {
+    /// `BAT0`.
+    pub name: String,
+    /// The kernel's word: Charging, Discharging, Full, Not charging, Unknown.
+    pub status: String,
+    /// Charge now, percent.
+    pub charge_pct: Option<f64>,
+    /// Watt-hours it holds when full now, when full new, and now. Batteries
+    /// that report charge (µAh) instead are converted with their voltage.
+    pub full_wh: Option<f64>,
+    pub design_wh: Option<f64>,
+    pub now_wh: Option<f64>,
+    /// Full now in percent of full when new (wear), from energy or charge.
+    pub health_pct: Option<f64>,
+    /// Watts flowing in or out (always positive; `status` says which way).
+    pub power_w: Option<f64>,
+    /// `None` when the battery does not count (many report 0).
+    pub cycles: Option<u64>,
+    pub technology: Option<String>,
+    pub vendor: Option<String>,
+    pub model: Option<String>,
+}
+
+/// Whether any mains adapter is plugged in (`None`: no adapter reported),
+/// and every battery, sorted by name. Peripheral batteries (a mouse's,
+/// `scope` = Device) are left out.
+pub fn read_power(sys: &Path) -> (Option<bool>, Vec<Battery>) {
+    let mut out = Vec::new();
+    let mut ac: Option<bool> = None;
+    let Ok(rd) = std::fs::read_dir(sys.join("class/power_supply")) else {
+        return (None, out);
+    };
+    let mut dirs: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    let text = |dir: &Path, f: &str| {
+        std::fs::read_to_string(dir.join(f))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    for dir in dirs {
+        match text(&dir, "type").as_deref() {
+            Some("Mains") => {
+                let online = text(&dir, "online").as_deref() == Some("1");
+                ac = Some(ac.unwrap_or(false) || online);
+            }
+            Some("Battery") if text(&dir, "scope").as_deref() != Some("Device") => {
+                let num = |f: &str| read_num(&dir.join(f)).filter(|v| *v >= 0.0);
+                // µV; the design minimum is the conventional base for Wh.
+                let volts = num("voltage_min_design")
+                    .or_else(|| num("voltage_now"))
+                    .filter(|v| *v > 0.0)
+                    .map(|v| v / 1e6);
+                let energy = |e: &str, c: &str| {
+                    num(e)
+                        .map(|v| v / 1e6)
+                        .or_else(|| num(c).zip(volts).map(|(c, v)| c / 1e6 * v))
+                };
+                let full_wh = energy("energy_full", "charge_full");
+                let design_wh = energy("energy_full_design", "charge_full_design");
+                let now_wh = energy("energy_now", "charge_now");
+                let ratio = |a: Option<f64>, b: Option<f64>| {
+                    a.zip(b)
+                        .filter(|(_, b)| *b > 0.0)
+                        .map(|(a, b)| (a / b * 100.0).clamp(0.0, 150.0))
+                };
+                let health_pct = ratio(num("energy_full"), num("energy_full_design"))
+                    .or_else(|| ratio(num("charge_full"), num("charge_full_design")));
+                let power_w = num("power_now").map(|p| p / 1e6).or_else(|| {
+                    num("current_now")
+                        .zip(num("voltage_now"))
+                        .map(|(i, v)| i / 1e6 * v / 1e6)
+                });
+                let charge_pct = num("capacity")
+                    .or_else(|| ratio(now_wh, full_wh))
+                    .map(|v| v.clamp(0.0, 100.0));
+                out.push(Battery {
+                    name: dir
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    status: text(&dir, "status").unwrap_or_else(|| "Unknown".into()),
+                    charge_pct,
+                    full_wh,
+                    design_wh,
+                    now_wh,
+                    health_pct,
+                    power_w,
+                    cycles: num("cycle_count").filter(|c| *c > 0.0).map(|c| c as u64),
+                    technology: text(&dir, "technology").filter(|t| t != "Unknown"),
+                    vendor: text(&dir, "manufacturer"),
+                    model: text(&dir, "model_name"),
+                });
+            }
+            _ => {}
+        }
+    }
+    (ac, out)
+}

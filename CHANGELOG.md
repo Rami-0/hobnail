@@ -4,6 +4,19 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## Unreleased
+
+### Host
+- The Host page is split into tabs: Overview, Processes, Storage, Network
+  and Hardware. Overview is a row of stat tiles with sparklines; each opens
+  a side sheet with the detail. History is unchanged.
+- Battery: charge, health (capacity against design), time left, power and
+  cycles, in a tile, a sheet and the Hardware tab; machines without one say
+  so. Battery charge and power are recorded in history.
+- Docker disk no longer sits on a skeleton on big hosts: Docker measures in
+  the background (it can take minutes) and the section fills in when done,
+  then always shows the last figures at once.
+
 ## 0.1.6
 
 ### Before you upgrade

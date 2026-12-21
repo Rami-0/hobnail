@@ -67,7 +67,7 @@ test("a recent Copy restart command copies for the container picked, not another
 
 test("Docker disk opens the Host section, is found by what it does, and is not offered when unavailable", () => {
   const [item] = dockerDiskItem(true);
-  assert.equal(item?.href, "/app/host#docker-disk");
+  assert.equal(item?.href, "/app/host?tab=storage#docker-disk");
   assert.deepEqual(rankPalette(dockerDiskItem(true), "prune").map((i) => i.name), ["Docker disk"]);
   assert.deepEqual(rankPalette(dockerDiskItem(true), "reclaim").map((i) => i.name), ["Docker disk"]);
   assert.deepEqual(dockerDiskItem(false), []);

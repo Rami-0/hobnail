@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::parse::{self, CpuTimes, DiskIo, IfKind, Mem, NetDev, Psi, Sensor, VmStat};
+use super::parse::{self, Battery, CpuTimes, DiskIo, IfKind, Mem, NetDev, Psi, Sensor, VmStat};
 
 /// CPU time split in percent of the time window (of all cores for the
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -106,6 +106,10 @@ pub struct Host {
     pub veths: usize,
     pub sensors: Vec<Sensor>,
     pub gpus: Vec<Gpu>,
+    /// A mains adapter is plugged in (`None`: none reported).
+    pub ac_online: Option<bool>,
+    /// Empty: this machine has no battery.
+    pub batteries: Vec<Battery>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -306,6 +310,7 @@ impl Collector {
         }
         h.sensors = parse::read_hwmon(&self.sys);
         h.gpus = gpus(&self.sys);
+        (h.ac_online, h.batteries) = parse::read_power(&self.sys);
         self.prev = Some(cur);
         h
     }

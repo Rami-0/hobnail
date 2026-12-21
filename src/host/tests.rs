@@ -219,6 +219,69 @@ fn hwmon_discovery() {
     assert!(read_hwmon(Path::new("/nonexistent")).is_empty());
 }
 
+#[test]
+fn batteries_energy_and_charge_and_none() {
+    let d = Dir::new("power");
+    // A laptop like the dev host's: energy in µWh, no cycle count (0).
+    let b = "class/power_supply/BAT0/";
+    for (f, v) in [
+        ("type", "Battery"),
+        ("status", "Not charging"),
+        ("capacity", "59"),
+        ("energy_full", "16140000"),
+        ("energy_full_design", "30620000"),
+        ("energy_now", "9560000"),
+        ("power_now", "1997000"),
+        ("voltage_now", "7832000"),
+        ("cycle_count", "0"),
+        ("technology", "Li-poly"),
+        ("model_name", "L15C2PB4"),
+    ] {
+        d.write(&format!("{b}{f}"), &format!("{v}\n"));
+    }
+    d.write("class/power_supply/ADP0/type", "Mains\n");
+    d.write("class/power_supply/ADP0/online", "1\n");
+    // Charge in µAh, converted with the design voltage.
+    let c = "class/power_supply/BAT1/";
+    for (f, v) in [
+        ("type", "Battery"),
+        ("status", "Discharging"),
+        ("charge_full", "4000000"),
+        ("charge_full_design", "5000000"),
+        ("charge_now", "2000000"),
+        ("voltage_min_design", "11000000"),
+        ("cycle_count", "312"),
+    ] {
+        d.write(&format!("{c}{f}"), &format!("{v}\n"));
+    }
+    // A wireless mouse's battery is not the machine's.
+    d.write("class/power_supply/hidpp_battery_0/type", "Battery\n");
+    d.write("class/power_supply/hidpp_battery_0/scope", "Device\n");
+    let (ac, bats) = read_power(&d.0);
+    assert_eq!(ac, Some(true));
+    assert_eq!(bats.len(), 2);
+    let a = &bats[0];
+    assert_eq!(
+        (a.name.as_str(), a.status.as_str()),
+        ("BAT0", "Not charging")
+    );
+    assert_eq!(a.charge_pct, Some(59.0));
+    assert!((a.health_pct.unwrap() - 52.71).abs() < 0.01);
+    assert_eq!((a.full_wh, a.design_wh), (Some(16.14), Some(30.62)));
+    assert!((a.power_w.unwrap() - 1.997).abs() < 1e-9);
+    assert_eq!(a.cycles, None);
+    let b = &bats[1];
+    assert_eq!(b.health_pct, Some(80.0));
+    assert!((b.full_wh.unwrap() - 44.0).abs() < 1e-9);
+    assert_eq!(b.charge_pct, Some(50.0));
+    assert_eq!(b.cycles, Some(312));
+    // A desktop: no battery, no adapter.
+    let e = Dir::new("nopower");
+    e.write("class/power_supply/.keep", "");
+    assert_eq!(read_power(&e.0), (None, vec![]));
+    assert_eq!(read_power(Path::new("/nonexistent")), (None, vec![]));
+}
+
 fn fixture() -> Dir {
     let d = Dir::new("host");
     d.write("proc/stat", "cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 50 0 25 400 25 0 0 0 0 0\ncpu1 50 0 25 400 25 0 0 0 0 0\n");
