@@ -118,6 +118,64 @@ fn power(host: &Host) -> HostPower {
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostGpu {
+    card: String,
+    driver: String,
+    model: Option<String>,
+    pci_id: Option<String>,
+    busy_pct: Option<f64>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostDrive {
+    name: String,
+    model: Option<String>,
+    size_bytes: Option<u64>,
+    rotational: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostHardware {
+    system_model: Option<String>,
+    cpu_model: Option<String>,
+    physical_cores: Option<usize>,
+    graphics: Vec<HostGpu>,
+    drives: Vec<HostDrive>,
+}
+
+fn hardware(host: &Host) -> HostHardware {
+    HostHardware {
+        system_model: host.machine.model.clone(),
+        cpu_model: host.machine.cpu.clone(),
+        physical_cores: host.machine.physical_cores.filter(|&n| n <= host.ncores),
+        graphics: host
+            .gpus
+            .iter()
+            .map(|g| HostGpu {
+                card: g.card.clone(),
+                driver: g.driver.clone(),
+                model: g.model.clone(),
+                pci_id: g.pci_id.clone(),
+                busy_pct: g.busy,
+            })
+            .collect(),
+        drives: host
+            .disks
+            .iter()
+            .map(|d| HostDrive {
+                name: d.name.clone(),
+                model: d.model.clone(),
+                size_bytes: d.size,
+                rotational: d.rotational,
+            })
+            .collect(),
+    }
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(super) struct HostView {
     at: u64,
     hostname: String,
@@ -131,6 +189,7 @@ pub(super) struct HostView {
     process_groups: Option<Vec<HostProcessGroup>>,
     process_lifetime: Option<bool>,
     power: HostPower,
+    hardware: HostHardware,
 }
 
 #[derive(Serialize)]
@@ -438,6 +497,7 @@ pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView 
         process_groups,
         process_lifetime: report.map(|r| r.lifetime),
         power: power(&host),
+        hardware: hardware(&host),
     }
 }
 

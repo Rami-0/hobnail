@@ -86,3 +86,16 @@ export function pressure(facts: Facts): { cpu: number | null; memory: number | n
 /** Tone of a share in percent: the vitals thresholds (amber from 80, red from 90). */
 export const tone = (share: number | null | undefined): "" | "warn" | "bad" =>
   share === null || share === undefined ? "" : share >= 90 ? "bad" : share >= 80 ? "warn" : "";
+
+/** The original API counts logical CPUs in cpu_cores. */
+export const threads = (n: number): string => `${n} ${n === 1 ? "thread" : "threads"}`;
+
+export function cpuTopology(host: Pick<HostView, "cpu_cores" | "hardware">): string {
+  const n = host.hardware?.physical_cores;
+  return [n ? `${n} ${n === 1 ? "core" : "cores"}` : null, host.cpu_cores ? threads(host.cpu_cores) : null].filter(Boolean).join(" · ");
+}
+
+export function memory(facts: Facts) {
+  const m = new Map(facts.get("Memory")?.map((v) => [v.label, v.value]));
+  return { total: m.get("Total") ?? 0, used: m.get("Used") ?? 0, available: m.get("Available") };
+}

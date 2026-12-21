@@ -351,3 +351,56 @@ fn collector_rates() {
     assert!(get("net.docker0.rx").is_none(), "bridges have no history");
     assert!(get("psi.cpu.full").is_none());
 }
+
+#[test]
+fn hardware_models_and_topology() {
+    let d = fixture();
+    d.write("proc/cpuinfo", "processor : 0\nmodel name : Example(R) Core(TM) 123 CPU @ 2.50GHz\nphysical id : 0\ncore id : 4\n\nprocessor : 1\nphysical id : 0\ncore id : 4\n");
+    d.write("sys/class/dmi/id/sys_vendor", "ACME\n");
+    d.write("sys/class/dmi/id/product_name", "1234\n");
+    d.write("sys/class/dmi/id/product_version", "Acme Notebook 14\n");
+    d.write("sys/class/drm/card0/device/vendor", "0x10de\n");
+    d.write("sys/class/drm/card0/device/device", "0x134f\n");
+    d.write("sys/class/drm/card1/device/vendor", "0x8086\n");
+    d.write("sys/class/drm/card1/device/device", "0x5916\n");
+    d.write("sys/class/drm/card1-HDMI-A-1/status", "connected\n");
+    let mut c = Collector::new(&d.path("proc"), &d.path("sys"));
+    let h = c.collect();
+    assert_eq!(h.machine.model.as_deref(), Some("Acme Notebook 14"));
+    assert_eq!(h.machine.cpu.as_deref(), Some("Example Core 123 @ 2.50GHz"));
+    assert_eq!(h.ncores, 2);
+    assert_eq!(h.machine.physical_cores, Some(1));
+    assert_eq!(h.gpus.len(), 2);
+    assert_eq!(h.gpus[0].model.as_deref(), Some("NVIDIA GeForce 920MX"));
+    assert_eq!(h.gpus[1].model.as_deref(), Some("Intel HD Graphics 620"));
+    assert_eq!(h.gpus[1].busy, None);
+    d.write("sys/class/drm/card1/device/product_name", "Driver name");
+    d.write("sys/class/drm/card1/device/gpu_busy_percent", "0");
+    let next = c.collect();
+    assert_eq!(next.gpus[1].model.as_deref(), Some("Driver name"));
+    assert_eq!(next.gpus[1].busy, Some(0.0));
+}
+
+#[test]
+fn missing_hardware_and_unrecognized_devices() {
+    let d = fixture();
+    d.write("sys/class/dmi/id/product_name", "To Be Filled By O.E.M.");
+    d.write("sys/class/dmi/id/product_serial", "private");
+    d.write("sys/class/drm/card0/device/vendor", "0xabcd");
+    d.write("sys/class/drm/card0/device/device", "0x5916");
+    let read = || Collector::new(&d.path("proc"), &d.path("sys")).collect();
+    let h = read();
+    assert!(h.machine.model.is_none() && h.machine.cpu.is_none());
+    assert_eq!(h.gpus[0].model, None);
+    assert_eq!(h.gpus[0].pci_id.as_deref(), Some("abcd:5916"));
+    d.write("sys/firmware/devicetree/base/model", "Example board\0");
+    d.write(
+        "proc/cpuinfo",
+        "processor : 0\nphysical id : 0\ncore id : 0\n\nprocessor : 1\n",
+    );
+    let h = read();
+    assert_eq!(h.machine.model.as_deref(), Some("Example board"));
+    assert_eq!(h.machine.physical_cores, None);
+    d.write("proc/cpuinfo", "processor : 0\nphysical id : 0\ncore id : 0\n\nprocessor : 1\nphysical id : 1\ncore id : 0\n");
+    assert_eq!(read().machine.physical_cores, Some(2));
+}

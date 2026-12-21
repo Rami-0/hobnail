@@ -151,3 +151,36 @@
 .dd-wait .dd-head{display:grid;gap:var(--s-2)}
 .dd-sk-big{width:40%;height:1.4em}
 .dd-sk{padding:0 var(--s-4) var(--s-4)}
+
+/* Machine identity and the same device colours used on Overview. */
+.hx-machine{position:relative;isolation:isolate;display:grid;min-width:0;gap:var(--s-3);padding:var(--s-4);border-radius:var(--r-xl);background:linear-gradient(115deg,color-mix(in srgb,var(--ch-cpu) 9%,var(--card)),var(--card) 72%);box-shadow:var(--lift)}
+.hx-machine::before{content:"";position:absolute;inset:0 0 auto auto;width:42%;height:84px;z-index:-1;border-radius:inherit;background:radial-gradient(var(--ch-cpu) 1px,transparent 1.4px) 0 0/12px 12px;opacity:.26;mask-image:linear-gradient(to left,black,transparent)}
+.hx-machine>header{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-1) var(--s-1) var(--s-2)}
+.hx-machine>header svg{box-sizing:content-box;flex:none;width:24px;height:24px;padding:11px;border-radius:14px;color:var(--ch-cpu);background:color-mix(in srgb,currentColor 12%,transparent)}
+.hx-machine h2{font-size:var(--fs-sm);font-weight:500;color:var(--text-2);margin:0}
+.hx-machine>header strong{font-size:calc(21rem/14);font-weight:600;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere}
+.hx-spec-row,.hx-health{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,256px),1fr));gap:var(--s-3);min-width:0}
+.hx-spec,.hx-model{--device:var(--ch-cpu);background:var(--sheet);padding:var(--s-4);border-radius:var(--r-lg);border:1px solid var(--line);color:var(--text);min-width:0}
+.hx-spec{display:grid;align-content:start;gap:4px;text-align:start;transition:background-color var(--m-2) var(--out),border-color var(--m-2) var(--out)}
+.hx-spec[data-kind="GPU"],.hx-model.gpu{--device:var(--ch-rx)}
+.hx-spec[data-kind="Memory"]{--device:var(--ch-mem)}
+.hx-spec[data-kind="Storage"]{--device:var(--ch-disk)}
+.hx-spec:is(:hover,:focus-visible){text-decoration:none;background:color-mix(in srgb,var(--device) 6%,var(--sheet));border-color:color-mix(in srgb,var(--device) 48%,var(--line))}
+.hx-spec-label{display:flex;align-items:center;gap:var(--s-2);margin-bottom:var(--s-1);color:var(--text-2);font-size:var(--fs-sm)}
+.hx-spec-label svg{color:var(--device);width:18px;height:18px}
+.hx-spec-label svg:last-child{margin-inline-start:auto;width:15px;height:15px;color:var(--text-3)}
+.hx-spec strong,.hx-model strong,.hx-drive-name{font-size:var(--fs-title);font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.hx-spec small{color:var(--text-2);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.hx-model{display:flex;align-items:center;gap:var(--s-3);background:color-mix(in srgb,var(--device) 9%,var(--raised));border-color:color-mix(in srgb,var(--device) 22%,transparent)}
+.hx-model svg{flex:none;color:var(--device);width:24px;height:24px}
+.hx-health{grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:var(--s-4);align-items:start}
+.hx-health .hx-sensors .line .t{overflow-wrap:anywhere}
+.hx-health .hx-sensors .hx-psi-bar{flex-basis:24%}
+@media(max-width:599px){
+ .hx-machine{padding:var(--s-3);gap:var(--s-2)}
+ .hx-machine>header strong{font-size:var(--fs-title)}
+ .hx-spec-row{gap:var(--s-2)}
+ .hx-spec{padding:var(--s-3);gap:2px}
+ .hx-spec-label{margin-bottom:2px}
+ .hx-spec strong{font-size:var(--fs-body)}
+}

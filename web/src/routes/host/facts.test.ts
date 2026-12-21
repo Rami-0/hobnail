@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byName, disks, factsOf, hottest, nets, sensors, tone } from "./facts.ts";
+import { byName, cpuTopology, disks, factsOf, hottest, memory, nets, sensors, tone } from "./facts.ts";
 import { healthVerdict, noBattery, statusWord, timeLeft } from "./battery.ts";
 import type { HostView } from "../../api/gen/HostView.ts";
 
@@ -62,4 +62,20 @@ test("battery words", () => {
   assert.match(timeLeft({ status: "Discharging", time_left_secs: 7800 }) ?? "", /left$/);
   assert.equal(noBattery({ ac_online: null, batteries: [] }), "No battery found");
   assert.equal(noBattery({ ac_online: true, batteries: [] }), "No battery, on mains power");
+});
+
+test("only counts physical cores when the topology is available", () => {
+  const hardware = { system_model: null, cpu_model: null, physical_cores: 2, graphics: [], drives: [] };
+  assert.equal(cpuTopology({ cpu_cores: 4, hardware }), "2 cores · 4 threads");
+  assert.equal(cpuTopology({ cpu_cores: 1, hardware: { ...hardware, physical_cores: 1 } }), "1 core · 1 thread");
+  assert.equal(cpuTopology({ cpu_cores: 8, hardware: { ...hardware, physical_cores: null } }), "8 threads");
+});
+
+test("memory specs distinguish zero available from a missing reading", () => {
+  assert.equal(memory(new Map()).available, undefined);
+  assert.deepEqual(memory(new Map([["Memory", [
+    { label: "Total", value: 100, unit: "bytes" },
+    { label: "Used", value: 100, unit: "bytes" },
+    { label: "Available", value: 0, unit: "bytes" },
+  ]]])), { total: 100, used: 100, available: 0 });
 });

@@ -87,6 +87,7 @@ export function Processes({ host }: { host: HostView }) {
 
 export function Storage({ host, facts, admin, docker }: { host: HostView; facts: Facts; admin: boolean; docker: boolean }) {
   const list = disks(facts);
+  const models = new Map(host.hardware?.drives.map((d) => [d.name, d.model]));
   const trails = useTrails(host.at, Object.fromEntries(list.flatMap((d) => [[`${d.name}:r`, d.read], [`${d.name}:w`, d.write]])));
   const mnts = admin ? mounts(facts) : [];
   return <div className="hx-tab">
@@ -94,6 +95,7 @@ export function Storage({ host, facts, admin, docker }: { host: HostView; facts:
       <div className="sec-h"><h2>Disks</h2></div>
       <div className="hx-cards">{list.map((d) => <article className="hx-card" key={d.name} data-testid="disk-card">
         <header><code>{d.name}</code>{d.capacity !== null && <span className="muted small">{bytes(d.capacity)}</span>}</header>
+        {models.get(d.name) && <strong className="hx-drive-name">{models.get(d.name)}</strong>}
         <div className="hx-io">
           <span><ArrowDownIcon aria-hidden="true" /><span className="sr">Read </span><b>{format(d.read, "rate")}</b></span>
           <span><ArrowUpIcon aria-hidden="true" /><span className="sr">Write </span><b>{format(d.write, "rate")}</b></span>

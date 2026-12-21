@@ -13,6 +13,7 @@
 //! multiply the work.
 
 pub mod collect;
+mod hardware;
 pub mod parse;
 #[cfg(test)]
 mod tests;
@@ -74,6 +75,7 @@ pub(crate) fn live_sample(state: &AppState, scan: bool) -> (Arc<Host>, Option<Ar
                 t.mem_ok = h.mem_ok;
                 t.load = h.load;
                 t.uptime = h.uptime;
+                t.gpus = std::mem::take(&mut h.gpus);
                 t.sensors = std::mem::take(&mut h.sensors);
                 t.batteries = std::mem::take(&mut h.batteries);
                 t.ac_online = h.ac_online;
