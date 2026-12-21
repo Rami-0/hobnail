@@ -292,6 +292,11 @@ try {
       assert.ok(await tab.until(`${count} === ${before}`), "Undo brings it back");
     });
     await inp.click('[data-testid="board-cancel"]');
+    // Undo restored the removed tile, but the earlier drag is still unsaved.
+    assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-discard][data-open]')`), "confirm discarding the drag");
+    await sleep(600);
+    await checkDrawer(tab, "board-discard");
+    await inp.click('[data-testid="board-discard-confirm"]');
     assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-edit]')`), "cancel");
     await tab.close();
   }
