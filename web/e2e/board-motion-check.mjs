@@ -3,17 +3,14 @@
 // sampled frame by frame.
 //   - The Home board's headline and ribbon: one tab stop, arrows move along
 //     the cells, a cell and a name open the container's peek.
-//   - Expand: a tile grows out of itself into a large view and goes back
-//     into it on Escape (a copy plays the way out, then leaves the
-//     document); focus returns to the expand control.
-//   - Peek: the side sheet slides in from the edge and back; focus returns.
-//   - Add widget: the tray rises from the bottom edge and sinks back.
+//   - Expand, peek and Add widget slide in from the right. Escape returns
+//     focus and the leaving copy slides out before it leaves the document.
 //   - Edit mode: a pointer drag reorders and the others glide to make room
 //     (transforms, frame by frame); Remove shrinks the tile away and Undo
 //     brings it back; a section folds smoothly.
 //   - Still: with the Off setting and with prefers-reduced-motion the same
 //     changes land at once and no copy is left behind.
-//   - Screenshots of the expanded tile, the peek, the tray and edit mode go to OUT.
+//   - Screenshots of the expanded tile, the peek, the picker and edit mode go to OUT.
 //   HB_PASSWORD=... OUT=... scripts/e2e.sh web/e2e/board-motion-check.mjs http://127.0.0.1:3395
 // Needs the Home board of the guided setup (run board-check first on a
 // fresh instance). Exits 1 on a failed step. Refuses anything but 3395-3399.
@@ -101,6 +98,16 @@ const ghosts = `document.querySelectorAll('[data-leaving]').length`;
 const noGhosts = async (tab) => assert.ok(await tab.until(`${ghosts} === 0`, 2500), "nothing left in the document after the way out");
 // The transform of the open (or leaving) layer, rounded.
 const layer = (sel) => `(() => { const e = document.querySelector('${sel}[data-leaving]') ?? document.querySelector('${sel}[data-open]'); if (!e) return "none"; const m = new DOMMatrix(getComputedStyle(e).transform); return [m.a, m.d, m.e, m.f].map((n) => Math.round(n * 100) / 100).join(",") + "|" + Math.round(Number(getComputedStyle(e).opacity) * 100); })()`;
+async function checkDrawer(tab, id) {
+  const fits = await tab.ev(`(() => {
+    const d = document.querySelector('[data-testid="${id}"][data-open]');
+    const r = d.getBoundingClientRect(), body = d.querySelector('.dlg-b');
+    return Math.abs(innerWidth - r.right - 10) < 2 && Math.abs(r.top - 10) < 2
+      && Math.abs(innerHeight - r.bottom - 10) < 2 && r.width < innerWidth * 0.6
+      && body.scrollWidth <= body.clientWidth + 1;
+  })()`);
+  assert.ok(fits, id + " fits in the inset right drawer");
+}
 const ESC = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`;
 const shot = async (tab, name) => { await sleep(200); await tab.shot(path.join(out, `${name}.png`)); };
 
@@ -125,48 +132,51 @@ try {
     });
     await shot(tab, "home-1440-dark");
 
-    await step("expand: the tile grows into a large view and goes back into it", async () => {
+    await step("expand: the tile opens in a side drawer and slides back out", async () => {
       await tab.ev(`document.querySelector('.board-tile:has([data-view="host"])').scrollIntoView({ block: "center" })`); await sleep(300);
       await tab.ev(`document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').focus()`);
-      const opening = await sample(tab, `document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').click()`, layer(".dlg.focus"));
+      const opening = await sample(tab, `document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').click()`, layer(".dlg.tile-focus"));
       moved(opening, "expand opens");
-      assert.ok(await tab.ev(`!!document.querySelector('.dlg.focus[data-open] .hobnail-widget[data-view="host"]')`), "the expanded view draws the real widget");
+      await checkDrawer(tab, "tile-focus");
+      assert.ok(await tab.ev(`!!document.querySelector('.dlg.tile-focus[data-open] .hobnail-widget[data-view="host"]')`), "the expanded view draws the real widget");
       await shot(tab, "expanded-1440-dark");
-      const closing = await sample(tab, ESC, layer(".dlg.focus"));
+      const closing = await sample(tab, ESC, layer(".dlg.tile-focus"));
       moved(closing, "expand closes", 3);
       await noGhosts(tab);
       assert.ok(await tab.until(`document.activeElement?.classList.contains('tile-expand')`), "focus returns to the expand control");
-      assert.ok(await tab.ev(`!document.querySelector('.dlg.focus')`), "nothing of the expanded view is left");
+      assert.ok(await tab.ev(`!document.querySelector('.dlg.tile-focus')`), "nothing of the expanded view is left");
     });
 
     await step("peek: a ribbon cell slides the side sheet in, Escape slides it out", async () => {
       await tab.ev(`scrollTo(0, 0)`); await sleep(200);
       await tab.ev(`document.querySelector('.rb').focus()`);
-      const opening = await sample(tab, `document.querySelector('.rb .rb-c[data-name]').click()`, layer(".dlg.peek"));
+      const opening = await sample(tab, `document.querySelector('.rb .rb-c[data-name]').click()`, layer(".dlg.container-peek"));
       moved(opening, "peek opens");
-      assert.ok(await tab.ev(`!!document.querySelector('.dlg.peek[data-open] .peek-facts') && !!document.querySelector('[data-testid=peek-open]')`), "the peek shows facts and Open full page");
+      await checkDrawer(tab, "peek");
+      assert.ok(await tab.ev(`!!document.querySelector('.dlg.container-peek[data-open] .peek-facts') && !!document.querySelector('[data-testid=peek-open]')`), "the peek shows facts and Open full page");
       await shot(tab, "peek-1440-dark");
-      const closing = await sample(tab, ESC, layer(".dlg.peek"));
+      const closing = await sample(tab, ESC, layer(".dlg.container-peek"));
       moved(closing, "peek closes", 3);
       await noGhosts(tab);
       assert.ok(await tab.until(`document.activeElement?.classList.contains('rb')`), "focus returns to the ribbon");
     });
 
-    await step("tray: Add widget rises from the bottom and sinks back", async () => {
-      const opening = await sample(tab, `document.querySelector('[data-testid=board-add-widget]').click()`, layer(".dlg.tray"), 1400);
-      moved(opening, "tray opens");
+    await step("Add widget slides in from the right and back", async () => {
+      const opening = await sample(tab, `document.querySelector('[data-testid=board-add-widget]').click()`, layer(".dlg.wide"), 1400);
+      moved(opening, "picker opens");
+      await checkDrawer(tab, "board-picker");
       assert.ok(await tab.until(`document.querySelectorAll('[data-testid="hobnail-widgets"] .widget-preview').length >= 5`), "preview cards");
-      // R-07: one addition does not mount the editor's canvas under the opening tray.
-      assert.ok(await tab.ev(`!document.querySelector('.editor-section') && !!document.querySelector('[data-testid=board] .board-tile')`), "the read board stays under the tray");
+      // R-07: one addition does not mount the editor's canvas under the opening picker.
+      assert.ok(await tab.ev(`!document.querySelector('.editor-section') && !!document.querySelector('[data-testid=board] .board-tile')`), "the read board stays under the picker");
       await sleep(1200);
-      await shot(tab, "tray-1440-dark");
+      await shot(tab, "picker-1440-dark");
       // R-05: a scrolled layer leaves as it was, not back at its top.
-      const scrolled = await tab.ev(`(() => { const b = document.querySelector('.dlg.tray[data-open] .dlg-b'); b.scrollTop = 400; return Math.round(b.scrollTop); })()`);
-      assert.ok(scrolled > 100, `the tray scrolls (${scrolled})`);
-      const closing = await sample(tab, ESC, `(${layer(".dlg.tray")}) + "|" + Math.round(document.querySelector('.dlg.tray[data-leaving] .dlg-b')?.scrollTop ?? -1)`);
-      moved(closing, "tray closes", 3);
+      const scrolled = await tab.ev(`(() => { const b = document.querySelector('.dlg.wide[data-open] .dlg-b'); b.scrollTop = 400; return Math.round(b.scrollTop); })()`);
+      assert.ok(scrolled > 100, `the picker scrolls (${scrolled})`);
+      const closing = await sample(tab, ESC, `(${layer(".dlg.wide")}) + "|" + Math.round(document.querySelector('.dlg.wide[data-leaving] .dlg-b')?.scrollTop ?? -1)`);
+      moved(closing, "picker closes", 3);
       const kept = closing.seen.map((v) => String(v).split("|")[2]).filter((x) => x !== undefined && x !== "-1");
-      assert.ok(kept.length > 0 && kept.every((x) => Math.abs(Number(x) - scrolled) <= 2), `the leaving tray keeps its scroll (${scrolled}): ${JSON.stringify(kept.slice(0, 8))}`);
+      assert.ok(kept.length > 0 && kept.every((x) => Math.abs(Number(x) - scrolled) <= 2), `the leaving picker keeps its scroll (${scrolled}): ${JSON.stringify(kept.slice(0, 8))}`);
       await noGhosts(tab);
       assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-edit]') && !document.querySelector('[data-testid=board-editor]')`), "back on the read page");
     });
@@ -177,11 +187,28 @@ try {
       const problems = await tab.ev(`Number(document.querySelector('[data-testid=hobnail-attention] .hw-counts li:nth-child(3) .tick').textContent)`);
       assert.ok(problems > 8, `the fixture has more problems than the overview's eight rows (${problems})`);
       await tab.ev(`document.querySelector('.board-tile:has([data-view="attention"]) .tile-expand').click()`);
-      assert.ok(await tab.until(`!!document.querySelector('.dlg.focus[data-open] [data-testid=hobnail-attention] .hw-attn-list')`), "expanded");
+      assert.ok(await tab.until(`!!document.querySelector('.dlg.tile-focus[data-open] [data-testid=hobnail-attention] .hw-attn-list')`), "expanded");
       await sleep(700);
-      const r = await tab.ev(`(() => { const d = document.querySelector('.dlg.focus[data-open]'); const fit = d.querySelector('.hw-fit'); return { rows: d.querySelectorAll('.hw-attn-list > li').length, more: [...d.querySelectorAll('.hw-attn-foot a')].some((a) => /more problem/.test(a.textContent)), scrolls: fit.scrollHeight > fit.clientHeight }; })()`);
-      assert.ok(r.rows >= problems && !r.more, `every problem listed: ${JSON.stringify(r)} for ${problems}`);
-      assert.ok(r.scrolls, "the long list scrolls in the expanded view");
+      await checkDrawer(tab, "tile-focus");
+      // A tall drawer can fit every problem. Exercise scrolling on a short viewport.
+      const viewport = (height) => tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height, deviceScaleFactor: 1, mobile: false });
+      await viewport(460);
+      try {
+        const r = await tab.ev(`(() => {
+          const d = document.querySelector('.dlg.tile-focus[data-open]');
+          const fit = d.querySelector('.hw-fit');
+          fit.scrollTop = 100;
+          return {
+            rows: d.querySelectorAll('.hw-attn-list > li').length,
+            more: [...d.querySelectorAll('.hw-attn-foot a')].some((a) => /more problem/.test(a.textContent)),
+            scrolls: fit.scrollTop > 0 && getComputedStyle(fit).overflowY === "auto",
+          };
+        })()`);
+        assert.ok(r.rows >= problems && !r.more, `every problem listed: ${JSON.stringify(r)} for ${problems}`);
+        assert.ok(r.scrolls, "the long list scrolls in the expanded view");
+      } finally {
+        await viewport(900);
+      }
       await tab.ev(ESC);
       await noGhosts(tab);
     });
@@ -189,7 +216,7 @@ try {
     const focused = `document.activeElement?.getAttribute('data-testid')`;
     await step("focus returns to Add widget, Edit board and Jump to when they close (R-10)", async () => {
       await inp.click('[data-testid="board-add-widget"]');
-      assert.ok(await tab.until(`!!document.querySelector('.dlg.tray[data-open]')`), "tray");
+      assert.ok(await tab.until(`!!document.querySelector('.dlg.wide[data-open]')`), "picker");
       await sleep(600);
       await inp.key("Escape");
       assert.ok(await tab.until(`${focused} === 'board-add-widget'`, 2500), `after Add widget: ${await tab.ev(focused)}`);
@@ -265,6 +292,11 @@ try {
       assert.ok(await tab.until(`${count} === ${before}`), "Undo brings it back");
     });
     await inp.click('[data-testid="board-cancel"]');
+    // Undo restored the removed tile, but the earlier drag is still unsaved.
+    assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-discard][data-open]')`), "confirm discarding the drag");
+    await sleep(600);
+    await checkDrawer(tab, "board-discard");
+    await inp.click('[data-testid="board-discard-confirm"]');
     assert.ok(await tab.until(`!!document.querySelector('[data-testid=board-edit]')`), "cancel");
     await tab.close();
   }
@@ -323,9 +355,9 @@ try {
       assert.ok(await tab.until(`document.querySelectorAll('.rb .rb-c').length > 0`), "ribbon");
       assert.ok(await tab.ev(`document.documentElement.scrollWidth <= innerWidth`), "no sideways scroll");
       await tab.ev(`document.querySelector('.rb').focus()`);
-      const opening = await sample(tab, `document.querySelector('.rb .rb-c[data-name]').click()`, layer(".dlg.peek"));
+      const opening = await sample(tab, `document.querySelector('.rb .rb-c[data-name]').click()`, layer(".dlg.container-peek"));
       moved(opening, "phone peek opens");
-      assert.ok(await tab.ev(`(() => { const r = document.querySelector('.dlg.peek[data-open]').getBoundingClientRect(); return Math.abs(r.bottom - innerHeight) < 2 && r.width >= 380; })()`), "a bottom sheet");
+      assert.ok(await tab.ev(`(() => { const r = document.querySelector('.dlg.container-peek[data-open]').getBoundingClientRect(); return Math.abs(r.bottom - innerHeight) < 2 && r.width >= 380; })()`), "a bottom sheet");
       await shot(tab, "peek-390-dark");
       await tab.ev(ESC);
       await noGhosts(tab);
@@ -337,12 +369,12 @@ try {
   for (const [label, o] of [["Off", { motionSetting: "off" }], ["reduced motion", { reduce: true }]]) {
     const { tab, inp, go } = await open(o);
     await go(HOME, "[data-testid=pulse]");
-    await step(`${label}: expand, peek and the tray open and close at once`, async () => {
+    await step(`${label}: expand, peek and the picker open and close at once`, async () => {
       await tab.ev(`document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').focus()`);
-      jumped(await sample(tab, `document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').click()`, layer(".dlg.focus"), 500), "expand");
-      jumped(await sample(tab, ESC, layer(".dlg.focus"), 500), "expand close");
+      jumped(await sample(tab, `document.querySelector('.board-tile:has([data-view="host"]) .tile-expand').click()`, layer(".dlg.tile-focus"), 500), "expand");
+      jumped(await sample(tab, ESC, layer(".dlg.tile-focus"), 500), "expand close");
       assert.equal(await tab.ev(ghosts), 0, "no copy plays");
-      jumped(await sample(tab, `document.querySelector('.rb .rb-c[data-name]').click()`, layer(".dlg.peek"), 500), "peek");
+      jumped(await sample(tab, `document.querySelector('.rb .rb-c[data-name]').click()`, layer(".dlg.container-peek"), 500), "peek");
       await inp.key("Escape");
       assert.equal(await tab.ev(ghosts), 0, "no copy plays");
     });

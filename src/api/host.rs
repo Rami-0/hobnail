@@ -49,6 +49,131 @@ pub(super) struct HostProcessGroup {
     count: usize,
 }
 
+/// One battery (`/sys/class/power_supply`). Energy in watt-hours.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostBattery {
+    name: String,
+    /// The kernel's word: Charging, Discharging, Full, Not charging, Unknown.
+    status: String,
+    charge_pct: Option<f64>,
+    /// Full now in percent of full when new.
+    health_pct: Option<f64>,
+    full_wh: Option<f64>,
+    design_wh: Option<f64>,
+    now_wh: Option<f64>,
+    /// Watts in or out, always positive.
+    power_w: Option<f64>,
+    cycles: Option<u64>,
+    technology: Option<String>,
+    vendor: Option<String>,
+    model: Option<String>,
+    /// Seconds to empty (discharging) or to full (charging) at this rate.
+    time_left_secs: Option<u64>,
+}
+
+/// Mains power and batteries. `batteries` is empty on a machine without one.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostPower {
+    ac_online: Option<bool>,
+    batteries: Vec<HostBattery>,
+}
+
+fn power(host: &Host) -> HostPower {
+    HostPower {
+        ac_online: host.ac_online,
+        batteries: host
+            .batteries
+            .iter()
+            .map(|b| {
+                let rate = b.power_w.filter(|w| *w > 0.05);
+                let left = match b.status.as_str() {
+                    "Discharging" => b.now_wh,
+                    "Charging" => b.full_wh.zip(b.now_wh).map(|(f, n)| (f - n).max(0.0)),
+                    _ => None,
+                };
+                HostBattery {
+                    name: b.name.clone(),
+                    status: b.status.clone(),
+                    charge_pct: b.charge_pct,
+                    health_pct: b.health_pct,
+                    full_wh: b.full_wh,
+                    design_wh: b.design_wh,
+                    now_wh: b.now_wh,
+                    power_w: b.power_w,
+                    cycles: b.cycles,
+                    technology: b.technology.clone(),
+                    vendor: b.vendor.clone(),
+                    model: b.model.clone(),
+                    time_left_secs: left
+                        .zip(rate)
+                        .map(|(wh, w)| (wh / w * 3600.0) as u64)
+                        .filter(|s| *s < 7 * 86400),
+                }
+            })
+            .collect(),
+    }
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostGpu {
+    card: String,
+    driver: String,
+    model: Option<String>,
+    pci_id: Option<String>,
+    busy_pct: Option<f64>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostDrive {
+    name: String,
+    model: Option<String>,
+    size_bytes: Option<u64>,
+    rotational: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct HostHardware {
+    system_model: Option<String>,
+    cpu_model: Option<String>,
+    physical_cores: Option<usize>,
+    graphics: Vec<HostGpu>,
+    drives: Vec<HostDrive>,
+}
+
+fn hardware(host: &Host) -> HostHardware {
+    HostHardware {
+        system_model: host.machine.model.clone(),
+        cpu_model: host.machine.cpu.clone(),
+        physical_cores: host.machine.physical_cores.filter(|&n| n <= host.ncores),
+        graphics: host
+            .gpus
+            .iter()
+            .map(|g| HostGpu {
+                card: g.card.clone(),
+                driver: g.driver.clone(),
+                model: g.model.clone(),
+                pci_id: g.pci_id.clone(),
+                busy_pct: g.busy,
+            })
+            .collect(),
+        drives: host
+            .disks
+            .iter()
+            .map(|d| HostDrive {
+                name: d.name.clone(),
+                model: d.model.clone(),
+                size_bytes: d.size,
+                rotational: d.rotational,
+            })
+            .collect(),
+    }
+}
+
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(super) struct HostView {
@@ -63,6 +188,8 @@ pub(super) struct HostView {
     processes: Option<Vec<HostProcess>>,
     process_groups: Option<Vec<HostProcessGroup>>,
     process_lifetime: Option<bool>,
+    power: HostPower,
+    hardware: HostHardware,
 }
 
 #[derive(Serialize)]
@@ -369,6 +496,8 @@ pub(super) fn live(state: &AppState, admin: bool, subscribed: bool) -> HostView 
         processes,
         process_groups,
         process_lifetime: report.map(|r| r.lifetime),
+        power: power(&host),
+        hardware: hardware(&host),
     }
 }
 

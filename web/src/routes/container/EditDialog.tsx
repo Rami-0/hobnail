@@ -280,6 +280,7 @@ export function EditDialog({ open, name, title, onClosed, onSaved }: EditDialogP
   return (
     <Dialog
       open={open}
+      wide
       title={`Edit “${name}”`}
       description="How this container shows in Hobnail. Saved to the config file; empty fields use the defaults."
       onClose={() => onClosed()}

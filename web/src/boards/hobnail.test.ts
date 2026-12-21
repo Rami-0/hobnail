@@ -162,7 +162,7 @@ test("view options from field values, and each tile's caption and page", () => {
   assert.equal(viewMeta("logs", { container: "db", count: 20 }).href, "/app/containers/db/logs");
   assert.equal(viewMeta("events", {}).href, "/app/history#events");
   assert.equal(viewMeta("host", {}).href, "/app/host");
-  assert.deepEqual(viewMeta("docker_disk", {}), { caption: "Docker disk, what you can reclaim", href: "/app/host#docker-disk" });
+  assert.deepEqual(viewMeta("docker_disk", {}), { caption: "Docker disk, what you can reclaim", href: "/app/host?tab=storage#docker-disk" });
 });
 
 const diskCat = (size: number, reclaimable: number) => ({ count: 1, active: 0, size, reclaimable, unknown: false });

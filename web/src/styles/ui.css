@@ -151,49 +151,31 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 .banner-act .btn{vertical-align:middle}
 .dk-raw summary{cursor:pointer;width:fit-content}
 
-/* ---- dialog: a backdrop, 20 px radius, 24 px sides ----
-   It opens from the control that opened it and closes back into it (ui/motion.ts,
-   ui/presence.ts: Web Animations, scaled by the motion setting); on a phone it
-   is a bottom sheet that slides up and back down. CSS only shows and hides. */
-.dlg{flex-direction:column;gap:0;width:min(560px,calc(100vw - 2 * var(--s-4)));max-height:min(88dvh,780px);margin:auto;padding:0;border:0;border-radius:var(--r-xl);background:var(--raised);color:var(--text);box-shadow:var(--shadow-sm);overflow:hidden;opacity:0}
+/* All modal dialogs share the inset right drawer. The header and actions
+   stay in view while the body scrolls. Presence handles motion. */
+.dlg{flex-direction:column;gap:0;width:430px;height:calc(100dvh - 20px);max-width:calc(100vw - 20px);max-height:none;margin:10px 10px 10px auto;padding:0;border:0;border-radius:var(--r-xl);background:var(--raised);color:var(--text);box-shadow:var(--shadow-sm);overflow:hidden;opacity:0}
 .dlg[data-open]{display:flex;opacity:1}
 .dlg[data-slot="dialog-content"]{position:fixed;inset:0;display:flex}
-.dlg.wide{width:min(760px,calc(100vw - 2 * var(--s-4)))}
+.dlg.wide{width:680px}
 .dlg-bd{position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:var(--scrim);opacity:0}
 .dlg-bd[data-open],.dlg-bd[data-leaving]{opacity:1}
-.dlg-h{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-4) var(--s-4) var(--s-3) var(--s-6);flex:none}
+.dlg-h{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-4) var(--s-4) var(--s-2) var(--s-6);flex:none}
 .dlg-t{flex:1;min-width:0;display:grid;gap:var(--s-1)}
 .dlg-h h2{font:600 calc(17rem/14)/var(--lh-tight) var(--font);overflow-wrap:anywhere}
-.dlg-h p{color:var(--text-3);font-size:var(--fs-sm)}
-.dlg-b{display:grid;gap:var(--s-4);padding:0 var(--s-6) var(--s-6);overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1}
-.dlg-b form{display:grid;gap:var(--s-4)}
-.dlg-ft{display:flex;align-items:center;justify-content:flex-end;gap:var(--s-2);padding:var(--s-3) var(--s-6);border-top:1px solid var(--line);background:var(--raised);flex:none}
+.dlg-h p{overflow-wrap:anywhere;color:var(--text-3);font-size:var(--fs-sm)}
+.dlg-b{position:relative;display:grid;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--s-4);padding:0 var(--s-6) var(--s-6);overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1}
+.dlg-b form{display:grid;min-width:0;gap:var(--s-4)}
+.dlg-ft{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--s-2);padding:var(--s-3) var(--s-6);border-top:1px solid var(--line);background:var(--raised);flex:none}
 .dlg-guard{display:flex;align-items:center;gap:var(--s-2);width:100%;animation:err-in var(--dur-base) var(--ease)}
 .dlg-guard>span{flex:1;font-weight:600}
 @media (max-width:699px){
  /* phones: a bottom sheet with its actions always in view */
- .dlg,.dlg.wide{width:100%;max-width:100%;max-height:94dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0}
+ .dlg,.dlg.wide{width:100%;max-width:100%;height:92dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0}
  .dlg-h{padding-inline-start:var(--s-4)}.dlg-b{padding:0 var(--s-4) var(--s-4)}
- .dlg-ft{flex-wrap:wrap;padding:var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom))}
+ .dlg-ft{padding:var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom))}
  .dlg-guard{flex-wrap:wrap}.dlg-guard>span{flex-basis:100%}
 }
-/* Dialog layouts (ui/Dialog.tsx `layout`). An expanded tile grows out of
-   the tile and returns to it; a side sheet slides in from the right edge
-   and the Add widget tray up from the bottom one; each leaves the way it
-   came. Phones: bottom sheets. */
-.dlg.focus{width:min(940px,calc(100vw - 2 * var(--s-4)));height:min(600px,86dvh);max-height:none;border-radius:22px}
-.dlg.focus .dlg-b{display:flex;flex-direction:column;min-height:0}
-.dlg.peek{width:min(430px,calc(100vw - 20px));height:auto;max-height:none;margin:10px 10px 10px auto}
-.dlg.tray{width:min(1040px,calc(100vw - 20px));height:min(560px,84dvh);max-height:none;margin:auto auto 10px;border-radius:22px}
-.dlg:is(.peek,.tray) .dlg-h{padding-block:var(--s-4) var(--s-2)}
-@media (max-width:699px){
- .dlg.focus{width:100%;height:92dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0}
- .dlg.peek{width:100%;height:82dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0}
- .dlg.tray{width:100%;height:92dvh;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0}
-}
-/* the shortcuts sheet: a narrow dialog */
-.dlg.keys{width:min(440px,calc(100vw - 2 * var(--s-4)))}
-.dlg.keys .dlg-b{grid-auto-rows:max-content;align-content:start}
+/* Keyboard shortcuts */
 .keys-h{flex:none;margin:var(--s-2) 0 calc(-1 * var(--s-1));font-size:var(--fs-sm);font-weight:600}
 .keys-l{flex:none;margin:0;display:grid;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--sheet);overflow:hidden}
 .kr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--s-3);min-height:40px;padding:4px 14px;border-top:1px solid var(--line);font-size:var(--fs-sm)}
@@ -201,7 +183,6 @@ textarea.in{height:auto;min-height:88px;padding:var(--s-2) var(--s-3);line-heigh
 .kr dt{order:2;white-space:nowrap}
 .kr dt kbd{margin-right:2px}
 .kr dd{margin:0;color:var(--text)}
-@media (max-width:699px){.dlg.keys{width:100%}}
 
 /* ---- toast: dark on light (and light on dark), centred at the bottom ----
    It springs up and leaves the way it came (ui/Presence.tsx). */
@@ -547,7 +528,6 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .provider-widgets h3{font-size:var(--fs-sm);font-weight:600}
 .provider-widgets>p{font-size:var(--fs-xs);margin-top:calc(-1 * var(--s-2))}
 @media (min-width:900px){.provider-connect[data-aside]{grid-template-columns:minmax(0,1fr) minmax(260px,300px)}}
-.dlg.wide.integration-dialog{width:min(1000px,calc(100vw - 2 * var(--s-4)))}
 .widget-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:var(--s-3);align-items:start}
 .widget-preview{display:grid;gap:var(--s-3);padding:var(--s-3);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card);min-width:0}
 .widget-preview:has([data-on]){border-color:color-mix(in oklab,var(--brand,var(--foreground)) 55%,var(--border));box-shadow:0 0 0 1px color-mix(in oklab,var(--brand,var(--foreground)) 35%,transparent)}

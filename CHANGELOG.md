@@ -4,6 +4,26 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
+## 0.1.7
+
+### Containers and navigation
+- Pin stacks and containers to keep them in sight while sorting. Use
+  **Reorder** to move stacks or arrange containers within a stack by
+  dragging or using the arrow controls. Flat view has its own custom order.
+- Expanded widgets, pickers, forms and confirmations now open in a
+  right-side drawer on desktop and a bottom sheet on phones.
+
+### Host
+- Switch between Overview, Processes, Storage, Network and Hardware.
+  Open a metric on Overview for its live breakdown.
+- **Machine specs** shows the computer, processor, graphics adapters,
+  memory and drives where Linux reports them. The CPU drawer distinguishes
+  physical cores from threads. GPU names are resolved offline.
+- Check battery charge, health, power, cycles and estimated time remaining.
+  History now includes charge and power.
+- Docker disk usage loads in the background and keeps the last measurement
+  visible while Docker calculates the next one.
+
 ## 0.1.6
 
 ### Before you upgrade

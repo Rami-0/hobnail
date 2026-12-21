@@ -102,8 +102,8 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
    * and the editor closes; closing the picker cancels. */
   quick?: boolean;
   /** Only the picker and its dialogs over the read page (Add widget): the
-   * canvas is never needed there, and mounting it under the opening tray
-   * made the tray stutter (R-07). `onFull` asks for the whole editor when
+   * canvas is never needed there, and mounting it under the opening drawer
+   * made the drawer stutter (R-07). `onFull` asks for the whole editor when
    * something needs it (a failed save, a conflict). */
   lite?: boolean;
   onFull?: () => void;
@@ -644,7 +644,7 @@ export default function Editor({ view, initial, initialPicker, quick = false, li
   const needsFull = lite && (!!error || conflict || changed);
   useEffect(() => { if (needsFull) onFull?.(); }, [needsFull, onFull]);
   const layers = <>
-    <Dialog open={picker !== null} wide layout="tray" title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
+    <Dialog open={picker !== null} wide title={`Add to ${name || "board"}`} description={`Adds to ${doc.sections[picker ?? 0]?.title ? `“${doc.sections[picker ?? 0]?.title}”` : "this section"} in its first free spot; drag it from there. Widgets show live data, apps open a service, containers show their status.`}
       initialFocus={tab === "links" ? linkTitle : search} onClose={closePicker} testId="board-picker">
       <div className="picker" data-tab={tab}>
         <div className="picker-tabs" role="group" aria-label="What to add">

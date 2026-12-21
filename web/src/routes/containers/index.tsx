@@ -16,8 +16,10 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   BoxIcon,
+  CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  ListOrderedIcon,
   RefreshCwIcon,
   SearchIcon,
 } from "lucide-react";
@@ -38,6 +40,7 @@ import {
 
 import type { ContainerRow } from "../../api/gen/ContainerRow.ts";
 import type { GroupRow } from "../../api/gen/GroupRow.ts";
+import { useSession } from "../../api/session.ts";
 import { setSearch, useRoute } from "../../app/router.ts";
 import { bytes, imageLabel, pct, portLinks, rowLink, statusText, viewerHost, duration } from "../../format/index.ts";
 import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips } from "../../live/index.ts";
@@ -47,6 +50,8 @@ import { DOCKER_DOCS } from "../../app/docs.ts";
 import { HealthStrip, Sparkline } from "../../ui/Sparkline.tsx";
 import { Select } from "../../ui/Select.tsx";
 import { CHEVRON_DOWN_ICON, EXTERNAL_ICON, LOGS_ICON } from "../../app/glyphs.tsx";
+import { arrange, completeOrder, editPeers, readOrder, type Order } from "./order.ts";
+import { OrderContext, OrderTools } from "./OrderTools.tsx";
 import { LiveCells } from "./liveCells.ts";
 import { containerHref, logsHref, ServiceIcon, StatusDot } from "./parts.tsx";
 import { useNear } from "./useNear.ts";
@@ -123,7 +128,20 @@ function useProgressive(total: number): number {
 }
 
 export default function ContainersPage() {
+  const user = useSession().session?.user?.name ?? "";
+  return <Inventory key={user} orderKey={`rh-ctr-order:${user}`} />;
+}
+
+function Inventory({ orderKey }: { orderKey: string }) {
   const loc = useRoute();
+  const [order, setOrder] = useState(() => readOrder(load(orderKey, null)));
+  const [announcement, announce] = useState("");
+  const changeOrder = useCallback((next: Order, message: string) => {
+    save(orderKey, next);
+    setOrder(next);
+    announce(message);
+  }, [orderKey]);
+  const [editing, setEditing] = useState(false);
   // The list as a deferred value: its first arrival (and any later change)
   // renders in a transition, which React slices into short tasks.
   const { data: liveData, error } = useContainers();
@@ -148,6 +166,7 @@ export default function ContainersPage() {
   useEffect(() => {
     if (loc.query.replace(/^\?/, "") !== canonical) setSearch(new URLSearchParams(canonical), { replace: true });
   }, [loc.query, canonical]);
+  if (editing && view.sort !== "custom") setEditing(false);
   const setView = useCallback(
     (f: (v: View) => View) => {
       const next = f(parseView(window.location.search, remembered));
@@ -203,13 +222,36 @@ export default function ContainersPage() {
     setPin({ key: canonical, keys: orderForPin(canonical, fresh, inTable.snapshot) });
   }
   if (!frozen && pin) setPin(null);
-  const sections = useMemo(
+  const sorted = useMemo(
     () => (frozen && pin && pin.key === canonical ? keepOrder(fresh, pin.keys) : fresh),
     [frozen, pin, canonical, fresh],
   );
   useLayoutEffect(() => {
-    committed.current = { key: canonical, sections };
-  }, [canonical, sections]);
+    committed.current = { key: canonical, sections: sorted };
+  }, [canonical, sorted]);
+
+  const custom = view.sort === "custom";
+  const reordering = editing && custom;
+  const sections = useMemo(() => arrange(sorted, order, custom), [sorted, order, custom]);
+  const controls = useMemo(() => {
+    if (!reordering) return { order, change: changeOrder, editing: null };
+    return {
+      order: completeOrder(order, sections),
+      change: changeOrder,
+      editing: editPeers(order, sections),
+    };
+  }, [order, changeOrder, reordering, sections]);
+
+  const toggleReorder = () => {
+    if (!reordering) {
+      // Seed the first custom order from the active sort, including filtered
+      // names. Subsequent visits resume the reader's saved positions.
+      const all = select(groups, { ...view, q: "", stack: "", state: "" }, now, (name) => stats.get(name));
+      changeOrder(completeOrder(order, all), "");
+      setView((v) => ({ ...v, sort: "custom", dir: null }));
+    }
+    setEditing(!reordering);
+  };
 
   const enter = (kind: "focus" | "pointer") => {
     const snapshot = committed.current;
@@ -232,23 +274,20 @@ export default function ContainersPage() {
   const c = useMemo(() => counts(groups), [groups]);
   const total = c.all;
   const grouped = isGrouped(view);
-  let shown = 0;
-  let hiddenInFolded = 0;
-  for (const sec of sections) {
-    if (sec.group && grouped && isClosed(sec.group, view, folded)) hiddenInFolded += sec.rows.length;
-    else shown += sec.rows.length;
-  }
-  const matched = shown + hiddenInFolded;
+  const matched = sections.reduce((n, s) => n + s.rows.length, 0);
   const limit = useProgressive(matched);
-  // What each section renders now: the first rows at once, the rest in slices.
-  const slices: { section: Section; closed: boolean; rows: ContainerRow[] }[] = [];
-  let budget = limit;
-  for (const sec of sections) {
-    const closed = !!sec.group && grouped && isClosed(sec.group, view, folded);
-    const take = closed ? 0 : Math.max(0, Math.min(sec.rows.length, budget));
-    budget -= take;
-    slices.push({ section: sec, closed, rows: take === 0 ? NO_ROWS : take === sec.rows.length ? sec.rows : sec.rows.slice(0, take) });
-  }
+  // Individually pinned containers remain visible inside a folded stack.
+  const rowPins = new Set(order.rowPins);
+  let shown = 0;
+  const slices = sections.map((section) => {
+    const closed = !!section.group && isClosed(section.group, view, folded);
+    const visible = closed ? section.rows.filter((r) => rowPins.has(r.name)) : section.rows;
+    const take = Math.max(0, limit - shown);
+    shown += visible.length;
+    const rows = !take ? NO_ROWS : take >= visible.length ? visible : visible.slice(0, take);
+    return { section, closed, rows, waiting: visible.length - rows.length };
+  });
+  const hiddenInFolded = matched - shown;
 
   // ---- keyboard: the shell's map does j/k, l and / (it finds the rows by
   // data-testid="row" and the filter by data-testid="filter"); here, the
@@ -325,7 +364,7 @@ export default function ContainersPage() {
     const why = noneWhy(view);
     body = (
       <div
-        className="tablewrap"
+        className="tablewrap" data-reordering={reordering || undefined}
         onFocus={() => enter("focus")}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInTable((s) => ({ ...s, focus: false }));
@@ -360,21 +399,24 @@ export default function ContainersPage() {
               </th>
             </tr>
           </thead>
-          {slices.map(({ section, closed, rows }) => (
-            <SectionBody
-              key={section.group?.name ?? "flat"}
-              section={section}
-              closed={closed}
-              rows={rows}
-              strip={section.group ? strips?.stacks[section.group.name] : undefined}
-              stripStep={strips?.step}
-              rowStrips={strips?.containers}
-              now={now}
-              host={host}
-              cells={cells}
-              onFold={toggleFold}
-            />
-          ))}
+          <OrderContext.Provider value={controls}>
+            {slices.map(({ section, closed, rows, waiting }) => (
+              <SectionBody
+                key={section.group?.name ?? "flat"}
+                section={section}
+                closed={closed}
+                waiting={waiting}
+                rows={rows}
+                strip={section.group ? strips?.stacks[section.group.name] : undefined}
+                stripStep={strips?.step}
+                rowStrips={strips?.containers}
+                now={now}
+                host={host}
+                cells={cells}
+                onFold={toggleFold}
+              />
+            ))}
+          </OrderContext.Provider>
           {matched === 0 && (
             <tbody className="none">
               <tr>
@@ -493,21 +535,28 @@ export default function ContainersPage() {
             onChange={(s) => setView((v) => ({ ...v, sort: s as SortKey, dir: null }))}
             options={SORTS.map((s) => ({ value: s.key, label: s.label }))}
           />
-          <Button
+          {!custom && <Button
             size="icon"
             data-testid="sort-dir"
             aria-label={desc ? "Descending; switch to ascending" : "Ascending; switch to descending"}
             icon={desc ? <ArrowDownIcon aria-hidden="true" /> : <ArrowUpIcon aria-hidden="true" />}
             onClick={() => setView(flipDir)}
-          />
+          />}
         </div>
       </search>
-      <div className="chips" role="group" aria-label="State" data-testid="state-filter">
-        {chip("All", "", c.all)}
-        {chip("Running", "running", c.running)}
-        {chip("Stopped", "stopped", c.stopped)}
-        {chip("Problems", "problem", c.problem)}
+      <div className="order-bar">
+        <div className="chips" role="group" aria-label="State" data-testid="state-filter">
+          {chip("All", "", c.all)}
+          {chip("Running", "running", c.running)}
+          {chip("Stopped", "stopped", c.stopped)}
+          {chip("Problems", "problem", c.problem)}
+        </div>
+        {total > 0 && <Button size="sm" variant={reordering ? "primary" : "ghost"} data-testid="reorder"
+          icon={reordering ? <CheckIcon aria-hidden="true" /> : <ListOrderedIcon aria-hidden="true" />}
+          onClick={toggleReorder}>{reordering ? "Done" : "Reorder"}</Button>}
       </div>
+      {reordering && <p className="hint">Drag a handle or use the arrows. Pinned items stay first. Press Esc to cancel a drag.</p>}
+      <span className="sr" role="status">{announcement}</span>
       {body}
     </div>
   );
@@ -545,6 +594,7 @@ function SortTh({
 interface SectionProps {
   section: Section;
   closed: boolean;
+  waiting: number;
   rows: ContainerRow[];
   strip: number[] | undefined;
   stripStep: number | undefined;
@@ -566,9 +616,8 @@ function Waiting({ n, grouped = false }: { n: number; grouped?: boolean }) {
   </tr>;
 }
 
-const SectionBody = memo(function SectionBody({ section, closed, rows, strip, stripStep, rowStrips, now, host, cells, onFold }: SectionProps) {
+const SectionBody = memo(function SectionBody({ section, closed, waiting, rows, strip, stripStep, rowStrips, now, host, cells, onFold }: SectionProps) {
   const g = section.group;
-  const waiting = closed ? 0 : section.rows.length - rows.length;
   if (!g) {
     return (
       <tbody className="flat">
@@ -586,33 +635,35 @@ const SectionBody = memo(function SectionBody({ section, closed, rows, strip, st
     <tbody className={closed ? "grp closed" : "grp"}>
       <tr className="grp-h" data-testid="group" data-stack={g.name}>
         <th className="c-name" scope="rowgroup">
-          <Button variant="ghost"
-            type="button"
-            className="grp-t"
-            aria-expanded={!closed}
-            title={`${g.running} running${g.stopped ? `, ${g.stopped} stopped` : ""}`}
-            onClick={() => onFold(g.name, !closed)}
-          >
-            {CHEVRON_DOWN_ICON}
-            <span className="grp-n" title={g.title}>
-              {g.title}
-            </span>
-            <span className="cnt num">
-              {g.running}/{all}
-            </span>
-          </Button>
+          <div className="grp-name">
+            <Button variant="ghost"
+              type="button"
+              className="grp-t"
+              aria-expanded={!closed}
+              title={`${g.running} running${g.stopped ? `, ${g.stopped} stopped` : ""}`}
+              onClick={() => onFold(g.name, !closed)}
+            >
+              {CHEVRON_DOWN_ICON}
+              <span className="grp-n" title={g.title}>
+                {g.title}
+              </span>
+              <span className="cnt num">
+                {g.running}/{all}
+              </span>
+            </Button>
+            <OrderTools stack name={g.name} title={g.title} />
+          </div>
         </th>
         <Blank cls="c-stack" /><Blank cls="c-state" /><Blank cls="c-up" />
         <td className="c-hist">{strip && <HealthStrip codes={strip} label={g.title} step={stripStep} />}</td>
         <Blank cls="c-num c-cpu" /><Blank cls="c-num c-mem" /><Blank cls="c-ports" />
         <td className="c-act">
-          {project && <a className="btn sm ghost stack-logs" href={`/app/stacks/${encodeURIComponent(g.name)}/logs`} aria-label={`Logs of the stack ${g.title}`}>Stack logs</a>}
+          {project && <a className="btn sm ghost stack-logs" href={`/app/stacks/${encodeURIComponent(g.name)}/logs`} aria-label={`Logs of the stack ${g.title}`}>{LOGS_ICON}<span>Stack logs</span></a>}
         </td>
       </tr>
-      {!closed &&
-        rows.map((r) => (
-          <Row key={r.name} row={r} strip={rowStrips?.[r.name]} stripStep={stripStep} now={now} host={host} cells={cells} />
-        ))}
+      {rows.map((r) => (
+        <Row key={r.name} row={r} strip={rowStrips?.[r.name]} stripStep={stripStep} now={now} host={host} cells={cells} />
+      ))}
       <Waiting n={waiting} grouped />
     </tbody>
   );
@@ -663,6 +714,7 @@ const Row = memo(function Row({ row: r, strip, stripStep, now, host, cells }: Ro
             </span>
             <span className="mono img" title={r.image}>{imageLabel(r.image)}</span>
           </span>
+          <OrderTools name={r.name} title={r.title} />
         </span>
       </td>
       <td className="c-stack" data-l="Stack">

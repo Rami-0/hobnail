@@ -21,6 +21,7 @@ if (!["http:", "https:"].includes(target.protocol) || !fixturePort || !process.e
 const PW = process.env.HB_PASSWORD, OUT = process.env.OUT, origin = target.origin;
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await launch(); const tab = await browser.tab(); const inp = input(tab); const rec = recorder(tab, origin);
+rec.allow(({ url, status }) => new URL(url).pathname === "/api/v1/docker/disk" && status === 503 ? "Docker is measuring disk use" : false);
 for (const domain of ["Page", "Runtime", "Network", "Log"]) await tab.send(`${domain}.enable`);
 await tab.send("Runtime.addBinding", { name: "__hbCsp" });
 await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: CSP_LISTENER });
@@ -56,14 +57,17 @@ try {
   }
 
   // ---- the Host section: the setting named, no retry, heading in view ----
+  // A short viewport forces the legacy bookmark to scroll even on the compact Storage tab.
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 450, deviceScaleFactor: 1, mobile: false });
   await go("/app/host#docker-disk", visible("docker-disk-error"), "a jump to the Docker disk section shows its error");
   const note = await tab.ev(`document.querySelector('[data-testid="docker-disk-error"]').textContent`);
   check(note.includes("SYSTEM=1") && !/try again later/i.test(note), `the refusal names the setting (${note})`);
   check(await tab.ev(`![...document.querySelectorAll("#docker-disk button")].some((b) => /try again/i.test(b.textContent))`), "and offers no Try again (asking again does not help)");
-  const jump = await tab.ev(`(() => { const h = document.getElementById("dd-h").getBoundingClientRect(); const top = document.querySelector("header.top").getBoundingClientRect(); return { heading: h.top, bar: top.bottom, y: scrollY }; })()`);
-  check(jump.y > 0 && jump.heading >= jump.bar, `the jump keeps the heading below the top bar (heading ${jump.heading}, bar ${jump.bar})`);
+  const jump = await tab.ev(`(() => { const h = document.getElementById("dd-h").getBoundingClientRect(); const top = document.querySelector("header.top").getBoundingClientRect(); return { heading: h.top, bar: top.bottom, y: scrollY, visible: h.bottom <= innerHeight }; })()`);
+  check(jump.y > 0 && jump.heading >= jump.bar && jump.visible, `the jump keeps the heading below the top bar (heading ${jump.heading}, bar ${jump.bar})`);
   await tab.shot(path.join(OUT, "host-disk-forbidden.png"));
 
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   // ---- the tile: one read when drawn, even though it fails ----
   const boardId = await tab.ev(`(async () => (await (await fetch("/api/v1/bootstrap")).json()).home_board)()`);
   await go(`/app/boards/${boardId}`, visible("board-add-widget"), "Home board");

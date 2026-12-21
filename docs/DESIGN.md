@@ -566,15 +566,17 @@ Validation, in the browser first and on the server always:
 
 ### 11.6 Dialog (every add / edit)
 
-One component, `<dialog class="dlg">` holding one `<form method="post"
-data-hb novalidate>`. Anatomy: header (title, × close), body (`.dlg-b`,
-scrolls), an optional note (`.dlg-note`, `tabindex=-1`) at the top of the
-body, footer (status message left, Cancel, secondary actions, the primary
-right), and the guard (`.dlg-guard`: "Discard your changes?" · Keep editing ·
-Discard) that replaces the footer buttons. Sizes: 560 px; `.wide` 760 px.
-Under 700 px a bottom sheet (full width, up to 94 % of the height) whose
-footer stays in view above the safe area (SET-13). `max-height` is given in
-`vh` first and `dvh` second, so browsers without `dvh` still get a limit.
+Use the shared `Dialog` for every modal task, including expanded widgets,
+pickers, forms, shortcuts and confirmations. It opens as a right drawer
+inset 10 px from the top, right and bottom. The standard width is 430 px.
+Use `wide` (680 px) for galleries and multi-column editors. Below 700 px,
+both use a full-width bottom sheet at 92 % of the dynamic viewport height.
+
+Keep the title, optional description and close button in the header.
+The body (`.dlg-b`) scrolls independently. Leave Cancel, secondary actions
+and the primary action in the footer above the safe area. When a user
+tries to close a form with unsaved input, the guard replaces those actions
+with “Discard your changes?”, Keep editing and Discard (SET-13).
 
 **The form's only `type=submit` button is the primary.** Other actions that
 save ("Save and send test") are `type=button data-submit="test"`; the script
@@ -1080,9 +1082,8 @@ animation, in tokens.css.
 | `--in` | cubic-bezier(.5,0,.75,0) | leaving |
 
 `k` is 1, .65 or 0. Layers (dialogs, phone sheets, toasts) move with the Web
-Animations API from `web/src/ui/motion.ts`: a dialog grows out of the
-control that opened it and goes back into it, a phone sheet slides up and
-back down, a toast springs up; closing plays the entry backwards
+Animations API in `web/src/ui/motion.ts`. A drawer slides in from the right,
+a phone sheet slides up, and a toast springs up. Closing reverses the entry
 (`ui/presence.ts` keeps a copy in place while React has already removed the
 layer, so focus return, Escape, scroll lock and the unsaved-changes guard
 work exactly as before). Menus, select lists and tooltips grow from their
@@ -1096,10 +1097,8 @@ height. No looping animation except the busy spinner, a problem-state
 pulse, the weather sky and skeletons, and none while the tab is hidden. A
 highlight that fades from a row the user jumped to lasts 3 × `--dur-slow`.
 
-Boards (stage 2): an expanded tile grows out of the tile into a 940 × 600
-view and shrinks back into it (`Dialog layout="focus"`); the container peek
-slides in from the right edge (a bottom sheet on phones) and the Add widget
-tray rises from the bottom edge, each leaving the way it came. In the editor,
+Expanded tiles, container details and Add widget share this drawer.
+In the editor,
 tiles that change place glide there with FLIP (`boards/flip.ts`: positions
 read without transforms, one layout per commit, transforms only; a glide
 that is interrupted starts from where the tile is on screen); a dropped tile

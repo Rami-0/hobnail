@@ -14,6 +14,7 @@ if (!["http:", "https:"].includes(target.protocol) || !fixturePort || !process.e
 const PW = process.env.HB_PASSWORD, OUT = process.env.OUT, origin = new URL(base).origin;
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await launch(); const tab = await browser.tab(); const inp = input(tab); const rec = recorder(tab, origin);
+rec.allow(({ url, status }) => new URL(url).pathname === "/api/v1/docker/disk" && status === 503 ? "Docker is measuring disk use" : false);
 for (const domain of ["Page", "Runtime", "Network", "Log"]) await tab.send(`${domain}.enable`);
 await tab.send("Runtime.addBinding", { name: "__hbCsp" });
 await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: CSP_LISTENER });
@@ -124,16 +125,16 @@ try {
   await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "a clock adds in one click and the board is saved");
   await wait(`!!document.querySelector('[data-testid="board"] .clock .clock-hm')`, "the new clock draws at once");
   check(await tab.ev(`document.querySelectorAll(".board-section").length === ${homeSections}`), "Add widget adds no section to a board that has some");
-  // Docker disk: the gallery never measures; the added tile asks once, from the browser.
+  // Docker disk: the gallery never measures; the added tile starts one measurement and polls for the result.
   check(diskReads === 0, "the Add widget gallery does not ask Docker for its disk use");
   await inp.click('[data-testid="board-add-widget"]'); await wait(visible("hobnail-widgets"), "Add widget opens again");
   await inp.click('[data-testid="hobnail-add"][data-widget="docker_disk"]');
   await wait(`${visible("board-edit")} && !${visible("board-editor")}`, "the Docker disk tile adds in one click");
   await wait(`document.querySelector('[data-testid="hobnail-docker-disk"] .hw-disk-head strong')?.textContent === "1.6 GiB"`, "the Docker disk tile shows the fixture's reclaimable total");
-  check(await tab.ev(`document.querySelector('[data-testid="hobnail-docker-disk"]')?.closest(".board-tile")?.querySelector(".tile-link")?.getAttribute("href") === "/app/host#docker-disk"`), "the Docker disk tile opens the Host section");
+  check(await tab.ev(`document.querySelector('[data-testid="hobnail-docker-disk"]')?.closest(".board-tile")?.querySelector(".tile-link")?.getAttribute("href") === "/app/host?tab=storage#docker-disk"`), "the Docker disk tile opens the Host section");
   check(await tab.ev(`!document.querySelector('[data-testid="hobnail-docker-disk"] a')`), "the tile's own link is its one way there (no inner links)");
-  // Drawn, then drawn again once the saved board comes back: at most two reads (the server answers both from one measurement).
-  check(diskReads >= 1 && diskReads <= 2, `the Docker disk tile asks on mount only (${diskReads})`);
+  // An initial read, a possible remount on save, and a poll for the finished measurement.
+  check(diskReads >= 2 && diskReads <= 3, `the Docker disk tile fetches the finished measurement (${diskReads})`);
   await sleep(400); await tab.shot(path.join(OUT, "docker-disk-tile.png"));
   if (FAKE_DIR) {
     // Docker's side: the tile's reads, and two viewers at once, cost one /system/df.

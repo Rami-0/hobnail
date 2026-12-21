@@ -276,7 +276,7 @@ function Edit({ props, entry, close, focus }: { props: Props; entry?: Entry; clo
     setFailure(undefined);
     setRename(false);
   }
-  return <Dialog open title={`${base.entry ? "Edit" : "Add"} ${kind}`} onClose={() => { if (!busy) close(); }} guard={() => dirty}
+  return <Dialog open wide title={`${base.entry ? "Edit" : "Add"} ${kind}`} onClose={() => { if (!busy) close(); }} guard={() => dirty}
     testId="settings-edit" cancelLabel="Cancel" footer={<>
       {props.preview && !base.entry?.locked && <Button busy={busy} onClick={async () => {
         if (busy) return;

@@ -1,65 +1,186 @@
-/* Host (the sketch's hostPage): CPU and memory as cards with their big
-   number, a meter and their split; then pressure, sensors, processes and
-   the device tables as sections of cards; then History with its range bar
-   (sheet.css holds the shared vocabulary). */
+/* Host: a row of tabs; Overview is stat tiles (each opens a side sheet)
+   over History; Processes, Storage, Network and Hardware are compact cards
+   and bar lists. Cards never react to hover; the tiles say they open with
+   a chevron. sheet.css holds the shared vocabulary. */
 .hx{align-content:start}
 .hx .small{font-size:var(--fs-xs)}
-.hx-cpu .cbody,.hx-mem .cbody{gap:10px}
-/* Beside the taller Memory card, the CPU card's bars take the height it
-   has (R-09: it stretched and left ~250 px empty under 76 px bars). */
-.duo.stretch>.hx-cpu{grid-template-rows:auto minmax(0,1fr)}
-.hx-cpu>.cbody{grid-template-rows:auto auto auto 1fr;align-content:stretch}
-.hx-cpu .cores{grid-auto-rows:minmax(76px,1fr);align-self:stretch}
-.hx-cpu .cores li{grid-template-rows:minmax(0,1fr) auto}
-.hx-cpu .core-bar{height:auto;min-height:76px}
-/* the cores: one bar per core, rising with its use */
-.cores{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));gap:7px}
+.hx-tab{display:grid;gap:var(--s-6);min-width:0;align-content:start}
+.hx :is(.tone-good){color:var(--success)}
+.hx :is(.tone-warn),.hx-sheet .tone-warn{color:var(--warn)}
+.hx :is(.tone-bad),.hx-sheet .tone-bad{color:var(--bad)}
+.hx-sheet .tone-good{color:var(--success)}
+
+/* Stat tiles */
+.hx-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr));gap:var(--s-3)}
+.hx-tile{position:relative;display:grid;grid-template-rows:auto auto auto 1fr;align-content:start;gap:2px;min-width:0;min-height:118px;margin:0;padding:12px 14px 10px;border:0;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift);color:inherit;font:inherit;text-align:left}
+.hx-tile-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
+.hx-tile-h .label{font-size:var(--fs-xs);color:var(--text-2)}
+.hx-tile-go{width:14px;height:14px;color:var(--text-2);opacity:.7}
+.hx-tile-v{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);min-width:0}
+.hx-tile-v b{font-size:calc(22rem/14);font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hx-tile small{font-size:var(--fs-xs);color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hx-tile .spark.hx-tile-spark{align-self:end;width:100%;height:26px;margin-top:6px}
+.hx-tile.hx-wait{gap:var(--s-2);align-content:center}
+
+/* Ring gauge */
+.hx-ring{position:relative;display:inline-grid;place-items:center;flex:none}
+.hx-ring.sm{width:34px;height:34px}.hx-ring.md{width:56px;height:56px}.hx-ring.lg{width:108px;height:108px}
+.hx-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.hx-ring circle{fill:none;stroke-width:3.4}
+.hx-ring .track{stroke:var(--muted)}
+.hx-ring .arc{stroke-linecap:round;transition:stroke-dasharray var(--m-3,200ms) var(--out,ease)}
+.hx-ring-in{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;line-height:1.1}
+.hx-ring-in b{font-size:calc(20rem/14);font-weight:600;font-variant-numeric:tabular-nums}
+.hx-ring-in small{font-size:var(--fs-xs);color:var(--text-2)}
+
+/* Segmented bar and legend */
+.hx-stack{display:grid;gap:var(--s-2);min-width:0}
+.hx-stack-bar{display:flex;gap:2px;height:10px;border-radius:var(--r-pill);overflow:hidden}
+.hx-stack-bar i{flex:0 1 auto;min-width:2px;height:100%}
+.hx-stack-bar .rest{flex:1 1 0;min-width:0;background:var(--muted)}
+.hx-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:var(--fs-sm);color:var(--text-2)}
+.hx-legend li{display:inline-flex;align-items:center;gap:6px}
+.hx-legend i{width:8px;height:8px;border-radius:2px}
+.hx-legend b{font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+
+/* Bars in lists */
+.hx-bar,.hx-psi-bar{display:block;flex:0 1 180px;min-width:48px;height:6px;border-radius:var(--r-pill);background:var(--muted);overflow:hidden}
+.hx-bar i,.hx-psi-bar i{display:block;height:100%;border-radius:inherit;background:var(--primary)}
+.hx-psi-bar i{background:var(--ch-load)}
+.hx-psi-bar.temp i{background:var(--ch-temp)}
+:is(.hx-bar,.hx-psi-bar).warn i{background:var(--warn)}
+:is(.hx-bar,.hx-psi-bar).bad i{background:var(--bad)}
+.hx-bars .line .t,.hx-sensors .line .t{flex:1;display:grid;justify-items:start;min-width:0}
+.hx-bars .line .t code{background:none;padding:0}
+.hx-more{display:flex;justify-content:flex-start}
+.hx-bars .line .t small,.hx-sensors .line .t small{font-size:var(--fs-xs);color:var(--text-2)}
+.hx-bars .line b,.hx-sensors .line b{min-width:7ch;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* Side sheets */
+.hx-sheet{display:grid;gap:var(--s-3);min-width:0;align-content:start}
+.hx-sheet>*,.hx-bat-flat>*{align-self:start}
+.hx-sheet h3{margin:var(--s-3) 0 0;font-size:var(--fs-body);font-weight:600}
+.hx-sheet>h3:first-child{margin-top:0}
+.hx-hero{display:flex;align-items:center;gap:var(--s-6);flex-wrap:wrap}
+.hx-mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-3);flex:1;margin:0}
+.hx-mini.wide{grid-template-columns:repeat(4,minmax(0,1fr))}
+.hx-mini dt{font-size:var(--fs-xs);color:var(--text-2)}
+.hx-mini dd{margin:0;font-size:var(--fs-title);font-weight:600;font-variant-numeric:tabular-nums}
+.hx-psi{display:grid;gap:var(--s-2)}
+.hx-psi-r{display:grid;grid-template-columns:72px 1fr 64px;align-items:center;gap:var(--s-3);font-size:var(--fs-sm)}
+.hx-psi-r .hx-psi-bar{flex:none;width:100%}
+.hx-psi-r b{text-align:right;font-variant-numeric:tabular-nums}
+.hx-pre{margin:0;padding:var(--s-3);border-radius:var(--r-sm);background:var(--sheet);font:var(--fs-sm)/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.hx-kv{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hx-kv>.kv-r:first-child{border-top:0}
+
+/* CPU cores (in the CPU sheet): one bar per core, rising with its use */
+.cores{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:7px}
 .cores li{display:grid;gap:3px;justify-items:center}
-.core-bar{position:relative;display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:76px;border-radius:7px;background:var(--raise);overflow:hidden}
+.core-bar{position:relative;display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:64px;border-radius:7px;background:var(--raise);overflow:hidden}
 .cores i{display:block;width:100%;height:100%;background:var(--ch-cpu);opacity:.8;transform-origin:50% 100%}
 .cores i.moving{transition:transform var(--m-3) var(--out)}
 .cores small{position:absolute;top:3px;inset-inline:0;text-align:center;font-size:10px;color:var(--text-2)}
 .cores b{font-size:11px;font-weight:600;color:var(--text-2)}
-.hx-mem .card-list.inset .kv-r{min-height:40px;padding-block:9px}
-.hx-mem .card-list.inset>.kv>.kv-r:first-child{border-top:0}
-.hx-mem .hx-more .kv-r:first-child{border-top:1px solid var(--line)}
-.meter.m-temp{--s:var(--copper)}
 .hx-t th[scope=row]{white-space:nowrap}
 .hx-t td{white-space:nowrap}
-.host-table td:nth-child(2){min-width:14ch;overflow-wrap:anywhere}
-.host-table td.num-l{font-variant-numeric:tabular-nums}
+
+/* Processes */
+.host-table td.hx-cmd{max-width:0;width:100%}
+.hx-cmd-btn{display:grid;gap:1px;width:100%;min-width:16ch;padding:4px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.hx-cmd-btn code{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hx-cmd-btn small{font-size:var(--fs-xs);color:var(--text-2)}
+.hx-cmd-btn:hover code{text-decoration:underline}
+.hx-cmd-btn:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
+.host-table td{white-space:nowrap}
+.hx-cpu-cell{display:flex;align-items:center;justify-content:flex-end;gap:var(--s-2)}
+.hx-cpu-cell .hx-bar{flex:0 0 56px;min-width:56px}
+
+/* Device cards (disks, interfaces) */
+.hx-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:var(--s-3)}
+.hx-card{display:grid;gap:var(--s-2);min-width:0;padding:12px 14px;border-radius:var(--r-lg);background:var(--card);box-shadow:var(--lift)}
+.hx-card header{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s-2)}
+.hx-card header code{font-weight:600}
+.hx-io{display:flex;gap:var(--s-4);font-size:var(--fs-sm)}
+.hx-io>span{display:inline-flex;align-items:center;gap:4px}
+.hx-io svg{width:14px;height:14px;color:var(--text-2)}
+.hx-io b{font-weight:600;font-variant-numeric:tabular-nums}
+.hx-sparks{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
+.hx-sparks .spark{width:100%;height:28px}
+.hx-card footer{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2)}
+.hx-card footer .hx-bar{flex:1 1 60px}
+
+/* Battery */
+.hx-bat{display:flex;align-items:center;gap:var(--s-4);flex-wrap:wrap}
+.hx-bat-say{display:grid;gap:4px;flex:1;min-width:200px;justify-items:start}
+.hx-bat-say p{margin:0}
+.hx-bat-flat,.hx-bat-card>.cbody{display:grid;gap:var(--s-4);align-content:start}
+.hx-bat-card>.cbody{padding-top:var(--s-2)}
+
 .hx-hist{gap:var(--s-3)}
 /* The previous window, held while the next one loads. */
 .hx-loading{opacity:.55}
-.hx-wait{min-height:220px}
-@media (max-width:699px){.hx-t :is(th,td){padding-inline:var(--s-2)}.big{font-size:calc(32rem/14)}}
-.hx-dev{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px;align-items:start}
+@media (max-width:699px){.hx-t :is(th,td){padding-inline:var(--s-2)}.hx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.hx-mini.wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* No /proc or /sys from the host: one explanation instead of empty cards. */
 .hx-none .empty-p{display:grid;gap:var(--s-2)}
 .hx-none code{font-size:var(--fs-xs)}
-/* Docker disk ("What can I reclaim?"): static bars, no motion; the numbers
-   carry the meaning, the bar is the reclaimable share of each kind. */
+
+/* Docker disk: one bar split by kind; the rows carry the figures. */
 /* A jump to #docker-disk lands below the sticky top bar, heading in view. */
 .dd{scroll-margin-top:calc(var(--top-h) + var(--gutter) + var(--s-4))}
 .dd .sec-h .muted{white-space:nowrap}
-.dd-head{display:grid;gap:2px;padding:var(--s-3) var(--s-4)}
+.dd-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s-3);padding:var(--s-3) var(--s-4)}
+.dd-head-t{display:grid;gap:2px}
+.dd-acts{display:flex;flex-wrap:wrap;gap:var(--s-2)}
 .dd-big{margin:0;font:600 var(--fs-value)/var(--lh-tight) var(--font)}
 .dd-head p{margin:0}
+.dd-split{padding:0 var(--s-4) var(--s-3)}
 .dd-rows{list-style:none;margin:0;padding:0}
 .dd-rows .line{border-top:1px solid var(--line)}
-.dd-bar{flex:0 1 140px;height:6px;border-radius:var(--r-pill);background:var(--muted);overflow:hidden}
-.dd-bar i{display:block;height:100%;background:var(--ch-disk,var(--primary))}
+.dd-rows .line .t{flex:1;display:grid;min-width:0}
+.dd-rows .line .t small{font-size:var(--fs-xs);color:var(--text-2)}
+.dd-key{flex:none;width:10px;height:10px;border-radius:3px}
 .dd-fig{display:grid;justify-items:end;min-width:9ch;text-align:right}
 .dd-fig small{font-size:var(--fs-xs);color:var(--text-2)}
-.dd-block{display:grid;gap:var(--s-2);min-width:0}
-.dd-block h3{margin:var(--s-2) 0 0;font-size:var(--fs-body)}
 .dd-images td:first-child{overflow-wrap:anywhere}
-.dd-cmds{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-3)}
+.dd-images .num{white-space:nowrap}
+.dd-cmds{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-4)}
 .dd-cmds li{display:grid;gap:var(--s-1);min-width:0}
 .dd-cmd-h{display:grid;gap:1px}
 .dd-cmd-h small{font-size:var(--fs-sm);color:var(--text-2)}
-.dd-wait .dd-head{gap:var(--s-2)}
+.dd-wait .dd-head{display:grid;gap:var(--s-2)}
 .dd-sk-big{width:40%;height:1.4em}
 .dd-sk{padding:0 var(--s-4) var(--s-4)}
-@media (max-width:699px){.dd-bar{display:none}}
-.dd-images .num{white-space:nowrap}
+
+/* Machine identity and the same device colours used on Overview. */
+.hx-machine{position:relative;isolation:isolate;display:grid;min-width:0;gap:var(--s-3);padding:var(--s-4);border-radius:var(--r-xl);background:linear-gradient(115deg,color-mix(in srgb,var(--ch-cpu) 9%,var(--card)),var(--card) 72%);box-shadow:var(--lift)}
+.hx-machine::before{content:"";position:absolute;inset:0 0 auto auto;width:42%;height:84px;z-index:-1;border-radius:inherit;background:radial-gradient(var(--ch-cpu) 1px,transparent 1.4px) 0 0/12px 12px;opacity:.26;mask-image:linear-gradient(to left,black,transparent)}
+.hx-machine>header{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-1) var(--s-1) var(--s-2)}
+.hx-machine>header svg{box-sizing:content-box;flex:none;width:24px;height:24px;padding:11px;border-radius:14px;color:var(--ch-cpu);background:color-mix(in srgb,currentColor 12%,transparent)}
+.hx-machine h2{font-size:var(--fs-sm);font-weight:500;color:var(--text-2);margin:0}
+.hx-machine>header strong{font-size:calc(21rem/14);font-weight:600;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere}
+.hx-spec-row,.hx-health{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,256px),1fr));gap:var(--s-3);min-width:0}
+.hx-spec,.hx-model{--device:var(--ch-cpu);background:var(--sheet);padding:var(--s-4);border-radius:var(--r-lg);border:1px solid var(--line);color:var(--text);min-width:0}
+.hx-spec{display:grid;align-content:start;gap:4px;text-align:start;transition:background-color var(--m-2) var(--out),border-color var(--m-2) var(--out)}
+.hx-spec[data-kind="GPU"],.hx-model.gpu{--device:var(--ch-rx)}
+.hx-spec[data-kind="Memory"]{--device:var(--ch-mem)}
+.hx-spec[data-kind="Storage"]{--device:var(--ch-disk)}
+.hx-spec:is(:hover,:focus-visible){text-decoration:none;background:color-mix(in srgb,var(--device) 6%,var(--sheet));border-color:color-mix(in srgb,var(--device) 48%,var(--line))}
+.hx-spec-label{display:flex;align-items:center;gap:var(--s-2);margin-bottom:var(--s-1);color:var(--text-2);font-size:var(--fs-sm)}
+.hx-spec-label svg{color:var(--device);width:18px;height:18px}
+.hx-spec-label svg:last-child{margin-inline-start:auto;width:15px;height:15px;color:var(--text-3)}
+.hx-spec strong,.hx-model strong,.hx-drive-name{font-size:var(--fs-title);font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.hx-spec small{color:var(--text-2);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.hx-model{display:flex;align-items:center;gap:var(--s-3);background:color-mix(in srgb,var(--device) 9%,var(--raised));border-color:color-mix(in srgb,var(--device) 22%,transparent)}
+.hx-model svg{flex:none;color:var(--device);width:24px;height:24px}
+.hx-health{grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:var(--s-4);align-items:start}
+.hx-health .hx-sensors .line .t{overflow-wrap:anywhere}
+.hx-health .hx-sensors .hx-psi-bar{flex-basis:24%}
+@media(max-width:599px){
+ .hx-machine{padding:var(--s-3);gap:var(--s-2)}
+ .hx-machine>header strong{font-size:var(--fs-title)}
+ .hx-spec-row{gap:var(--s-2)}
+ .hx-spec{padding:var(--s-3);gap:2px}
+ .hx-spec-label{margin-bottom:2px}
+ .hx-spec strong{font-size:var(--fs-body)}
+}

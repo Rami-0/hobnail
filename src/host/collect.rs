@@ -10,7 +10,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::parse::{self, CpuTimes, DiskIo, IfKind, Mem, NetDev, Psi, Sensor, VmStat};
+use super::hardware::{self, Machine};
+use super::parse::{self, Battery, CpuTimes, DiskIo, IfKind, Mem, NetDev, Psi, Sensor, VmStat};
 
 /// CPU time split in percent of the time window (of all cores for the
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -87,6 +88,7 @@ pub struct Host {
     pub load: [f64; 3],
     pub uptime: u64,
     pub ncores: usize,
+    pub machine: Machine,
     pub cpu: Option<CpuSplit>,
     pub cores: Vec<(u32, Option<CpuSplit>)>,
     /// `None`: no /proc/pressure on this kernel.
@@ -106,12 +108,18 @@ pub struct Host {
     pub veths: usize,
     pub sensors: Vec<Sensor>,
     pub gpus: Vec<Gpu>,
+    /// A mains adapter is plugged in (`None`: none reported).
+    pub ac_online: Option<bool>,
+    /// Empty: this machine has no battery.
+    pub batteries: Vec<Battery>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gpu {
     pub card: String,
     pub driver: String,
+    pub model: Option<String>,
+    pub pci_id: Option<String>,
     pub busy: Option<f64>,
 }
 
@@ -132,6 +140,7 @@ pub struct Collector {
     proc_: PathBuf,
     sys: PathBuf,
     prev: Option<Reading>,
+    machine: Machine,
     /// Device facts that do not change (model, size): read once.
     disk_facts: HashMap<String, DiskFacts>,
 }
@@ -152,6 +161,7 @@ impl Collector {
             proc_: PathBuf::from(host_proc),
             sys: PathBuf::from(host_sys),
             prev: None,
+            machine: hardware::machine(Path::new(host_proc), Path::new(host_sys)),
             disk_facts: HashMap::new(),
         }
     }
@@ -193,6 +203,7 @@ impl Collector {
                 .and_then(|x| x.trim().parse().ok())
                 .unwrap_or(0),
             ncores: cur.cores.len(),
+            machine: self.machine.clone(),
             mem,
             mem_ok: mem.total > 0,
             ..Default::default()
@@ -306,6 +317,7 @@ impl Collector {
         }
         h.sensors = parse::read_hwmon(&self.sys);
         h.gpus = gpus(&self.sys);
+        (h.ac_online, h.batteries) = parse::read_power(&self.sys);
         self.prev = Some(cur);
         h
     }
@@ -383,7 +395,14 @@ fn gpus(sys: &Path) -> Vec<Gpu> {
                 .and_then(|p| p.file_name().map(|f| f.to_string_lossy().into_owned()))
                 .unwrap_or_else(|| "unknown".into());
             let busy = read_trim(&dev.join("gpu_busy_percent")).and_then(|s| s.parse().ok());
-            Some(Gpu { card, driver, busy })
+            let (model, pci_id) = hardware::graphics(&dev);
+            Some(Gpu {
+                card,
+                driver,
+                model,
+                pci_id,
+                busy,
+            })
         })
         .collect();
     out.sort_by(|a, b| a.card.cmp(&b.card));

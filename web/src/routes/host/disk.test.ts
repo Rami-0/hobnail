@@ -60,7 +60,7 @@ test("the tile lists the largest reclaimable categories and links to the Host se
   assert.deepEqual(tileRows(FIXTURE).map((r) => r.key), ["build_cache", "volumes", "images", "containers"]);
   assert.deepEqual(tileRows(FIXTURE, 2).map((r) => r.key), ["build_cache", "volumes"]);
   assert.deepEqual(tileRows(EMPTY), []);
-  assert.equal(DISK_HREF, "/app/host#docker-disk");
+  assert.equal(DISK_HREF, "/app/host?tab=storage#docker-disk");
 });
 
 test("asking again reaches Docker a minute after a summary, ten seconds after a failure", () => {

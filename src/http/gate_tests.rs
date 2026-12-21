@@ -2439,7 +2439,17 @@ async fn viewer_cannot_read_administrative_details() {
     let series = req(addr, "GET", "/api/v1/host/history", &h, "").await;
     assert!(json_of(&series, "viewer host history")["metrics"].is_array());
     // Docker disk: a viewer reads the summary, never a mount point or name.
-    let disk = req(addr, "GET", "/api/v1/docker/disk", &h, "").await;
+    // The first request starts the measurement and answers at once; the
+    // summary is there once Docker has answered.
+    let mut disk = req(addr, "GET", "/api/v1/docker/disk", &h, "").await;
+    for _ in 0..100 {
+        if disk.status != 503 {
+            break;
+        }
+        assert_api_error(&disk, 503, "docker_measuring", "viewer docker disk");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        disk = req(addr, "GET", "/api/v1/docker/disk", &h, "").await;
+    }
     assert!(!disk.body.contains("/var/lib"), "{}", disk.body);
     assert!(!disk.body.contains("pgdata"), "{}", disk.body);
     let disk = json_of(&disk, "viewer docker disk");

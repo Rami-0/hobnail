@@ -5,10 +5,12 @@ import type { DiskCategory } from "../../api/gen/DiskCategory.ts";
 import type { DiskSummary } from "../../api/gen/DiskSummary.ts";
 import { bytes } from "../../format/index.ts";
 
+/** Ask for the result while a background measurement is running. */
+export const MEASURING_POLL_MS = 4000;
 export const DISK_PATH = "/api/v1/docker/disk";
 /** The section's id on the Host page. */
 export const DISK_ID = "docker-disk";
-export const DISK_HREF = `/app/host#${DISK_ID}`;
+export const DISK_HREF = `/app/host?tab=storage#${DISK_ID}`;
 /** Whether this account gets Docker's disk use at all: not with board-scoped
  * access (no Host page), not while `[docker] enabled = false` (the server
  * refuses with `docker_disabled` and never asks the socket). The Host

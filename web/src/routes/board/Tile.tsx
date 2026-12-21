@@ -3,7 +3,7 @@
 // integration tiles draw their own bodies; widgets draw the structured read
 // model, Hobnail's own views or a feed. `expanded` draws the body alone, with
 // room, inside the expanded view (BoardFocus in index.tsx).
-import { memo, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRightIcon, InfoIcon, Maximize2Icon, PanelRightIcon, PlugIcon, RotateCwIcon } from "lucide-react";
 import { api } from "../../api/session.ts";
 import { useRoute } from "../../app/router.ts";
@@ -118,7 +118,7 @@ export interface TileProps {
   /** Drawn inside the expanded view: the body alone, with room. */
   expanded?: boolean;
   /** Open the expanded view from this tile (the read page). */
-  onExpand?: (from: DOMRect, title: string) => void;
+  onExpand?: (title: string) => void;
 }
 
 /**
@@ -242,10 +242,6 @@ function TileView({ item, resolved, inert, expanded = false, onExpand }: TilePro
   const name = href ? <a className="tile-link" href={href} {...(external && href ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{title}</a> : title;
   // Something to read with more room: widgets and containers with a body.
   const canExpand = !!onExpand && !inert && !targetMissing && (p.kind === "widget" || p.kind === "container") && body !== null && (!native || expands(native.view));
-  const expand = (e: MouseEvent<HTMLButtonElement>) => {
-    const box = e.currentTarget.closest(".board-tile")?.getBoundingClientRect();
-    if (box) onExpand?.(box, title);
-  };
   const glyph = p.kind === "widget" && !native && (feed ? !look?.icon : !LOCAL_ICONS.has(widget?.icon ?? "") || !!look?.icon);
   if (p.kind === "link") {
     return <article className="board-tile" data-testid="board-tile" {...attrs} data-linked="" data-accent={look?.accent ? look.accent : undefined} inert={inert} ref={tile}>
@@ -265,7 +261,7 @@ function TileView({ item, resolved, inert, expanded = false, onExpand }: TilePro
       {pill}
       {feed && can && <Button variant="ghost" size="icon" className="tile-refresh" data-busy={busy ? "" : undefined} aria-label={busy ? "Refreshing the feed" : `Refresh the feed (r). ${updated}`} title={`${updated} · Refresh (r)`} onClick={() => void refresh()}><RotateCwIcon aria-hidden="true" /></Button>}
       {p.kind === "container" && container && !targetMissing && <Button variant="ghost" size="icon" className="tile-expand tile-peek-head" data-testid="tile-peek-head" aria-label={`${title}: details`} title="Details" aria-haspopup="dialog" onClick={() => openPeek(container.name)}><PanelRightIcon aria-hidden="true" /></Button>}
-      {canExpand && <Button variant="ghost" size="icon" className="tile-expand" data-testid="tile-expand" aria-label={`Expand ${title}`} title="Expand" aria-haspopup="dialog" onClick={expand}><Maximize2Icon aria-hidden="true" /></Button>}
+      {canExpand && <Button variant="ghost" size="icon" className="tile-expand" data-testid="tile-expand" aria-label={`Expand ${title}`} title="Expand" aria-haspopup="dialog" onClick={() => onExpand(title)}><Maximize2Icon aria-hidden="true" /></Button>}
     </header>
     {lead}
     {body}

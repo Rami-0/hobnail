@@ -23,20 +23,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Button } from "./Button.tsx";
 import { inputChanged, rememberInputs } from "./dialog-input.ts";
 import { dialogOpened } from "./layers.ts";
-import type { Rect } from "./motion.ts";
 import { Presence } from "./Presence.tsx";
-
-/**
- * The box of the control that opened a dialog: it grows out of it. Read as
- * the dialog mounts, before it moves focus inside (Presence's layout effect
- * runs before the dialog's own effects).
- */
-function openerBox(): Rect | null {
-  const a = document.activeElement;
-  if (!(a instanceof HTMLElement) || a === document.body) return null;
-  const r = a.getBoundingClientRect();
-  return r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
-}
 
 /** The backdrop that opened with the dialog: the newest one still in place. */
 function backdrop(): HTMLElement[] {
@@ -59,15 +46,9 @@ export interface DialogProps {
   children?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
   testId?: string;
-  /** 760 px instead of 560 px. */
+  /** Extra room for multi-column forms and galleries. */
   wide?: boolean;
   className?: string;
-  /** How it sits and moves (ui/motion.ts): an expanded tile that grows
-   * out of `from` (`focus`), a side sheet from the right (`peek`), a tray
-   * from the bottom (`tray`). On phones a peek and a tray are bottom sheets. */
-  layout?: "focus" | "peek" | "tray";
-  /** The box it opens from, instead of the focused control's. */
-  from?: () => Rect | null;
 }
 
 const FOCUSABLE =
@@ -86,8 +67,6 @@ export function Dialog({
   testId,
   wide,
   className,
-  layout,
-  from,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -187,8 +166,7 @@ export function Dialog({
     if (asking) keepRef.current?.focus();
   }, [asking]);
 
-  const cls = ["dlg", wide ? "wide" : "", layout ?? "", className ?? ""].filter(Boolean).join(" ");
-  const kind = layout === "focus" ? "focus" : sheet ? "sheet" : layout ?? "dialog";
+  const cls = ["dlg", wide ? "wide" : "", className ?? ""].filter(Boolean).join(" ");
   return (
     <SdkDialog open={open} onOpenChange={(next, details) => {
       if (next) return;
@@ -205,7 +183,7 @@ export function Dialog({
     >
       {open && (
         <>
-          <Presence kind={kind} from={from ?? openerBox} with={backdrop} />
+          <Presence kind={sheet ? "sheet" : "drawer"} with={backdrop} />
           <div className="dlg-h">
             <div className="dlg-t">
               <DialogTitle>{title}</DialogTitle>

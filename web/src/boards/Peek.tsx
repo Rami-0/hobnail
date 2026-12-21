@@ -61,7 +61,7 @@ export function Peek() {
   const peek = usePeek();
   const { data } = useContainers();
   const row = peek ? data?.groups.flatMap((g) => g.containers).find((c) => c.name === peek.name) ?? null : null;
-  return <Dialog open={!!peek} layout="peek" title={row?.title ?? peek?.name ?? ""} description={row && row.title !== row.name ? <span className="mono">{row.name}</span> : undefined}
+  return <Dialog open={!!peek} className="container-peek" title={row?.title ?? peek?.name ?? ""} description={row && row.title !== row.name ? <span className="mono">{row.name}</span> : undefined}
     onClose={closePeek} testId="peek"
     footer={peek && <>
       <a className="btn btn-outline" href={logsHref(peek.name)} onClick={closePeek}><ScrollTextIcon aria-hidden="true" />Logs</a>

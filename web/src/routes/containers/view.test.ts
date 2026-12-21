@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { ContainerRow } from "../../api/gen/ContainerRow.ts";
 import type { GroupRow } from "../../api/gen/GroupRow.ts";
+import { arrange, completeOrder, dropSlot, editPeers, moveWithin, readOrder, togglePin } from "./order.ts";
 import { LiveCells, niceCeilBytes } from "./liveCells.ts";
 import {
   counts,
@@ -192,4 +193,59 @@ test("live cells: only changed rows are told, one scale per column", () => {
   assert.deepEqual(c.update([{ name: "b", cpu: 99, mem: 1 }], 100).changed, ["b"]);
   assert.equal(niceCeilBytes(1500), 2048);
   assert.equal(niceCeilBytes(3 * 1024 ** 3), 4 * 1024 ** 3);
+});
+
+test("pins take priority over live sorting, without changing stack metrics or filtering", () => {
+  const groups = [group("a", [row("hot", "a", { cpu_pct: 99 }), row("idle", "a")]), ...GROUPS.slice(1)];
+  const cpu = select(groups, q("sort=cpu"), NOW);
+  const pinned = togglePin(readOrder(null), false, "idle");
+  const namesOf = (sections: typeof cpu) => sections.flatMap((s) => s.rows.map((r) => r.name));
+  assert.deepEqual(namesOf(arrange(cpu, pinned, false)), ["idle", "hot", "zeta"]);
+  const both = togglePin(pinned, true, "b");
+  assert.deepEqual(namesOf(arrange(cpu, both, false)), ["zeta", "idle", "hot"]);
+  assert.deepEqual(namesOf(arrange(select(groups, q("group=flat&sort=cpu"), NOW), both, false)), ["idle", "hot", "zeta"]);
+  assert.deepEqual(namesOf(arrange(select(groups, q("q=hot"), NOW), both, false)), ["hot"]);
+  assert.deepEqual(arrange(cpu, togglePin(pinned, false, "idle"), false), cpu);
+});
+
+test("custom order survives other sorts, reloads, new names and temporarily absent containers", () => {
+  const custom = q("sort=custom&dir=desc");
+  assert.equal(viewSearch(custom), "sort=custom");
+  assert.deepEqual(parseView("", remember(custom)), custom);
+  const saved = readOrder({ stacks: ["b", "a"], rows: ["mid", "offline", "alpha"], flat: ["alpha", "zeta", "mid"] });
+  const sections = select(GROUPS, custom, NOW);
+  const restored = completeOrder(saved, sections);
+  assert.deepEqual(restored.rows, ["mid", "offline", "alpha", "zeta"]);
+  const grouped = arrange(sections, restored, true);
+  assert.deepEqual(grouped.map((s) => s.group?.name), ["b", "a"]);
+  assert.deepEqual(grouped[1]?.rows.map((r) => r.name), ["mid", "alpha"]);
+  assert.deepEqual(arrange(sections, restored, false), sections);
+  const flatSections = arrange(select(GROUPS, q("group=flat&sort=custom"), NOW), restored, true);
+  assert.deepEqual(flatSections[0]?.rows.map((r) => r.name), restored.flat);
+  assert.deepEqual(editPeers(restored, flatSections).rows.get("zeta"), restored.flat);
+});
+
+test("move only visible peers in one stack and pin group", () => {
+  const saved = readOrder({ rowPins: ["mid", "zeta", "alpha", "mid", 1], stacks: "bad" });
+  assert.deepEqual(saved.rowPins, ["mid", "zeta", "alpha"]);
+  assert.deepEqual(saved.stacks, []);
+  const sections = arrange(select(GROUPS, DEFAULT_VIEW, NOW), saved, false);
+  const peers = editPeers(saved, sections).rows.get("mid") ?? [];
+  assert.deepEqual(peers, ["mid", "alpha"]);
+  assert.deepEqual(moveWithin(saved.rowPins, peers, "mid", "alpha"), ["alpha", "zeta", "mid"]);
+  assert.equal(moveWithin(saved.rowPins, peers, "mid", "zeta"), saved.rowPins);
+  const unpinned = togglePin(saved, false, "alpha");
+  assert.deepEqual(editPeers(unpinned, sections).rows.get("mid"), ["mid"]);
+  assert.deepEqual(moveWithin(["a", "hidden", "b", "c"], ["a", "b", "c"], "c", "a"), ["c", "hidden", "a", "b"]);
+});
+
+test("drag preview crosses each neighbor's midpoint, including expanded and uneven stacks", () => {
+  const heights = [40, 160, 60, 40];
+  assert.deepEqual(dropSlot(heights, 1, 29), { index: 1, offset: 0 });
+  assert.deepEqual(dropSlot(heights, 1, 30), { index: 2, offset: 60 });
+  assert.deepEqual(dropSlot(heights, 1, 81), { index: 3, offset: 100 });
+  assert.deepEqual(dropSlot(heights, 1, -19), { index: 1, offset: 0 });
+  assert.deepEqual(dropSlot(heights, 1, -800), { index: 0, offset: -40 });
+  assert.deepEqual(dropSlot(heights, 3, -139), { index: 2, offset: -60 });
+  assert.deepEqual(dropSlot(heights, 3, -140), { index: 1, offset: -220 });
 });

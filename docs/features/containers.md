@@ -7,6 +7,22 @@ While a page is open, Hobnail also checks every 15 s that Docker still
 answers (`GET /_ping`), so a hung daemon shows the Docker banner within about
 20 s.
 
+## Pinning and ordering
+
+Use the pin beside a stack to keep it above other stacks. A pinned container
+stays at the top of its stack, even when collapsed, and at the top of Flat
+view. Filters still apply.
+
+Choose **Reorder** and drag the handle beside a name. Other rows slide aside
+to show where it will land. Press Escape to cancel the drag. You can also
+use the up and down buttons. When you finish,
+choose **Done**. You can arrange pins among themselves. Flat view keeps a
+separate manual order. Select **Custom** in the Sort menu to return to your
+arrangement after sorting by a column. Pins and positions are saved for your
+account in this browser.
+
+## Container details
+
 - State, health, uptime, published ports, compose project/service, image.
 - Live CPU and memory from cgroup v2 files (no Docker stats API calls); history
   from the database.

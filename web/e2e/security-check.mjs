@@ -133,11 +133,16 @@ try {
   await tab.shot(path.join(out, "raw-backup-directory-guard.png"));
   await fill(rawSelector, editorText);
   console.log("PASS desktop and phone destination guidance, own environment explanation and raw editor redaction");
-  await go("/app/host", '[data-testid="host"]');
+  await go("/app/host?tab=processes", '[data-testid="host"]');
   await wait(`!!document.querySelector('[aria-label="Top processes"] tbody tr')`, "sampled process table appears");
   assert.equal(await tab.ev(`document.querySelector('[aria-label="Top processes"] tbody').textContent.includes('--fixture-option')`), false);
   assert.ok(await tab.ev(`document.querySelector('[aria-label="Top processes"] tbody').textContent.includes('hobnail')`));
+  await inp.click('[aria-label="Top processes"] tbody button');
+  await wait(`!!document.querySelector('[data-testid="sheet-process"] pre code')`, "process command drawer opens");
+  const command = await tab.ev(`document.querySelector('[data-testid="sheet-process"] pre code').textContent`);
+  assert.ok(command.includes("hobnail") && !command.includes("--fixture-option"), "the drawer also withholds own arguments");
   await tab.shot(path.join(out, "sampled-pid-namespace.png"));
+  await inp.key("Escape");
   console.log("PASS own-process arguments are withheld in a different sampled PID namespace");
 
   // The snapshot includes a file-only widget; removing it is allowed, restoring it is refused.
