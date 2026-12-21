@@ -44,12 +44,12 @@ function sectionSummary(view: BoardView, ids: (string | null | undefined)[]): st
   return up === rows.length ? `${up} running` : `${up} running · ${rows.length - up} stopped`;
 }
 
-type Focus = { item: BoardItem; resolved?: ResolvedItem; from: DOMRect; title: string };
+type Focus = { item: BoardItem; resolved?: ResolvedItem; title: string };
 
 // Each memo boundary receives only this item's update and stable source props.
 const BoardTile = memo(function BoardTile({ item, resolved, update, onExpand }: { item: BoardItem; resolved?: ResolvedItem; update?: WidgetView; onExpand: (focus: Focus) => void }) {
   const shown = useMemo(() => resolved && update ? { ...resolved, widget: update } : resolved, [resolved, update]);
-  const expand = useCallback((from: DOMRect, title: string) => onExpand({ item, resolved: shown, from, title }), [item, shown, onExpand]);
+  const expand = useCallback((title: string) => onExpand({ item, resolved: shown, title }), [item, shown, onExpand]);
   return <Tile item={item} resolved={shown} onExpand={expand} />;
 });
 
@@ -90,10 +90,9 @@ function BoardGroup({ section, view, updates, onExpand, wall, added }: { added: 
   </section>;
 }
 
-/** The expanded tile: grows out of the tile into a large view and returns to it. */
+/** Show the selected tile with room for its full list or chart. */
 function BoardFocus({ focus, onClose }: { focus: Focus | null; onClose: () => void }) {
-  return <Dialog open={!!focus} layout="focus" title={focus?.title ?? ""} onClose={onClose} testId="tile-focus" className="tile-focus"
-    from={() => { const r = focus?.from; return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; }}>
+  return <Dialog open={!!focus} title={focus?.title ?? ""} onClose={onClose} testId="tile-focus" className="tile-focus">
     {focus && <Tile item={focus.item} resolved={focus.resolved} expanded />}
   </Dialog>;
 }
@@ -117,7 +116,7 @@ export default function BoardPage() {
   const [picker, setPicker] = useState<"add" | "discover" | "widgets" | "links">();
   /** The editor was opened only to add one thing (Add widget, `?add=`). */
   const [quick, setQuick] = useState(false);
-  /** Add widget keeps the read page under its tray; the editor shows only
+  /** Add widget keeps the read page under its drawer; the editor shows only
    * the picker until something needs the whole editor (R-07). */
   const [lite, setLite] = useState(false);
   const fullEditor = !!editing && !lite;

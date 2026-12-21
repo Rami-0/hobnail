@@ -33,38 +33,19 @@ test("reduced motion always wins; Calm is shorter and does not overshoot", () =>
   assert.notEqual(springFor("lively"), springFor("calm"));
 });
 
-test("a layer leaves the way it came: the entry reversed, ending transparent", () => {
-  const e = entryFor("dialog");
-  assert.deepEqual(e.frames, [{ opacity: 0, transform: "translateY(18px) scale(.94)" }, { opacity: 1, transform: "none" }]);
-  assert.deepEqual(exitFrames(e, "dialog"), [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(18px) scale(.94)" }]);
-  // reversing does not change the entry itself
+test("drawers and phone sheets slide back off the same edge without fading", () => {
+  for (const [kind, transform] of [["drawer", "translateX(104%) scale(.96)"], ["sheet", "translateY(100%)"]] as const) {
+    const e = entryFor(kind);
+    assert.deepEqual(e.frames, [{ transform }, { transform: "none" }]);
+    assert.deepEqual(exitFrames(e, kind), [{ transform: "none" }, { transform }]);
+    assert.ok(exitMs(e) < e.ms && exitMs(e) >= 160);
+  }
+});
+
+test("the backdrop fades out without changing its entry", () => {
+  const e = entryFor("backdrop");
+  assert.deepEqual(exitFrames(e, "backdrop"), [{ opacity: 1 }, { opacity: 0 }]);
   assert.equal(e.frames[0]?.opacity, 0);
-  // a sheet slides off the edge rather than fading
-  const sheet = entryFor("sheet");
-  assert.deepEqual(exitFrames(sheet, "sheet"), [{ transform: "none" }, { transform: "translateY(100%)" }]);
-  assert.ok(exitMs(e) < e.ms && exitMs(e) >= 160);
-});
-
-test("a dialog grows out of the control that opened it and goes back into it", () => {
-  const to = { left: 400, top: 200, width: 400, height: 300 }; // centre 600,350
-  const from = { left: 90, top: 40, width: 20, height: 20 }; // centre 100,50
-  const e = entryFor("dialog", to, from);
-  assert.equal(e.frames[0]?.transform, "translate(-275.0px,-165.0px) scale(.4)");
-  assert.equal(exitFrames(e, "dialog").at(-1)?.transform, "translate(-275.0px,-165.0px) scale(.4)");
-  // no control (opened by a key or by the page): it rises in place
-  assert.equal(entryFor("dialog", to, null).frames[0]?.transform, "translateY(18px) scale(.94)");
-  assert.equal(entryFor("dialog", to, { left: 0, top: 0, width: 0, height: 0 }).frames[0]?.transform, "translateY(18px) scale(.94)");
-});
-
-test("an expanded tile grows out of the tile and shrinks back into it", () => {
-  const to = { left: 250, top: 150, width: 940, height: 600 }; // centre 720,450
-  const from = { left: 100, top: 100, width: 470, height: 200 }; // centre 335,200
-  const e = entryFor("focus", to, from);
-  assert.equal(e.frames[0]?.transform, "translate(-385.0px,-250.0px) scale(0.500,0.333)");
-  assert.equal(exitFrames(e, "focus").at(-1)?.opacity, 0);
-  // side sheets and the tray slide off their edge without fading
-  assert.equal(exitFrames(entryFor("peek"), "peek").at(-1)?.opacity, undefined);
-  assert.equal(exitFrames(entryFor("tray"), "tray").at(-1)?.transform, "translateY(108%)");
 });
 
 test("FLIP: offsets from the old box to the new, none for a still element", () => {

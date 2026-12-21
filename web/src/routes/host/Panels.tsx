@@ -50,7 +50,7 @@ export function Processes({ host }: { host: HostView }) {
       <GroupList groups={groups.slice(0, SHOWN)} max={max} />
       {groups.length > SHOWN && <div className="hx-more"><Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setAll(true)}>All {groups.length} containers</Button></div>}
     </section>}
-    <Dialog open={all} layout="peek" title="CPU by container" description={host.process_lifetime ? "CPU averaged since each process started." : undefined} onClose={() => setAll(false)} testId="sheet-groups">
+    <Dialog open={all} title="CPU by container" description={host.process_lifetime ? "CPU averaged since each process started." : undefined} onClose={() => setAll(false)} testId="sheet-groups">
       <div className="hx-sheet"><GroupList groups={groups} max={max} /></div>
     </Dialog>
     <section className="sec">
@@ -69,7 +69,7 @@ export function Processes({ host }: { host: HostView }) {
         </tr>)}</tbody></table></div>
         : <div className="card-list"><p className="line muted">No processes visible.</p></div>}
     </section>
-    <Dialog open={!!open} layout="peek" title={open ? `Process ${open.pid}` : "Process"} onClose={() => setOpen(null)} testId="sheet-process">
+    <Dialog open={!!open} title={open ? `Process ${open.pid}` : "Process"} onClose={() => setOpen(null)} testId="sheet-process">
       {open && <div className="hx-sheet">
         <h3>Command</h3>
         <pre className="hx-pre"><code>{open.command}</code></pre>
@@ -168,7 +168,7 @@ export function Network({ host, facts }: { host: HostView; facts: Facts }) {
       <div className="sec-h"><h2>Container networks</h2><span className="muted small">Bridges Docker created, busiest first.</span></div>
       <BridgeList list={bridges.slice(0, BRIDGES)} />
       {bridges.length > BRIDGES && <div className="hx-more"><Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setAll(true)}>All {bridges.length} networks</Button></div>}
-      <Dialog open={all} layout="peek" title="Container networks" description="Rates now and totals since boot." onClose={() => setAll(false)} testId="sheet-bridges">
+      <Dialog open={all} title="Container networks" description="Rates now and totals since boot." onClose={() => setAll(false)} testId="sheet-bridges">
         <div className="hx-sheet"><BridgeList list={bridges} /></div>
       </Dialog>
     </section>}

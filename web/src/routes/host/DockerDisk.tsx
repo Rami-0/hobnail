@@ -134,7 +134,7 @@ function Summary({ data }: { data: DiskView }) {
       <span className="t">{row.label}<small>{row.detail}{row.unknown ? ", some not sized" : ""}</small></span>
       <span className="dd-fig"><b className="num">{bytes(row.size)}</b><small>{row.reclaimable > 0 ? `${bytes(row.reclaimable)} reclaimable` : "nothing to reclaim"}</small></span>
     </li>)}</ul>
-    <Dialog open={sheet === "images"} layout="peek" title="Largest unused images" description="No container uses these. Removing them frees the space unless another image shares their layers." onClose={() => setSheet(null)} testId="sheet-images">
+    <Dialog open={sheet === "images"} title="Largest unused images" description="No container uses these. Removing them frees the space unless another image shares their layers." onClose={() => setSheet(null)} testId="sheet-images">
       <div className="hx-sheet">
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <div className="card-list inset tw" role="region" aria-label="Largest unused images" tabIndex={0}><table className="tbl dd-images"><thead><tr>
@@ -146,7 +146,7 @@ function Summary({ data }: { data: DiskView }) {
         {s.unused_image_count > s.unused_images.length && <p className="hint-line small">And {s.unused_image_count - s.unused_images.length} more unused images.</p>}
       </div>
     </Dialog>
-    <Dialog open={sheet === "commands"} layout="peek" title="How to reclaim space" onClose={() => setSheet(null)} testId="sheet-commands">
+    <Dialog open={sheet === "commands"} title="How to reclaim space" onClose={() => setSheet(null)} testId="sheet-commands">
       <div className="hx-sheet">
         <Note kind="info">Hobnail never runs these. Run them on the host; each asks before it removes anything.</Note>
         {commands.length ? <ul className="dd-cmds">{commands.map((c) => <li key={c.key}>

@@ -54,19 +54,19 @@ export function Overview({ host, facts, onTab }: { host: HostView; facts: Facts;
         : <Tile label="Battery" value="None" sub={noBattery(host.power)} testId="tile-battery" />}
     </section>
 
-    <Dialog open={sheet === "cpu"} layout="peek" title="CPU" description={`${host.cpu_cores} cores, busy ${pct(host.cpu_pct)}`} onClose={close} testId="sheet-cpu">
+    <Dialog open={sheet === "cpu"} title="CPU" description={`${host.cpu_cores} cores, busy ${pct(host.cpu_pct)}`} onClose={close} testId="sheet-cpu">
       <CpuDetail host={host} facts={facts} />
     </Dialog>
-    <Dialog open={sheet === "mem"} layout="peek" title="Memory" description={`${bytes(used)} of ${bytes(total)} in use`} onClose={close} testId="sheet-mem">
+    <Dialog open={sheet === "mem"} title="Memory" description={`${bytes(used)} of ${bytes(total)} in use`} onClose={close} testId="sheet-mem">
       <MemDetail facts={facts} />
     </Dialog>
-    <Dialog open={sheet === "load"} layout="peek" title="Load and pressure" description="Run queue length and time spent waiting for CPU, memory and I/O." onClose={close} testId="sheet-load">
+    <Dialog open={sheet === "load"} title="Load and pressure" description="Run queue length and time spent waiting for CPU, memory and I/O." onClose={close} testId="sheet-load">
       <LoadDetail host={host} facts={facts} />
     </Dialog>
-    <Dialog open={sheet === "temp"} layout="peek" title="Temperatures" onClose={close} testId="sheet-temp">
+    <Dialog open={sheet === "temp"} title="Temperatures" onClose={close} testId="sheet-temp">
       <div className="hx-sheet"><SensorList facts={facts} /></div>
     </Dialog>
-    <Dialog open={sheet === "battery"} layout="peek" title="Battery" description={battery ? [statusWord(battery, host.power.ac_online), timeLeft(battery)].filter(Boolean).join(", ") : undefined} onClose={close} testId="sheet-battery">
+    <Dialog open={sheet === "battery"} title="Battery" description={battery ? [statusWord(battery, host.power.ac_online), timeLeft(battery)].filter(Boolean).join(", ") : undefined} onClose={close} testId="sheet-battery">
       <div className="hx-sheet">{host.power.batteries.map((b) => <BatteryCard key={b.name} battery={b} ac={host.power.ac_online} flat />)}</div>
     </Dialog>
   </>;

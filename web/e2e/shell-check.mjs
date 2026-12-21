@@ -3,8 +3,8 @@ import { setupCode } from "./setup-code.mjs";
 // time (no virtual time): it drives a throwaway instance in headless
 // Chromium and samples what moves, frame by frame.
 //   - Motion: the sidebar's surface glides between items; Settings slides in
-//     and back; the stack tree unfolds; the rail collapses; a dialog grows
-//     out of its button and goes back into it (a copy plays the way out,
+//     and back; the stack tree unfolds; the rail collapses; a drawer slides
+//     in from the right and back out (a copy plays the way out,
 //     then leaves the document); the account menu grows and shrinks; a theme
 //     change spreads from its button (View Transitions); a toast springs up;
 //     the page rises on a route change and never on a live update or a
@@ -365,7 +365,7 @@ try {
       moved(back, "expand");
       assert.ok(back.last >= 260, `expanded ${back.last}`);
     });
-    await step("lively: a dialog grows from its button and goes back into it", async () => { try {
+    await step("lively: a drawer slides in from the right and back out", async () => { try {
       const probe = `(() => { const d = document.querySelector('.dlg[data-open], .dlg[data-leaving]'); if (!d) return 'none'; const s = getComputedStyle(d); return Math.round(Number(s.opacity) * 100) + '|' + s.transform.slice(0, 24) + (d.hasAttribute('data-leaving') ? '|leaving' : ''); })()`;
       // once first, so the sheet's code is loaded and the sample sees only the motion
       await tab.ev(`document.querySelector('.keys-btn').click()`);

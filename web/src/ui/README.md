@@ -73,11 +73,12 @@ Behaviour notes:
   layer while React is removing it; the copy (inert, `aria-hidden`, no ids,
   roles or test ids, `[data-leaving]`) plays the entry backwards and goes.
   The real layer has already left, so focus return, Escape, scroll lock and
-  the unsaved-changes guard behave as before. A dialog grows out of the
-  control focused when it opened; on phones it is a sheet. `layout`
-  `focus` grows out of a box (`from`, e.g. a board tile) and shrinks back
-  into it, `peek` slides in from the right edge and `tray` rises from the
-  bottom edge (both bottom sheets on phones). `motion.ts` also has the FLIP
+  the unsaved-changes guard behave as before. All dialogs slide in from the
+  right and leave by the same edge. Use the standard 430 px drawer for
+  details, actions and simple forms. Use `wide` (680 px) for multi-column
+  editors and galleries. Both become bottom sheets below 700 px. Keep
+  actions in `footer` so they stay visible while the body scrolls.
+  `motion.ts` also has the FLIP
   helpers (`flipFrom`, `glide`, `popIn`, `shrinkOut`) the board editor uses
   (`boards/flip.ts`). Menus, select
   lists and tooltips animate in CSS on the SDK's `data-starting-style` /

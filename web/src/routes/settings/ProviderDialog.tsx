@@ -176,7 +176,7 @@ export default function ProviderDialog({ providers, item, icons, onClose, onSave
     setCleared({ ...cleared, [key]: !cleared[key] });
   } : undefined };
   if (!provider) return null;
-  return <Dialog open wide className="integration-dialog" title={choosing ? `Add ${provider.name} to the board` : item ? "Edit integration" : `Connect ${provider.name}`}
+  return <Dialog open wide title={choosing ? `Add ${provider.name} to the board` : item ? "Edit integration" : `Connect ${provider.name}`}
     onClose={() => { if (!busy) onClose(); }} testId="integration-form" cancelLabel={choosing ? undefined : "Cancel"} footer={<>
       {choosing && <Button onClick={() => setChoosing(false)} disabled={busy}>Back</Button>}
       {!choosing && <Button busy={busy} disabled={config.enabled === false} data-testid="provider-draft-test" icon={<ZapIcon aria-hidden="true" />} onClick={() => void submit(true)}>Test connection</Button>}

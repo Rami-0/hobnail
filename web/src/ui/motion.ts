@@ -64,14 +64,9 @@ export function springFor(m: Motion): string {
 
 export type Frame = Record<string, string | number>;
 
-/** The kinds of layer that open and close (DESIGN.md §12.6): an expanded
- * tile (`focus`, grows out of the tile), a side sheet (`peek`, from the
- * right edge), the Add widget tray (`tray`, from the bottom edge) and a
- * board's non-modal side panel (`panel`). */
-export type LayerKind = "dialog" | "sheet" | "backdrop" | "toast" | "page" | "focus" | "peek" | "tray" | "panel";
-
-/** Layers that slide off an edge keep their opacity on the way out. */
-const SLIDES: ReadonlySet<LayerKind> = new Set(["sheet", "peek", "tray"]);
+/** Modal drawers share one entrance on desktop and a bottom sheet on phones.
+ * The board editor's non-modal inspector uses panel. */
+export type LayerKind = "drawer" | "sheet" | "backdrop" | "toast" | "page" | "panel";
 
 export interface Rect {
   left: number;
@@ -87,13 +82,7 @@ export interface Entry {
   easing: "spring" | "out";
 }
 
-/**
- * How a layer opens. A dialog opened from a control grows out of it (`from`
- * is the control's box, `to` the dialog's): it starts 55 % of the way back
- * towards the control at 40 % size; without a control it rises a little.
- * A phone sheet slides up from the bottom edge.
- */
-export function entryFor(kind: LayerKind, to?: Rect, from?: Rect | null): Entry {
+export function entryFor(kind: LayerKind): Entry {
   switch (kind) {
     case "backdrop":
       return { frames: [{ opacity: 0 }, { opacity: 1 }], ms: 280, easing: "out" };
@@ -103,30 +92,10 @@ export function entryFor(kind: LayerKind, to?: Rect, from?: Rect | null): Entry 
       return { frames: [{ opacity: 0, transform: "translateY(40px) scale(.85)" }, { opacity: 1, transform: "none" }], ms: 460, easing: "spring" };
     case "page":
       return { frames: [{ opacity: 0, transform: "translateY(14px) scale(.992)" }, { opacity: 1, transform: "none" }], ms: 460, easing: "out" };
-    case "peek":
+    case "drawer":
       return { frames: [{ transform: "translateX(104%) scale(.96)" }, { transform: "none" }], ms: 480, easing: "spring" };
-    case "tray":
-      return { frames: [{ transform: "translateY(108%)" }, { transform: "none" }], ms: 480, easing: "out" };
     case "panel":
       return { frames: [{ opacity: 0, transform: "translateX(24px) scale(.97)" }, { opacity: 1, transform: "none" }], ms: 420, easing: "spring" };
-    case "focus": {
-      // The expanded tile starts as the tile: its centre and its size.
-      if (to && from && from.width > 0 && to.width > 0 && to.height > 0) {
-        const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-        const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-        const sx = from.width / to.width, sy = from.height / to.height;
-        return { frames: [{ opacity: 0.4, transform: `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(${sx.toFixed(3)},${sy.toFixed(3)})` }, { opacity: 1, transform: "none" }], ms: 560, easing: "out" };
-      }
-      return entryFor("dialog", to, from);
-    }
-    case "dialog": {
-      if (to && from && from.width > 0 && to.width > 0) {
-        const dx = (from.left + from.width / 2 - (to.left + to.width / 2)) * 0.55;
-        const dy = (from.top + from.height / 2 - (to.top + to.height / 2)) * 0.55;
-        return { frames: [{ opacity: 0, transform: `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(.4)` }, { opacity: 1, transform: "none" }], ms: 480, easing: "spring" };
-      }
-      return { frames: [{ opacity: 0, transform: "translateY(18px) scale(.94)" }, { opacity: 1, transform: "none" }], ms: 480, easing: "spring" };
-    }
   }
 }
 
@@ -138,7 +107,7 @@ export function entryFor(kind: LayerKind, to?: Rect, from?: Rect | null): Entry 
 export function exitFrames(entry: Entry, kind: LayerKind): Frame[] {
   const back = entry.frames.toReversed().map((f) => Object.assign({}, f));
   const last = back.at(-1);
-  if (last && !SLIDES.has(kind)) last.opacity = 0;
+  if (last && kind !== "sheet" && kind !== "drawer") last.opacity = 0;
   return back;
 }
 
@@ -209,7 +178,7 @@ export function setMotion(m: Motion): void {
 }
 
 /** Play an entry on `el`; null when nothing should move. */
-export function play(el: Element, entry: Entry, reverse = false, kind: LayerKind = "dialog"): Animation | null {
+export function play(el: Element, entry: Entry, reverse = false, kind: LayerKind = "page"): Animation | null {
   const level = currentMotion();
   const dur = scaled(reverse ? exitMs(entry) : entry.ms, level, reducedNow());
   if (!dur || typeof el.animate !== "function") return null;

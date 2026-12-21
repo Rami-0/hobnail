@@ -352,7 +352,7 @@ p.tile-foot{justify-content:flex-start}
 .size-steppers svg{width:16px;height:16px}
 .inspector-dialog{padding:0;overflow:visible}
 
-/* ---- picker (the Add widget tray): preview cards that lift on hover ---- */
+/* ---- picker (the Add widget drawer): preview cards that lift on hover ---- */
 .picker{display:grid;gap:var(--s-4)}
 .picker-count{opacity:.7;font-size:var(--fs-xs)}
 .picker-tabs .picker-count{min-width:1.4em;padding:0 var(--s-1);border-radius:var(--r-pill);background:color-mix(in srgb,var(--foreground) 9%,transparent);opacity:1}
@@ -810,7 +810,7 @@ p.tile-foot{justify-content:flex-start}
 .native-gallery .widget-preview{gap:8px;padding:10px;border-radius:14px;background:var(--sheet)}
 .native-gallery .widget-preview-frame{border:0;border-radius:9px;background:var(--card)}
 .native-gallery .widget-preview-frame::after{background:linear-gradient(transparent,var(--card))}
-.native-gallery .widget-preview[data-live] .widget-preview-frame{height:200px;max-height:none;align-content:start;grid-template-rows:auto minmax(0,1fr)}
+.native-gallery .widget-preview[data-live] .widget-preview-frame{height:240px;max-height:none;align-content:start;grid-template-rows:auto minmax(0,1fr)}
 /* the live preview: the real widget at a tile's size, drawn smaller */
 .native-gallery .widget-preview[data-live] .widget-content{height:100%;min-height:0;overflow:hidden;container:wbody/size}
 .widget-options{padding-bottom:var(--s-4);border-bottom:1px solid var(--border)}
@@ -870,19 +870,18 @@ p.tile-foot{justify-content:flex-start}
 .peek-facts dt{width:88px;flex:none;color:var(--muted-foreground);font-size:var(--fs-sm)}
 .peek-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .peek-ports{display:flex;flex-wrap:wrap;gap:var(--s-2)}
-.dlg.peek .dlg-ft .btn svg{width:16px;height:16px}
+.container-peek .dlg-ft .btn svg{width:16px;height:16px}
 
-/* ---- an expanded tile (Dialog layout="focus"): the same body with room ---- */
-.tile-focus .dlg-b{padding-top:var(--s-1)}
+/* ---- an expanded tile fills the drawer ---- */
+.tile-focus .dlg-b{display:flex;flex-direction:column;padding-top:var(--s-1)}
 .tile-focus .board-tile{flex:1;min-height:0;padding:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
 .tile-focus .board-tile::after{display:none}
 .tile-focus .board-tile[data-look]{padding:var(--s-4);border-radius:var(--r-lg)}
 .tile-focus .board-tile[data-look="sky"]{background:linear-gradient(165deg,#274b8f 0%,#4a79bd 55%,#d99a73 125%)}
 .tile-focus .board-tile>.widget-content{container:wbody/size;flex:1;min-height:380px}
+.tile-focus .hw-host{max-height:520px}
 .tile-focus .hw-fit{overflow:auto}
 .tile-focus .tile-stats{flex:none}
-/* a container has a few numbers, not a view that fills: the window fits them */
-.dlg.focus.tile-focus:has(.board-tile[data-kind="container"]){height:fit-content}
 .tile-focus .mm{min-height:360px}
 
 /* touch: 44 px targets without bigger visible parts */

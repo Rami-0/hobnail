@@ -27,7 +27,7 @@ export function Shortcuts({ open, onClose }: { open: boolean; onClose: () => voi
   const mod = modName(navigator.platform || navigator.userAgent);
   const f = open ? pageFilter() : null;
   return (
-    <Dialog open={open} title="Keyboard shortcuts" onClose={onClose} testId="shortcuts" className="keys">
+    <Dialog open={open} title="Keyboard shortcuts" onClose={onClose} testId="shortcuts">
       <h3 className="keys-h">Everywhere</h3>
       <dl className="keys-l">
         <Row k={[mod, "K"]}>Search and commands</Row>
