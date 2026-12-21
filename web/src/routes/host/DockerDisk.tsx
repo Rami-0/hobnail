@@ -20,15 +20,13 @@ import { Dialog } from "../../ui/Dialog.tsx";
 import { EmptyState, Note } from "../../ui/Note.tsx";
 import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { Skeleton } from "../../ui/Skeleton.tsx";
-import { DISK_ID, DISK_PATH, diskRows, headline, nextAsk, partial, pruneCommands, totalSize, type DiskKey } from "./disk.ts";
+import { DISK_ID, DISK_PATH, MEASURING_POLL_MS, diskRows, headline, nextAsk, partial, pruneCommands, totalSize, type DiskKey } from "./disk.ts";
 import { Stack } from "./viz.tsx";
 
 /** `at`: when it arrived, in server time. */
 type Failure = { kind: "unreachable" | "slow" | "forbidden" | "other"; message: string; at: number };
 
 const KIND: Record<string, Failure["kind"]> = { docker_unavailable: "unreachable", docker_timeout: "slow", docker_disk_forbidden: "forbidden" };
-/** How often to ask while Docker measures. */
-const POLL_MS = 4000;
 
 function useDockerDisk() {
   const [data, setData] = useState<DiskView | null>(null);
@@ -57,7 +55,7 @@ function useDockerDisk() {
   // never starts another measurement).
   useEffect(() => {
     if (!measuring || busy) return;
-    const t = window.setTimeout(() => load(false), POLL_MS);
+    const t = window.setTimeout(() => load(false), MEASURING_POLL_MS);
     return () => window.clearTimeout(t);
   }, [measuring, busy, load]);
   return { data, failure, measuring, busy, load };

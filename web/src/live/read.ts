@@ -9,7 +9,7 @@ type ScheduleCommit = (commit: () => void) => () => void;
  * restarts that timer and does not read at once. */
 export function useRead<T>(path: string | null, topic?: ReadTopic, pollMs?: number, schedule?: ScheduleCommit, nudge?: unknown) {
   const reload = useRef<(() => void) | null>(null);
-  const [result, setResult] = useState<{ path: string | null; data: T | null; error: string }>({ path, data: null, error: "" });
+  const [result, setResult] = useState<{ path: string | null; data: T | null; error: string; errorCode?: string }>({ path, data: null, error: "" });
   if (result.path !== path) setResult({ path, data: null, error: "" });
   useEffect(() => {
     if (!path) return;
@@ -24,7 +24,7 @@ export function useRead<T>(path: string | null, topic?: ReadTopic, pollMs?: numb
         const commit = () => {
           if (res.kind === "ok") setResult({ path, data: res.data, error: "" });
           else setResult((previous) => ({
-            path, data: previous.path === path ? previous.data : null, error: res.message,
+            path, data: previous.path === path ? previous.data : null, error: res.message, errorCode: "code" in res ? res.code : undefined,
           }));
         };
         if (refresh && schedule) cancelCommit = schedule(commit);
@@ -58,5 +58,5 @@ export function useRead<T>(path: string | null, topic?: ReadTopic, pollMs?: numb
   }, [nudge]);
   if (result.path !== path) return { data: null, error: "", stale: false };
   const stale = result.data !== null && !!result.error;
-  return { data: result.data, error: stale ? `${result.error} Showing the last loaded data.` : result.error, stale };
+  return { data: result.data, errorCode: result.errorCode, error: stale ? `${result.error} Showing the last loaded data.` : result.error, stale };
 }

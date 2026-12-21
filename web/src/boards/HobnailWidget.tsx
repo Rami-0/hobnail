@@ -16,7 +16,7 @@ import type { OverviewView } from "../api/gen/OverviewView.ts";
 import { stats, useBootstrap, useContainers, useNow, useStatsMap, useStrips, useSystem, useVitalsRings } from "../live/index.ts";
 import { useRead } from "../live/read.ts";
 import { NearCharts } from "../routes/container/NearCharts.tsx";
-import { DISK_PATH, diskAvailable, tileRows } from "../routes/host/disk.ts";
+import { DISK_PATH, MEASURING_POLL_MS, diskAvailable, tileRows } from "../routes/host/disk.ts";
 import { bytes } from "../format/index.ts";
 import { RelativeTime } from "../ui/RelativeTime.tsx";
 import { useFit } from "../ui/fit.ts";
@@ -42,8 +42,7 @@ export const VIEW_GLYPH: Record<string, LucideIcon> = {
 
 const LOG_POLL = 20_000;
 const HISTORY_POLL = 60_000;
-/** The Docker disk tile asks as often as the server keeps an answer (10
- * minutes), or a failure (a minute). */
+/** Recheck a settled summary every ten minutes, or a failure after a minute. */
 const DISK_POLL_MS = 600_000;
 const DISK_RETRY_MS = 60_000;
 const DAY = 86_400;
@@ -406,22 +405,25 @@ function Attention({ expanded }: { expanded: boolean }) {
 }
 
 /** Docker's disk use and what could be reclaimed. Asked when the tile is
- * drawn and again every ten minutes while it shows (every minute after a
- * failure): the server keeps one answer that long and never schedules it,
+ * drawn, then polled while Docker measures. The server caches the
+ * result and never schedules a measurement on its own,
  * so a board nobody has open costs nothing. Not in the picker's gallery,
  * where browsing would measure. The tile's own title link is the way to
  * the Host section; the body is text only. */
 function DockerDiskTile({ preview }: { preview: boolean }) {
   const boot = useBootstrap();
-  const [failed, setFailed] = useState(false);
-  const { data, error } = useRead<DockerDisk>(diskAvailable(boot) && !preview ? DISK_PATH : null, undefined, failed ? DISK_RETRY_MS : DISK_POLL_MS);
-  if (!!error !== failed) setFailed(!!error);
+  const [interval, setIntervalMs] = useState(DISK_POLL_MS);
+  const { data, error, errorCode } = useRead<DockerDisk>(diskAvailable(boot) && !preview ? DISK_PATH : null, undefined, interval);
+  const measuring = errorCode === "docker_measuring" || (!error && data?.measuring);
+  const next = measuring ? MEASURING_POLL_MS : error || data?.last_error ? DISK_RETRY_MS : DISK_POLL_MS;
+  if (next !== interval) setIntervalMs(next);
   const rows = data ? tileRows(data.summary) : [];
   // Whole rows only, as every list tile (a wall's larger text fits fewer).
   const [box, shown] = useFit<HTMLDivElement>(rows.length, 0);
   if (boot?.scoped) return waiting("Docker disk is not available with board-scoped access.");
   if (boot && !boot.features.docker) return waiting("Docker discovery is off in the config, so its disk use is not measured.");
   if (preview) return waiting("What Docker’s images, containers, volumes and build cache take, and how much could be reclaimed. Measured once the tile is on a board.");
+  if (!data && measuring) return waiting("Measuring Docker’s disk use…");
   if (!data) return error ? waiting(`${error} The tile asks again every minute.`) : <WidgetSkeleton view="docker_disk" />;
   const s = data.summary;
   return <div className="hw-disk" data-testid="hobnail-docker-disk">

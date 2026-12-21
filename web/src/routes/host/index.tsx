@@ -13,7 +13,7 @@ import { RelativeTime } from "../../ui/RelativeTime.tsx";
 import { Skeleton } from "../../ui/Skeleton.tsx";
 import { TabNav } from "../../ui/TabNav.tsx";
 import { hostStatsUnavailable } from "./available.ts";
-import { diskAvailable } from "./disk.ts";
+import { DISK_ID, diskAvailable } from "./disk.ts";
 import { factsOf } from "./facts.ts";
 import { Hardware } from "./Hardware.tsx";
 import { History } from "./History.tsx";
@@ -30,7 +30,7 @@ export default function Host() {
   const boot = useBootstrap();
   const allowed = boot?.scoped === false;
   const disk = diskAvailable(boot);
-  const { search } = useRoute();
+  const { search, hash } = useRoute();
   const { data: initial, error } = useRead<HostView>(allowed ? "/api/v1/host" : null);
   const [live, setLive] = useState<HostView>();
   useEffect(() => {
@@ -62,7 +62,8 @@ export default function Host() {
   </div>;
   const procs = !viewer && !!host?.processes;
   const tabs = TABS.filter(([id]) => id !== "processes" || procs);
-  const asked = search.get("tab");
+  // Bookmarks from before Host had tabs still land on the disk section.
+  const asked = search.get("tab") ?? (hash === `#${DISK_ID}` ? "storage" : null);
   const tab = tabs.find(([id]) => id === asked)?.[0] ?? "overview";
   const items = tabs.map(([id, label]) => ({ id, label, href: id === "overview" ? "/app/host" : `/app/host?tab=${id}` }));
   return <div className="page hx" data-testid="host">

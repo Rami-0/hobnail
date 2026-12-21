@@ -87,6 +87,7 @@ try {
     const label = `${width}-${scheme}`;
     const tab = await browser.tab();
     const rec = recorder(tab, base.origin);
+    rec.allow(({ url, status }) => new URL(url).pathname === "/api/v1/docker/disk" && status === 503 ? "Docker is measuring disk use" : false);
     const inp = input(tab);
     inp.touch = width < 700;
     const wait = async (expr, message, ms = 10000) => assert.ok(await tab.until(expr, ms), message);
@@ -267,23 +268,39 @@ try {
 
       await load("/app/host", '[data-testid="host-sample"]');
       const samples = '[data-testid="host-sample"]';
-      const disclosure = '[data-testid="host-disclosure"] summary';
-      await inp.click(disclosure);
+      const closeSheet = async (id) => {
+        await inp.key("Escape");
+        await wait(`!${exists(`[data-testid="${id}"]`)}`, `${id} closes`);
+      };
+      await inp.click('[data-testid="tile-cpu"]');
+      await wait(exists('[data-testid="sheet-cpu"]'), "CPU details open");
       const sample = await tab.ev(`document.querySelector(${q(samples)}).dataset.sampledAt`);
       await wait(`document.querySelector(${q(samples)}).dataset.sampledAt !== ${q(sample)}`, "Host updates after the initial sample");
-      await wait(`document.querySelector(${q(disclosure)}).parentElement.open`, "Host disclosure survives updates");
+      assert.ok(await tab.ev(exists('[data-testid="sheet-cpu"]')), "CPU details stay open across live samples");
+      const model = await tab.ev(`document.querySelector('[data-testid="cpu-model"]')?.textContent`);
       await tab.shot(path.join(out, `${label}-host.png`));
-      // Docker disk: asked when the section comes into view, never before
-      // the page's first paint; the fixture's figures; commands to copy only.
-      // Its code loads after the page (a lazy chunk).
+      await closeSheet("sheet-cpu");
+      await inp.click('[data-testid="host-tabs"] a[href*="tab=hardware"]');
+      await wait(exists('[data-testid="machine-specs"] [data-testid="spec-cpu"]'), "Hardware shows the CPU");
+      if (model) assert.equal(await tab.ev(`document.querySelector('[data-testid="spec-cpu"] strong').textContent`), model);
+      await wait("document.documentElement.scrollWidth <= innerWidth + 1", "Hardware fits the viewport");
+      await tab.shot(path.join(out, `${label}-hardware.png`));
+      // The Storage tab loads the disk summary, with details in separate drawers.
+      await inp.click('[data-testid="host-tabs"] a[href*="tab=storage"]');
       await wait(`!!document.getElementById("docker-disk")`, "the Docker disk section loads after the page");
       await tab.ev(`document.getElementById("docker-disk").scrollIntoView({ block: "start" })`);
       await wait(`document.querySelector('[data-testid="docker-disk-headline"]')?.textContent === "You can reclaim 1.6 GiB"`, "Docker disk shows the fixture's reclaimable total");
       assert.equal(await tab.ev(`document.querySelectorAll("#docker-disk .dd-rows li").length`), 4, "a row per kind");
-      assert.equal(await tab.ev(`[...document.querySelectorAll("#docker-disk .copy-cmd-text")].map((c) => c.textContent).join("|")`),
+      await inp.click("#docker-disk .dd-acts button:first-child");
+      await wait(exists('[data-testid="sheet-images"] .dd-images tbody code'), "unused images open");
+      assert.equal(await tab.ev(`document.querySelector(".dd-images tbody code").textContent`), "example/app:1.0", "largest unused image first");
+      await closeSheet("sheet-images");
+      await inp.click("#docker-disk .dd-acts button:last-child");
+      await wait(exists('[data-testid="sheet-commands"] .copy-cmd-text'), "reclaim commands open");
+      assert.equal(await tab.ev(`[...document.querySelectorAll('[data-testid="sheet-commands"] .copy-cmd-text')].map((c) => c.textContent).join("|")`),
         "docker image prune -a|docker builder prune|docker container prune|docker volume prune", "the prune commands to copy");
-      assert.equal(await tab.ev(`document.querySelector("#docker-disk .dd-images tbody code")?.textContent`), "example/app:1.0", "largest unused image first");
-      assert.ok(await tab.ev(`document.getElementById("docker-disk").textContent.includes("Hobnail never runs these")`), "says Hobnail never runs them");
+      assert.ok(await tab.ev(`document.querySelector('[data-testid="sheet-commands"]').textContent.includes("Hobnail never runs these")`), "says Hobnail never runs them");
+      await closeSheet("sheet-commands");
       await wait(`document.documentElement.scrollWidth <= innerWidth + 1`, `no horizontal overflow at ${width} with Docker disk`);
       await tab.shot(path.join(out, `${label}-docker-disk.png`));
 
