@@ -4,18 +4,25 @@ Upgrades keep your data: run the install commands again (README, "Verify,
 update, and remove"). Each release is checked in CI by starting the previous
 release on fresh data and this one on the same data.
 
-## Unreleased
+## 0.1.7
+
+### Containers and navigation
+- Pin stacks and containers to keep them in sight while sorting. Use
+  **Reorder** to move stacks or arrange containers within a stack by
+  dragging or using the arrow controls. Flat view has its own custom order.
+- Expanded widgets, pickers, forms and confirmations now open in a
+  right-side drawer on desktop and a bottom sheet on phones.
 
 ### Host
-- The Host page is split into tabs: Overview, Processes, Storage, Network
-  and Hardware. Overview is a row of stat tiles with sparklines; each opens
-  a side sheet with the detail. History is unchanged.
-- Battery: charge, health (capacity against design), time left, power and
-  cycles, in a tile, a sheet and the Hardware tab; machines without one say
-  so. Battery charge and power are recorded in history.
-- Docker disk no longer sits on a skeleton on big hosts: Docker measures in
-  the background (it can take minutes) and the section fills in when done,
-  then always shows the last figures at once.
+- Switch between Overview, Processes, Storage, Network and Hardware.
+  Open a metric on Overview for its live breakdown.
+- **Machine specs** shows the computer, processor, graphics adapters,
+  memory and drives where Linux reports them. The CPU drawer distinguishes
+  physical cores from threads. GPU names are resolved offline.
+- Check battery charge, health, power, cycles and estimated time remaining.
+  History now includes charge and power.
+- Docker disk usage loads in the background and keeps the last measurement
+  visible while Docker calculates the next one.
 
 ## 0.1.6
 

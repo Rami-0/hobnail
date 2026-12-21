@@ -94,4 +94,3 @@ function LoadDetail({ host, facts }: { host: HostView; facts: Facts }) {
     </> : <p className="hint-line small">This kernel does not report pressure stall information.</p>}
   </div>;
 }
-

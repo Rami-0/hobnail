@@ -15,7 +15,7 @@ The page has five tabs (`?tab=`), so no one screen holds everything:
   (the file system holding `/data`), the hottest Temperature and Battery,
   each with its figure, one line under it and the last hour as a sparkline.
   A tile opens a side sheet with the detail: the CPU time split as one bar
-  and a bar per core; memory as used, cache and free, swap and paging; load
+  and a bar per thread; memory as used, cache and free, swap and paging; load
   and pressure stall with a bar per resource and the full table; every
   temperature against its limits; the battery. Disk opens the Storage tab.
   History (the charts below) is unchanged.
@@ -29,7 +29,16 @@ The page has five tabs (`?tab=`), so no one screen holds everything:
   link speed, totals, errors and drops in the last window. Bridges Docker
   (or libvirt, CNI, Podman) created are not cards: **Container networks**
   lists the five busiest as bars, and **All N networks** opens the rest.
-- **Hardware:** the battery, temperatures and fans, GPUs.
+- **Hardware** shows machine specs, battery health, temperatures and fans.
+  Select CPU or Memory for the same details as on Overview. Select a drive
+  to open Storage, or a GPU for its driver, PCI ID and usage when available.
+
+**Machine specs.** Hobnail reads model names from the existing host mounts.
+The CPU drawer shows physical cores when Linux provides the topology and
+counts each logical CPU as a thread. Memory is the total usable by Linux.
+For GPUs, Hobnail uses the driver’s model name or looks up the device in
+an offline list of PCI IDs. Unknown adapters keep their device identifiers.
+A missing utilization reading means the driver did not expose one.
 
 **Battery.** Read from `/sys/class/power_supply` (peripheral batteries, such
 as a wireless mouse's, are left out). The tile shows the charge as a ring,
