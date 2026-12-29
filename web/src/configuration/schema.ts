@@ -22,6 +22,9 @@ export function initial(fields: Field[]): Values {
   ]]));
 }
 
+/** A saved tile's options, with the declared default for each one it lacks. */
+export const savedValues = (fields: Field[], saved: Values): Values => ({ ...initial(fields), ...saved });
+
 export function secretHint(bound: string | null | undefined, url: string, cleared = false) {
   if (cleared) return "Saved credential will be cleared.";
   if (!bound) return "";

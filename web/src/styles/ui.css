@@ -438,11 +438,26 @@ li.kfocus{box-shadow:inset 2px 0 0 var(--ring)}
 .sw-bar>span{display:block;block-size:100%;border-radius:inherit;background:var(--accent-c)}
 .sw-bar.warn>span{background:var(--warn)}.sw-bar.bad>span{background:var(--bad)}
 .sw-bar-thin{block-size:4px}
-.sw-meters{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-3)}
-.sw-meter-row{display:grid;gap:var(--s-2);min-width:0}
+.sw-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
+.tile-aside{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);color:var(--muted-foreground)}
+.sw-meters{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
+.sw-meter-row{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-2);min-width:0}
 .sw-meter-row .sw-meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-sm)}
 .sw-meter-value{display:inline-flex;align-items:baseline;gap:var(--s-2);white-space:nowrap}
 .sw-meter-value .sw-secondary{max-width:none}
+.sw-detail .sw-meter-row .sw-meter-head{flex-wrap:wrap}
+.sw-detail .sw-meter-head .sw-label{flex:1 1 auto;white-space:normal;overflow-wrap:anywhere}
+.sw-detail .sw-meter-head .sw-label.sw-clip{flex-basis:0;min-width:4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw-detail .sw-meter-value{margin-left:auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;white-space:normal}
+/* detail tiles sit two abreast at most, and a value shrinks with its tile, so a long rate stays on one line */
+/* A state row ("Waiting for the agent") wraps on a narrow tile instead of being cut. */
+.sw-detail .sw-rich .sw-label{white-space:normal;overflow-wrap:anywhere}
+.sw-detail .sw-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(124px,50% - var(--s-2) / 2)),1fr))}
+.sw-detail .sw-tile{container-type:inline-size}
+/* the second rate is always on its own line, so tiles in a row stay even */
+.sw-detail .sw-tile dd{flex-direction:column;align-items:flex-start;gap:0}
+.sw-detail .sw-tile .sw-tile-value{font-size:clamp(var(--fs-xs),12cqi,calc(21rem/14))}
+.sw-detail .sw-tile :is(.sw-tile-value,.sw-delta){white-space:nowrap}
 .sw-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:var(--s-2);margin:0}
 .sw-tile{display:grid;align-content:start;gap:var(--s-1);min-width:0;padding:var(--s-2) var(--s-3);border-radius:var(--r);background:var(--muted)}
 .sw-tile dt{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--fs-xs);color:var(--muted-foreground)}

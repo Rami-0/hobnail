@@ -825,32 +825,23 @@ impl OutputRedactor {
                     self.redact(text);
                 }
             }
-            Meters { rows } => {
-                rows.retain_mut(|row| {
-                    self.redact(&mut row.label);
-                    self.redact_option(&mut row.detail);
-                    !self.matches(&row.percent.to_string())
-                });
-            }
-            Tiles { tiles } => {
-                for tile in tiles {
-                    self.redact(&mut tile.label);
-                    self.redact(&mut tile.value);
-                    self.redact_option(&mut tile.delta);
-                    if tile.series.iter().any(|n| self.matches(&n.to_string())) {
-                        tile.series.clear();
-                    }
-                }
-            }
-            Rows { rows } => {
-                for row in rows {
-                    self.redact(&mut row.title);
-                    self.redact_option(&mut row.secondary);
-                    self.redact_option(&mut row.value);
-                    if row.progress.is_some_and(|n| self.matches(&n.to_string())) {
-                        row.progress = None;
-                    }
-                }
+            Meters { rows } => self.meter_rows(rows),
+            Tiles { tiles } => self.stat_tiles(tiles),
+            Rows { rows } => self.body_rows(rows),
+            Detail {
+                title,
+                aside,
+                meters,
+                rows,
+                tiles,
+                message,
+            } => {
+                self.redact(title);
+                self.redact_option(aside);
+                self.redact_option(message);
+                self.meter_rows(meters);
+                self.body_rows(rows);
+                self.stat_tiles(tiles);
             }
             Weather(forecast) => {
                 self.redact(&mut forecast.place);
@@ -907,6 +898,36 @@ impl OutputRedactor {
         }
     }
 
+    fn meter_rows(&self, rows: &mut Vec<widgets::MeterRow>) {
+        rows.retain_mut(|row| {
+            self.redact(&mut row.label);
+            self.redact_option(&mut row.detail);
+            !self.matches(&row.percent.to_string())
+        });
+    }
+
+    fn stat_tiles(&self, tiles: &mut [widgets::StatTile]) {
+        for tile in tiles {
+            self.redact(&mut tile.label);
+            self.redact(&mut tile.value);
+            self.redact_option(&mut tile.delta);
+            if tile.series.iter().any(|n| self.matches(&n.to_string())) {
+                tile.series.clear();
+            }
+        }
+    }
+
+    fn body_rows(&self, rows: &mut [widgets::BodyRow]) {
+        for row in rows {
+            self.redact(&mut row.title);
+            self.redact_option(&mut row.secondary);
+            self.redact_option(&mut row.value);
+            if row.progress.is_some_and(|n| self.matches(&n.to_string())) {
+                row.progress = None;
+            }
+        }
+    }
+
     fn redact_option(&self, text: &mut Option<String>) {
         if let Some(text) = text {
             self.redact(text);
@@ -944,6 +965,22 @@ pub(crate) fn requires_paths(
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn a_detail_body_is_redacted_in_every_part() {
+        let mut body: widgets::StructuredBody = serde_json::from_value(serde_json::json!({
+            "kind": "detail",
+            "title": "sekrit",
+            "aside": "sekrit",
+            "meters": [{ "label": "sekrit", "percent": 1 }],
+            "rows": [{ "title": "sekrit" }],
+            "tiles": [{ "label": "sekrit", "value": "sekrit" }],
+        }))
+        .unwrap();
+        OutputRedactor::new(["sekrit"].into_iter()).body(&mut body);
+        let text = serde_json::to_string(&body).unwrap();
+        assert!(!text.contains("sekrit"), "{text}");
+    }
 
     #[test]
     fn registry_contracts_have_unique_ids_and_safe_schemas() {

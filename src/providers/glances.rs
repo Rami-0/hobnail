@@ -223,6 +223,7 @@ fn meter(label: String, percent: f64, used: Option<u64>, total: Option<u64>) -> 
         _ => format!("{percent:.1}%"),
     };
     MeterRow {
+        clip: false,
         label,
         percent: share(percent),
         detail: Some(detail),
@@ -238,6 +239,7 @@ fn overview<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
         let swap: Option<Memory> = get(conn, version, "memswap").await?;
         let disks = within_response_limit(get::<Vec<Disk>>(conn, version, "fs").await)?.flatten();
         let mut rows = vec![MeterRow {
+            clip: false,
             label: "CPU".into(),
             percent: share(cpu.total),
             detail: Some(format!("{:.1}%", cpu.total)),

@@ -260,6 +260,29 @@ pub enum StructuredBody {
     Agenda {
         entries: Vec<AgendaEntry>,
     },
+    /// One thing in detail: labelled bars, then rows, then stat tiles; an
+    /// empty list draws nothing. `title` names it (the tile's header shows it
+    /// unless the user set a title) and `aside` is a short note at the right
+    /// of the header, such as an uptime.
+    Detail {
+        title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        aside: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<MeterRow>>", optional))]
+        meters: Vec<MeterRow>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<BodyRow>>", optional))]
+        rows: Vec<BodyRow>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<StatTile>>", optional))]
+        tiles: Vec<StatTile>,
+        /// A short note for a body with nothing else to draw.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        message: Option<String>,
+    },
     /// One of Hobnail's own widgets (`view`: `attention`, `host`, `containers`,
     /// `stacks`, `events`, `logs`, `history`), drawn by the client from the
     /// host, container, history and log data it already reads.
@@ -396,6 +419,11 @@ pub struct MeterRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub detail: Option<String>,
+    /// The label is a name from the service: cut it with an ellipsis instead
+    /// of wrapping it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub clip: bool,
 }
 
 /// A generic glyph for a stat tile. The client maps each to one icon.
@@ -520,20 +548,37 @@ impl StructuredBody {
                 items.drain(..items.len() - MAX_SERIES);
             }
         }
+        fn meters(rows: &mut [MeterRow]) {
+            for row in rows {
+                row.percent = row.percent.min(100);
+            }
+        }
+        fn stat_tiles(tiles: &mut [StatTile]) {
+            for tile in tiles {
+                tile.series.retain(|n| n.is_finite());
+                newest(&mut tile.series);
+            }
+        }
+        fn body_rows(rows: &mut [BodyRow]) {
+            for row in rows {
+                row.progress = row.progress.map(|n| n.min(100));
+                newest(&mut row.bars);
+            }
+        }
         match self {
             Self::Meter { percent, .. } => *percent = (*percent).min(100),
-            Self::Meters { rows } => rows.iter_mut().for_each(|r| r.percent = r.percent.min(100)),
-            Self::Tiles { tiles } => {
-                for tile in tiles {
-                    tile.series.retain(|n| n.is_finite());
-                    newest(&mut tile.series);
-                }
-            }
-            Self::Rows { rows } => {
-                for row in rows {
-                    row.progress = row.progress.map(|n| n.min(100));
-                    newest(&mut row.bars);
-                }
+            Self::Meters { rows } => meters(rows),
+            Self::Tiles { tiles } => stat_tiles(tiles),
+            Self::Rows { rows } => body_rows(rows),
+            Self::Detail {
+                meters: bars,
+                rows,
+                tiles,
+                ..
+            } => {
+                meters(bars);
+                body_rows(rows);
+                stat_tiles(tiles);
             }
             Self::Weather(forecast) => {
                 forecast.hours.truncate(MAX_SERIES);
@@ -557,6 +602,37 @@ impl StructuredBody {
         fn strings(items: &Vec<String>) -> usize {
             items.capacity() * size_of::<String>()
                 + items.iter().map(String::capacity).sum::<usize>()
+        }
+        fn meter_bytes(rows: &Vec<MeterRow>) -> usize {
+            rows.capacity() * size_of::<MeterRow>()
+                + rows
+                    .iter()
+                    .map(|r| r.label.capacity() + opt(&r.detail))
+                    .sum::<usize>()
+        }
+        fn tile_bytes(tiles: &Vec<StatTile>) -> usize {
+            tiles.capacity() * size_of::<StatTile>()
+                + tiles
+                    .iter()
+                    .map(|t| {
+                        t.label.capacity()
+                            + t.value.capacity()
+                            + opt(&t.delta)
+                            + t.series.capacity() * size_of::<f32>()
+                    })
+                    .sum::<usize>()
+        }
+        fn row_bytes(rows: &Vec<BodyRow>) -> usize {
+            rows.capacity() * size_of::<BodyRow>()
+                + rows
+                    .iter()
+                    .map(|r| {
+                        r.title.capacity()
+                            + opt(&r.secondary)
+                            + opt(&r.value)
+                            + r.bars.capacity() * size_of::<Health>()
+                    })
+                    .sum::<usize>()
         }
         match self {
             Self::Stat { value }
@@ -594,36 +670,23 @@ impl StructuredBody {
                     + rows.capacity() * size_of::<Vec<String>>()
                     + rows.iter().map(strings).sum::<usize>()
             }
-            Self::Meters { rows } => {
-                rows.capacity() * size_of::<MeterRow>()
-                    + rows
-                        .iter()
-                        .map(|r| r.label.capacity() + opt(&r.detail))
-                        .sum::<usize>()
-            }
-            Self::Tiles { tiles } => {
-                tiles.capacity() * size_of::<StatTile>()
-                    + tiles
-                        .iter()
-                        .map(|t| {
-                            t.label.capacity()
-                                + t.value.capacity()
-                                + opt(&t.delta)
-                                + t.series.capacity() * size_of::<f32>()
-                        })
-                        .sum::<usize>()
-            }
-            Self::Rows { rows } => {
-                rows.capacity() * size_of::<BodyRow>()
-                    + rows
-                        .iter()
-                        .map(|r| {
-                            r.title.capacity()
-                                + opt(&r.secondary)
-                                + opt(&r.value)
-                                + r.bars.capacity() * size_of::<Health>()
-                        })
-                        .sum::<usize>()
+            Self::Meters { rows } => meter_bytes(rows),
+            Self::Tiles { tiles } => tile_bytes(tiles),
+            Self::Rows { rows } => row_bytes(rows),
+            Self::Detail {
+                title,
+                aside,
+                meters,
+                rows,
+                tiles,
+                message,
+            } => {
+                title.capacity()
+                    + opt(aside)
+                    + opt(message)
+                    + meter_bytes(meters)
+                    + row_bytes(rows)
+                    + tile_bytes(tiles)
             }
             Self::Hobnail { view, options } => {
                 view.capacity()
@@ -1653,6 +1716,59 @@ mod plain_error_tests {
         assert_eq!(
             super::plain_error("timed out after 5000ms"),
             "No answer in time"
+        );
+    }
+}
+
+#[cfg(test)]
+mod detail_tests {
+    use super::*;
+
+    #[test]
+    fn a_detail_body_is_limited_and_omits_what_is_absent() {
+        let mut body: StructuredBody = serde_json::from_value(serde_json::json!({
+            "kind": "detail",
+            "title": "mini",
+            "meters": [{ "label": "CPU", "percent": 200 }],
+            "rows": [{ "title": "Network", "progress": 101 }],
+            "tiles": [{ "label": "Load", "value": "1.29", "series": vec![1.0; MAX_SERIES + 2] }],
+        }))
+        .unwrap();
+        body.limit();
+        let StructuredBody::Detail {
+            meters,
+            rows,
+            tiles,
+            ..
+        } = &body
+        else {
+            panic!("not a detail body");
+        };
+        assert_eq!(meters[0].percent, 100);
+        assert_eq!(rows[0].progress, Some(100));
+        assert_eq!(tiles[0].series.len(), MAX_SERIES);
+        assert!(body.retained_bytes() > MAX_SERIES * size_of::<f32>());
+
+        let bare = StructuredBody::Detail {
+            title: "mini".into(),
+            aside: None,
+            meters: Vec::new(),
+            rows: Vec::new(),
+            tiles: Vec::new(),
+            message: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&bare).unwrap(),
+            serde_json::json!({ "kind": "detail", "title": "mini" })
+        );
+
+        let body: StructuredBody = serde_json::from_value(serde_json::json!({
+            "kind": "detail", "title": "mini", "message": "Nothing to show",
+        }))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&body).unwrap()["message"],
+            "Nothing to show"
         );
     }
 }

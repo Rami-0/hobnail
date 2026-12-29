@@ -6,7 +6,7 @@ import type { Provider } from "../../api/gen/Provider.ts";
 import type { Widget } from "../../api/gen/Widget.ts";
 import { api } from "../../api/session.ts";
 import { SchemaForm } from "../../configuration/SchemaForm.tsx";
-import { schemaValues, type Values } from "../../configuration/schema.ts";
+import { savedValues, schemaValues, type Values } from "../../configuration/schema.ts";
 import { useContainers } from "../../live/index.ts";
 import { Field } from "../../ui/Field.tsx";
 import { Select } from "../../ui/Select.tsx";
@@ -49,7 +49,7 @@ export function WidgetOptions({ board, placement, onSaved }: { board: string; pl
       if (result.kind !== "ok") { setFailed(result.message); return; }
       const widget = list?.find((entry) => entry.id === result.data.provider)?.widgets.find((entry) => entry.id === result.data.widget);
       if (!widget) { setFailed("This widget's options are not available."); return; }
-      setSpec(widget); setValues(result.data.options);
+      setSpec(widget); setValues(savedValues(widget.fields, result.data.options));
     });
     return () => { controller.abort(); if (timer.current) clearTimeout(timer.current); };
   }, [board, placement]);

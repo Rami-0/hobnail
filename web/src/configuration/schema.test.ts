@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Field } from "../api/gen/Field.ts";
-import { connectionValues, initial, schemaValues, secretHint, visibleFields } from "./schema.ts";
+import { connectionValues, initial, savedValues, schemaValues, secretHint, visibleFields } from "./schema.ts";
 
 const field = (id: string, kind: Field["kind"], options: Partial<Field> = {}): Field => ({
   id, kind, label: id, required: false, max_length: null, min: null, max: null, choices: [], default: null, help: "", ...options,
@@ -55,4 +55,19 @@ test("connection schema keeps, replaces and clears each credential independently
   });
   assert.deepEqual(Object.keys(connectionValues(schema, { ...values, base_url: "https://other.test" }, bound).errors),
     ["token", "required"]);
+});
+
+test("a saved tile takes the default of each option it lacks and keeps what it saved", () => {
+  const fields = [field("system", "text"), field("gpu", "bool", { default: "true" }), field("load", "bool", { default: "true" }),
+    field("zones", "list", { default: '["local"]' })];
+  const saved = { load: false };
+  // No entry for `system`: without a default it stays empty.
+  assert.deepEqual(savedValues(fields, saved), { gpu: true, load: false, zones: ["local"] });
+  assert.deepEqual(saved, { load: false });
+});
+
+test("an option a saved tile has but its widget no longer declares is not sent back", () => {
+  const fields = [field("system", "text"), field("gpu", "bool", { default: "true" })];
+  const values = savedValues(fields, { system: "mini", view: "Other" });
+  assert.deepEqual(schemaValues(fields, values), { values: { system: "mini", gpu: true }, errors: {} });
 });

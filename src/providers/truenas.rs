@@ -300,6 +300,7 @@ fn pools<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
             .filter_map(|pool| {
                 let (used, size) = pool.used()?;
                 Some(MeterRow {
+                    clip: false,
                     label: display_text(conn, pool.name),
                     percent: percent(used, size),
                     detail: Some(format!("{} of {}", human_bytes(used), human_bytes(size))),

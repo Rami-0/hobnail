@@ -197,7 +197,13 @@ Provider catalog and installation:
   tone?, series?}`, `series` oldest first, at most 48 points), `rows`
   (`{title, secondary?, value?, status?, progress?, bars?}`, `bars` at most
   48 recent checks) and `agenda` (`entries` of `{time, title, secondary?,
-  all_day?, status?}`, `time` in Unix seconds). `glyph` is one of a fixed
+  all_day?, status?}`, `time` in Unix seconds). `detail` is one thing in full:
+  `{title, aside?, meters?, rows?, tiles?, message?}`, the three lists
+  shaped and capped as in `meters`, `rows` and `tiles`.
+  `message` is a short note
+  for a body with nothing else to draw. A tile's header shows `title` unless the
+  user set one, and `aside` (a short note, such as an uptime) at its right.
+  `glyph` is one of a fixed
   generic set (see `web/src/api/gen/Glyph.ts`); `status`, `tone` and `bars`
   use `up`, `warn` and `down`. `weather` is a forecast (see
   `web/src/api/gen/Forecast.ts`). `feed` (the RSS / Atom provider) is

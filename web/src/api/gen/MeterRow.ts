@@ -3,4 +3,9 @@
 /**
  * A labelled bar. `detail` says what the percentage is of, e.g. "4.1 of 16 GiB".
  */
-export type MeterRow = { label: string, percent: number, detail?: string, };
+export type MeterRow = { label: string, percent: number, detail?: string,
+/**
+ * The label is a name from the service: cut it with an ellipsis instead
+ * of wrapping it.
+ */
+clip?: boolean, };
