@@ -24,6 +24,7 @@ export function WidgetPreview({ widget, icon, color, title, children, compact = 
       <header className="widget-preview-head">
         <ServiceIcon className="service-icon widget-preview-icon" name={icon} title={title} enabled={false} tint />
         {title !== widget.name && <strong>{title}</strong>}
+        {!live && widget.sample.kind === "detail" && widget.sample.aside && <span className="tile-aside num">{widget.sample.aside}</span>}
         <span className="widget-preview-example">{previewLabel ?? (live ? "Live" : "Example")}</span>
       </header>
       {live ?? <div className="widget-content" data-brand={brand ? "" : undefined}><StructuredWidget body={widget.sample} /></div>}

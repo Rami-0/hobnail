@@ -119,6 +119,7 @@ main:has(>.board-page[data-bg="graphite"]){background-image:radial-gradient(colo
 .board-tile[data-linked]:has(.tile-link:focus-visible){outline:2px solid var(--ring);outline-offset:2px}
 .board-tile-head{position:relative;display:flex;align-items:center;gap:var(--s-2);min-width:0;min-height:24px}
 .board-tile h3{flex:1;min-width:0;font:600 var(--fs-body)/1.3 var(--font);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board-tile-head>.tile-aside{position:static}
 .board-avatar{display:inline-grid;place-items:center;width:34px;height:34px;flex:none;border-radius:11px;background:var(--muted);color:var(--muted-foreground);object-fit:contain;font-weight:700;font-size:var(--fs-xs)}
 .board-tile-head .tile-glyph{width:20px;height:20px;border-radius:7px;font-size:9px;margin-right:-2px}
 .board-tile-head .tile-glyph.brand-icon{padding:3px}
@@ -413,6 +414,8 @@ p.tile-foot{justify-content:flex-start}
   .statg>div:nth-child(3){display:none}
 }
 @container tile (max-width:170px){.ent>.board-avatar{display:none}}
+/* a narrow tile gives the header's aside its own line, so the name keeps room */
+@container tile (max-width:250px){.board-tile-head:has(>.tile-aside){flex-wrap:wrap}.board-tile-head>.tile-aside{order:1;flex-basis:100%;max-width:none}}
 /* ---- link tiles by size. Two rows and up stack (icon, name, address). One
    row is 80 px, too short for the stack (the name and address were squeezed
    to nothing), so it reads across: icon, name over address, arrow. ---- */
@@ -930,6 +933,8 @@ p.tile-foot{justify-content:flex-start}
 @container tile (max-height:119px){.editable .board-tile{padding-block:6px}.editable .bigl{display:block;padding:0;text-align:left}.editable .bigl>:not(h3){display:none}}
 
 .board-tile[data-error]>.widget-content{overflow:auto}
+/* a Machine tile too short for its body scrolls; nothing is cut off for good */
+.board-tile>.widget-content:has(>.sw-detail){min-height:0;overflow:auto}
 .widget-recovery{flex:none;display:grid;gap:var(--s-2);margin-top:auto;font-size:var(--fs-sm)}
 .widget-recovery p{color:var(--muted-foreground)}
 .widget-loading{flex:1;min-height:0;overflow:hidden}

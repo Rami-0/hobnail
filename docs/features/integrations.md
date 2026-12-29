@@ -757,12 +757,32 @@ sorted by name, only `name`, `status` and `info`):
   and Disk.
 - **Fleet summary** (4x2): systems up, down and paused, and the average CPU
   of those up.
+- **Machine** (4x5): one system, named exactly as Beszel shows it, with its
+  uptime beside the name. Each row has a switch in the tile's settings. CPU,
+  memory, disk (with used and total size), network speed, disk activity,
+  temperature, load and GPU are on by default; swap and battery are off. A row
+  whose value Beszel does not report stays hidden. Windows has no load average
+  of its own. Beszel estimates one there, which can stay at zero, so Load can be
+  switched off. The "Extra disks" switch, on by default, adds a row for each
+  other disk Beszel reports (`efs`, such as a second drive), sorted by name, at
+  most six with a note of how many more; a long name is cut with an ellipsis.
+  The Disk row and the Disk I/O tile are the root disk only, as Beszel's `dio`,
+  `dr` and `dw` are. Network and disk activity are tiles beside temperature and
+  load, with one direction on each line. A GPU row shows usage, plus memory and
+  power when Beszel has them. Up to four GPUs are shown, lowest id first, with a
+  note of how many more there are. A system that is down, paused or pending
+  shows only its state. The widget searches up to 1,000 systems and reads the
+  chosen one's newest `1m` record from
+  `GET /api/collections/system_stats/records`, asking only for the fields its
+  rows need.
 
 Verified from:
 
 - [PocketBase records API](https://pocketbase.io/docs/api-records/) (auth with password, list records, `Authorization: TOKEN`)
 - [Beszel `system.Info`](https://github.com/henrygd/beszel/blob/main/internal/entities/system/system.go) (`u`, `cpu`, `mp`, `dp`, `c`)
 - [Beszel hub system records](https://github.com/henrygd/beszel/blob/main/internal/hub/systems/system.go) (`status`, `info`, `name`)
+- [Beszel `system.Stats`](https://github.com/henrygd/beszel/blob/v0.21.2/internal/entities/system/system.go) (`g`, `swap`, `s`, `su`, `bat`, `efs`)
+- [Beszel GPU charts](https://github.com/henrygd/beszel/blob/v0.21.2/internal/site/src/components/routes/system/charts/gpu-charts.tsx) (GPU memory units)
 
 Verified against `henrygd/beszel:latest` and `henrygd/beszel-agent:latest`
 (0.21.1) on 2026-12-09: all three widgets with an agent that is up, an

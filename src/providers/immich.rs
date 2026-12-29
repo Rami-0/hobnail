@@ -259,6 +259,7 @@ fn storage<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
     Box::pin(async move {
         let storage: Storage = get(conn, STORAGE).await?;
         let mut rows = vec![MeterRow {
+            clip: false,
             label: "Server disk".into(),
             percent: percent(storage.disk_use_raw, storage.disk_size_raw),
             detail: Some(format!(
@@ -294,6 +295,7 @@ fn storage<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
                 }
             };
             rows.push(MeterRow {
+                clip: false,
                 label: display_text(conn, user.user_name),
                 percent,
                 detail: Some(detail),

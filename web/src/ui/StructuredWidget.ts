@@ -33,7 +33,7 @@ function bar(percent: number, label: string, usage: boolean, className = "sw-bar
 
 function meterRow(meter: MeterRow, key: number) {
   return h("li", { key, className: "sw-meter-row" },
-    h("div", { className: "sw-meter-head" }, h("span", { className: "sw-label" }, meter.label),
+    h("div", { className: "sw-meter-head" }, h("span", meter.clip ? { className: "sw-label sw-clip", title: meter.label } : { className: "sw-label" }, meter.label),
       h("span", { className: "sw-meter-value" }, meter.detail && h("span", { className: "sw-secondary" }, meter.detail), h("strong", { className: "num" }, `${meter.percent}%`))),
     bar(meter.percent, meter.label, true));
 }
@@ -119,6 +119,13 @@ export function StructuredWidget({ body, renderIcon }: {
       return h("dl", { className: "sw-tiles" }, body.tiles.map(tile));
     case "rows":
       return h("ul", { className: "sw-rich" }, body.rows.map(richRow));
+    case "detail":
+      // The title and aside belong to whatever draws the header (Tile.tsx).
+      return h("div", { className: "sw-detail" },
+        !!body.meters?.length && h("ul", { className: "sw-meters" }, body.meters.map(meterRow)),
+        !!body.rows?.length && h("ul", { className: "sw-rich" }, body.rows.map(richRow)),
+        !!body.tiles?.length && h("dl", { className: "sw-tiles" }, body.tiles.map(tile)),
+        body.message && h("p", { className: "muted" }, body.message));
     case "hobnail":
       // Drawn live on boards (boards/HobnailWidget.tsx); elsewhere a note.
       return h("p", { className: "muted" }, "Live Hobnail widget: open it on its board.");

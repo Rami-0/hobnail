@@ -296,6 +296,7 @@ fn nodes<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
             };
             if node.status != "online" {
                 rows.push(MeterRow {
+                    clip: false,
                     label: name.clone(),
                     percent: 0,
                     detail: Some(
@@ -312,6 +313,7 @@ fn nodes<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
             if let Some(cpu) = node.cpu.filter(|cpu| cpu.is_finite()) {
                 let share = (cpu.clamp(0.0, 1.0) * 100.0).round() as u8;
                 rows.push(MeterRow {
+                    clip: false,
                     label: label("CPU"),
                     percent: share,
                     detail: Some(match node.maxcpu {
@@ -326,6 +328,7 @@ fn nodes<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
             ] {
                 if let Some((used, total)) = used.zip(total).filter(|(_, total)| *total > 0) {
                     rows.push(MeterRow {
+                        clip: false,
                         label: label(what),
                         percent: percent(used, total),
                         detail: Some(used_of(used, total)),
@@ -443,6 +446,7 @@ fn storage<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
                 rows.push((
                     f64::INFINITY,
                     MeterRow {
+                        clip: false,
                         label: storage_label(conn, &entry),
                         percent: 0,
                         detail: Some("Unavailable".into()),
@@ -456,6 +460,7 @@ fn storage<'a>(conn: &'a Conn<'_>, _: &'a Values) -> Job<'a, StructuredBody> {
             rows.push((
                 used as f64 / total as f64,
                 MeterRow {
+                    clip: false,
                     label: storage_label(conn, &entry),
                     percent: percent(used, total),
                     detail: Some(used_of(used, total)),

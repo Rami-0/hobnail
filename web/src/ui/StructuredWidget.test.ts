@@ -73,6 +73,26 @@ test("rich shapes render meters, tiles, rows and an agenda as text with accessib
   assert.match(agenda, /<h4>[^<]+<\/h4><ul><li><time dateTime="1970-01-03T00:00:00.000Z">.*Pilot.*Example Show/);
 });
 
+test("detail draws meters, rows and tiles in that order and leaves empty lists out", () => {
+  const markup = render({ kind: "detail", title: "mini", aside: "up 7d 22h",
+    meters: [{ label: "CPU", percent: 7, detail: "of 8 threads" }], rows: [{ title: "Network", value: "12 KB/s" }],
+    tiles: [{ label: "Load", value: "1.29" }] });
+  assert.match(markup, /<ul class="sw-meters">.*of 8 threads.*<ul class="sw-rich">.*12 KB\/s.*<dl class="sw-tiles">.*Load.*1\.29/);
+  assert.equal(markup.includes("up 7d 22h"), false, "the tile header draws the aside");
+  assert.equal(render({ kind: "detail", title: "mini", meters: [] }), '<div class="sw-detail"></div>');
+});
+
+test("detail: every meter keeps its bar, rates are stat tiles, and a message shows", () => {
+  const markup = render({ kind: "detail", title: "mini",
+    meters: [{ label: "CPU", percent: 7 }],
+    tiles: [{ label: "Network", value: "↓ 12 KiB/s", delta: "↑ 4 KiB/s" },
+      { label: "Disk I/O", value: "R 1 MiB/s", delta: "W 2 MiB/s" }] });
+  assert.match(markup, /role="meter" aria-label="CPU"/);
+  assert.match(markup, /Network.*↓ 12 KiB\/s.*↑ 4 KiB\/s.*Disk I\/O.*R 1 MiB\/s.*W 2 MiB\/s/);
+  assert.equal(markup.includes(" trend"), false);
+  assert.match(render({ kind: "detail", title: "mini", message: "Nothing to show" }), /<p class="muted">Nothing to show<\/p>/);
+});
+
 test("weather: conditions now, a curve of the next hours that starts at now, and the week as range bars", () => {
   const markup = render({
     kind: "weather", place: "Lisbon", unit: "°C", wind_unit: "km/h", offset: 0, temp: 19.4, feels: 18.6, code: 2, day: true, humidity: 64, wind: 14.4,

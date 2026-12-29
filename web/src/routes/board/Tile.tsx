@@ -151,7 +151,10 @@ function TileView({ item, resolved, inert, expanded = false, onExpand }: TilePro
   // Hobnail's own views: drawn from the live stores, with a page behind the title.
   const native = p.kind === "widget" && widget?.structured?.kind === "hobnail" ? widget.structured : null;
   const meta = native ? viewMeta(native.view, native.options) : null;
-  const title = p.kind === "link" ? p.title : p.kind === "container" ? p.title ?? container?.title ?? (p.target.by === "name" ? p.target.name : `${p.target.project}/${p.target.service}`) : p.kind === "widget" ? p.title ?? widget?.title ?? p.widget_id : p.title ?? integration?.display_name ?? integration?.name ?? "Integration";
+  // A detail body names what it shows; a title the user set still wins.
+  const detail = p.kind === "widget" && widget?.structured?.kind === "detail" ? widget.structured : null;
+  const aside = detail?.aside ? <span className="tile-aside num">{detail.aside}</span> : null;
+  const title = p.kind === "link" ? p.title : p.kind === "container" ? p.title ?? container?.title ?? (p.target.by === "name" ? p.target.name : `${p.target.project}/${p.target.service}`) : p.kind === "widget" ? p.title ?? (detail?.title || widget?.title) ?? p.widget_id : p.title ?? integration?.display_name ?? integration?.name ?? "Integration";
   const icon = look?.icon ?? (p.kind === "link" ? p.icon : p.kind === "container" ? p.icon ?? container?.icon : p.kind === "widget" ? widget?.icon : integration?.admin?.icon);
   // A feed is drawn from its own response: its icon, accent, site and entries.
   const feedBody = p.kind === "widget" && widget?.structured?.kind === "feed" ? widget.structured : null;
@@ -235,7 +238,7 @@ function TileView({ item, resolved, inert, expanded = false, onExpand }: TilePro
     : brand ? { "--tile-accent": brand } as CSSProperties : undefined;
   const kind = p.kind;
   const attrs = { "data-kind": kind, "data-error": failed || undefined, "data-feed": feed ? "" : undefined, "data-missing": targetMissing || undefined, "data-look": tileLook, style: accent };
-  if (expanded) return <div className="board-tile" data-expanded="" {...attrs}>{lead}{body}</div>;
+  if (expanded) return <div className="board-tile" data-expanded="" {...attrs}>{aside}{lead}{body}</div>;
 
   const updated = widget?.fetched_at ? `Updated ${new Date(widget.fetched_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not fetched yet";
   const external = href === site;
@@ -257,7 +260,8 @@ function TileView({ item, resolved, inert, expanded = false, onExpand }: TilePro
     <header className="board-tile-head">
       {glyph && (feed ? <FeedAvatar className="board-avatar tile-glyph" icon={feedBody?.icon} name={title} />
         : <ServiceIcon className="board-avatar tile-glyph" tint name={icon} title={title} enabled={b?.remote_icons ?? false} />)}
-      <h3 title={meta?.caption}>{name}</h3>
+      <h3 title={meta?.caption ?? (detail ? title : undefined)}>{name}</h3>
+      {aside}
       {pill}
       {feed && can && <Button variant="ghost" size="icon" className="tile-refresh" data-busy={busy ? "" : undefined} aria-label={busy ? "Refreshing the feed" : `Refresh the feed (r). ${updated}`} title={`${updated} · Refresh (r)`} onClick={() => void refresh()}><RotateCwIcon aria-hidden="true" /></Button>}
       {p.kind === "container" && container && !targetMissing && <Button variant="ghost" size="icon" className="tile-expand tile-peek-head" data-testid="tile-peek-head" aria-label={`${title}: details`} title="Details" aria-haspopup="dialog" onClick={() => openPeek(container.name)}><PanelRightIcon aria-hidden="true" /></Button>}
