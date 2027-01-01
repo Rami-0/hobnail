@@ -6,7 +6,7 @@
 # widgets). See docs/measurements.md and docs/plans/react-port.md 4.4.
 
 # scripts/web.sh reads the Node image from the next line; keep its form.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN --mount=type=cache,id=hobnail-npm,target=/root/.npm npm ci --ignore-scripts
@@ -17,7 +17,7 @@ ARG RH_CHECKS=1
 RUN if [ "$RH_CHECKS" = 1 ]; then npm run check && npm run test; fi \
  && npm run build && npm run size
 
-FROM rust:1.100-alpine@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS build
+FROM rust:1.100-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS build
 RUN apk add --no-cache musl-dev busybox-static && rustup component add rustfmt clippy
 WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
